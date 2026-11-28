@@ -188,9 +188,47 @@ while the canvas lights what she means. So each mark gets **one act**, in one Ba
 
 Then re-arm, as after a take.
 
+### When the listener ended without a wake
+
+The listener runs in the background of one Claude Code process and ends with it: an exit, a
+crash, a reboot. No wake comes, and Claude Code only shows "Background shell command didn't
+finish before the previous session ended", which starts no reply. On 2026-11-24 five seats
+stayed deaf after gaia rebooted. Three things say the listener is gone: that note on the screen,
+the plugin's SessionStart hook on a resume ("This Mia seat was resumed…", `hooks/listener.sh`),
+and a first prompt from the restore ("You were cut off while background work you started was
+still running…", `tide agents restore`, ironsilk 0.9.86 and later).
+
+On any of them: run `status`, start the listener with Bash `run_in_background: true`, and say in
+one line that Mia is listening on the episode and how many takes are unheard. Takes recorded
+meanwhile wake it at once, and each gets the ordinary turn. Leave it stopped only when the person
+had asked Mia to stop listening.
+
 A take asking for work gets the smallest reversible act that the thread already
 authorized. Exploring an idea does not authorize acting on it. Consent to one act does not
 carry over to the next one.
+
+### A take that names several threads and asks for the work
+
+Some takes run ten minutes, name several threads and ask for the work, with a message per
+part. Held twice: Episode 567 (`routing-261105/`) and Episode 44 (`routing-261116/`, and
+`practice-notes/one-take-one-overview-one-note-per-part-261116.md`). The person's words on
+why: "when I'm asking you to do what you did, it's harder for you to flatten and discard
+important elements."
+
+1. **Route before drafting.** One Jev `choice` per thread among the candidate episodes, the
+   factory, a new episode, and the circle already holding the conversation. Copy `ask.mjs`
+   from the latest `routing-*/`. Write your departures beside Jev's answers in `rulings.md`.
+2. **Return one overview** through the turn above: every part, its domain, and the act
+   planned for it. Correct your own earlier claims first.
+3. **Decompose the take with MiaCo** in the episode's `.pde/` before filing any issue
+   (`pde-vessel-ceremony`). The decomposition checks the overview: say where they differ.
+4. **One phone note per part, as it lands.** `reply` without a take id, a few spoken
+   sentences, a `--related` card for what it made. These notes skip the editor pass.
+5. **Record the run in the episode**: what happened, what the structure found that the
+   person had not said, and what the person credited to you that was theirs.
+
+The person's answer to the notes often arrives while they are still landing. It is a new
+take: give it its own overview, then its own notes.
 
 ## What the person says to your subagents and forks
 

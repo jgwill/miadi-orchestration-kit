@@ -4,9 +4,8 @@ Session capture for Miadi hosts, as a Claude Code plugin. Install it once on a h
 Claude Code session there is captured. Nobody edits `settings.json` by hand.
 jgwill/miadi-orchestration-kit#56.
 
-- **Capture.** Every event is written under `<root>/<session_id>/` exactly as
-  `/opt/binscripts/hooks/claude_hooks` writes it. The token counter, the `/token-usage` page
-  and the session observers keep working unchanged.
+- **Capture.** Every event is written under `<root>/<session_id>/`, the layout the token
+  counter, the `/token-usage` page and the session observers read.
 - **Binding line.** Every session start, end and rename appends one line to
   `<root>/data/terminal_bindings.jsonl` and to the session's own `_terminal_binding.jsonl`. The line holds the session id, the tmux
   `session:window.pane` and pane id, the agent's command line, its name and name history, and
@@ -16,11 +15,46 @@ jgwill/miadi-orchestration-kit#56.
   person on the wheel the local account acts for (`MIADI_ACCOUNT_PERSON`, else
   `~/.miadi/person.env`, jgwill/Miadi#887). tmux restore and `tide agents restore` read
   these lines to bring agents back.
+- **Images attached to a prompt** (0.1.50, layout 2 since 0.1.52). The prompt's hook input
+  holds its text only, and an image Guillaume attached from the iOS app or pasted on the
+  desktop reached the capture as base64 inside `_transcript_final.jsonl`, and only at the
+  turn's end. Each one is now written to `images/<message_uuid>/<NN>-<name>` in the session
+  folder, one folder per transcript line, with a line in `_claude_images.jsonl`: prompt id,
+  message uuid, the start of the prompt's text (`prompt_text`), how many of the person's lines
+  carry that prompt id (`prompt_lines`), position, media type, bytes, sha256, `kept_from` and
+  `read_from`. A reader joins an image to its prompt by id and text, because one id can sit on
+  many lines: a forked session's copied history carries one id on every copied prompt.
+  - An upload from the app or the web is kept from the original Claude Code saves in
+    `~/.claude/uploads/<session_id>/` while it exists, found through the `inlined_image_paths`
+    attachment and the attachments between it and the prompt's line. The transcript copy may
+    be downscaled for the model (the 14th of 14 photos on 2026-11-19: 357,156 bytes uploaded,
+    234,840 in the transcript). A pasted image has no original and is decoded from the
+    transcript, strictly: base64 the secret sanitizer changed in the archived copy is listed
+    with that reason, not written as broken bytes.
+  - An image on a slash command's expansion line is kept. Images inside tool results and
+    subagent lines are left out.
+  - UserPromptSubmit starts a detached capture that waits for the prompt's line, reading only
+    the bytes added each second. Every archive pass (Stop, SubagentStop, SessionEnd, the
+    SessionStart sweep) catches what it missed, so the sweep fills in earlier sessions. A
+    transcript not changed since the last pass starts no process (0.1.53): `.images.state`
+    takes the transcript's mtime from the start of each pass, and two builtin `-nt` tests
+    compare them. Reading the 38 MB transcript takes 2 s. Measured on gaia, 2026-11-19: the
+    first 0.1.52 sweep took 218 s with the archive, and the image check over 645 unchanged
+    sessions now costs no process.
+  - A folder written in layout 1 (`images/<prompt_id>/`, 0.1.50 and 0.1.51) is moved to
+    `images/v1/` with its index, never deleted, and captured again. A session started before
+    0.1.52 keeps its loaded hooks and may add layout 1 lines until it restarts. The reader
+    takes both.
+  - Needs `python3`. `tests/user-images.sh`, 33 checks. Found by an adversarial review of
+    0.1.50: originals skipped in 24 of 42 uploads, fork images overwritten, slash-command
+    images dropped, a 165 s sweep.
 - **Workspace clone guard** (0.1.13). A repo that `stc-workspaces.json` maps to a working
   directory is not written, committed or pushed from its second clone under the auto-clone
   root (`/workspace/repos` on gaia). `hooks/workspace_clone_guard.sh` refuses and names the
   working directory. It reads `$MIADI_SRC/config/stc-workspaces.json`, so a host without a
-  Miadi checkout gets the capture and no guard. jgwill/workspace#60.
+  Miadi checkout gets the capture and no guard. jgwill/workspace#60. Since 0.1.48 a mapped
+  folder counts as the working directory only when it is a git checkout: on eury `/src/Miadi`
+  is a folder of another repository, and the only jgwill/Miadi clone there was refused.
 - **Secret exposure alert** (0.1.29). The capture under `<root>/<session_id>/` was already
   redacted, but a credential printed in a tool's output reaches the model and Claude Code's
   own transcript before any hook runs, and Claude Code lets a hook replace only an MCP tool's
@@ -71,6 +105,8 @@ jgwill/miadi-orchestration-kit#56.
   `cd <repo> && grep -r … <dir>` from a shell whose folder is in the capture is allowed, and
   `cd <session folder>; cat _claude_…` is refused. A `cd` ends at a pipe, a background `&` or
   the `)` of its subshell, and one the guard cannot read falls back to the shell's folder.
+  Since 0.1.46 a Codex session's raw `_codex_*` and `last_codex_*` files are refused the same way,
+  and the Codex plugin carries this guard as the same text.
 - **tmux server guard** (0.1.36). A Bash command that ends the shared tmux server is refused:
   `tmux kill-server` and `tmux kill-session -a` without `-L` or `-S`, `pkill` or `killall` on
   tmux, `kill` of the server's pid, `systemctl stop` or `restart` of `tmux-server`. `TMUX_TMPDIR`
@@ -79,6 +115,11 @@ jgwill/miadi-orchestration-kit#56.
   `MIADI_TMUX_SERVER_GUARD=off` in the session's environment turns it off. Earned 2026-11-05, when
   a test reached the live server with `kill-server` and 69 running agents stopped.
   `tests/tmux-server-guard.sh`, 48 checks.
+- **Skill `codex-setup`** (0.1.47). The steps an agent in Claude Code runs to set up Codex on its
+  person's account so Codex sessions are observed too: the Codex version, the kit's Codex
+  marketplace and plugin, the terminal title, the hook review in `/hooks` that is the person's, the
+  proof, and the legacy hook cutover after it. Future ceremonies require Codex sessions
+  (Guillaume, 2026-11-14).
 - **Skill.** `session-continuity` carries T1's practice: the binding line, tmux save and
   restore, tide, and rebuilding what each pane held after a crash.
 
@@ -297,9 +338,8 @@ installed plugin is a copy of this folder, so it cannot reach the kit by a relat
 
 ## Which copy is canonical
 
-- `hooks/claude_hooks/` is canonical for Claude Code capture since version 0.1.0.
-  `/opt/binscripts/hooks/claude_hooks` stays a live copy for hosts and users that have not
-  switched. Change the plugin first, then carry the change there.
+- `hooks/claude_hooks/` is the only Claude Code capture. The hand-wired hooks it replaced are
+  deprecated (the kit's `AGENTS.md`).
 - `hooks/secret_capture_sanitizer.sh` and `hooks/git_command_validator.sh` are copies bundled
   from `/opt/binscripts/hooks/`. The plugin's copies are canonical for Claude capture.
   binscripts keeps its own for the other agents' suites until they join (A6,
@@ -312,6 +352,11 @@ installed plugin is a copy of this folder, so it cannot reach the kit by a relat
   work_completed, held_decisions, next_steps, team_fit from miadi-witness `team-fit.mjs`,
   disposition), commits only that record in the inventory's repository and pushes, then tells
   the person to type `/exit`. It never runs `/exit` itself.
+- `/inventory-exit-reason [reason]` (0.1.49): the same record for a session the person exits
+  before its work is done, with their reason in an `exit` block (`aborted`, `wrong_model`,
+  `wrong_setup`, `superseded` or `other`, their words verbatim, the models the session ran and
+  the line that restarts it) and `status: "aborted"`. Without a reason it asks for one. It lists
+  the session's uncommitted files in the record and commits none of them.
 - The session's inventory record is written when it ends (0.1.41). The SessionEnd hook's
   detached half runs miadi-witness `scripts/inventory.mjs write --session <id>`, no model call,
   from the installed `miadi-witness` plugin (a user install, or a project install whose folder

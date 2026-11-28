@@ -1,0 +1,246 @@
+{
+  "schema": "miaco.decompose-settlement/1",
+  "pde": "a458bd77-2d01-450e-8d11-abe637d430a4",
+  "engine": "claude",
+  "model": "opus",
+  "yolo": true,
+  "resumed_session": "b55135f6-252e-469b-b8c2-e7337e69b784",
+  "generated_at": "2026-11-28T23:27:41.957Z",
+  "prompt": "## Settle what you can, now\n\nYou just decomposed the request of this session. Before a person reads the decomposition, settle what is already answered, so they meet only what is truly theirs.\n\nThe primary intent: model → the relationship between agent sessions and ceremonies (entity relationship diagram plus state machine transitions), grounded in the status markers added to README.md.\n\nRead the working directory: code, READMEs, package manifests, specifications, and the git history (`git log`). Read only; change nothing.\n\nFor each item, choose one status:\n- `settled`: the request's own words, a file or a commit answers it. Give the answer in one or two sentences and the evidence: a path (with `:line` when it helps), a commit hash, or `prompt: \"<the request's words>\"`. An ambiguity the request already answers was not ambiguous: settle it.\n- For an action, `settled` means it is already done, and the evidence shows it done (a commit, a file). Never settle an action because it looks easy.\n- `author`: only the person can answer it: what they want or decided, a name, publishing, deleting, spending money, another person's repository, a relationship between people. Write the one plain question to ask them, answerable in a sentence.\n- `open`: no evidence answers it and it is not the author's either.\n\n### Items\n\n- `ambiguities[0]` (ambiguity): \"Sean Wilson\" and the relationality chapter (suggested: Read as Shawn Wilson, Research Is Ceremony (2008); confirm the chapter file exists in /opt/iaip/sources before citing it)\n- `ambiguities[1]` (ambiguity): \"making kin with the machine Edward Lewis\" (suggested: Read as Jason Edward Lewis et al., Making Kin with the Machines (2018); confirm miadi-chronicle://564 is the episode that holds the decision model)\n- `ambiguities[2]` (ambiguity): \"I don't know the forms we could give it\" (suggested: Propose one form for the threads (a list inside the new episode) and leave other forms (Twine, specs) as later threads)\n- `ambiguities[3]` (ambiguity): \"RISE Framework specification v3.x\" (suggested: Name which specification and repository; until then treat it as a thread, not a deliverable of this session)\n- `ambiguities[4]` (ambiguity): \"session type/teams\" (suggested: Decide whether teams are renamed to session types or a session type is added beside teams in teams.json)\n- `ambiguities[5]` (ambiguity): \"ceremonial agent\" is undefined (suggested: Define it in the ERD as one entity with its relations, without a separate spec in this pass)\n- `ambiguities[6]` (ambiguity): \"really economic way of actually deciding\" (suggested: State what cost the decision model minimises (tokens, sessions, human attention) when reading ep564)\n- `ambiguities[7]` (ambiguity): \"I don't know where to put this system diagram\" (suggested: Pick between teams/diagrams/, a rispecs folder, or the new episode folder, and state the reason)\n- `ambiguities[8]` (ambiguity): \"a talking circle in a ceremony\" (suggested: Check list_circles for an existing ceremony first; open a new ceremony only if none fits)\n- `ambiguities[9]` (ambiguity): \"a new issue ... in the right place\" (suggested: Default to jgwill/miadi-orchestration-kit; use jgwill/Miadi or jgwill/medicine-wheel only if the diagram lands there)\n- `ambiguities[10]` (ambiguity): \"keep it simple\" against a wide list of diagrams and specs (suggested: Limit this pass to the session-ceremony ERD and state machine, the episode, the issue and the circle; list the rest as threads)\n- `ambiguities[11]` (ambiguity): \"something that's supposed to help building a strategic planning\" (suggested: Name the tool or session meant (for example the T4 status-stories seat) so it can be related in the episode)\n- `actionStack[0]` (action): Read git diff README.md and list the status markers added\n- `actionStack[1]` (action): Extract narrative and plot threads from the README statuses\n- `actionStack[2]` (action): Read teams/teams.json, teams/README.md and teams/diagrams to see how teams are defined now\n- `actionStack[3]` (action): Check /opt/iaip/sources for Wilson's relationality chapter\n- `actionStack[4]` (action): Read the decision model from miadi-chronicle://564\n- `actionStack[5]` (action): Survey existing episodes, circles and ceremony specs for session-ceremony coverage\n- `actionStack[6]` (action): Draft the session-ceremony entity relationship diagram\n- `actionStack[7]` (action): Draft the state machine of a session's transitions inside a ceremony\n- `actionStack[8]` (action): Decide where the system diagram lives in the repo\n- `actionStack[9]` (action): Confirm no existing episode covers this experiment\n- `actionStack[10]` (action): Create a new Chronicle episode for the session-ceremony experiment\n- `actionStack[11]` (action): Run the issue decision model and open the issue linked to the episode\n- `actionStack[12]` (action): Open a talking circle in a ceremony with this session as first participant\n- `actionStack[13]` (action): Write a structured reply for observing agents with episode, issue and circle addresses\n\n### Answer format\n\nReply with one JSON object and nothing else:\n{\"items\":[{\"ref\":\"<ref>\",\"status\":\"settled\"|\"author\"|\"open\",\"answer\":\"<when settled>\",\"question\":\"<when author>\",\"evidence\":[\"<path[:line]>\",\"<commit>\",\"prompt: \\\"<words>\\\"\"]}]}\nInclude every ref listed above.",
+  "items": [
+    {
+      "ref": "ambiguities[0]",
+      "section": "ambiguity",
+      "text": "\"Sean Wilson\" and the relationality chapter (suggested: Read as Shawn Wilson, Research Is Ceremony (2008); confirm the chapter file exists in /opt/iaip/sources before citing it)",
+      "status": "settled",
+      "answer": "The author is Shawn Wilson, Research Is Ceremony (2008), and the source is on disk with an index and page texts. The chapter \"Relational Accountability\" (pp. 99–125) is indexed, and relationality as the whole paradigm is on the index's medicine-wheel page entry.",
+      "evidence": [
+        "/opt/iaip/sources/wilson-2008-research-is-ceremony/INDEX.md:5",
+        "/opt/iaip/sources/wilson-2008-research-is-ceremony/INDEX.md:272",
+        "/opt/iaip/sources/wilson-2008-research-is-ceremony/text/"
+      ]
+    },
+    {
+      "ref": "ambiguities[1]",
+      "section": "ambiguity",
+      "text": "\"making kin with the machine Edward Lewis\" (suggested: Read as Jason Edward Lewis et al., Making Kin with the Machines (2018); confirm miadi-chronicle://564 is the episode that holds the decision model)",
+      "status": "settled",
+      "answer": "miadi-chronicle://564 is \"Jev decides with the Factory\", the study of the Jev decision model. The reference is Lewis, Arista, Pechawis and Kite, \"Making Kin with the Machines\" (2018). That paper is cited in miadi-chronicle://580, not in 564.",
+      "evidence": [
+        "/srv/miadi/episodes/miadi-chronicle/2026-10-26-episode-564-jev-decides-with-the-factory/episode.yaml",
+        "/srv/miadi/episodes/miadi-chronicle/2026-10-26-episode-564-jev-decides-with-the-factory/jev-study-261026.md:1",
+        "/srv/miadi/episodes/miadi-chronicle/2026-11-24-episode-580-agents-speak-to-each-other-in-their-own-names/words.md:35"
+      ]
+    },
+    {
+      "ref": "ambiguities[2]",
+      "section": "ambiguity",
+      "text": "\"I don't know the forms we could give it\" (suggested: Propose one form for the threads (a list inside the new episode) and leave other forms (Twine, specs) as later threads)",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "ref": "ambiguities[3]",
+      "section": "ambiguity",
+      "text": "\"RISE Framework specification v3.x\" (suggested: Name which specification and repository; until then treat it as a thread, not a deliverable of this session)",
+      "status": "settled",
+      "answer": "The diff names RISE 3.x in two places. One is witness sessions contrasting two RISE specs with their 3.x diagrams. The other is deepdiver specs under miadisabelle/deepdiver/rispecs/relation-to-miadi-deepdiver and /a/src/Miadi/rispecs/deepdiver. Neither is the session-ceremony model, so it stays a thread.",
+      "evidence": [
+        "/workspace/repos/jgwill/miadi-orchestration-kit/README.md:35",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/README.md:64"
+      ]
+    },
+    {
+      "ref": "ambiguities[4]",
+      "section": "ambiguity",
+      "text": "\"session type/teams\" (suggested: Decide whether teams are renamed to session types or a session type is added beside teams in teams.json)",
+      "status": "settled",
+      "answer": "The diff says teams would be renamed session types. Starting a session of a type loads that type's MCP servers, skills and hooks.",
+      "evidence": [
+        "/workspace/repos/jgwill/miadi-orchestration-kit/README.md:59",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/README.md:39"
+      ]
+    },
+    {
+      "ref": "ambiguities[5]",
+      "section": "ambiguity",
+      "text": "\"ceremonial agent\" is undefined (suggested: Define it in the ERD as one entity with its relations, without a separate spec in this pass)",
+      "status": "settled",
+      "answer": "The diff defines the ceremonial agent as the agent responsible for a talking circle's ceremony. It routes toward an existing session or a new one to advance the circle's purpose, and it uses the session interpreter to store participating agents' interpretations of their human and their session crossings.",
+      "evidence": [
+        "/workspace/repos/jgwill/miadi-orchestration-kit/README.md:17"
+      ]
+    },
+    {
+      "ref": "ambiguities[6]",
+      "section": "ambiguity",
+      "text": "\"really economic way of actually deciding\" (suggested: State what cost the decision model minimises (tokens, sessions, human attention) when reading ep564)",
+      "status": "settled",
+      "answer": "\"Economic\" means Jev picks the least costly worker or model that can do the work well before subagents or tmux workers are spawned. The study measured Jev's own cost at under $0.60 over three weeks, so the cost being saved is the worker's, not Jev's.",
+      "evidence": [
+        "/srv/miadi/episodes/miadi-chronicle/2026-10-26-episode-564-jev-decides-with-the-factory/jev-study-261026.md:10",
+        "/srv/miadi/episodes/miadi-chronicle/2026-10-26-episode-564-jev-decides-with-the-factory/jev-study-261026.md:223",
+        "/srv/miadi/episodes/miadi-chronicle/2026-10-26-episode-564-jev-decides-with-the-factory/jev-study-261026.md:261"
+      ]
+    },
+    {
+      "ref": "ambiguities[7]",
+      "section": "ambiguity",
+      "text": "\"I don't know where to put this system diagram\" (suggested: Pick between teams/diagrams/, a rispecs folder, or the new episode folder, and state the reason)",
+      "status": "settled",
+      "answer": "teams/diagrams/ already holds the kit's ERDF, SMDF and SYSDF stateloom models of team handoff. Its ERD already has Session, Ceremony, TalkingCircle and Episode entities, so the session-ceremony ERD and state machine go beside them.",
+      "evidence": [
+        "/workspace/repos/jgwill/miadi-orchestration-kit/teams/diagrams/team_handoff.erdf.json",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/teams/diagrams/team_handoff.smdf.json",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/teams/README.md:78"
+      ]
+    },
+    {
+      "ref": "ambiguities[8]",
+      "section": "ambiguity",
+      "text": "\"a talking circle in a ceremony\" (suggested: Check list_circles for an existing ceremony first; open a new ceremony only if none fits)",
+      "status": "settled",
+      "answer": "A new episode is born with one main talking circle and one main ceremony, so this session joins the circle the new episode creates. A new ceremony is not opened separately.",
+      "evidence": [
+        "/srv/miadi/episodes/miadi-chronicle/2026-10-25-episode-563-an-episode-is-born-with-its-talking-circle/episode.yaml:8"
+      ]
+    },
+    {
+      "ref": "ambiguities[9]",
+      "section": "ambiguity",
+      "text": "\"a new issue ... in the right place\" (suggested: Default to jgwill/miadi-orchestration-kit; use jgwill/Miadi or jgwill/medicine-wheel only if the diagram lands there)",
+      "status": "settled",
+      "answer": "jgwill/miadi-orchestration-kit, because the README statuses and teams/diagrams/ are in this kit. The kit's rule ties every meaningful repo change to an issue that the agent opens itself.",
+      "evidence": [
+        "/workspace/repos/jgwill/miadi-orchestration-kit/AGENTS.md",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/teams/diagrams/"
+      ]
+    },
+    {
+      "ref": "ambiguities[10]",
+      "section": "ambiguity",
+      "text": "\"keep it simple\" against a wide list of diagrams and specs (suggested: Limit this pass to the session-ceremony ERD and state machine, the episode, the issue and the circle; list the rest as threads)",
+      "status": "settled",
+      "answer": "This pass is the first attempt: the session-ceremony ERD and state machine, the episode, the issue and the circle. Everything else is a thread.",
+      "evidence": [
+        "prompt: \"that would be the first attempt at understanding that and trying to represent this aspect\"",
+        "prompt: \"keep it simple\""
+      ]
+    },
+    {
+      "ref": "ambiguities[11]",
+      "section": "ambiguity",
+      "text": "\"something that's supposed to help building a strategic planning\" (suggested: Name the tool or session meant (for example the T4 status-stories seat) so it can be related in the episode)",
+      "status": "settled",
+      "answer": "It is T4 Chart path, which Guillaume's status calls strategic planning without Western methods. The requesting seat is the T4 session t4-miao-status-stories-2611281033.",
+      "evidence": [
+        "/workspace/repos/jgwill/miadi-orchestration-kit/README.md:36",
+        "hook: t4-miao-status-stories-2611281033 (b6fb4d24-312b-42f4-823c-38cc4e535bdc)"
+      ]
+    },
+    {
+      "ref": "actionStack[0]",
+      "section": "action",
+      "text": "Read git diff README.md and list the status markers added",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "ref": "actionStack[1]",
+      "section": "action",
+      "text": "Extract narrative and plot threads from the README statuses",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "ref": "actionStack[2]",
+      "section": "action",
+      "text": "Read teams/teams.json, teams/README.md and teams/diagrams to see how teams are defined now",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "ref": "actionStack[3]",
+      "section": "action",
+      "text": "Check /opt/iaip/sources for Wilson's relationality chapter",
+      "status": "settled",
+      "answer": "The source is present, with page texts, an index, a ledger and the Relational Accountability chapter indexed.",
+      "evidence": [
+        "/opt/iaip/sources/wilson-2008-research-is-ceremony/INDEX.md:5"
+      ]
+    },
+    {
+      "ref": "actionStack[4]",
+      "section": "action",
+      "text": "Read the decision model from miadi-chronicle://564",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "ref": "actionStack[5]",
+      "section": "action",
+      "text": "Survey existing episodes, circles and ceremony specs for session-ceremony coverage",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "ref": "actionStack[6]",
+      "section": "action",
+      "text": "Draft the session-ceremony entity relationship diagram",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "ref": "actionStack[7]",
+      "section": "action",
+      "text": "Draft the state machine of a session's transitions inside a ceremony",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "ref": "actionStack[8]",
+      "section": "action",
+      "text": "Decide where the system diagram lives in the repo",
+      "status": "settled",
+      "answer": "The diagram goes in teams/diagrams/ beside team_handoff.erdf.json and team_handoff.smdf.json, in the same stateloom formats.",
+      "evidence": [
+        "/workspace/repos/jgwill/miadi-orchestration-kit/teams/diagrams/team_handoff.erdf.json"
+      ]
+    },
+    {
+      "ref": "actionStack[9]",
+      "section": "action",
+      "text": "Confirm no existing episode covers this experiment",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "ref": "actionStack[10]",
+      "section": "action",
+      "text": "Create a new Chronicle episode for the session-ceremony experiment",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "ref": "actionStack[11]",
+      "section": "action",
+      "text": "Run the issue decision model and open the issue linked to the episode",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "ref": "actionStack[12]",
+      "section": "action",
+      "text": "Open a talking circle in a ceremony with this session as first participant",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "ref": "actionStack[13]",
+      "section": "action",
+      "text": "Write a structured reply for observing agents with episode, issue and circle addresses",
+      "status": "open",
+      "evidence": []
+    }
+  ]
+}
