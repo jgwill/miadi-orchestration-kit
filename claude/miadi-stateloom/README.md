@@ -2,8 +2,33 @@
 
 A Claude Code plugin that gives a session the **stateloom** design loom — its MCP server and
 the skills that use it — in one install, instead of skills installed one by one and an MCP
-server registered by hand. Canonical source: jgwill/smcraft. Specs: `rispecs/80-erdf-format.spec.md`,
-`81-sqdf-format.spec.md`, `82-sysdf-system.spec.md`, `83-stage-and-marks.spec.md` there.
+server registered by hand. Canonical source: jgwill/smcraft. Specs: `rispecs/70-smdf-format.spec.md`,
+`80-erdf-format.spec.md`, `81-sqdf-format.spec.md`, `82-sysdf-system.spec.md`,
+`83-stage-and-marks.spec.md`, `84-talking-on-the-canvas.spec.md` there.
+
+## Where this plugin sits
+
+Stateloom is the drawing loom of the Miadi Factory. A session with this plugin draws a
+system as linked documents and checks them against each other:
+
+| Kind | File | Skill here |
+|---|---|---|
+| state machine | `.smdf.json` | `stateloom-design` |
+| entity-relationship diagram | `.erdf.json` | `stateloom-erd` |
+| sequence (a usage scenario) | `.sqdf.json` | `stateloom-sequence` |
+| system (the drawings as one) | `.sysdf.json` | `stateloom-system` |
+| decision model | `.dmdf.json` | none yet: proposed on jgwill/smcraft#33, not released |
+
+- **RISE 2.3.0** asks a new specification to come with its drawings, listed by one
+  `<topic>.sysdf.json`. This plugin is how a session makes them. RISE 3.0 (jgwill/llms-txt#48)
+  binds the prose and the system, and the loom's part is jgwill/smcraft#35.
+- **The capability a system draws** is named in the repository's `.miadi/capabilities.jsonl`
+  (`systems`, a `rise://…sysdf.json@<commit>`), and `mw-repomap capabilities map --design`
+  follows it to the drawings. How to write that file: the `repository-capabilities` skill of
+  `miadi-operator-desk`. jgwill/smcraft's own file lists the packages behind this plugin's
+  MCP server, `miadi-capability://jgwill/smcraft/package/@miadi/stateloom-mcp` among them.
+- **The whole picture**, with the packages, the hub and the canvas: jgwill/smcraft
+  `README.md` § *Where the loom sits*, and <https://docs.smcraft.jgwill.com/llms.txt>.
 
 ## What is here
 
@@ -77,9 +102,9 @@ configured and unreachable is said in the tool result, never silently skipped.
 ## The stage: showing the work, hearing the pointing
 
 The stage tools (`show_step`, `write_tour`, `play_tour`, `stage_control`, `read_marks`,
-`await_marks`, `answer_mark`, `add_mark`, `what_is_on_screen`) arrive with
-`@miadi/stateloom-mcp` **0.4.0**. Until the pin above moves to it (after it is published), a host
-that has jgwill/smcraft checked out gets them now:
+`await_marks`, `answer_mark`, `add_mark`, `what_is_on_screen`) arrived with
+`@miadi/stateloom-mcp` **0.4.0**, and the plugin pins 0.4.1. A host that has jgwill/smcraft
+checked out can run its own build instead, for tools not yet released:
 
 ```bash
 export STATELOOM_MCP=/workspace/repos/jgwill/smcraft/mcp   # built: (cd mcp && npm ci && npm run build)
