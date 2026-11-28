@@ -148,7 +148,7 @@
       "level": "after an episode",
       "criteria": {
         "desired_outcome": "Video and media of what the agents' teams created: the move from where the work started to where it is now, and what the next team can do with it (William, review fcb78dc0).",
-        "makes": "The miadi-deepdiver plugin: Deep Diver notebooks built from Miadi reviews and screenwalk videos, their answered questions, infographics, video overviews, mind maps and reports kept under a manifest, and their landing in episodes with a beat for the writers.",
+        "makes": "The miadi-deepdiver plugin: Deep Diver notebooks built from Miadi reviews and screenwalk videos, their answered questions, infographics, video overviews, mind maps and reports kept under a manifest, and their landing in episodes with a beat for the writers. The miadi-film plugin's assistant editor, which prepares an episode's editing room (bins, takes, the room sheet, stringouts) and never makes the editor's cuts.",
         "boundary": "Works after an episode, on its media. App code in jgwill/Miadi that shows the media to people is T8's."
       },
       "human_lead": "William",
