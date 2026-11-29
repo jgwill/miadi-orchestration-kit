@@ -13,7 +13,7 @@ script, a remembered alias, a remembered folder and a hand-made tmux name. jgwil
 ```bash
 F="node ${CLAUDE_PLUGIN_ROOT}/scripts/miadi-fork.mjs"   # or $MIADI_ORCHESTRATION_KIT_ROOT/claude/miadi-session-observability/scripts/miadi-fork.mjs
 $F ask  <session> "<question>"                  # headless branch, no tools, no MCP; prints the answer
-$F open <session> --topic "<words>" [--episode <N>] [--team <Tn>] [--name <tmux name>] [--remote-control] [--prompt-file <brief>] [--add-plugin miadi-witness]... [--dry-run]
+$F open <session> --topic "<words>" [--episode <N>] [--team <Tn>] [--name <tmux name>] [--remote-control] [--add-plugin miadi-witness]... [--dry-run]
 $F open <branch-id> --same                       # talk to a branch an `ask` made
 $F list [<session>]
 ```
@@ -31,8 +31,11 @@ the parent's binding line in `$CLAUDE_SESSIONDATA_ROOT/data/terminal_bindings.js
 - **Never takes the parent's first prompt.** A seat brought back after a reboot was started with a
   prompt that restarts its waits ("Wait in the background until the next email arrives…"). Copied,
   it made the branch a second watcher of the parent's mailbox (found 2026-11-19 forking the mail
-  seat). The branch gets its own first prompt with `--prompt-file`: who opened it, its task, and
-  what stays the parent's.
+  seat). The branch gets its own first prompt, typed once the session is at its input (tmux
+  `send-keys -l`, then `Enter`, then check the transcript holds it): who opened it, its task, and
+  what stays the parent's. Never on the launch line: a prompt there stays in the session's command
+  line and every restore sends it again (`--prompt-file` did this from 0.1.54 to 0.1.56; the
+  calendar fork of 2026-11-19 got its brief again on 11-20, twice, and on 11-24).
 - **Takes a team.** `--team <Tn>` (an id from `teams/teams.json`) sets `@miadi-team` and the
   record's team. Without it the branch keeps the parent's team, or none.
 - **Takes the name the person gives.** Guillaume names a handle by team, then the parent's tmux

@@ -79,12 +79,15 @@ test("a prompt the parent was started with is not copied into the branch", () =>
   assert.deepEqual(parentFlags(["claude", "--mcp-config", "/a.json", "/b.json", "--verbose"]), ["--mcp-config", "/a.json", "/b.json", "--verbose"]);
 });
 
-test("open takes a team and a first prompt of its own", () => {
-  const plan = planOpen(parent, { topic: "closing", id: "cccccccc-0000-4000-8000-000000000003", date: new Date(2026, 9, 8), team: "T2", prompt: "You are a branch. Do not watch the mailbox." });
+test("open takes a team, and never puts a first prompt on the launch line", () => {
+  const plan = planOpen(parent, { topic: "closing", id: "cccccccc-0000-4000-8000-000000000003", date: new Date(2026, 9, 8), team: "T2" });
   assert.equal(plan.team, "T2");
   assert.ok(plan.commands.some((c) => c.join(" ") === "tmux set-option -t ep140-261008-fork-01-closing @miadi-team T2"));
-  assert.match(plan.launch, / -n ep140-261008-fork-01-closing 'You are a branch\. Do not watch the mailbox\.'$/);
+  assert.match(plan.launch, / -n ep140-261008-fork-01-closing$/);
   assert.throws(() => planOpen(parent, { topic: "x", team: "two" }), /team/);
+  // a prompt on the launch line is kept in the session's command line and re-sent at every restore
+  // (the calendar fork of 2026-11-19 received its brief again on 11-20, twice, and on 11-24)
+  assert.throws(() => planOpen(parent, { topic: "x", prompt: "You are a branch." }), /restore/);
 });
 
 test("open takes the tmux name it is given, and Remote Control under that name", () => {
