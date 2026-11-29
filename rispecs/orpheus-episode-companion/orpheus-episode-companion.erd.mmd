@@ -1,0 +1,81 @@
+erDiagram
+    Person ||--o{ Take : "records"
+    Device ||--o{ Take : "captures"
+    Episode ||--o{ Take : "holds in captures/"
+    Take ||--o{ Transcript : "is transcribed as"
+    Take ||--o{ VoiceReading : "is heard as"
+    Person ||--o{ RegisterPlan : "is measured into"
+    Take ||--o{ RegisterPlan : "measures"
+    Composition ||--o{ RegisterPlan : "is arranged around"
+    Composition }o--o{ Take : "attaches"
+    Composition }o--o{ Episode : "is woven into"
+    Person ||--o{ ConsentEntry : "grants or refuses"
+    ConsentEntry }o--o{ Take : "covers"
+    NarrativeRoot ||--o{ Companion : "gives identity to"
+    Companion ||--o{ Reply : "writes"
+    Take ||--o{ Reply : "is answered by"
+    Episode ||--o{ Reply : "keeps"
+    Person {
+        string name PK
+    }
+    Device {
+        string id PK
+        phone_or_desk_or_speaker role
+        string host "ilex, eury, gaia"
+    }
+    Episode {
+        int number PK
+        string vessel "folder under MIADI_CHRONICLE_ROOT"
+    }
+    Take {
+        string tlid PK
+        audio_or_video_or_midi_or_movement kind
+        string sha256
+        string person FK
+        string device FK
+        string episode FK "set by the association ceremony"
+    }
+    Transcript {
+        string path PK
+        string take FK
+        string language
+        string sha256
+    }
+    VoiceReading {
+        string id PK
+        string take FK
+        decimal f0_hz
+        string note
+        int cents
+    }
+    RegisterPlan {
+        string id PK
+        string person FK
+        string measured_on FK
+        string composition FK
+        string void_band "low and high note"
+    }
+    Composition {
+        string ref PK "portable ref, e.g. aureon/op-021"
+        string key_signature
+        int tempo
+    }
+    ConsentEntry {
+        string id PK
+        string person FK
+        string act
+        boolean granted
+    }
+    NarrativeRoot {
+        string path PK
+    }
+    Companion {
+        string name PK
+        string root FK
+    }
+    Reply {
+        string id PK
+        string take FK
+        string companion FK
+        string episode FK
+    }

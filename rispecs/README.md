@@ -44,6 +44,7 @@ Open the folder's `README.md` first. A folder holding a single file is read from
 | [`model-routing-orchestration/`](./model-routing-orchestration/) | OpenClaw model-routing study: model tiers, routing policy, fallback behaviour | #15 |
 | [`openclaw-runtime-patterns/`](./openclaw-runtime-patterns/) | OpenClaw runtime abstraction, durable workflows, CLAW/gaia topology, model-swap survival, session isolation | #15 |
 | [`orchestration-plugin-recommender/`](./orchestration-plugin-recommender/) | A helper that asks an LLM which Copilot plugin directories to load for a work context | — |
+| [`orpheus-episode-companion/`](./orpheus-episode-companion/) | A musical companion in a Chronicle episode: the mia-episode-companion loop with the atelier's method (#44) on the @miadi/ava8 packages, identity from jgwill/orpheus, three context sets and an ERD (proposal, 2026-11-29) | #44 |
 | [`pde-loop-closure-orchestration/`](./pde-loop-closure-orchestration/) | How agents, plugins and launch scripts consume miaco's PDE provenance instrument (proposed draft) | #35 |
 | [`permission-scoping-orchestration/`](./permission-scoping-orchestration/) | Least-authority boundaries, capability amplification checkpoints, human review gates for OpenClaw-style runtimes | #15 |
 | [`security-remediation-orchestration/`](./security-remediation-orchestration/) | Security-hardening work that starts in a live issue folder, extracts reusable patterns, and exports them as Miadi waves | jgwill/Miadi#263 |

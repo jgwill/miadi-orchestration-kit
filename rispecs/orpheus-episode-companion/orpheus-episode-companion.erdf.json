@@ -1,0 +1,371 @@
+{
+  "settings": {
+    "namespace": "jgwill.miadi-orchestration-kit",
+    "name": "OrpheusEpisodeCompanion",
+    "description": "What the Orpheus episode companion holds and relates: a person's takes in an episode, what is heard in them, the register left empty for their voice, the composition, consent, and the companion's reply.",
+    "notes": "Drawn 2026-11-29 as a proposal (RISE 2.3.0), from Guillaume's input in 00-input-verbatim.md. Take, Transcript and the capture manifest follow @miadi/capture and @miadi/episode-capture. VoiceReading follows @miadi/ava8-measure and @miadi/songbird. RegisterPlan and ConsentEntry follow @miadi/ava8-atelier. Reply follows the mia-episode-companion plugin. Nothing here is built."
+  },
+  "entities": [
+    {
+      "name": "Person",
+      "description": "Who sings, plays or speaks. Named on the host, never guessed.",
+      "attributes": [
+        {
+          "name": "name",
+          "type": "string",
+          "key": "pk"
+        }
+      ]
+    },
+    {
+      "name": "Device",
+      "description": "A machine on the land or at the desk: an Android phone in Termux, eury, gaia.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "role",
+          "type": "phone|desk|speaker"
+        },
+        {
+          "name": "host",
+          "type": "string",
+          "description": "ilex, eury, gaia"
+        }
+      ]
+    },
+    {
+      "name": "Episode",
+      "description": "A Chronicle episode vessel.",
+      "attributes": [
+        {
+          "name": "number",
+          "type": "int",
+          "key": "pk"
+        },
+        {
+          "name": "vessel",
+          "type": "string",
+          "description": "folder under MIADI_CHRONICLE_ROOT"
+        }
+      ]
+    },
+    {
+      "name": "Take",
+      "description": "One capture, durable on disk before it belongs to anything (@miadi/capture).",
+      "attributes": [
+        {
+          "name": "tlid",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "kind",
+          "type": "audio|video|midi|movement"
+        },
+        {
+          "name": "sha256",
+          "type": "string"
+        },
+        {
+          "name": "person",
+          "type": "string",
+          "references": "Person"
+        },
+        {
+          "name": "device",
+          "type": "string",
+          "references": "Device"
+        },
+        {
+          "name": "episode",
+          "type": "string",
+          "references": "Episode",
+          "nullable": true,
+          "description": "set by the association ceremony"
+        }
+      ]
+    },
+    {
+      "name": "Transcript",
+      "description": "A transcription output beside the take, checked by bytes and SHA-256.",
+      "attributes": [
+        {
+          "name": "path",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "take",
+          "type": "string",
+          "references": "Take"
+        },
+        {
+          "name": "language",
+          "type": "string"
+        },
+        {
+          "name": "sha256",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "VoiceReading",
+      "description": "What was heard: f0 over PCM, the note it folds to, the intonation.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "take",
+          "type": "string",
+          "references": "Take"
+        },
+        {
+          "name": "f0_hz",
+          "type": "decimal"
+        },
+        {
+          "name": "note",
+          "type": "string"
+        },
+        {
+          "name": "cents",
+          "type": "int"
+        }
+      ]
+    },
+    {
+      "name": "RegisterPlan",
+      "description": "The band left empty for the person's voice, measured on their newest take (@miadi/ava8-atelier).",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "person",
+          "type": "string",
+          "references": "Person"
+        },
+        {
+          "name": "measured_on",
+          "type": "string",
+          "references": "Take"
+        },
+        {
+          "name": "composition",
+          "type": "string",
+          "references": "Composition"
+        },
+        {
+          "name": "void_band",
+          "type": "string",
+          "description": "low and high note"
+        }
+      ]
+    },
+    {
+      "name": "Composition",
+      "description": "The songwriting layer: key, tempo, sections, attached takes (@miadi/musical-composition).",
+      "attributes": [
+        {
+          "name": "ref",
+          "type": "string",
+          "key": "pk",
+          "description": "portable ref, e.g. aureon/op-021"
+        },
+        {
+          "name": "key_signature",
+          "type": "string"
+        },
+        {
+          "name": "tempo",
+          "type": "int"
+        }
+      ]
+    },
+    {
+      "name": "ConsentEntry",
+      "description": "An append-only line of what the person granted or refused: transcribe, clone a voice, publish, let a file travel.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "person",
+          "type": "string",
+          "references": "Person"
+        },
+        {
+          "name": "act",
+          "type": "string"
+        },
+        {
+          "name": "granted",
+          "type": "boolean"
+        }
+      ]
+    },
+    {
+      "name": "NarrativeRoot",
+      "description": "A persona's memory record in jgwill/orpheus memories/agents/ (branch copilot/explore-mythological-orpheus).",
+      "attributes": [
+        {
+          "name": "path",
+          "type": "string",
+          "key": "pk"
+        }
+      ]
+    },
+    {
+      "name": "Companion",
+      "description": "The seat that listens and answers: Mia, JamAI, Miette.",
+      "attributes": [
+        {
+          "name": "name",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "root",
+          "type": "string",
+          "references": "NarrativeRoot"
+        }
+      ]
+    },
+    {
+      "name": "Reply",
+      "description": "The companion's answer to a take, revised after the developmental editor read it.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "take",
+          "type": "string",
+          "references": "Take"
+        },
+        {
+          "name": "companion",
+          "type": "string",
+          "references": "Companion"
+        },
+        {
+          "name": "episode",
+          "type": "string",
+          "references": "Episode"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "from": "Person",
+      "to": "Take",
+      "cardinality": "1:N",
+      "label": "records"
+    },
+    {
+      "from": "Device",
+      "to": "Take",
+      "cardinality": "1:N",
+      "label": "captures"
+    },
+    {
+      "from": "Episode",
+      "to": "Take",
+      "cardinality": "1:N",
+      "label": "holds in captures/"
+    },
+    {
+      "from": "Take",
+      "to": "Transcript",
+      "cardinality": "1:N",
+      "label": "is transcribed as"
+    },
+    {
+      "from": "Take",
+      "to": "VoiceReading",
+      "cardinality": "1:N",
+      "label": "is heard as"
+    },
+    {
+      "from": "Person",
+      "to": "RegisterPlan",
+      "cardinality": "1:N",
+      "label": "is measured into"
+    },
+    {
+      "from": "Take",
+      "to": "RegisterPlan",
+      "cardinality": "1:N",
+      "label": "measures"
+    },
+    {
+      "from": "Composition",
+      "to": "RegisterPlan",
+      "cardinality": "1:N",
+      "label": "is arranged around"
+    },
+    {
+      "from": "Composition",
+      "to": "Take",
+      "cardinality": "N:M",
+      "label": "attaches"
+    },
+    {
+      "from": "Composition",
+      "to": "Episode",
+      "cardinality": "N:M",
+      "label": "is woven into"
+    },
+    {
+      "from": "Person",
+      "to": "ConsentEntry",
+      "cardinality": "1:N",
+      "label": "grants or refuses"
+    },
+    {
+      "from": "ConsentEntry",
+      "to": "Take",
+      "cardinality": "N:M",
+      "label": "covers"
+    },
+    {
+      "from": "NarrativeRoot",
+      "to": "Companion",
+      "cardinality": "1:N",
+      "label": "gives identity to"
+    },
+    {
+      "from": "Companion",
+      "to": "Reply",
+      "cardinality": "1:N",
+      "label": "writes"
+    },
+    {
+      "from": "Take",
+      "to": "Reply",
+      "cardinality": "1:N",
+      "label": "is answered by"
+    },
+    {
+      "from": "Episode",
+      "to": "Reply",
+      "cardinality": "1:N",
+      "label": "keeps"
+    }
+  ]
+}

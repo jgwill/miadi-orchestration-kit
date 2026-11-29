@@ -1,0 +1,13 @@
+{
+  "settings": {
+    "namespace": "jgwill.miadi-orchestration-kit",
+    "name": "OrpheusEpisodeCompanion",
+    "description": "The system of drawings of the Orpheus episode companion. Its specification is SPEC.md beside it."
+  },
+  "members": [
+    {
+      "path": "orpheus-episode-companion.erdf.json"
+    }
+  ],
+  "actors": []
+}
