@@ -22,10 +22,17 @@ text with `mw-repomap capabilities --help`. The tool decides when they disagree.
 | what each of an owner's repositories is: lifecycle, purpose, relations | `<owner>/<owner>/.miadi/repository-mapping/` in the owner's hub clone | `mw-repomap init`, `observe`, `move` |
 | which agent sessions worked in which repository | the witness team's session inventory, joined by `@miadi/relational-git-repository-mapper` (`miadi-repomap`) | T1, the inventory keeper |
 
-As of 2026-11-28 the jgwill hub clone (`/workspace/repos/jgwill/jgwill`, Guillaume's GitHub
-profile repository) holds no `repository-mapping/` folder. Creating it is Guillaume's word,
-not a session's. Until then `miadi-repomap` reads every jgwill repository as "no mapping
-yet" and still lists its sessions and its capabilities.
+The jgwill meta hub is `/workspace/repos/jgwill/jgwill/.miadi/repository-mapping/` (jgwill/jgwill@7332781,
+2026-11-28): the 207 public jgwill repositories, every row `pending`. `miadi-repomap` reads it
+when `MIADI_REPOSITORY_MAPPING_HUB` names the clone (exported in `/opt/binscripts/etc/bash_env_common`
+on hosts that have it). jgwill/jgwill is public, so private repositories have no rows there;
+where they will live is jgwill/medicine-wheel#186. Until then `miadi-repomap` reads a private
+repository such as jgwill/Miadi as "no mapping yet" and still lists its sessions.
+
+To add or revise a repository's row: edit `repositories.jsonl` there (purpose at most 55 words,
+`statedBy` your id), `mw-repomap observe <clone> --dir /workspace/repos/jgwill/jgwill --write`
+for its git reading, `mw-repomap move <owner/name> <event> --by <who>` for its lifecycle, then
+`mw-repomap validate /workspace/repos/jgwill/jgwill --local` (0 errors) before committing the folder.
 
 ## Arriving in a repository
 
@@ -37,7 +44,7 @@ yet" and still lists its sessions and its capabilities.
 
 1. **Commit first.** The scan reads the commit (`HEAD`, or `--ref`) from git objects, never the working tree. A skill or a package that is not committed is not seen.
 2. `mw-repomap capabilities scan <clone> --check`. Exit 1 means the file is behind the code. Then `--write`.
-3. **Read what it found before stating anything.** Packages come only from the root `package.json` `workspaces` or from `pnpm-workspace.yaml`. A repository whose packages sit in folders with neither file shows its skills and no package. jgwill/smcraft was in that case. Declaring the folders in a root `pnpm-workspace.yaml` fixed it, since no build there uses pnpm. That is a change to the repository: say so in its own commit, and check first that the repository's builds ignore the file.
+3. **Read what it found before stating anything.** Packages come only from the root `package.json` `workspaces` or from `pnpm-workspace.yaml`. A repository whose packages sit in folders with neither file shows its skills and no package. jgwill/smcraft was in that case. Declaring the folders in a root `pnpm-workspace.yaml` worked around it, since no build there uses pnpm; a declaration that belongs to the capability file is jgwill/medicine-wheel#185. That is a change to the repository: say so in its own commit, and check first that the repository's builds ignore the file.
 4. **`needs-resolution` with no statement** means the file's own description is over 55 words. State one: `mw-repomap capabilities state skill/<name> "<at most 55 words>" --by <who>`. A statement signed by anyone but the scan stays through every rescan.
 5. **What only a person or an agent says**, never the scan:
    - `--stage <specified|prototype|implementation|released|retired>` with `--stage-grounding` (`npm:<package>@<version>`, a commit, `owner/repo#n`)
