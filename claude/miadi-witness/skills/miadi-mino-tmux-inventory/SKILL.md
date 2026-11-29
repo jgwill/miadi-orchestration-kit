@@ -186,6 +186,68 @@ What it holds goes into the record. A package it left unreleased is for the seat
 
 Earned 2026-10-07. William: *"I want to exit even thought it feels that agent was not done … you could steer him to complete what is relevant then when he's done, you inventory and exit"*. `miadi-factory-vocabulary-modularization` had named its next step on 10-07 at 03:34: update its packet once D14 was answered. William answered D12–D17 at 15:29 in another session. The seat steered at 15:31, the session answered DONE with `b74d2471` at 15:34, and it was closed. Minutes later, for `asterion-miadi-circle-threads`, William said *"I just dont know what to send that agent"*. The answer was the same: the steps the layers session had handed it (A50, A51), and nothing that waited on Q8.
 
+### Step 7: Free a host by inventory and exit (since 2026-11-29)
+
+When a person asks to free a host by closing the sessions of an account, except the ones they name:
+
+1. **Survey.** Start from `tide agents list`. Leave out this seat's own session, the sessions the person named, and every
+   tmux session that holds no agent (a server, a draft, a shell). For each agent, read:
+   - busy or idle (`esc to interrupt` in the pane's last lines)
+   - what is typed in its input box
+   - the time of its last human input and of its last reply, from its transcript
+   - the resident memory of its pane's process tree
+2. **Only a clear session gets the prompt.** It is idle, its input box is empty, and its last reply comes after its
+   last human input.
+3. **Address the agent's own pane by its id** (`tmux display -p -t <session>:<w>.<p> '#{pane_id}'`), never
+   `=<session>:`. That target is whichever pane is active, and in a session with two panes it can be a bash prompt.
+   On 2026-11-29 a prompt sent that way reached bash, which refused it with a syntax error.
+4. **Let the session write its own record.** It knows what it lived. A session started before its plugin carried
+   `/inventory-exit` answers "No commands match". Send it a prompt instead, signed with this seat and the person's
+   word. The prompt says:
+   - read `claude/miadi-session-observability/commands/inventory-exit.md` whole and do it, with `CLAUDE_PLUGIN_ROOT`
+     and its session id given
+   - write what the session got and what a session that resumes it would need
+   - start no other work
+   - end with `Type /exit.`
+5. **Exit only after the record is verified.** All of these hold first:
+   - the reply ends with `Type /exit.`
+   - nobody typed after the prompt
+   - `<id>.json` parses and has a `mission`
+   - its commit is on `origin/main` of the inventory's repository
+
+   Then type `/exit` into the agent's pane, wait for its `session.end` line in the binding lines, and remove the
+   shell. When another pane of the tmux session runs a server, remove only the agent's pane.
+6. **Run batches of four or five.** Every record commits and pushes to one repository, and the host is short of
+   memory.
+7. **Report one line per session:** its full tmux name, its mission in one sentence, the proposed ending, and how
+   many decisions it holds.
+
+Earned 2026-11-29 on eury. 45 GB of the host's memory had gone to swap, and the factory's build was killed while
+compiling. In the `mia` account, 21 agent sessions had been idle for between 1 and 21 days, and they held 4.7 GB
+between them.
+
+## Why a session is inventoried before it exits
+
+Guillaume, 2026-11-29, the day those sessions were closed:
+
+> When we exit a session after doing an inventory, it's a way in indigenous science to respect a session that we
+> got. So we want to know what we got from that session, and it's possible that we might want to resurrect her
+> spirit, what we experimented in there. And it needs to be ready, and basically our prototype for inventory of a
+> session and exiting is meant for that.
+
+> there's the concept of resurrection, because obviously any of these sessions is potentially we're potentially going
+> to be able to resurrect them, which really fits the Orpheus narrative of bringing Eurydice into being.
+
+So a record answers two questions, and it is not finished until it answers both:
+
+- **What did we get from this session?** `mission`, and `work_completed` with its commits.
+- **What would it need to come back?** `held_decisions` and `next_steps`, written for the session that resumes it.
+  A record that lists only what was done cannot be returned to.
+
+An exited session is not gone. Its transcript stays, and its id is kept in the record and in the binding lines.
+`~/workspace/.mino/bin/session-door <id> --open` resumes it in a tmux session of its own name, with its launch
+alias. The record tells the returning session what it held.
+
 ## Why This Matters
 
 - **Sessions don't disappear**: their work lives in the inventory
