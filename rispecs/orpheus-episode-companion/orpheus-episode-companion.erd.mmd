@@ -20,7 +20,7 @@ erDiagram
     }
     Device {
         string id PK
-        phone_or_desk_or_speaker role
+        phone_desk_speaker role
         string host "ilex, eury, gaia"
     }
     Episode {
@@ -29,7 +29,7 @@ erDiagram
     }
     Take {
         string tlid PK
-        audio_or_video_or_midi_or_movement kind
+        audio_video_midi_movement kind
         string sha256
         string person FK
         string device FK

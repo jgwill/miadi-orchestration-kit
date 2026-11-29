@@ -9,7 +9,8 @@ erDiagram
     ModelOutput ||--|| Interpretation : "becomes"
     MovementFrame ||--o{ Interpretation : "grounds"
     Interpretation ||--o{ MusicalAction : "is turned into"
-    MusicalAgent ||--o{ MusicalAction : "decides"
+    MusicalAgent ||--o{ Mapping : "owns and replaces"
+    Mapping ||--o{ MusicalAction : "decides"
     Composition ||--o{ MusicalAction : "is played by"
     Performer ||--o{ ConsentEntry : "grants or refuses"
     ConsentEntry }o--o{ TrainedModel : "covers"
@@ -33,9 +34,10 @@ erDiagram
         decimal held_ratio
     }
     TrainedModel {
-        string project PK "path of the .wekproj"
+        string id PK
         string performer FK
-        int input_count "9"
+        knn_dtw_wekinator_tfjs_python_agent provider
+        reflex_phrase_composition tier
         string[] output_labels
         datetime trained_at
     }
@@ -47,10 +49,13 @@ erDiagram
         float[] targets
     }
     ModelOutput {
-        decimal t PK "seconds since the listener started"
+        string id PK
         string model FK
-        float[] values
+        reflex_phrase_composition tier
+        string label
+        json outputs
         datetime at
+        boolean late "came back after its tier's budget"
     }
     Interpretation {
         int sequence PK
@@ -62,13 +67,18 @@ erDiagram
     MusicalAgent {
         string name PK
     }
+    Mapping {
+        int version PK
+        string owner FK
+        string note
+    }
     MusicalAction {
         string id PK
         string interpretation FK
-        string agent FK
+        string mapping FK
         string composition FK
         string kind
-        json parameters
+        once_start_release phase
         int latency_ms "from frame to action"
     }
     Composition {

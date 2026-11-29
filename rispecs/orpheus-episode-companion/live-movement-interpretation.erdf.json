@@ -3,7 +3,7 @@
     "namespace": "jgwill.miadi-orchestration-kit",
     "name": "LiveMovementInterpretation",
     "description": "The interpretation layer of the Orpheus episode companion: movement frames go to a model trained on the person's gestures, its answers are joined to the movement they answered, and the musical agent turns each interpretation into a musical action while the body is still moving.",
-    "notes": "Drawn 2026-11-29 (RISE 2.3.0). MovementFrame, ModelOutput and Interpretation follow @miadi/movement-conductor: frame.ts, and interpret.ts added on jgwill/Miadi branch claude/orpheus-companion-specs-g7tg4b. TrainedModel is a Wekinator project (inputs /wek/inputs :6448, outputs /wek/outputs :12000). TrainingExample, MusicalAction and MusicalAgent are proposed, not built."
+    "notes": "Drawn 2026-11-29 (RISE 2.3.0). MovementFrame, ModelOutput and Interpretation follow @miadi/movement-conductor: frame.ts, and interpret.ts added on jgwill/Miadi branch claude/orpheus-companion-specs-g7tg4b. TrainedModel names its provider (built-in kNN or DTW in @miadi/movement-interpretation, Wekinator over OSC, TensorFlow.js, Python, an agent) and its tier. Mapping and MusicalAction follow MappingEngine in @miadi/movement-interpretation. TrainingExample and the trained-model record are proposed."
   },
   "entities": [
     {
@@ -85,13 +85,12 @@
     },
     {
       "name": "TrainedModel",
-      "description": "A Wekinator project trained on the performer's gestures. The output names are the person's.",
+      "description": "A provider taught the performer's gestures: built-in kNN or DTW, a Wekinator project, a TensorFlow.js or Python model. The output and gesture names are the person's.",
       "attributes": [
         {
-          "name": "project",
+          "name": "id",
           "type": "string",
-          "key": "pk",
-          "description": "path of the .wekproj"
+          "key": "pk"
         },
         {
           "name": "performer",
@@ -99,9 +98,12 @@
           "references": "Performer"
         },
         {
-          "name": "input_count",
-          "type": "int",
-          "description": "9"
+          "name": "provider",
+          "type": "knn|dtw|wekinator|tfjs|python|agent"
+        },
+        {
+          "name": "tier",
+          "type": "reflex|phrase|composition"
         },
         {
           "name": "output_labels",
@@ -145,13 +147,12 @@
     },
     {
       "name": "ModelOutput",
-      "description": "One answer of the model on /wek/outputs, with its wire truth.",
+      "description": "One reading of a trained model: a label, named outputs, a confidence (Reading in @miadi/movement-interpretation, ModelOutput on /wek/outputs).",
       "attributes": [
         {
-          "name": "t",
-          "type": "decimal",
-          "key": "pk",
-          "description": "seconds since the listener started"
+          "name": "id",
+          "type": "string",
+          "key": "pk"
         },
         {
           "name": "model",
@@ -159,12 +160,27 @@
           "references": "TrainedModel"
         },
         {
-          "name": "values",
-          "type": "float[]"
+          "name": "tier",
+          "type": "reflex|phrase|composition"
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "outputs",
+          "type": "json",
+          "nullable": true
         },
         {
           "name": "at",
           "type": "datetime"
+        },
+        {
+          "name": "late",
+          "type": "boolean",
+          "description": "came back after its tier's budget"
         }
       ]
     },
@@ -211,6 +227,27 @@
       ]
     },
     {
+      "name": "Mapping",
+      "description": "A version of the rules from readings to actions, with its owner (MappingEngine).",
+      "attributes": [
+        {
+          "name": "version",
+          "type": "int",
+          "key": "pk"
+        },
+        {
+          "name": "owner",
+          "type": "string",
+          "references": "MusicalAgent"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "nullable": true
+        }
+      ]
+    },
+    {
       "name": "MusicalAction",
       "description": "What the music does now: strike, sustain, open a section, shift the register, change tempo.",
       "attributes": [
@@ -225,9 +262,9 @@
           "references": "Interpretation"
         },
         {
-          "name": "agent",
+          "name": "mapping",
           "type": "string",
-          "references": "MusicalAgent"
+          "references": "Mapping"
         },
         {
           "name": "composition",
@@ -239,8 +276,8 @@
           "type": "string"
         },
         {
-          "name": "parameters",
-          "type": "json"
+          "name": "phase",
+          "type": "once|start|release"
         },
         {
           "name": "latency_ms",
@@ -348,6 +385,12 @@
     },
     {
       "from": "MusicalAgent",
+      "to": "Mapping",
+      "cardinality": "1:N",
+      "label": "owns and replaces"
+    },
+    {
+      "from": "Mapping",
       "to": "MusicalAction",
       "cardinality": "1:N",
       "label": "decides"
