@@ -75,4 +75,5 @@ the watch, the render shell). The stridence figures the PR names as unverified s
 | Q4 | Which persona speaks the reply on a music take: Mia, JamAI, or both in turn | Guillaume and Jerry |
 
 The context sets to start a session on this work are in [`03-context-sets.md`](./03-context-sets.md).
+The live interpretation of movement is specified in [`04-live-movement-interpretation.spec.md`](./04-live-movement-interpretation.spec.md).
 The land side, phones on a LAN, is specified in jgwill/eury `rispecs/lan-capture-companion/`.

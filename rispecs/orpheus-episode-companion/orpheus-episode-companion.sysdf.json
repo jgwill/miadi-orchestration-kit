@@ -6,7 +6,12 @@
   },
   "members": [
     {
-      "path": "orpheus-episode-companion.erdf.json"
+      "path": "orpheus-episode-companion.erdf.json",
+      "notes": "the data the companion holds"
+    },
+    {
+      "path": "live-movement-interpretation.erdf.json",
+      "notes": "the live interpretation layer: movement to a trained model to a musical action, on the fly"
     }
   ],
   "actors": []

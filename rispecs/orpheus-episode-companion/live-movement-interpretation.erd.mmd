@@ -1,0 +1,82 @@
+erDiagram
+    Performer ||--o{ MovementSender : "carries"
+    MovementSender ||--o{ MovementFrame : "sends"
+    MovementSender ||--o{ MovementScore : "records"
+    MovementScore ||--o{ TrainingExample : "is cut into"
+    TrainedModel ||--o{ TrainingExample : "is trained on"
+    Performer ||--o{ TrainedModel : "is learned by"
+    TrainedModel ||--o{ ModelOutput : "answers with"
+    ModelOutput ||--|| Interpretation : "becomes"
+    MovementFrame ||--o{ Interpretation : "grounds"
+    Interpretation ||--o{ MusicalAction : "is turned into"
+    MusicalAgent ||--o{ MusicalAction : "decides"
+    Composition ||--o{ MusicalAction : "is played by"
+    Performer ||--o{ ConsentEntry : "grants or refuses"
+    ConsentEntry }o--o{ TrainedModel : "covers"
+    Performer {
+        string name PK
+    }
+    MovementSender {
+        string id PK
+        string performer FK
+        string backing "FrameBacking: linear acceleration, calibrated gyro, attitude"
+    }
+    MovementFrame {
+        datetime at PK
+        string sender FK
+        float[9] values
+        boolean held "repeats its predecessor: the transport, not the body"
+    }
+    MovementScore {
+        string tlid PK
+        string sender FK
+        decimal held_ratio
+    }
+    TrainedModel {
+        string project PK "path of the .wekproj"
+        string performer FK
+        int input_count "9"
+        string[] output_labels
+        datetime trained_at
+    }
+    TrainingExample {
+        string id PK
+        string model FK
+        string score FK
+        string span "start and end in the score's own t"
+        float[] targets
+    }
+    ModelOutput {
+        decimal t PK "seconds since the listener started"
+        string model FK
+        float[] values
+        datetime at
+    }
+    Interpretation {
+        int sequence PK
+        string output FK
+        string frame FK
+        int frame_age_ms
+        boolean stale
+    }
+    MusicalAgent {
+        string name PK
+    }
+    MusicalAction {
+        string id PK
+        string interpretation FK
+        string agent FK
+        string composition FK
+        string kind
+        json parameters
+        int latency_ms "from frame to action"
+    }
+    Composition {
+        string ref PK
+    }
+    ConsentEntry {
+        string id PK
+        string performer FK
+        string act
+        boolean granted
+    }
