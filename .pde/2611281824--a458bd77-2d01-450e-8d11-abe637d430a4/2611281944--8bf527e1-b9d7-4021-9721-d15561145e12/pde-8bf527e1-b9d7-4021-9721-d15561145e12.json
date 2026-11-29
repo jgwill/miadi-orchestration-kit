@@ -1,0 +1,480 @@
+{
+  "id": "8bf527e1-b9d7-4021-9721-d15561145e12",
+  "timestamp": "2026-11-29T00:44:05.987Z",
+  "engine": "claude",
+  "model": "opus",
+  "prompt": "Do a little bit of research to give suggestion basically for potential next steps with a little bit more details so we are capable of actually comprehending where we are going with all these elements and I think that because we are in the orchestration kit, we will not want to commit to me and carefully keep track of the commit ID so that we can give that reference to other agents in the future because it contains an important moment in time. When I’m actually asking for you to think about how we could resolve these questions so instead of coming to me with questions, you’ll try to see if you can find out some obvious resolutions of them with a minimal amount of thinking or research or using whatever tools you have to. I’m not saying that they could be resolved without us actually participating, but if we had to advance to a certain directions you should provide a recommendation of for the potential resolution not just asking questions. Please base your resolution obviously are on potential patterns that actually your supported and could give us our good results as well as you know, we are trying to do our best and we are experiencing and clearly we want our relationship between a session and a ceremony, so whatever we will have to do you know we need to have a representation of what could be each of the steps in each of the potential repository which capability we need and what could happen in terms of scenario that we could have. You’re also talking about the potential scenario drawing of find that very interesting so I want us to to push this out further so it might need a new issue in the right place so we could follow up on that and obviously should propose maybe some place where we could draft some specifications about that.\n",
+  "result": {
+    "primary": {
+      "action": "recommend",
+      "target": "a resolution for each open question about the session-ceremony relationship, with next steps detailed enough to show where the work goes, instead of returning questions",
+      "urgency": "session",
+      "confidence": 0.8
+    },
+    "secondary": [
+      {
+        "action": "research",
+        "target": "supported patterns for relating sessions to ceremonies, from existing episodes, staging folders, kit diagrams and specs, kept to a small amount",
+        "implicit": false,
+        "dependency": null,
+        "confidence": 0.75
+      },
+      {
+        "action": "commit",
+        "target": "README.md status revision alone in jgwill/miadi-orchestration-kit",
+        "implicit": false,
+        "dependency": null,
+        "confidence": 0.65
+      },
+      {
+        "action": "record",
+        "target": "the README commit ID as a reference to an important moment in time for other agents",
+        "implicit": false,
+        "dependency": "commit README.md status revision",
+        "confidence": 0.8
+      },
+      {
+        "action": "resolve",
+        "target": "the open questions with recommended resolutions based on observed patterns, while leaving room for the people involved to take part",
+        "implicit": false,
+        "dependency": "research supported patterns",
+        "confidence": 0.8
+      },
+      {
+        "action": "map",
+        "target": "each step of the session-ceremony relationship to the repository that carries it and the capability it needs",
+        "implicit": false,
+        "dependency": "research supported patterns",
+        "confidence": 0.75
+      },
+      {
+        "action": "draw",
+        "target": "scenarios of a session in a ceremony (joining, working, crossing sessions, leaving)",
+        "implicit": false,
+        "dependency": "map each step to repository and capability",
+        "confidence": 0.7
+      },
+      {
+        "action": "open",
+        "target": "a follow-up GitHub issue in the right repository for the scenario drawing",
+        "implicit": true,
+        "dependency": "draw scenarios",
+        "confidence": 0.65
+      },
+      {
+        "action": "propose",
+        "target": "a place to draft the session-ceremony specifications",
+        "implicit": false,
+        "dependency": "map each step to repository and capability",
+        "confidence": 0.7
+      },
+      {
+        "action": "keep off",
+        "target": "files held by the other session in this repository (STC.md, STCISSUE.md, plugin.json)",
+        "implicit": true,
+        "dependency": null,
+        "confidence": 0.6
+      }
+    ],
+    "context": {
+      "files_needed": [
+        "/workspace/repos/jgwill/miadi-orchestration-kit/README.md",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/.pde/2611281824--a458bd77-2d01-450e-8d11-abe637d430a4/",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/.miadi/capabilities.jsonl",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/teams/diagrams/team_handoff.erdf.json",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/teams/diagrams/team_handoff.smdf.json",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/teams/diagrams/desk_leaves_development.sqdf.json",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/teams/teams.json",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/rispecs/",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/AGENTS.md",
+        "/srv/miadi/episodes/miadi-chronicle/2026-10-25-episode-563-an-episode-is-born-with-its-talking-circle/episode.yaml",
+        "/srv/miadi/episodes/miadi-chronicle/2026-10-21-episode-561-marking-a-live-session-is-a-ceremony",
+        "/srv/miadi/episodes/miadi-chronicle/_staging_for_new_episodes/side-sessions-in-a-ceremony-261112/AGENTS.md",
+        "/srv/miadi/episodes/miadi-chronicle/2026-10-26-episode-564-jev-decides-with-the-factory/jev-study-261026.md",
+        "/opt/iaip/sources/wilson-2008-research-is-ceremony/INDEX.md",
+        "jgwill/Miadi app/api/ceremony/[id]/diary/route.ts",
+        "jgwill/Miadi packages/hooks-core/src",
+        "jgwill/medicine-wheel rispecs (ceremony-protocol, community-review)"
+      ],
+      "tools_required": [
+        "git",
+        "Bash",
+        "gh",
+        "structural-issue-authoring skill and issue-decision.mjs",
+        "Miadi Factory MCP (list_circles, get_circle, search)",
+        "stateloom diagram formats (ERDF, SMDF, SQDF)"
+      ],
+      "assumptions": [
+        "The README.md status revision marks an important moment worth a commit ID",
+        "Most open questions have an obvious resolution findable with little research",
+        "Some resolutions still need people to take part, so a recommendation is not a decision",
+        "Supported patterns already exist in the factory's episodes, diagrams and specs",
+        "Several repositories each carry part of the session-ceremony relationship",
+        "Scenario drawing was proposed earlier in this session and is worth its own follow-up",
+        "A right place exists for the follow-up issue and for the specification draft",
+        "\"we will not want to commit to me\": Commit README.md and keep its commit ID, because the same sentence asks to give that ID to other agents as a reference to this moment. README.md is still uncommitted against 5686d70. Its diff is also kept in Episode 583 as readme-status-notes-261128.diff. (settled from prompt: \"carefully keep track of the commit ID so that we can give that reference to other agents in the future because it contains an important moment in time\", git status: M README.md, /srv/miadi/episodes/miadi-chronicle/2026-11-28-episode-583-sessions-take-their-place-in-a-ceremony/readme-status-notes-261128.diff)",
+        "\"these questions\": The questions are Q1 to Q5 in Episode 583's script. They cover team versus session type, the ceremonial agent's identity, a person's word before a new session, when a participation is written, and where the specification goes. (settled from /srv/miadi/episodes/miadi-chronicle/2026-11-28-episode-583-sessions-take-their-place-in-a-ceremony/script.md:36, /srv/miadi/episodes/miadi-chronicle/2026-11-28-episode-583-sessions-take-their-place-in-a-ceremony/script.md:40)",
+        "\"a little bit of research\": Research is kept minimal and may use any tool available, starting from local evidence. Web search is not excluded. (settled from prompt: \"with a minimal amount of thinking or research or using whatever tools you have to\")",
+        "\"potential patterns that actually your supported\": The supported patterns are the ones already measured. They are the kit ERD's Ceremony N:M Session, the PDE-in-circle rispec that binds a record to a ceremony, an episode born with its circle (miadi-chronicle://563), and Jev's routing practice (miadi-chronicle://564). (settled from jgwill/miadi-orchestration-kit#170 (F5 to F8), /workspace/repos/jgwill/miadi-orchestration-kit/teams/diagrams/team_handoff.erdf.json, jgwill/Miadi rispecs/pde/07-pde-ceremony-in-circle.rispec.md, /srv/miadi/episodes/miadi-chronicle/2026-10-25-episode-563-an-episode-is-born-with-its-talking-circle/episode.yaml:8)",
+        "\"each of the potential repository\": Three repositories are involved. jgwill/Miadi holds the ceremony and circle doors and the episode sessions route, the kit holds session types (teams.json, teams/diagrams), and the chronicle episodes repository holds Episode 583's drawings. (settled from jgwill/miadi-orchestration-kit#170 (F5, F6, Related))",
+        "\"the potential scenario drawing\": Scenarios are SQDF sequence diagrams in Episode 583's diagrams/ folder. Two are already started there: a-person-names-a-session and the-ceremonial-agent-routes-a-turn. (settled from /srv/miadi/episodes/miadi-chronicle/2026-11-28-episode-583-sessions-take-their-place-in-a-ceremony/diagrams/a-person-names-a-session.sqdf.json, /srv/miadi/episodes/miadi-chronicle/2026-11-28-episode-583-sessions-take-their-place-in-a-ceremony/diagrams/the-ceremonial-agent-routes-a-turn.sqdf.json)",
+        "\"a new issue in the right place\": The issue goes in jgwill/miadi-orchestration-kit, where jgwill/miadi-orchestration-kit#170 already tracks Episode 583's drawings. The decision model chooses between updating #170 and opening a new issue. (settled from jgwill/miadi-orchestration-kit#170, /etc/claude-code/skills/structural-issue-authoring/decision-model/issue-decision.mjs)",
+        "\"some place where we could draft some specifications\": The proposal on record is jgwill/Miadi rispecs for the ceremony doors, beside rispecs/pde/07-pde-ceremony-in-circle.rispec.md, and this kit for session types. Episode 583's circle confirms it. (settled from jgwill/miadi-orchestration-kit#170 (Desired State), /srv/miadi/episodes/miadi-chronicle/2026-11-28-episode-583-sessions-take-their-place-in-a-ceremony/script.md:40)"
+      ]
+    },
+    "outputs": {
+      "artifacts": [
+        "Recommended resolutions for each open question, each with its evidence",
+        "Step-by-repository capability map for the session-ceremony relationship",
+        "Scenario drawings (sequence diagrams) of a session in a ceremony"
+      ],
+      "updates": [
+        "README.md (committed alone)"
+      ],
+      "communications": [
+        "Commit of README.md with its ID recorded for other agents",
+        "Follow-up GitHub issue for scenario drawing",
+        "Proposal of a location for the session-ceremony specification drafts"
+      ]
+    },
+    "directions": {
+      "east": [
+        {
+          "text": "Advances parent: the session-ceremony model, by adding steps, capabilities per repository and scenarios to the ERD and state machine",
+          "confidence": 0.8,
+          "implicit": false
+        },
+        {
+          "text": "Advances parent: drafting specifications, by naming where they are drafted",
+          "confidence": 0.7,
+          "implicit": false
+        },
+        {
+          "text": "Diverges from parent: commits the README as a moment-in-time anchor, which the parent did not ask",
+          "confidence": 0.7,
+          "implicit": false
+        },
+        {
+          "text": "Diverges from parent: replaces returned questions with recommended resolutions",
+          "confidence": 0.8,
+          "implicit": false
+        },
+        {
+          "text": "Diverges from parent: a separate follow-up issue for scenario drawing beside the parent's episode issue",
+          "confidence": 0.6,
+          "implicit": true
+        }
+      ],
+      "south": [
+        {
+          "text": "Research supported patterns in episodes 561, 563, 564, the side-sessions staging folder and the kit diagrams",
+          "confidence": 0.75,
+          "implicit": true
+        },
+        {
+          "text": "List capabilities per repository from .miadi/capabilities.jsonl and the teams diagrams",
+          "confidence": 0.7,
+          "implicit": true
+        }
+      ],
+      "west": [
+        {
+          "text": "Back each recommendation with an observed pattern and its evidence",
+          "confidence": 0.8,
+          "implicit": false
+        },
+        {
+          "text": "Keep the commit to README.md only, away from the other session's files",
+          "confidence": 0.65,
+          "implicit": true
+        },
+        {
+          "text": "Choose the specification location and the issue repository by where the work lands",
+          "confidence": 0.7,
+          "implicit": false
+        }
+      ],
+      "north": [
+        {
+          "text": "Commit README.md and record its commit ID",
+          "confidence": 0.65,
+          "implicit": false
+        },
+        {
+          "text": "Deliver the recommendations, the capability map and the scenario drawings",
+          "confidence": 0.75,
+          "implicit": false
+        },
+        {
+          "text": "Open the follow-up issue and reference the commit ID in it",
+          "confidence": 0.65,
+          "implicit": false
+        }
+      ]
+    },
+    "actionStack": [
+      {
+        "text": "Read the parent settlement and the README status diff",
+        "direction": "east",
+        "dependency": null,
+        "completed": false
+      },
+      {
+        "text": "Commit README.md alone and record its commit ID",
+        "direction": "north",
+        "dependency": "Read the parent settlement and the README status diff",
+        "completed": false
+      },
+      {
+        "text": "Research supported patterns for relating sessions to ceremonies in existing episodes, staging folders and specs",
+        "direction": "south",
+        "dependency": "Read the parent settlement and the README status diff",
+        "completed": false
+      },
+      {
+        "text": "Read .miadi/capabilities.jsonl and teams/diagrams to list capabilities per repository",
+        "direction": "south",
+        "dependency": null,
+        "completed": false
+      },
+      {
+        "text": "Draft a recommended resolution for each open question",
+        "direction": "south",
+        "dependency": "Research supported patterns for relating sessions to ceremonies in existing episodes, staging folders and specs",
+        "completed": false
+      },
+      {
+        "text": "Check each recommendation against an observed pattern and its evidence",
+        "direction": "west",
+        "dependency": "Draft a recommended resolution for each open question",
+        "completed": false
+      },
+      {
+        "text": "Map each step of the session-ceremony relationship to its repository and the capability it needs",
+        "direction": "north",
+        "dependency": "Read .miadi/capabilities.jsonl and teams/diagrams to list capabilities per repository",
+        "completed": false
+      },
+      {
+        "text": "Draw scenarios of a session joining, working in and leaving a ceremony",
+        "direction": "north",
+        "dependency": "Map each step of the session-ceremony relationship to its repository and the capability it needs",
+        "completed": false
+      },
+      {
+        "text": "Propose a place to draft the session-ceremony specifications",
+        "direction": "west",
+        "dependency": "Map each step of the session-ceremony relationship to its repository and the capability it needs",
+        "completed": true,
+        "evidence": [
+          "jgwill/miadi-orchestration-kit#170 (Desired State)",
+          "/srv/miadi/episodes/miadi-chronicle/2026-11-28-episode-583-sessions-take-their-place-in-a-ceremony/script.md:40"
+        ]
+      },
+      {
+        "text": "Run the issue decision model and open the follow-up issue for scenario drawing",
+        "direction": "north",
+        "dependency": "Draw scenarios of a session joining, working in and leaving a ceremony",
+        "completed": false
+      },
+      {
+        "text": "Reference the README commit ID in the issue and the episode for other agents",
+        "direction": "north",
+        "dependency": "Run the issue decision model and open the follow-up issue for scenario drawing",
+        "completed": false
+      }
+    ],
+    "ambiguities": []
+  },
+  "options": {
+    "extractImplicit": true,
+    "mapDependencies": true
+  },
+  "folder_name": "2611281944--8bf527e1-b9d7-4021-9721-d15561145e12",
+  "pde_dir": "/workspace/repos/jgwill/miadi-orchestration-kit/.pde/2611281824--a458bd77-2d01-450e-8d11-abe637d430a4/2611281944--8bf527e1-b9d7-4021-9721-d15561145e12",
+  "parent_pde_id": "a458bd77-2d01-450e-8d11-abe637d430a4",
+  "child_kind": "follow-up",
+  "settlement": {
+    "runs": [
+      "settlements/261128194752.json"
+    ],
+    "settled_at": "2026-11-29T00:47:52.751Z",
+    "counts": {
+      "settled": 9,
+      "author": 0,
+      "open": 10
+    },
+    "items": [
+      {
+        "ref": "ambiguities[0]",
+        "section": "ambiguity",
+        "text": "\"we will not want to commit to me\" (suggested: Read as a transcription of \"we will want to commit it\", since the same sentence asks to keep the commit ID; commit README.md alone)",
+        "status": "settled",
+        "answer": "Commit README.md and keep its commit ID, because the same sentence asks to give that ID to other agents as a reference to this moment. README.md is still uncommitted against 5686d70. Its diff is also kept in Episode 583 as readme-status-notes-261128.diff.",
+        "evidence": [
+          "prompt: \"carefully keep track of the commit ID so that we can give that reference to other agents in the future because it contains an important moment in time\"",
+          "git status: M README.md",
+          "/srv/miadi/episodes/miadi-chronicle/2026-11-28-episode-583-sessions-take-their-place-in-a-ceremony/readme-status-notes-261128.diff"
+        ]
+      },
+      {
+        "ref": "ambiguities[1]",
+        "section": "ambiguity",
+        "text": "\"these questions\" (suggested: Take the parent's open items and the questions written in the README statuses)",
+        "status": "settled",
+        "answer": "The questions are Q1 to Q5 in Episode 583's script. They cover team versus session type, the ceremonial agent's identity, a person's word before a new session, when a participation is written, and where the specification goes.",
+        "evidence": [
+          "/srv/miadi/episodes/miadi-chronicle/2026-11-28-episode-583-sessions-take-their-place-in-a-ceremony/script.md:36",
+          "/srv/miadi/episodes/miadi-chronicle/2026-11-28-episode-583-sessions-take-their-place-in-a-ceremony/script.md:40"
+        ]
+      },
+      {
+        "ref": "ambiguities[2]",
+        "section": "ambiguity",
+        "text": "\"a little bit of research\" (suggested: Limit it to local evidence: kit files, chronicle episodes, staging folders, Wilson's indexed source; no web search)",
+        "status": "settled",
+        "answer": "Research is kept minimal and may use any tool available, starting from local evidence. Web search is not excluded.",
+        "evidence": [
+          "prompt: \"with a minimal amount of thinking or research or using whatever tools you have to\""
+        ]
+      },
+      {
+        "ref": "ambiguities[3]",
+        "section": "ambiguity",
+        "text": "\"potential patterns that actually your supported\" (suggested: Read as patterns already observed in factory artifacts or in the cited sources, each named with its path)",
+        "status": "settled",
+        "answer": "The supported patterns are the ones already measured. They are the kit ERD's Ceremony N:M Session, the PDE-in-circle rispec that binds a record to a ceremony, an episode born with its circle (miadi-chronicle://563), and Jev's routing practice (miadi-chronicle://564).",
+        "evidence": [
+          "jgwill/miadi-orchestration-kit#170 (F5 to F8)",
+          "/workspace/repos/jgwill/miadi-orchestration-kit/teams/diagrams/team_handoff.erdf.json",
+          "jgwill/Miadi rispecs/pde/07-pde-ceremony-in-circle.rispec.md",
+          "/srv/miadi/episodes/miadi-chronicle/2026-10-25-episode-563-an-episode-is-born-with-its-talking-circle/episode.yaml:8"
+        ]
+      },
+      {
+        "ref": "ambiguities[4]",
+        "section": "ambiguity",
+        "text": "\"each of the potential repository\" (suggested: Use the repositories the evidence names: jgwill/miadi-orchestration-kit, jgwill/Miadi, jgwill/medicine-wheel, the chronicle episodes repository)",
+        "status": "settled",
+        "answer": "Three repositories are involved. jgwill/Miadi holds the ceremony and circle doors and the episode sessions route, the kit holds session types (teams.json, teams/diagrams), and the chronicle episodes repository holds Episode 583's drawings.",
+        "evidence": [
+          "jgwill/miadi-orchestration-kit#170 (F5, F6, Related)"
+        ]
+      },
+      {
+        "ref": "ambiguities[5]",
+        "section": "ambiguity",
+        "text": "\"the potential scenario drawing\" (suggested: Draw scenarios as SQDF sequence diagrams beside teams/diagrams/desk_leaves_*.sqdf.json)",
+        "status": "settled",
+        "answer": "Scenarios are SQDF sequence diagrams in Episode 583's diagrams/ folder. Two are already started there: a-person-names-a-session and the-ceremonial-agent-routes-a-turn.",
+        "evidence": [
+          "/srv/miadi/episodes/miadi-chronicle/2026-11-28-episode-583-sessions-take-their-place-in-a-ceremony/diagrams/a-person-names-a-session.sqdf.json",
+          "/srv/miadi/episodes/miadi-chronicle/2026-11-28-episode-583-sessions-take-their-place-in-a-ceremony/diagrams/the-ceremonial-agent-routes-a-turn.sqdf.json"
+        ]
+      },
+      {
+        "ref": "ambiguities[6]",
+        "section": "ambiguity",
+        "text": "\"a new issue in the right place\" (suggested: Default to jgwill/miadi-orchestration-kit, where the diagrams land, unless the decision model answers update_existing)",
+        "status": "settled",
+        "answer": "The issue goes in jgwill/miadi-orchestration-kit, where jgwill/miadi-orchestration-kit#170 already tracks Episode 583's drawings. The decision model chooses between updating #170 and opening a new issue.",
+        "evidence": [
+          "jgwill/miadi-orchestration-kit#170",
+          "/etc/claude-code/skills/structural-issue-authoring/decision-model/issue-decision.mjs"
+        ]
+      },
+      {
+        "ref": "ambiguities[7]",
+        "section": "ambiguity",
+        "text": "\"some place where we could draft some specifications\" (suggested: Choose between the kit's rispecs/ and /a/src/Miadi/rispecs by which repository implements the ceremony doors)",
+        "status": "settled",
+        "answer": "The proposal on record is jgwill/Miadi rispecs for the ceremony doors, beside rispecs/pde/07-pde-ceremony-in-circle.rispec.md, and this kit for session types. Episode 583's circle confirms it.",
+        "evidence": [
+          "jgwill/miadi-orchestration-kit#170 (Desired State)",
+          "/srv/miadi/episodes/miadi-chronicle/2026-11-28-episode-583-sessions-take-their-place-in-a-ceremony/script.md:40"
+        ]
+      },
+      {
+        "ref": "actionStack[0]",
+        "section": "action",
+        "text": "Read the parent settlement and the README status diff",
+        "status": "open",
+        "evidence": []
+      },
+      {
+        "ref": "actionStack[1]",
+        "section": "action",
+        "text": "Commit README.md alone and record its commit ID",
+        "status": "open",
+        "evidence": []
+      },
+      {
+        "ref": "actionStack[2]",
+        "section": "action",
+        "text": "Research supported patterns for relating sessions to ceremonies in existing episodes, staging folders and specs",
+        "status": "open",
+        "evidence": []
+      },
+      {
+        "ref": "actionStack[3]",
+        "section": "action",
+        "text": "Read .miadi/capabilities.jsonl and teams/diagrams to list capabilities per repository",
+        "status": "open",
+        "evidence": []
+      },
+      {
+        "ref": "actionStack[4]",
+        "section": "action",
+        "text": "Draft a recommended resolution for each open question",
+        "status": "open",
+        "evidence": []
+      },
+      {
+        "ref": "actionStack[5]",
+        "section": "action",
+        "text": "Check each recommendation against an observed pattern and its evidence",
+        "status": "open",
+        "evidence": []
+      },
+      {
+        "ref": "actionStack[6]",
+        "section": "action",
+        "text": "Map each step of the session-ceremony relationship to its repository and the capability it needs",
+        "status": "open",
+        "evidence": []
+      },
+      {
+        "ref": "actionStack[7]",
+        "section": "action",
+        "text": "Draw scenarios of a session joining, working in and leaving a ceremony",
+        "status": "open",
+        "evidence": []
+      },
+      {
+        "ref": "actionStack[8]",
+        "section": "action",
+        "text": "Propose a place to draft the session-ceremony specifications",
+        "status": "settled",
+        "answer": "The proposal is written in jgwill/miadi-orchestration-kit#170: jgwill/Miadi for the doors and this kit for session types. Episode 583's circle confirms it as Q5.",
+        "evidence": [
+          "jgwill/miadi-orchestration-kit#170 (Desired State)",
+          "/srv/miadi/episodes/miadi-chronicle/2026-11-28-episode-583-sessions-take-their-place-in-a-ceremony/script.md:40"
+        ]
+      },
+      {
+        "ref": "actionStack[9]",
+        "section": "action",
+        "text": "Run the issue decision model and open the follow-up issue for scenario drawing",
+        "status": "open",
+        "evidence": []
+      },
+      {
+        "ref": "actionStack[10]",
+        "section": "action",
+        "text": "Reference the README commit ID in the issue and the episode for other agents",
+        "status": "open",
+        "evidence": []
+      }
+    ]
+  }
+}

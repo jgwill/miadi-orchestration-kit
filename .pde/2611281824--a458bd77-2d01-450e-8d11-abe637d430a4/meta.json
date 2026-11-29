@@ -27,5 +27,12 @@
   "strategy": "standard",
   "strategy_pass_count": 1,
   "created_at": "2026-11-28T23:24:06.778Z",
-  "updated_at": "2026-11-28T23:27:41.938Z"
+  "updated_at": "2026-11-29T00:44:06.642Z",
+  "children": [
+    {
+      "uuid": "8bf527e1-b9d7-4021-9721-d15561145e12",
+      "kind": "follow-up",
+      "created_at": "2026-11-29T00:44:05.987Z"
+    }
+  ]
 }
