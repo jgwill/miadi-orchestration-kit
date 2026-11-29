@@ -357,6 +357,10 @@ installed plugin is a copy of this folder, so it cannot reach the kit by a relat
   `wrong_setup`, `superseded` or `other`, their words verbatim, the models the session ran and
   the line that restarts it) and `status: "aborted"`. Without a reason it asks for one. It lists
   the session's uncommitted files in the record and commits none of them.
+- Why a session is inventoried before it exits, and how a seat frees a host by doing it for many sessions: the
+  miadi-witness skill `miadi-mino-tmux-inventory`, Step 7 and "Why a session is inventoried before it exits"
+  (2026-11-29). A record says what the session gave and what it would need to be resumed by its id. A session
+  started before its plugin carried `/inventory-exit` is sent `commands/inventory-exit.md` as a prompt.
 - The session's inventory record is written when it ends (0.1.41). The SessionEnd hook's
   detached half runs miadi-witness `scripts/inventory.mjs write --session <id>`, no model call,
   from the installed `miadi-witness` plugin (a user install, or a project install whose folder
