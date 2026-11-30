@@ -55,7 +55,7 @@ What the review read again and found right: the reading of rispec 85's three sec
 - Eury's inventory and eury's binding lines.
 - jgwill/Miadi#1129, jgwill/medicine-wheel#146, `scripts/fn_miadi.sh`, jgwill/binscripts and `teams/diagrams/team_handoff.sysdf.json` were not read again. The measures M1 to M9 were not taken again.
 - Asterion's importer was read from its status page and its schema, and not run.
-- Slack was not read, so the talking-circle topics a ChatGPT conversation planned were not looked for. No issue of this kit created since 2026-11-20 names T10 (09:47 EST).
+- Whether the issue on T10 and the talking-circle topics a ChatGPT conversation planned exist anywhere else. At 09:59 EST no issue of this kit created since 2026-11-20 names T10, and a search of Slack's public channels for "T10", "Shared Spark Hunting" and "talking-circle topics" finds no message. Private channels were not searched.
 - No person has looked at the drawings on the canvas.
 
 ### Awaiting
