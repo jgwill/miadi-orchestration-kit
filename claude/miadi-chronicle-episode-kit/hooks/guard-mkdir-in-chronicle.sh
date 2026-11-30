@@ -24,6 +24,13 @@
 #   the guard something people switch off.
 #   Everything outside $MIADI_CHRONICLE_ROOT. Every non-Bash tool. Every read.
 #   Creating the chronicle root itself (bootstrapping a host is not minting an episode).
+#   A target read in the shell context the command builds before it (#177): a variable
+#   the command assigns (D=/tmp/x && mkdir -p $D) and the directory a cd moved to
+#   (cd /tmp && mkdir -p newdir) are followed, so neither is judged against the
+#   session's working directory. A target the guard cannot resolve (a variable set
+#   nowhere it can see, a relative path after cd -) is not judged, and stderr says so.
+#   The body of a heredoc is text, not a command: it is never read for targets (#177,
+#   the false refusal kit#165 records).
 #
 # ENVIRONMENT
 #   MIADI_CHRONICLE_ROOT   the chronicle. Read from the environment, never a literal —
@@ -70,7 +77,7 @@ command -v python3 >/dev/null 2>&1 || {
 # shlex handles the quoting; expandvars/expanduser resolve $MIADI_CHRONICLE_ROOT and ~
 # without ever handing the string to a shell.
 CANDIDATES="$(printf '%s' "$PAYLOAD" | python3 -c '
-import json, os, shlex, sys
+import json, os, re, shlex, sys
 
 try:
     p = json.load(sys.stdin)
@@ -81,23 +88,116 @@ if p.get("tool_name") != "Bash":
 cmd = (p.get("tool_input") or {}).get("command") or ""
 cwd = p.get("cwd") or os.getcwd()
 
+# The body of a heredoc is text, not a command (#177, kit#165): drop every line between
+# a line that opens one (<<WORD, quoted or not, or <<-WORD, never a <<< here-string)
+# and its closing WORD.
+# No single quote may appear in this python: the shell quotes it with single quotes.
+HEREDOC = re.compile(r"(?<!<)<<(?!<)(-?)\s*([\x27\"]?)([A-Za-z_][A-Za-z0-9_]*)\2")
+kept, closing = [], []
+for line in cmd.split("\n"):
+    if closing:
+        dash, word = closing[0]
+        if (line.lstrip("\t") if dash else line) == word:
+            closing.pop(0)
+        continue
+    kept.append(line)
+    closing.extend((m.group(1) == "-", m.group(3)) for m in HEREDOC.finditer(line))
+cmd = "\n".join(kept)
+
 try:
     toks = shlex.split(cmd, comments=True)
 except ValueError:
     toks = cmd.split()
 
 BREAK = {"&&", "||", ";", "|", "&", "(", ")", "{", "}"}
+NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+VAR = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
+
+# A trailing ";" stays glued to its word in shlex.split ("cd /tmp;"). Split it off so
+# the next word is read as a new command (jgwill/miadi-orchestration-kit#177).
+split = []
+for t in toks:
+    if len(t) > 1 and t.endswith(";"):
+        split.extend([t[:-1], ";"])
+    else:
+        split.append(t)
+toks = split
+
+# The shell context the command builds before each target (#177): the variables it
+# assigns, over the environment of the hook itself, and the directory its cd moved to. None
+# means the directory is unknown from here (cd -, or a cd to a path not resolvable).
+env = dict(os.environ)
+cur = cwd
+stack = []
+
+def expand(raw):
+    def sub(m):
+        name = m.group(1) or m.group(2)
+        return env[name] if name in env else m.group(0)
+    q = VAR.sub(sub, raw)
+    if q.startswith("~"):
+        home = env.get("HOME") or os.path.expanduser("~")
+        if q == "~" or q.startswith("~/"):
+            q = home + q[1:]
+    return q
 
 def absolutise(raw):
-    q = os.path.expanduser(os.path.expandvars(raw))
+    """(absolute path, None) when judged, (None, reason) when not."""
+    q = expand(raw)
     if not q:
-        return None
-    return q if os.path.isabs(q) else os.path.normpath(os.path.join(cwd, q))
+        return None, None
+    if "$" in q:
+        return None, "holds a variable the guard cannot see"
+    if os.path.isabs(q):
+        return os.path.normpath(q), None
+    if cur is None:
+        return None, "is relative to a directory the guard cannot follow"
+    return os.path.normpath(os.path.join(cur, q)), None
 
 out = []
+unjudged = []
 i = 0
+at_start = True
 while i < len(toks):
     t = toks[i]
+    if t in BREAK:
+        if t == "(":
+            stack.append(cur)
+        elif t == ")" and stack:
+            cur = stack.pop()
+        at_start = True
+        i += 1
+        continue
+    if at_start and t in ("export", "readonly", "declare", "local"):
+        i += 1
+        continue
+    if at_start and "=" in t and NAME.match(t.split("=", 1)[0]):
+        name, value = t.split("=", 1)
+        env[name] = expand(value)
+        i += 1
+        continue
+    if at_start and t == "cd":
+        j = i + 1
+        while j < len(toks) and toks[j] in ("-P", "-L", "-e", "-@"):
+            j += 1
+        if j >= len(toks) or toks[j] in BREAK:
+            cur = env.get("HOME") or os.path.expanduser("~")
+        elif toks[j] == "-":
+            cur = None
+            j += 1
+        else:
+            q = expand(toks[j])
+            if "$" in q:
+                cur = None
+            elif os.path.isabs(q):
+                cur = os.path.normpath(q)
+            elif cur is not None:
+                cur = os.path.normpath(os.path.join(cur, q))
+            j += 1
+        i = j
+        at_start = False
+        continue
+    at_start = False
     base = os.path.basename(t)
     if base in ("mkdir", "install"):
         makes_dir = base == "mkdir"
@@ -114,23 +214,25 @@ while i < len(toks):
             if a.startswith(">"):
                 break
             if makes_dir:
-                out.append(("mkdir" if base == "mkdir" else "install -d", a))
+                out.append(("mkdir" if base == "mkdir" else "install -d", a, cur, dict(env)))
             j += 1
         i = j
         continue
     if t.startswith(">"):
         tail = t.lstrip(">")
         if tail:
-            out.append(("redirect", tail))
+            out.append(("redirect", tail, cur, dict(env)))
         elif i + 1 < len(toks) and toks[i + 1] not in BREAK:
-            out.append(("redirect", toks[i + 1]))
+            out.append(("redirect", toks[i + 1], cur, dict(env)))
             i += 1
     i += 1
 
-for kind, raw in out:
-    a = absolutise(raw)
+for kind, raw, cur, env in out:
+    a, why = absolutise(raw)
     if a:
         print(kind + "\t" + a)
+    elif why:
+        print("unjudged\t" + raw + " " + why)
 ' 2>/dev/null)" || CANDIDATES=""
 
 [ -n "$CANDIDATES" ] || exit 0
@@ -149,6 +251,12 @@ topmost_missing() {
 HITS=""
 while IFS=$'\t' read -r KIND TARGET; do
   [ -n "${TARGET:-}" ] || continue
+  # A target the guard cannot resolve is not judged, and says so (#177). Refusing what
+  # it cannot see is how a guard refuses work its rule never named.
+  if [ "$KIND" = "unjudged" ]; then
+    echo "guard-mkdir-in-chronicle: not judged: ${TARGET}" >&2
+    continue
+  fi
   # A redirect creates a file; the directory it needs is its parent.
   DIRTARGET="$TARGET"
   [ "$KIND" = "redirect" ] && DIRTARGET="$(dirname "$TARGET")"

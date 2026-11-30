@@ -39,7 +39,7 @@ print(json.dumps({
   "cwd": sys.argv[2],
   "tool_name": sys.argv[3],
   "tool_input": {"command": sys.argv[1]},
-}))' "$1" "$TMP" "${2:-Bash}"
+}))' "$1" "${PAYLOAD_CWD:-$TMP}" "${2:-Bash}"
 }
 
 # check <label> <expected-exit> <command> [tool_name] [--stderr-must-contain <text>]
@@ -136,6 +136,59 @@ check "a non-Bash tool is ignored" \
 
 check "creating the chronicle root itself is allowed" \
       0 "mkdir -p $TMP/chronicle2" 
+
+# --- the shell context the command builds (#177): run from the chronicle root -----
+PAYLOAD_CWD="$FAKE_ROOT"
+
+check "a variable assigned in the command is read, not taken literally" \
+      0 'D=/tmp/selftest-177/mail-275 && mkdir -p $D && echo ok'
+
+check "a cd before a relative mkdir is followed" \
+      0 "cd $TMP/elsewhere && mkdir -p newdir"
+
+check "a cd glued to its semicolon is followed" \
+      0 "cd $TMP/elsewhere; mkdir -p newdir"
+
+check "heredoc text naming mkdir is not read as a command" \
+      0 "cat > $TMP/elsewhere/notes.md <<'EOF'
+mkdir grep
+mkdir app
+EOF
+echo done"
+
+check "a redirect that opens a heredoc into a new episode is still BLOCKED" \
+      2 "cat > $FAKE_ROOT/2026-11-30-episode-983-heredoc/notes.md <<'EOF'
+text
+EOF" Bash "redirect"
+
+check "a mkdir after a heredoc closes is still read" \
+      2 "cat > $TMP/elsewhere/n.md <<EOF
+text
+EOF
+mkdir -p 2026-11-30-episode-982-after-heredoc" Bash "mkepisode"
+
+check "an assigned variable naming a new episode is still BLOCKED" \
+      2 'N=999 && mkdir -p "$MIADI_CHRONICLE_ROOT/2026-11-30-episode-$N-x"' Bash "mkepisode"
+
+check "a cd INTO the root before a relative mkdir is BLOCKED" \
+      2 "cd /tmp && cd $FAKE_ROOT && mkdir -p 2026-11-30-episode-988-relative" Bash "mkepisode"
+
+check "a cd into the root glued to its semicolon is BLOCKED" \
+      2 "cd $FAKE_ROOT; mkdir 2026-11-30-episode-987-semicolon" Bash "mkepisode"
+
+check "a relative mkdir from the root, with no cd, is still BLOCKED" \
+      2 "mkdir -p 2026-11-30-episode-986-from-root" Bash "mkepisode"
+
+check "a variable the guard cannot see is not judged, and says so" \
+      0 'mkdir -p "$NOT_SET_ANYWHERE_177/x"' Bash "not judged"
+
+check "a relative mkdir after cd - is not judged" \
+      0 "cd - && mkdir -p 2026-11-30-episode-985-after-dash" Bash "not judged"
+
+check "a cd inside a subshell does not leak out of it" \
+      2 "( cd /tmp && mkdir -p a ) && mkdir -p 2026-11-30-episode-984-after-subshell" Bash "mkepisode"
+
+unset PAYLOAD_CWD
 
 echo
 echo "passed $PASS, failed $FAIL"

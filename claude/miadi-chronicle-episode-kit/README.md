@@ -79,7 +79,14 @@ It deliberately does **not** block:
   ordinary work in a vessel that already has a manifest;
 - anything outside the chronicle;
 - anything at all when `MIADI_CHRONICLE_ROOT` is unset. It says so on stderr and gets out of
-  the way. A guard that blocks when it cannot see is a guard people switch off.
+  the way. A guard that blocks when it cannot see is a guard people switch off;
+- a target it cannot resolve: a variable set nowhere it can see, or a relative path after
+  `cd -`. It says "not judged" on stderr (jgwill/miadi-orchestration-kit#177).
+
+A target is read in the shell context the command builds before it (#177). That context is the
+variables the command assigns (`D=/tmp/x && mkdir -p $D`) and the directory a `cd` moved to
+(`cd /tmp && mkdir -p newdir`, also `cd /tmp; …`, and a `cd` inside `( … )` stays inside). A
+heredoc's body is text, so it is never read for targets (kit#165).
 
 Exit codes: `0` allow, `2` block with the reason on stderr. Every internal failure —
 unparseable payload, no `python3` — is also `0`, on purpose.
@@ -90,11 +97,12 @@ does nothing to a running session. Exit Claude Code and start it again.
 ### Proving the hook
 
 ```bash
-./hooks/selftest.sh    # 14 fixtures, exit 0
+./hooks/selftest.sh    # 27 fixtures, exit 0
 ```
 
-The suite is mutation-tested: an always-allow stub fails 7 of 14, an always-block stub fails
-13 of 14. A suite that cannot tell a broken guard from a working one is worse than none.
+The suite is mutation-tested: an always-allow stub fails 16 of 27, an always-block stub fails
+26 of 27 (measured 2026-11-30, #177). The guard of 0.3.68 fails the 6 fixtures #177 added
+for what it refused wrongly. A suite that cannot tell a broken guard from a working one is worse than none.
 
 ## Install
 
