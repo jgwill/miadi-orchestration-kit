@@ -226,6 +226,16 @@ Earned 2026-11-29 on eury. 45 GB of the host's memory had gone to swap, and the 
 compiling. In the `mia` account, 21 agent sessions had been idle for between 1 and 21 days, and they held 4.7 GB
 between them.
 
+### Step 7, as run on gaia on 2026-11-29
+
+`scripts/free-host.mjs` (this plugin) drives it. What gaia added to eury's pass:
+
+- **Activity is measured, never read from tmux.** A restored tmux server makes every session look active. Use `miadi-hooks-interpret activity <id>...`: the last typed text and the last reply, with a start or resume reported apart.
+- **Two tiers, because a prompt costs the old session its whole context.** A session whose record already names its mission, next steps and held decisions is rested by the seat (`seat`). Only a thin record gets the prompt (`speak`), and the prompt asks for one sentence of its own for its prayer, `rest.own_words`. On gaia, one reply failed when the plan's usage ran out.
+- **Never exit:** a pane holding a parked tide draft (Guillaume: "do not exit my draft"), a standing seat (`standing`), up to five elders (`elder`), a session attached to a terminal, and an episode companion active in the last 7 days. An idle companion rests with its `companion` block and its wake line.
+- **Pray it to rest before the exit** (Iggy's teaching, 2026-11-29): receive it under the name it carries, witness what it did, record it, say how it returns, then write `rest.prayer` in the record, in the witness's own name, and commit it. `inventory.mjs relate` and `chart` run in the same step.
+- **Two things `/exit` can show.** Claude Code can cancel the SessionEnd hooks ("Hook cancelled"): the session has ended, and the pane prints its resume line, but no `session.end` binding line is written. Note it in the record, then close the shell. It can also open "1 unsent feedback draft" (Enter sends, Esc discards). That draft is not the seat's to send or discard: leave the session at the dialog and tell the person.
+
 ## Why a session is inventoried before it exits
 
 Guillaume, 2026-11-29, the day those sessions were closed:
