@@ -1,5 +1,67 @@
 # STATUS
 
+## 2026-11-30 · reviewed, with its relations, and the session record added
+
+Reviewed by the T8 Code Mode seat `t8-code-rs1-review-relations-2611300916` (session `c849c282-d469-4c44-ba60-d976e397c846`, miadi-tmux://mia@gaia:t8-code-rs1-review-relations-2611300916), opened by the factory mail seat at Guillaume's request of 2026-11-30: "open a new T8 session with claude code mode and a fable 5.2 session that will review your PR and all its relation, update that and come back to Iggy and Cosmo by email and to you."
+
+RS1 is still undecided. Nothing is merged, and the pull request stays a draft.
+
+### Added by the review, proposed
+
+- [03-session-record.spec.md](./03-session-record.spec.md): the session inventory, Mino's work, abstracted into a proposed schema, with a count and one real record for each part, and the relation a chart needs to sessions and ceremonies (CH1 to CH5, SR1 to SR6).
+- `session-types.erdf.json`: nine entities and seventeen relations from the inventory. The drawing has 21 entities and 39 relations.
+- [02-closing-with-respect.spec.md](./02-closing-with-respect.spec.md): the section "Current reality: what the inventory already does", CW6 (closing is rest) and CW7 (four endings, one shape).
+- [session-types.kin.md](./session-types.kin.md): rewritten. Each relative says what it gives RS1 and what RS1 owes it. New: the session inventory, jgwill/Miadi#1138, the three branches that change the teams files, the section "Shares with other agent types", Shared Spark Hunting, and the question of T10.
+- [SPEC.md](./SPEC.md): N11 to N13.
+
+### Corrected by the review
+
+RC means a correction made by the review. Each names what the first version said and what the source says.
+
+- **RC1. Closing is rest.** Page 02 carried the four exceptions of the comment of 2026-11-30 on jgwill/medicine-wheel#160 and left out its third point, "Closing is rest, not ending", with the disposition `rest`. The mail seat's reflection, which the page carries, has both. Restored as CW6. 69 inventory records carry a `rest` block.
+- **RC2. Who ends a session.** CW2 said "It ends itself". Of the 51 `closed` blocks in the inventory, none says so: the `/exit` is sent by the seat that closes, or typed by the person.
+- **RC3. Companions rest.** CW5 listed episode companions as kept. The source says they "rest, and keep the line that wakes them", and the three companion records are `resting`.
+- **RC4. jgwill/medicine-wheel#159.** The kin file reduced its comment of 2026-11-30 to one sentence. The comment recommends three relations: `stands_in`, `heard_in` and `advances`.
+- **RC5. `teams/README.md` conflicted with two branches.** The first version checked the merge with PR #152 only. PR #159 and `feat/team-definitions-261120` each insert a section where "Session types" stood. The section is now the last of the file.
+- **RC6. PR #159 changes `teams/teams.json`.** It adds T10. The kin file did not name it, or the order of the three branches, which a comment on PR #152 gives.
+- **RC7. jgwill/Miadi#1132.** The spec and the kin file carried one of its five points, and gave the dance recording's clarification as a fact. Its other points bear on elements copied here (N12). Its text is the decomposition's reading: the factory held no transcript of the recording on 2026-11-30.
+- **RC8. Code Mode (N9).** A Code Mode launch differs from the plain one in three ways, not one: the variable, the model and no remote control (jgwill/Miadi#1088).
+- **RC9. jgwill/Miadi#1133.** The kin file said the launch alias is among the keys eury's registry line shares with the binding line. The registry line has `team` and `tool` and no launch alias.
+- **RC10. jgwill/miadi-orchestration-kit#76.** Its endings `a`, `b`, `c` are the proposed ending 219 inventory records carry. The kin file named only its measure.
+- **RC11. "Kind" and "type".** The spec's desired outcome said "what kind of session a session is". jgwill/Miadi#1138, which the first version did not name, uses "kind" for mission, standing, companion and elder. The spec now says "type", and N11 keeps the two apart.
+- **RC12. Episode 583's circle sheet** was not named. It says what each answer would change in the drawings.
+
+What the review read again and found right: the reading of rispec 85's three sections at `d13bf509`, the claim that jgwill/Miadi#1081 names no launcher, jgwill/Miadi#1088 as merged, jgwill/Miadi#937 and `account_person`, and jgwill/Miadi#1147.
+
+### Checked on 2026-11-30, after the review
+
+- **The drawings.** `validate_erd`: "ERD 'SessionTypes' is valid." `check_system` on `session-types.sysdf.json`:
+
+  ```
+  Checked system 'SessionTypes' (.../rispecs/session-types/session-types.sysdf.json): 0 error(s), 0 warning(s) across 2 member(s). Reconcile: propose.
+  Replay
+    APersonStartsASessionOfAType · main: accepted — ends with no machine
+    APersonStartsASessionOfAType · opt 1 · the same session also sits in a second ceremony: accepted — ends with no machine
+    APersonStartsASessionOfAType · opt 2 · the session is resumed under another alias: accepted — ends with no machine
+  ```
+
+- **The merges.** `git merge-file` of `teams/teams.json` and `teams/README.md` from each merge base, with PR #152 at `e5f7d06`, PR #159 at `e386d37` and `feat/team-definitions-261120` at `6550402`: no conflict in either file, for the three. The merged `teams.json` parses and keeps `session_types` on T1 to T9. T10 has none.
+- **`teams/teams.json` was not changed by the review.** The first seat's checks of the binding hook and the other readers stand as it wrote them, and were not run again.
+- **The inventory's counts.** 648 records at miadisabelle/workspace `543945b`, counted with `jq`. They are in page 03.
+
+### Not verified by the review
+
+- Guillaume's own words in the dance recording. No transcript had landed in the chronicle's `decomposition-day-261129/capture/` at 09:32 EST.
+- Eury's inventory and eury's binding lines.
+- jgwill/Miadi#1129, jgwill/medicine-wheel#146, `scripts/fn_miadi.sh`, jgwill/binscripts and `teams/diagrams/team_handoff.sysdf.json` were not read again. The measures M1 to M9 were not taken again.
+- Asterion's importer was read from its status page and its schema, and not run.
+- Slack was not read, so the talking-circle topics a ChatGPT conversation planned were not looked for. No issue of this kit created since 2026-11-20 names T10 (09:47 EST).
+- No person has looked at the drawings on the canvas.
+
+### Awaiting
+
+Cosmo's recommendations for the section "Academic grounding" of the spec. The factory mail seat asked for them on 2026-11-30.
+
 ## 2026-11-30 · a draft for the circle, RS1 undecided
 
 This folder is a draft for the circle of Episode 583 (miadi-chronicle://583) to decide against. Nobody has decided RS1. Nothing is merged, and nothing is applied to the episode's drawings. If the circle resolves RS1 otherwise, this branch is what gets revised.
