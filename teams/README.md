@@ -166,6 +166,10 @@ From William's @stckin note in `bash_aliases_common` (2026-09-29): this work "sh
 - **Sessions:** `miadi-proto-2610150828-writers-authors-desk`, `ep560-261020-fork-02-creative-space`, `episode-567-mia-companion`, `ep120-261009-fork-01-plot-threads`, `ep120-261013-pto-codex-author-desk`, `miadi-ncp-permissions-granularity-quickfix`, `miadiRun-2610131406-twinery-passages-episode2books`, `miadi-ncp-story-studio`, `miadi-orchestration-kit-storytelling`, and `fork1-t5-miadi-film-apt-what-can-I-do-2611071058`, which keeps his words as script and the desk's threads in Episode 572 (miadi-chronicle://572). William said of its input: "we could assume that we are inside of that team." Its tmux option still declares T5, and a declared team comes first, so the tools read it as T5 until that option changes. Its root, `t5-miadi-film-apt-what-can-I-do-2611071058`, stays on T5.
 - **Rules:** a tmux session named `t9-…` is on T9 by its name. A session named `desk-…` stays on T7, the Operator desk, which is not the Author's Desk. There is no folder rule, so sessions working in the Miadi checkout keep their teams.
 
+## Not named yet
+
+Other sessions point to teams William has not named: trading (`trading-draw-on-ao-issue-154`, `mia-trading-wave-labeler-blueprint-service`), research (`ep316-concordia-pitch-revising`). Film production (`mw-film-prod-devops-credibility`) moved to the T6 stub on 2026-10-06. Naming them is William's.
+
 ## Session types (proposed 2026-11-30, RS1 undecided)
 
 A draft for the circle of Episode 583 (miadi-chronicle://583). Nobody has decided it, and no program reads it yet. The specification and its drawings are in `rispecs/session-types/` (jgwill/miadi-orchestration-kit#170, jgwill/Miadi#1124 step A6).
@@ -176,7 +180,3 @@ A draft for the circle of Episode 583 (miadi-chronicle://583). Nobody has decide
 - One session of one type can take part in several ceremonies at once. Its participations are counted one per ceremony.
 - `teams/teams.json` lists each team's types under `session_types`: `id`, `alias`, `launch_alias`, `loads` and `description`. They were filled from the aliases of `scripts/fn_miadi.sh` in jgwill/Miadi, each placed where a team's sessions used it on gaia between 2026-09-28 and 2026-11-30. A team's lead corrects its own list. Change this section and `session_types` together.
 - Today every team starts with the same launcher, `miadia2`, so the nine `Tn:miadia2` types load the same eight plugins. `miadia` and `miadia2` set no name of their own, and the binding line records `claudeyolochronicle` for them.
-
-## Not named yet
-
-Other sessions point to teams William has not named: trading (`trading-draw-on-ao-issue-154`, `mia-trading-wave-labeler-blueprint-service`), research (`ep316-concordia-pitch-revising`). Film production (`mw-film-prod-devops-credibility`) moved to the T6 stub on 2026-10-06. Naming them is William's.
