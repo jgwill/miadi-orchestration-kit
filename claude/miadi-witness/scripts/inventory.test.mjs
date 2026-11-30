@@ -432,3 +432,45 @@ test("trace and related.issues are filled from the session's commits and pushes,
   assert.deepEqual(record.related.issues, ["acme/tools#13", "kept/by#1", "other/lib#3", "acme/tools#12"]);
   assert.match(runEnv(fx, ["plan", "--session", NEW], { WITNESS_REPOS_ROOT: repos }).stdout, /unchanged /);
 });
+
+test("relate: an episode's ceremonies, a ceremony the session named, and a circle named without one", async () => {
+  const { buildRelations, namedIn, namedInRecord } = await import("./inventory.mjs");
+  const record = { episode: { number: 583 }, cwd: "/srv/miadi/episodes/miadi-chronicle/2026-11-28-episode-583-sessions-take-their-place-in-a-ceremony", related: { circles: ["circle:1795000000000:abcd12"] } };
+  const fromRecord = namedInRecord(record);
+  assert.deepEqual([...fromRecord.episodes], [583]);
+  const fromWords = namedIn("spoke in miadi-ceremony://11111111-2222-3333-4444-555555555555 and https://x/ceremony/66666666-7777-8888-9999-000000000000, see miadi-chronicle://564");
+  assert.equal(fromWords.ceremonies.size, 2);
+  assert.deepEqual([...fromWords.episodes], [564]);
+  const episodes = new Map([[583, { dated: "2026-11-28-episode-583-sessions-take-their-place-in-a-ceremony", circles: { "circle:1795908446329:jzzduv": { name: "Episode 583 Root Circle" } }, ceremonies: [
+    { id: "11111111-2222-3333-4444-555555555555", type: "talking_circle", circle_id: "circle:1795908446329:jzzduv", timestamp: "2026-11-28T23:27:25.973Z", episode_path: "2026-11-28-episode-583-sessions-take-their-place-in-a-ceremony" },
+    { id: "aaaaaaaa-2222-3333-4444-555555555555", type: "talking_circle", circle_id: "circle:1795908446329:jzzduv", timestamp: "2026-12-01T00:00:00.000Z" },
+  ] }]]);
+  const lookedUp = new Map([["66666666-7777-8888-9999-000000000000", { ceremony: { id: "66666666-7777-8888-9999-000000000000", type: "opening", circle_id: "circle:1794000000000:zzzz99", timestamp: "2026-11-02T00:00:00.000Z" }, number: 564, dated: "2026-11-02-episode-564-x" }]]);
+  const out = buildRelations({ fromRecord, fromWords, episodes, lookedUp, window: { last_at: "2026-11-29T00:00:00.000Z" }, now: "2026-11-29T00:00:00.000Z" });
+  const by = (ref) => out.find((e) => e.ceremony === ref || e.circle === ref);
+  assert.equal(by("miadi-ceremony://11111111-2222-3333-4444-555555555555").relation, "named-by-session");
+  assert.equal(by("miadi-ceremony://11111111-2222-3333-4444-555555555555").circle_name, "Episode 583 Root Circle");
+  assert.equal(by("miadi-ceremony://aaaaaaaa-2222-3333-4444-555555555555").relation, "held-by-episode");
+  assert.equal(by("miadi-ceremony://aaaaaaaa-2222-3333-4444-555555555555").during_session, false);
+  assert.equal(by("miadi-ceremony://66666666-7777-8888-9999-000000000000").episode, "miadi-chronicle://564");
+  assert.equal(by("miadi-circle://circle:1795000000000:abcd12").relation, "recorded");
+  assert.equal(out.length, 4);
+  episodes.get(583).circleList = [{ id: "circle:1795908446329:jzzduv", name: "Episode 583 Root Circle" }, { id: "circle:1795999999999:quiet1", name: "Episode 583 talking circle" }];
+  const withCircles = buildRelations({ fromRecord, fromWords, episodes, lookedUp, window: {}, now: "2026-11-29T00:00:00.000Z" });
+  assert.equal(withCircles.length, 5);
+  assert.equal(withCircles.find((e) => e.circle === "miadi-circle://circle:1795999999999:quiet1").relation, "held-by-episode");
+});
+
+test("chart relates a session to an action step once, and refuses an unknown relation", () => {
+  const dir = mkdtempSync(join(tmpdir(), "inv-chart-"));
+  const id = "12345678-1234-1234-1234-123456789abc";
+  writeFileSync(join(dir, `${id}.json`), JSON.stringify({ session_id: id }));
+  const env = { ...process.env, WITNESS_INVENTORY_DIR: dir };
+  const run = (...a) => execFileSync("node", [SCRIPT, "chart", "--session", id, ...a], { env, encoding: "utf8" });
+  run("--chart", "chart_1", "--step", "chart_1_action_1", "--relation", "worked-on", "--store", "/s.jsonl");
+  assert.match(run("--chart", "chart_1", "--step", "chart_1_action_1", "--relation", "worked-on"), /unchanged/);
+  const rec = JSON.parse(readFileSync(join(dir, `${id}.json`), "utf8"));
+  assert.equal(rec.chart_steps.length, 1);
+  assert.equal(rec.chart_steps[0].store, "/s.jsonl");
+  assert.throws(() => run("--chart", "chart_1", "--relation", "liked"));
+});

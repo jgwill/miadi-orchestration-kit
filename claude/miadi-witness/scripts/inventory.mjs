@@ -17,6 +17,11 @@
 //                                                      and its main ceremony, read from the episode door
 //   inventory.mjs capabilities --session <id> [--dry-run]
 //                                                      hold the record's capabilities in its episode
+//   inventory.mjs relate --session <id>... [--dry-run] [--json]
+//                                                      the ceremonies, circles and episodes the session
+//                                                      stands in: ceremonial_relations[]
+//   inventory.mjs chart --session <id> --chart <id> --relation <r> [--step <id>] [--store <path>]
+//                                                      the chart and action step it stands on: chart_steps[]
 //
 // The five links (links-lib.mjs): question, trace, evidence, criteria, judgment. The script
 // fills question from the hook capture, evidence with the Miadi reviews the session is named
@@ -550,6 +555,10 @@ function parseArgs(argv) {
     else if (arg === "--episode") args.episode = argv[++i];
     else if (arg === "--how") args.how = argv[++i];
     else if (arg === "--dry-run") args.dryRun = true;
+    else if (arg === "--chart") args.chart = argv[++i];
+    else if (arg === "--step") args.step = argv[++i];
+    else if (arg === "--relation") args.relation = argv[++i];
+    else if (arg === "--store") args.store = argv[++i];
     else if (arg === "-h" || arg === "--help") args.help = true;
     else args._.push(arg);
   }
@@ -571,18 +580,22 @@ const USAGE = `usage: inventory.mjs plan [--session <id>]... | write (--session 
        inventory.mjs links --session <id>... [--check] [--json]
        inventory.mjs hold --session <id> --episode <number|epNNN|dated path> [--how <text>]
        inventory.mjs capabilities --session <id> [--dry-run]
+       inventory.mjs relate --session <id>... [--dry-run] [--json]
+       inventory.mjs chart --session <id> --chart <chart id> --relation <worked-on|completed|created|resumes-on|inventoried-by> [--step <action step id>] [--store <path>] [--note <n>]
 inventory: ${inventoryDir()} (WITNESS_INVENTORY_DIR overrides)`;
 
 function main() {
   const args = parseArgs(process.argv.slice(2));
   const command = args._[0] ?? "plan";
-  if (args.help || !["plan", "write", "verify-names", "link", "links", "hold", "capabilities"].includes(command)) {
+  if (args.help || !["plan", "write", "verify-names", "link", "links", "hold", "capabilities", "relate", "chart"].includes(command)) {
     console.log(USAGE);
     return args.help ? 0 : 2;
   }
   if (command === "link" || command === "links") return linksCommand(command, args);
   if (command === "hold") return holdCommand(args);
   if (command === "capabilities") return capabilitiesCommand(args);
+  if (command === "relate") return relateCommand(args);
+  if (command === "chart") return chartCommand(args);
   const paths = defaultPaths();
   const { lines } = readBindings(paths.bindings);
   const sessions = sessionsFromBindings(lines);
@@ -809,6 +822,220 @@ async function getJson(url, token) {
   const response = await fetch(url, { headers: token ? { authorization: `Bearer ${token}` } : {} });
   if (!response.ok) throw new Error(`${url.replace(/^https?:\/\/[^/]+/, "")} answered ${response.status}`);
   return response.json();
+}
+
+// ---------- relate: episode → talking circle → ceremony ----------
+// A session works in one or more episodes. An episode has talking circles, and a circle holds
+// one ceremony or several. `relate` writes `ceremonial_relations[]`: one entry per ceremony (or
+// per circle named without one), with its circle and its episode, how it was found, and whether
+// it was opened before the session's last activity. Sources: the record (episode, circle,
+// ceremony, related, missions, reviews, links.judgment) and the cwd, the session's own words
+// (the digest's mission, prompts and last reply), and the ceremonies each of the record's
+// episodes holds on the wheel (GET /api/ceremony/list?episode_path=). An episode the session only
+// mentions adds the ceremonies it named, never all of that episode's. Entries another writer
+// added are kept. Earned 2026-11-29, Guillaume on gaia: "understand in which ceremony of which
+// talking Circle has a relationship with an episode the actual session has been active on ...
+// It's possible that there are multiple ceremonies".
+
+const CEREMONY_REF = /(?:miadi-ceremony:(?:\/\/)?|\/ceremony\/)([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/g;
+const CIRCLE_REF = /\bcircle:(\d{10,}):([a-z0-9]{4,})\b/g;
+const EPISODE_REF = /miadi-chronicle:(?:\/\/)?0*(\d{1,5})\b/g;
+
+export function namedIn(text) {
+  const named = { ceremonies: new Set(), circles: new Set(), episodes: new Set() };
+  const words = String(text ?? "");
+  for (const m of words.matchAll(CEREMONY_REF)) named.ceremonies.add(m[1]);
+  for (const m of words.matchAll(CIRCLE_REF)) named.circles.add(`circle:${m[1]}:${m[2]}`);
+  for (const m of words.matchAll(EPISODE_REF)) named.episodes.add(Number(m[1]));
+  return named;
+}
+
+export function namedInRecord(record) {
+  const asCeremony = (ref) => (UUID.test(String(ref ?? "")) ? `miadi-ceremony://${ref}` : ref);
+  const asEpisode = (ref) => (ref == null ? null : /^\d+$/.test(String(ref)) ? `miadi-chronicle://${ref}` : String(ref).replace(/^ep0*(\d+)$/, "miadi-chronicle://$1"));
+  const parts = [
+    record.episode?.chronicle_uri,
+    asEpisode(record.episode?.number),
+    record.circle?.id,
+    asCeremony(record.ceremony?.id),
+    ...(record.related?.episodes ?? []),
+    ...(record.related?.circles ?? []),
+    ...(record.related?.ceremonies ?? []).map(asCeremony),
+    ...(record.missions ?? []).map((m) => asEpisode(m.episode)),
+    ...(record.reviews ?? []).map((r) => r.episode),
+    ...(record.links?.judgment ?? []).map((l) => asCeremony(/@([0-9a-f-]{36})/.exec(l.ref ?? "")?.[1])),
+  ];
+  const named = namedIn(parts.filter(Boolean).join("\n"));
+  const fromCwd = /-episode-0*(\d+)-/.exec(record.cwd ?? "");
+  if (fromCwd) named.episodes.add(Number(fromCwd[1]));
+  return named;
+}
+
+// episodes: Map(number → {dated, ceremonies[], circles: {id: {name}}}), the record's episodes as the
+// wheel holds them. lookedUp: Map(uuid → {ceremony, number, dated}) for ceremonies named outside
+// those episodes. circleNames: Map(circle id → name).
+export function buildRelations({ fromRecord, fromWords, episodes, lookedUp, circleNames = new Map(), window = {}, now }) {
+  const entries = new Map();
+  const add = (cer, ctx, source) => {
+    const circleId = cer?.circle_id ?? ctx.circle_id ?? null;
+    const key = cer?.id ? `ceremony:${cer.id}` : `circle:${circleId}`;
+    const entry = entries.get(key) ?? {
+      ceremony: cer?.id ? `miadi-ceremony://${cer.id}` : null,
+      ceremony_type: cer?.type ?? null,
+      direction: cer?.direction ?? null,
+      opened_at: cer?.timestamp ?? null,
+      circle: circleId ? `miadi-circle://${circleId}` : null,
+      circle_name: ctx.circle_name ?? circleNames.get(circleId) ?? null,
+      episode: ctx.number != null ? `miadi-chronicle://${ctx.number}` : cer?.episode_number != null ? `miadi-chronicle://${cer.episode_number}` : null,
+      episode_path: cer?.episode_path ?? ctx.dated ?? null,
+      relation: null,
+      how_found: [],
+      during_session: null,
+      checked_at: now,
+      added_by: BY,
+    };
+    if (!entry.how_found.includes(source)) entry.how_found.push(source);
+    entries.set(key, entry);
+  };
+  for (const [number, episode] of episodes) {
+    for (const cer of episode.ceremonies ?? []) add(cer, { number, dated: episode.dated, circle_name: episode.circles?.[cer.circle_id]?.name }, "episode-ceremonies");
+    for (const circle of episode.circleList ?? []) {
+      if (![...entries.values()].some((e) => e.circle === `miadi-circle://${circle.id}`)) add(null, { circle_id: circle.id, circle_name: circle.name, number, dated: episode.dated }, "episode-circles");
+    }
+  }
+  for (const [uuid, hit] of lookedUp) {
+    if (hit?.ceremony) add(hit.ceremony, { number: hit.number, dated: hit.dated }, fromWords.ceremonies.has(uuid) ? "session-words" : "record");
+  }
+  for (const circleId of new Set([...fromRecord.circles, ...fromWords.circles])) {
+    if (![...entries.values()].some((e) => e.circle === `miadi-circle://${circleId}`)) add(null, { circle_id: circleId }, fromWords.circles.has(circleId) ? "session-words" : "record");
+  }
+  for (const entry of entries.values()) {
+    const uuid = entry.ceremony?.slice("miadi-ceremony://".length);
+    const circleId = entry.circle?.slice("miadi-circle://".length);
+    if ((uuid && fromWords.ceremonies.has(uuid)) || (circleId && fromWords.circles.has(circleId))) entry.how_found.includes("session-words") || entry.how_found.push("session-words");
+    if ((uuid && fromRecord.ceremonies.has(uuid)) || (circleId && fromRecord.circles.has(circleId))) entry.how_found.includes("record") || entry.how_found.push("record");
+    entry.relation = entry.how_found.includes("session-words") ? "named-by-session" : entry.how_found.includes("record") ? "recorded" : "held-by-episode";
+    if (entry.opened_at && window.last_at) entry.during_session = Date.parse(entry.opened_at) <= Date.parse(window.last_at);
+  }
+  return [...entries.values()].sort((a, b) => String(a.opened_at ?? "").localeCompare(String(b.opened_at ?? "")));
+}
+
+function digestOf(id) {
+  try {
+    const out = execFileSync("miadi-hooks-interpret", ["digest", id, "--json"], { encoding: "utf8", timeout: 120000, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+    const [digest] = JSON.parse(out);
+    return digest ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function relateCommand(args) {
+  if (!args.sessions.length) {
+    console.error("inventory: relate needs --session <id>");
+    return 2;
+  }
+  const dir = inventoryDir();
+  const inventory = readInventory(dir);
+  const base = (process.env.WITNESS_MIADI_API_URL ?? process.env.MIADI_API_URL ?? "http://127.0.0.1:3335").replace(/\/$/, "");
+  const token = seatToken();
+  let circleList = [];
+  try {
+    const all = await getJson(`${base}/api/circles?limit=1000`, token);
+    circleList = Array.isArray(all) ? all : all.circles ?? [];
+  } catch {}
+  let failed = 0;
+  for (const id of args.sessions) {
+    const existing = inventory.byId.get(id);
+    if (!existing) {
+      console.error(`inventory: no record for ${id}; run write --session ${id} first`);
+      failed += 1;
+      continue;
+    }
+    const record = structuredClone(existing.record);
+    const digest = digestOf(id);
+    const words = digest ? [digest.mission?.text, ...(digest.prompts?.recent ?? []).map((p) => p.text), digest.last_reply?.text].filter(Boolean).join("\n") : "";
+    const fromRecord = namedInRecord(record);
+    const fromWords = namedIn(words);
+    const episodes = new Map();
+    const owed = [];
+    for (const number of fromRecord.episodes) {
+      try {
+        const door = await getJson(`${base}/api/chronicle/episodes/${number}`, token);
+        const dated = typeof door.episode === "string" ? door.episode : door.identity?.name;
+        if (!dated) continue;
+        const list = await getJson(`${base}/api/ceremony/list?episode_path=${encodeURIComponent(dated)}&limit=100`, token);
+        episodes.set(number, { dated, ceremonies: list.ceremonies ?? [], circles: list.context?.circles ?? {}, circleList: circleList.filter((c) => c.episode_path === dated).map((c) => ({ id: c.id, name: c.name, episode_role: c.episode_role ?? null })) });
+      } catch (error) {
+        owed.push(`miadi-chronicle://${number}: ${error.message}`);
+      }
+    }
+    const held = new Set([...episodes.values()].flatMap((e) => e.ceremonies.map((c) => c.id)));
+    const lookedUp = new Map();
+    for (const uuid of new Set([...fromRecord.ceremonies, ...fromWords.ceremonies])) {
+      if (held.has(uuid)) continue;
+      try {
+        const hit = await getJson(`${base}/api/ceremony/list?id=${uuid}`, token);
+        const dated = typeof hit.episode === "string" ? hit.episode : hit.ceremony?.episode_path ?? null;
+        lookedUp.set(uuid, { ceremony: hit.ceremony, dated, number: hit.ceremony?.episode_number ?? (Number(/-episode-0*(\d+)-/.exec(dated ?? "")?.[1]) || null) });
+      } catch (error) {
+        owed.push(`miadi-ceremony://${uuid}: ${error.message}`);
+      }
+    }
+    const circleNames = new Map(circleList.map((c) => [c.id, c.name]));
+    for (const circleId of new Set([...fromRecord.circles, ...fromWords.circles])) {
+      if (circleNames.has(circleId)) continue;
+      try {
+        const circle = await getJson(`${base}/api/circles/${encodeURIComponent(circleId)}`, token);
+        circleNames.set(circleId, circle.name ?? circle.circle?.name ?? null);
+      } catch {}
+    }
+    const now = new Date().toISOString();
+    const found = buildRelations({ fromRecord, fromWords, episodes, lookedUp, circleNames, window: digest?.window ?? {}, now });
+    const kept = (record.ceremonial_relations ?? []).filter((e) => e.added_by !== BY);
+    const keys = new Set(kept.map((e) => e.ceremony ?? e.circle));
+    record.ceremonial_relations = [...kept, ...found.filter((e) => !keys.has(e.ceremony ?? e.circle))];
+    const counts = `${found.filter((e) => e.ceremony).length} ceremonies in ${new Set(found.map((e) => e.circle).filter(Boolean)).size} circles of ${new Set(found.map((e) => e.episode).filter(Boolean)).size} episodes, ${found.filter((e) => e.relation === "named-by-session").length} named by the session`;
+    record.observations = [...(record.observations ?? []), { at: now, by: args.by ?? BY, what: `Ceremonial relations read: ${counts}${digest ? "" : "; the digest was not read"}${owed.length ? `; owed: ${owed.join("; ")}` : ""}.` }];
+    if (!args.dryRun) writeRecord(dir, { file: existing.file, record });
+    if (args.json) console.log(JSON.stringify({ session_id: id, ceremonial_relations: found, owed }, null, 2));
+    else console.log(`${args.dryRun ? "would relate" : "related   "} ${existing.file} · ${counts}${owed.length ? ` · owed: ${owed.length}` : ""}`);
+  }
+  return failed ? 1 : 0;
+}
+
+// ---------- chart: the action step a session stands on ----------
+// `chart_steps[]` relates a session to the structural tension chart and action step it worked on,
+// completed, created, or is to resume on, so a returning session finds its tension again. A chart
+// id resolves only in the store that holds it, so the entry names the store. Earned 2026-11-29,
+// Guillaume: "relate also to the session the actual action step she worked on".
+const CHART_RELATIONS = ["worked-on", "completed", "created", "resumes-on", "inventoried-by"];
+
+function chartCommand(args) {
+  const [id] = args.sessions;
+  if (!id || !args.chart || !CHART_RELATIONS.includes(args.relation)) {
+    console.error(`inventory: chart needs --session <id> --chart <chart id> --relation <${CHART_RELATIONS.join("|")}> [--step <action step id>] [--store <path>] [--note <n>]`);
+    return 2;
+  }
+  const dir = inventoryDir();
+  const existing = readInventory(dir).byId.get(id);
+  if (!existing) {
+    console.error(`inventory: no record for ${id}; run write --session ${id} first`);
+    return 2;
+  }
+  const record = structuredClone(existing.record);
+  const now = new Date().toISOString();
+  const entry = { chart: args.chart, action_step: args.step ?? null, relation: args.relation, store: args.store ?? process.env.WITNESS_CHART_STORE ?? null, ...(args.note ? { note: args.note } : {}), added_at: now, added_by: args.by ?? BY };
+  const steps = record.chart_steps ?? [];
+  if (steps.some((s) => s.chart === entry.chart && s.action_step === entry.action_step && s.relation === entry.relation)) {
+    console.log(`unchanged ${existing.file} · ${entry.relation} ${entry.action_step ?? entry.chart}`);
+    return 0;
+  }
+  record.chart_steps = [...steps, entry];
+  record.observations = [...(record.observations ?? []), { at: now, by: entry.added_by, what: `Chart step related: ${entry.relation} ${entry.action_step ?? entry.chart}.` }];
+  if (!args.dryRun) writeRecord(dir, { file: existing.file, record });
+  console.log(`${args.dryRun ? "would add" : "chart     "} ${existing.file} · ${entry.relation} ${entry.action_step ?? entry.chart}`);
+  return 0;
 }
 
 // ---------- links ----------

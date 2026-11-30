@@ -25,7 +25,8 @@ did in it, so nobody has to ask the witness seat for it. Then hand the `/exit` b
      commits as `owner/repo@sha`.
    - `held_decisions[]`: `{id: "H1", title, description, decision_needed_from, options}`, only
      what a person has to decide. An empty list when nothing is held.
-   - `next_steps[]`: `{title, depends_on, owner}`.
+   - `next_steps[]`: `{title, depends_on, owner}`, written for the session that resumes this one:
+     what it would need to come back, not only what is left.
    - `team_fit`: the output of `node "$(dirname "$S")/team-fit.mjs" --session <id> --json`,
      with `responsibility` (one sentence: what this work adds to the team's Makes in the kit's
      `teams/README.md`), `measured_at` and `by`.
@@ -36,6 +37,13 @@ did in it, so nobody has to ask the witness seat for it. Then hand the `/exit` b
    - `metadata.closed_by`: who you are in this session.
    - One `observations[]` line `{at, by, what}`, one plain sentence.
    - When the session worked in an episode: `node "$S" hold --session <id> --episode <N>`.
+   - `node "$S" relate --session <id>`: it writes `ceremonial_relations[]`, each ceremony of each
+     talking circle of the episodes this session worked in. Read what it wrote. Add with Edit a
+     ceremony or circle you spoke or wrote in that it missed, with `relation: "spoke-in"` and
+     `how_found: ["session"]`.
+   - When this session worked on an action step of a structural tension chart:
+     `node "$S" chart --session <id> --chart <chart id> --step <action step id> --relation
+     <worked-on|completed|created|resumes-on> --store <the --memory-path of your chart server>`.
 
    Never change `binding` or `hook_capture`: the script owns them. Add to `links` and
    `related`, never remove or rewrite an entry someone else wrote. Check the file with
