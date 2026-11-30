@@ -1,0 +1,585 @@
+{
+  "settings": {
+    "namespace": "Miadi.Kit.SessionTypes",
+    "name": "SessionTypes",
+    "description": "A variant of Episode 583's entity-relationship diagram that draws what RS1 would change: Team returns as an entity, a session type is a team with a launch alias, a session's type is read from its binding line, and participations are counted per (session, ceremony). A draft for the circle of Episode 583. RS1 is undecided.",
+    "notes": "A variant of Episode 583's ERD, drawn for the circle. Each element RS1 would change says so in its description, starting with \"RS1\". Elements with no such mark are copied unchanged from sessions-in-a-ceremony.erdf.json (chronicle commit dcdcf8cb). Nobody has decided RS1. Read the system's notes first."
+  },
+  "entities": [
+    {
+      "name": "Episode",
+      "description": "Exists today. A chronicle episode: one folder, one number.",
+      "attributes": [
+        {
+          "name": "number",
+          "type": "int",
+          "key": "pk"
+        },
+        {
+          "name": "folder",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "TalkingCircle",
+      "description": "Exists today. A circle node on the chronicle wheel. An episode is born with its main circle (Episode 563).",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "episode_number",
+          "type": "int",
+          "references": "Episode.number",
+          "nullable": true
+        },
+        {
+          "name": "name",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "Person",
+      "description": "Exists today. A Miadi identity, human or agent. Mia, Mino and the Miadi Factory are persons whose being is agent.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "being",
+          "type": "string",
+          "description": "human or agent"
+        }
+      ]
+    },
+    {
+      "name": "Seat",
+      "description": "Exists today as the member_of edge between a person and a circle. Proposed: the role ceremonial_agent.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "circle_id",
+          "type": "string",
+          "references": "TalkingCircle.id"
+        },
+        {
+          "name": "person_id",
+          "type": "string",
+          "references": "Person.id"
+        },
+        {
+          "name": "role",
+          "type": "string",
+          "description": "Today: facilitator or member. Proposed: ceremonial_agent, the agent that answers for the circle and routes its work."
+        }
+      ]
+    },
+    {
+      "name": "Ceremony",
+      "description": "Exists today. A CeremonyLog on the wheel, type talking_circle, bound to its circle and its episode.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "circle_id",
+          "type": "string",
+          "references": "TalkingCircle.id"
+        },
+        {
+          "name": "episode_number",
+          "type": "int",
+          "references": "Episode.number",
+          "nullable": true,
+          "description": "On the record as episode_path, the episode folder."
+        },
+        {
+          "name": "type",
+          "type": "string"
+        },
+        {
+          "name": "closed",
+          "type": "boolean"
+        }
+      ]
+    },
+    {
+      "name": "Turn",
+      "description": "Exists today. One beat per spoken turn, with its speaker and witnesses.",
+      "attributes": [
+        {
+          "name": "beat_id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "ceremony_id",
+          "type": "string",
+          "references": "Ceremony.id"
+        },
+        {
+          "name": "speaker_id",
+          "type": "string",
+          "references": "Person.id"
+        },
+        {
+          "name": "participation_id",
+          "type": "string",
+          "references": "Participation.id",
+          "nullable": true,
+          "description": "Proposed. The session the turn was spoken from."
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "nullable": true,
+          "description": "Proposed, after rispecs/pde/07-pde-ceremony-in-circle in jgwill/Miadi: intent, question, answer, step, return."
+        }
+      ]
+    },
+    {
+      "name": "DiaryEntry",
+      "description": "Exists today. Written by hand through the diary door.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "ceremony_id",
+          "type": "string",
+          "references": "Ceremony.id"
+        },
+        {
+          "name": "phase",
+          "type": "string"
+        },
+        {
+          "name": "entry_type",
+          "type": "string"
+        },
+        {
+          "name": "participation_id",
+          "type": "string",
+          "references": "Participation.id",
+          "nullable": true,
+          "description": "Proposed. The session that wrote the entry while it worked."
+        }
+      ]
+    },
+    {
+      "name": "Team",
+      "description": "Exists today as a team of teams/teams.json and as team.id on the binding line. RS1 (proposed, undecided) brings it back as an entity: a team offers one or several session types.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk",
+          "description": "T1 to T9 today."
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "level",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "human_lead",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "agent_lead",
+          "type": "string",
+          "nullable": true
+        }
+      ]
+    },
+    {
+      "name": "SessionType",
+      "description": "RS1 (proposed, undecided): a team with a launch alias. Starting a session with the alias loads its plugins and MCP servers. Today no file writes a team's session types; teams/teams.json on this branch proposes them as session_types. In Episode 583's ERD this entity stood for the team itself.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk",
+          "description": "Proposed: <team id>:<alias>, for example T8:miadia2."
+        },
+        {
+          "name": "team_id",
+          "type": "string",
+          "references": "Team.id",
+          "description": "RS1: the team that offers it."
+        },
+        {
+          "name": "alias",
+          "type": "string",
+          "description": "RS1: the launch alias a person or a launcher types (scripts/fn_miadi.sh in jgwill/Miadi). A property of the type, never the identity of a session."
+        },
+        {
+          "name": "launch_alias",
+          "type": "string",
+          "description": "What the binding line records for a session started with the alias (MIADI_LAUNCH_ALIAS). Today miadia and miadia2 record claudeyolochronicle, because they set no name of their own."
+        },
+        {
+          "name": "loads",
+          "type": "string",
+          "nullable": true,
+          "description": "Proposed. What the alias passes: plugins and MCP configs, and with them their skills, hooks and MCP servers."
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "nullable": true
+        }
+      ]
+    },
+    {
+      "name": "Session",
+      "description": "Exists today. One agent session, known from the binding line (terminal_bindings.jsonl). Its identity is session_id, and its address reaches it. RS1 (proposed): its type is read from the line and is never its identity.",
+      "attributes": [
+        {
+          "name": "session_id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "address",
+          "type": "string",
+          "description": "miadi-tmux://<account>@<host>:<session>"
+        },
+        {
+          "name": "team_id",
+          "type": "string",
+          "references": "Team.id",
+          "description": "Today: team.id on the binding line. A session holds one team."
+        },
+        {
+          "name": "launch_alias",
+          "type": "string",
+          "nullable": true,
+          "description": "Today: launch_alias on the binding line, empty when no launcher exported it. It can change when the session is resumed, and a process started from inside a session inherits it."
+        },
+        {
+          "name": "session_type_id",
+          "type": "string",
+          "references": "SessionType.id",
+          "nullable": true,
+          "description": "RS1 (proposed): read from team_id and launch_alias on the session's latest start line, never written on the session. Null when the pair matches no type. In Episode 583's ERD this attribute held the team."
+        },
+        {
+          "name": "episode_number",
+          "type": "int",
+          "references": "Episode.number",
+          "nullable": true,
+          "description": "Today: the episode on the binding line."
+        }
+      ]
+    },
+    {
+      "name": "RoutingDecision",
+      "description": "Proposed. The ceremonial agent decides where one piece of the circle's work goes, kept as one ledger line the way Episode 564 keeps a decision: the question, the model, the answer, a person's ruling.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "ceremony_id",
+          "type": "string",
+          "references": "Ceremony.id"
+        },
+        {
+          "name": "turn_id",
+          "type": "string",
+          "references": "Turn.beat_id",
+          "description": "The turn that asked for the work."
+        },
+        {
+          "name": "decided_by",
+          "type": "string",
+          "references": "Seat.id",
+          "description": "The ceremonial agent's seat."
+        },
+        {
+          "name": "answer",
+          "type": "string",
+          "description": "existing_session, new_session or none."
+        },
+        {
+          "name": "session_type_id",
+          "type": "string",
+          "references": "SessionType.id",
+          "nullable": true,
+          "description": "Under RS1 a session type names its team, so choosing a type chooses the team."
+        },
+        {
+          "name": "session_id",
+          "type": "string",
+          "references": "Session.session_id",
+          "nullable": true
+        },
+        {
+          "name": "model",
+          "type": "string",
+          "description": "The decision model and its version."
+        },
+        {
+          "name": "confidence",
+          "type": "float",
+          "nullable": true
+        },
+        {
+          "name": "ruling",
+          "type": "string",
+          "nullable": true,
+          "description": "A person's ruling on the decision, in their words."
+        },
+        {
+          "name": "event_id",
+          "type": "string",
+          "nullable": true,
+          "description": "The factory event that carries the decision (T2 event path)."
+        }
+      ]
+    },
+    {
+      "name": "Participation",
+      "description": "Proposed. One session taking part in one ceremony, counted per (session_id, ceremony_id). One session of one type holds several participations at once, one per ceremony it sits in (correction CA, jgwill/Miadi#1132). It gives attributes and a lifecycle to the bare Ceremony N:M Session of teams/diagrams/team_handoff.erdf.json in the kit.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "session_id",
+          "type": "string",
+          "references": "Session.session_id"
+        },
+        {
+          "name": "ceremony_id",
+          "type": "string",
+          "references": "Ceremony.id"
+        },
+        {
+          "name": "speaks_as",
+          "type": "string",
+          "references": "Person.id",
+          "description": "The identity whose token the session speaks with. An agent speaks as itself, never as the person."
+        },
+        {
+          "name": "joined_by",
+          "type": "string",
+          "description": "person or routing."
+        },
+        {
+          "name": "routing_decision_id",
+          "type": "string",
+          "references": "RoutingDecision.id",
+          "nullable": true
+        },
+        {
+          "name": "state",
+          "type": "string",
+          "description": "The state of the machine SessionParticipation, drawn in Episode 583 (diagrams/session-participation.smdf.json). RS1 changes nothing in that machine, so it is not copied into this system."
+        },
+        {
+          "name": "joined_at",
+          "type": "datetime"
+        },
+        {
+          "name": "left_at",
+          "type": "datetime",
+          "nullable": true
+        },
+        {
+          "name": "resumption",
+          "type": "string",
+          "nullable": true,
+          "description": "What a suspended session needs to come back (T1 session continuity)."
+        },
+        {
+          "name": "closed_by_kind",
+          "type": "string",
+          "nullable": true,
+          "description": "Proposed in 02-closing-with-respect.spec.md, apart from RS1. Who decided the closing: model, standing_rule or person."
+        },
+        {
+          "name": "closed_by",
+          "type": "string",
+          "nullable": true,
+          "description": "Proposed, same page. For a model: the decision instance, pinned to its model's name, version and sha256 (rispec 85 of jgwill/smcraft), with the agent that acted on its answer. For a standing rule: the seat that applied it and the person who gave it. For a person: that person."
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "from": "Episode",
+      "to": "TalkingCircle",
+      "cardinality": "1:N",
+      "label": "is born with"
+    },
+    {
+      "from": "TalkingCircle",
+      "to": "Ceremony",
+      "cardinality": "1:N",
+      "label": "holds"
+    },
+    {
+      "from": "Episode",
+      "to": "Ceremony",
+      "cardinality": "1:N",
+      "label": "is bound to"
+    },
+    {
+      "from": "TalkingCircle",
+      "to": "Seat",
+      "cardinality": "1:N",
+      "label": "seats"
+    },
+    {
+      "from": "Person",
+      "to": "Seat",
+      "cardinality": "1:N",
+      "label": "sits in"
+    },
+    {
+      "from": "Ceremony",
+      "to": "Turn",
+      "cardinality": "1:N",
+      "label": "hears"
+    },
+    {
+      "from": "Person",
+      "to": "Turn",
+      "cardinality": "1:N",
+      "label": "speaks"
+    },
+    {
+      "from": "Ceremony",
+      "to": "DiaryEntry",
+      "cardinality": "1:N",
+      "label": "keeps"
+    },
+    {
+      "from": "Episode",
+      "to": "Session",
+      "cardinality": "1:N",
+      "label": "is worked in by"
+    },
+    {
+      "from": "Team",
+      "to": "SessionType",
+      "cardinality": "1:N",
+      "label": "offers",
+      "description": "RS1 (proposed): a team offers one or several session types."
+    },
+    {
+      "from": "Team",
+      "to": "Session",
+      "cardinality": "1:N",
+      "label": "holds",
+      "description": "Exists today: the team on the binding line. A session holds one team."
+    },
+    {
+      "from": "SessionType",
+      "to": "Session",
+      "cardinality": "1:N",
+      "label": "types",
+      "description": "RS1 (proposed): read from the binding line, team plus launch_alias. In Episode 583's ERD this relation stood for the team."
+    },
+    {
+      "from": "Session",
+      "to": "Participation",
+      "cardinality": "1:N",
+      "label": "takes part through",
+      "description": "Proposed."
+    },
+    {
+      "from": "Ceremony",
+      "to": "Participation",
+      "cardinality": "1:N",
+      "label": "holds",
+      "description": "Proposed."
+    },
+    {
+      "from": "Person",
+      "to": "Participation",
+      "cardinality": "1:N",
+      "label": "lends its identity to",
+      "description": "Proposed."
+    },
+    {
+      "from": "Participation",
+      "to": "Turn",
+      "cardinality": "1:N",
+      "label": "speaks",
+      "description": "Proposed."
+    },
+    {
+      "from": "Participation",
+      "to": "DiaryEntry",
+      "cardinality": "1:N",
+      "label": "writes",
+      "description": "Proposed."
+    },
+    {
+      "from": "Ceremony",
+      "to": "RoutingDecision",
+      "cardinality": "1:N",
+      "label": "asks for",
+      "description": "Proposed."
+    },
+    {
+      "from": "Seat",
+      "to": "RoutingDecision",
+      "cardinality": "1:N",
+      "label": "decides",
+      "description": "Proposed."
+    },
+    {
+      "from": "SessionType",
+      "to": "RoutingDecision",
+      "cardinality": "1:N",
+      "label": "is chosen by",
+      "description": "Proposed."
+    },
+    {
+      "from": "Turn",
+      "to": "RoutingDecision",
+      "cardinality": "1:N",
+      "label": "is routed by",
+      "description": "Proposed."
+    },
+    {
+      "from": "RoutingDecision",
+      "to": "Participation",
+      "cardinality": "1:1",
+      "label": "opens",
+      "description": "Proposed."
+    }
+  ]
+}
