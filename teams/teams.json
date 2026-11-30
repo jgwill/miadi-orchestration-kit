@@ -29,6 +29,100 @@
       ],
       "name_patterns": [
         "^gaia-"
+      ],
+      "session_types": [
+        {
+          "id": "T1:miadia2",
+          "alias": "miadia2",
+          "also": [
+            "miadicp2",
+            "miadiclaudeallplugins2"
+          ],
+          "launch_alias": "claudeyolochronicle",
+          "loads": {
+            "plugins": [
+              "claude/miadi-chronicle-episode-kit",
+              "claude/miadi-stateloom",
+              "claude/miadi-storyweaver-orchestration-kit",
+              "claude/miadi-witness",
+              "claude/mia-episode-companion",
+              "claude/miadi-deepdiver",
+              "claude/miadi-operator-desk",
+              "claude/ava-companion"
+            ],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": []
+          },
+          "description": "The default team launch (MIADI_TEAM_LAUNCH): what mct new, mctgo and mctcode start when no launch is named. Claude Code with permissions bypassed and eight kit plugins. Placed by measure: 27 of T1's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        },
+        {
+          "id": "T1:miadia",
+          "alias": "miadia",
+          "also": [
+            "miadicp",
+            "miadiclaudeallplugins"
+          ],
+          "launch_alias": "claudeyolochronicle",
+          "loads": {
+            "plugins": [
+              "claude/miadi-chronicle-episode-kit",
+              "claude/miadi-stateloom",
+              "claude/miadi-storyweaver-orchestration-kit",
+              "claude/miadi-witness",
+              "claude/mia-episode-companion"
+            ],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": []
+          },
+          "description": "The earlier all-plugins launch: Claude Code with permissions bypassed and five kit plugins. Placed by measure: 3 of T1's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        },
+        {
+          "id": "T1:claudeyolochronicle",
+          "alias": "claudeyolochronicle",
+          "launch_alias": "claudeyolochronicle",
+          "loads": {
+            "plugins": [
+              "claude/miadi-chronicle-episode-kit"
+            ],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": []
+          },
+          "description": "Claude Code with permissions bypassed and the chronicle episode kit alone. Placed by measure: 7 of T1's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        },
+        {
+          "id": "T1:claudeyolochroniclehoncho",
+          "alias": "claudeyolochroniclehoncho",
+          "launch_alias": "claudeyolochroniclehoncho",
+          "loads": {
+            "plugins": [
+              "claude/miadi-chronicle-episode-kit"
+            ],
+            "mcp_configs": [
+              "$MIADI_MCP_CONFIG_HONCHO"
+            ],
+            "skills": [],
+            "hooks": []
+          },
+          "description": "The chronicle episode kit with the Honcho MCP config. Placed by measure: 4 of T1's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        },
+        {
+          "id": "T1:claudeissue",
+          "alias": "claudeissue",
+          "launch_alias": "claudeissue",
+          "loads": {
+            "plugins": [],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": [],
+            "env": {
+              "MIADI_SESSION_ISSUE": "1"
+            }
+          },
+          "description": "Plain claude, permissions not bypassed, with MIADI_SESSION_ISSUE=1: the miadi-session-issue plugin, when installed, opens a GitHub issue at the first prompt and comments on it at each exit. Placed by measure: 8 of T1's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        }
       ]
     },
     {
@@ -54,6 +148,68 @@
         "eda-broker",
         "episode-548",
         "^t2-"
+      ],
+      "session_types": [
+        {
+          "id": "T2:miadia2",
+          "alias": "miadia2",
+          "also": [
+            "miadicp2",
+            "miadiclaudeallplugins2"
+          ],
+          "launch_alias": "claudeyolochronicle",
+          "loads": {
+            "plugins": [
+              "claude/miadi-chronicle-episode-kit",
+              "claude/miadi-stateloom",
+              "claude/miadi-storyweaver-orchestration-kit",
+              "claude/miadi-witness",
+              "claude/mia-episode-companion",
+              "claude/miadi-deepdiver",
+              "claude/miadi-operator-desk",
+              "claude/ava-companion"
+            ],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": []
+          },
+          "description": "The default team launch (MIADI_TEAM_LAUNCH): what mct new, mctgo and mctcode start when no launch is named. Claude Code with permissions bypassed and eight kit plugins. Placed by measure: 6 of T2's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        },
+        {
+          "id": "T2:claudeyolochroniclehonchomiacompanion",
+          "alias": "claudeyolochroniclehonchomiacompanion",
+          "also": [
+            "miacompanionyolo"
+          ],
+          "launch_alias": "claudeyolochroniclehonchomiacompanion",
+          "loads": {
+            "plugins": [
+              "claude/miadi-chronicle-episode-kit",
+              "claude/mia-episode-companion"
+            ],
+            "mcp_configs": [
+              "$MIADI_MCP_CONFIG_HONCHO"
+            ],
+            "skills": [],
+            "hooks": []
+          },
+          "description": "A Mia companion seat: the chronicle episode kit, the Honcho MCP config and the Mia episode companion plugin. Placed by measure: 2 of T2's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        },
+        {
+          "id": "T2:claudeissue",
+          "alias": "claudeissue",
+          "launch_alias": "claudeissue",
+          "loads": {
+            "plugins": [],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": [],
+            "env": {
+              "MIADI_SESSION_ISSUE": "1"
+            }
+          },
+          "description": "Plain claude, permissions not bypassed, with MIADI_SESSION_ISSUE=1: the miadi-session-issue plugin, when installed, opens a GitHub issue at the first prompt and comments on it at each exit. Placed by measure: 5 of T2's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        }
       ]
     },
     {
@@ -73,6 +229,94 @@
       ],
       "name_patterns": [
         "^mino-"
+      ],
+      "session_types": [
+        {
+          "id": "T3:miadia2",
+          "alias": "miadia2",
+          "also": [
+            "miadicp2",
+            "miadiclaudeallplugins2"
+          ],
+          "launch_alias": "claudeyolochronicle",
+          "loads": {
+            "plugins": [
+              "claude/miadi-chronicle-episode-kit",
+              "claude/miadi-stateloom",
+              "claude/miadi-storyweaver-orchestration-kit",
+              "claude/miadi-witness",
+              "claude/mia-episode-companion",
+              "claude/miadi-deepdiver",
+              "claude/miadi-operator-desk",
+              "claude/ava-companion"
+            ],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": []
+          },
+          "description": "The default team launch (MIADI_TEAM_LAUNCH): what mct new, mctgo and mctcode start when no launch is named. Claude Code with permissions bypassed and eight kit plugins. Placed by measure: 13 of T3's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        },
+        {
+          "id": "T3:claudeyolochronicle",
+          "alias": "claudeyolochronicle",
+          "launch_alias": "claudeyolochronicle",
+          "loads": {
+            "plugins": [
+              "claude/miadi-chronicle-episode-kit"
+            ],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": []
+          },
+          "description": "Claude Code with permissions bypassed and the chronicle episode kit alone. Placed by measure: 1 of T3's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        },
+        {
+          "id": "T3:claudeyolochroniclehoncho",
+          "alias": "claudeyolochroniclehoncho",
+          "launch_alias": "claudeyolochroniclehoncho",
+          "loads": {
+            "plugins": [
+              "claude/miadi-chronicle-episode-kit"
+            ],
+            "mcp_configs": [
+              "$MIADI_MCP_CONFIG_HONCHO"
+            ],
+            "skills": [],
+            "hooks": []
+          },
+          "description": "The chronicle episode kit with the Honcho MCP config. Placed by measure: 6 of T3's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        },
+        {
+          "id": "T3:claudemietteinsight",
+          "alias": "claudemietteinsight",
+          "launch_alias": "claudemietteinsight",
+          "loads": {
+            "plugins": [
+              "claude/miadi-chronicle-episode-kit"
+            ],
+            "mcp_configs": [
+              "$MIADI_MCP_CONFIG_HONCHO"
+            ],
+            "skills": [],
+            "hooks": []
+          },
+          "description": "Miette's plan insight seat. The alias passes what claudeyolochroniclehoncho passes; the miette-plan-insight plugin is installed at user scope and is not named by the alias. Placed by measure: 9 of T3's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        },
+        {
+          "id": "T3:claudeissue",
+          "alias": "claudeissue",
+          "launch_alias": "claudeissue",
+          "loads": {
+            "plugins": [],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": [],
+            "env": {
+              "MIADI_SESSION_ISSUE": "1"
+            }
+          },
+          "description": "Plain claude, permissions not bypassed, with MIADI_SESSION_ISSUE=1: the miadi-session-issue plugin, when installed, opens a GitHub issue at the first prompt and comments on it at each exit. Placed by measure: 23 of T3's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        }
       ]
     },
     {
@@ -97,6 +341,84 @@
         "^t4-",
         "asterion",
         "coaia-narrative"
+      ],
+      "session_types": [
+        {
+          "id": "T4:miadia2",
+          "alias": "miadia2",
+          "also": [
+            "miadicp2",
+            "miadiclaudeallplugins2"
+          ],
+          "launch_alias": "claudeyolochronicle",
+          "loads": {
+            "plugins": [
+              "claude/miadi-chronicle-episode-kit",
+              "claude/miadi-stateloom",
+              "claude/miadi-storyweaver-orchestration-kit",
+              "claude/miadi-witness",
+              "claude/mia-episode-companion",
+              "claude/miadi-deepdiver",
+              "claude/miadi-operator-desk",
+              "claude/ava-companion"
+            ],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": []
+          },
+          "description": "The default team launch (MIADI_TEAM_LAUNCH): what mct new, mctgo and mctcode start when no launch is named. Claude Code with permissions bypassed and eight kit plugins. Placed by measure: 3 of T4's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        },
+        {
+          "id": "T4:miadia",
+          "alias": "miadia",
+          "also": [
+            "miadicp",
+            "miadiclaudeallplugins"
+          ],
+          "launch_alias": "claudeyolochronicle",
+          "loads": {
+            "plugins": [
+              "claude/miadi-chronicle-episode-kit",
+              "claude/miadi-stateloom",
+              "claude/miadi-storyweaver-orchestration-kit",
+              "claude/miadi-witness",
+              "claude/mia-episode-companion"
+            ],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": []
+          },
+          "description": "The earlier all-plugins launch: Claude Code with permissions bypassed and five kit plugins. Placed by measure: 2 of T4's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        },
+        {
+          "id": "T4:claudeyolochronicle",
+          "alias": "claudeyolochronicle",
+          "launch_alias": "claudeyolochronicle",
+          "loads": {
+            "plugins": [
+              "claude/miadi-chronicle-episode-kit"
+            ],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": []
+          },
+          "description": "Claude Code with permissions bypassed and the chronicle episode kit alone. Placed by measure: 4 of T4's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        },
+        {
+          "id": "T4:claudeissue",
+          "alias": "claudeissue",
+          "launch_alias": "claudeissue",
+          "loads": {
+            "plugins": [],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": [],
+            "env": {
+              "MIADI_SESSION_ISSUE": "1"
+            }
+          },
+          "description": "Plain claude, permissions not bypassed, with MIADI_SESSION_ISSUE=1: the miadi-session-issue plugin, when installed, opens a GitHub issue at the first prompt and comments on it at each exit. Placed by measure: 4 of T4's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        }
       ]
     },
     {
@@ -113,7 +435,49 @@
       "folders": [
         "/srv/miadi/episodes/miadi-chronicle/_staging_for_new_episodes"
       ],
-      "name_patterns": []
+      "name_patterns": [],
+      "session_types": [
+        {
+          "id": "T5:miadia2",
+          "alias": "miadia2",
+          "also": [
+            "miadicp2",
+            "miadiclaudeallplugins2"
+          ],
+          "launch_alias": "claudeyolochronicle",
+          "loads": {
+            "plugins": [
+              "claude/miadi-chronicle-episode-kit",
+              "claude/miadi-stateloom",
+              "claude/miadi-storyweaver-orchestration-kit",
+              "claude/miadi-witness",
+              "claude/mia-episode-companion",
+              "claude/miadi-deepdiver",
+              "claude/miadi-operator-desk",
+              "claude/ava-companion"
+            ],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": []
+          },
+          "description": "The default team launch (MIADI_TEAM_LAUNCH): what mct new, mctgo and mctcode start when no launch is named. Claude Code with permissions bypassed and eight kit plugins. Placed by measure: 8 of T5's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        },
+        {
+          "id": "T5:claudeissue",
+          "alias": "claudeissue",
+          "launch_alias": "claudeissue",
+          "loads": {
+            "plugins": [],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": [],
+            "env": {
+              "MIADI_SESSION_ISSUE": "1"
+            }
+          },
+          "description": "Plain claude, permissions not bypassed, with MIADI_SESSION_ISSUE=1: the miadi-session-issue plugin, when installed, opens a GitHub issue at the first prompt and comments on it at each exit. Placed by measure: 2 of T5's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        }
+      ]
     },
     {
       "id": "T6",
@@ -134,6 +498,84 @@
       ],
       "name_patterns": [
         "^t6-"
+      ],
+      "session_types": [
+        {
+          "id": "T6:miadia2",
+          "alias": "miadia2",
+          "also": [
+            "miadicp2",
+            "miadiclaudeallplugins2"
+          ],
+          "launch_alias": "claudeyolochronicle",
+          "loads": {
+            "plugins": [
+              "claude/miadi-chronicle-episode-kit",
+              "claude/miadi-stateloom",
+              "claude/miadi-storyweaver-orchestration-kit",
+              "claude/miadi-witness",
+              "claude/mia-episode-companion",
+              "claude/miadi-deepdiver",
+              "claude/miadi-operator-desk",
+              "claude/ava-companion"
+            ],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": []
+          },
+          "description": "The default team launch (MIADI_TEAM_LAUNCH): what mct new, mctgo and mctcode start when no launch is named. Claude Code with permissions bypassed and eight kit plugins. Placed by measure: 9 of T6's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        },
+        {
+          "id": "T6:miadia",
+          "alias": "miadia",
+          "also": [
+            "miadicp",
+            "miadiclaudeallplugins"
+          ],
+          "launch_alias": "claudeyolochronicle",
+          "loads": {
+            "plugins": [
+              "claude/miadi-chronicle-episode-kit",
+              "claude/miadi-stateloom",
+              "claude/miadi-storyweaver-orchestration-kit",
+              "claude/miadi-witness",
+              "claude/mia-episode-companion"
+            ],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": []
+          },
+          "description": "The earlier all-plugins launch: Claude Code with permissions bypassed and five kit plugins. Placed by measure: 1 of T6's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        },
+        {
+          "id": "T6:claudeyolochronicle",
+          "alias": "claudeyolochronicle",
+          "launch_alias": "claudeyolochronicle",
+          "loads": {
+            "plugins": [
+              "claude/miadi-chronicle-episode-kit"
+            ],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": []
+          },
+          "description": "Claude Code with permissions bypassed and the chronicle episode kit alone. Placed by measure: 1 of T6's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        },
+        {
+          "id": "T6:claudeissue",
+          "alias": "claudeissue",
+          "launch_alias": "claudeissue",
+          "loads": {
+            "plugins": [],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": [],
+            "env": {
+              "MIADI_SESSION_ISSUE": "1"
+            }
+          },
+          "description": "Plain claude, permissions not bypassed, with MIADI_SESSION_ISSUE=1: the miadi-session-issue plugin, when installed, opens a GitHub issue at the first prompt and comments on it at each exit. Placed by measure: 7 of T6's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        }
       ]
     },
     {
@@ -150,6 +592,33 @@
       ],
       "name_patterns": [
         "^desk-"
+      ],
+      "session_types": [
+        {
+          "id": "T7:miadia2",
+          "alias": "miadia2",
+          "also": [
+            "miadicp2",
+            "miadiclaudeallplugins2"
+          ],
+          "launch_alias": "claudeyolochronicle",
+          "loads": {
+            "plugins": [
+              "claude/miadi-chronicle-episode-kit",
+              "claude/miadi-stateloom",
+              "claude/miadi-storyweaver-orchestration-kit",
+              "claude/miadi-witness",
+              "claude/mia-episode-companion",
+              "claude/miadi-deepdiver",
+              "claude/miadi-operator-desk",
+              "claude/ava-companion"
+            ],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": []
+          },
+          "description": "The default team launch (MIADI_TEAM_LAUNCH): what mct new, mctgo and mctcode start when no launch is named. Claude Code with permissions bypassed and eight kit plugins. Placed by measure: 4 of T7's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        }
       ]
     },
     {
@@ -165,6 +634,84 @@
       "folders": [],
       "name_patterns": [
         "^t8-"
+      ],
+      "session_types": [
+        {
+          "id": "T8:miadia2",
+          "alias": "miadia2",
+          "also": [
+            "miadicp2",
+            "miadiclaudeallplugins2"
+          ],
+          "launch_alias": "claudeyolochronicle",
+          "loads": {
+            "plugins": [
+              "claude/miadi-chronicle-episode-kit",
+              "claude/miadi-stateloom",
+              "claude/miadi-storyweaver-orchestration-kit",
+              "claude/miadi-witness",
+              "claude/mia-episode-companion",
+              "claude/miadi-deepdiver",
+              "claude/miadi-operator-desk",
+              "claude/ava-companion"
+            ],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": []
+          },
+          "description": "The default team launch (MIADI_TEAM_LAUNCH): what mct new, mctgo and mctcode start when no launch is named. Claude Code with permissions bypassed and eight kit plugins. Placed by measure: 126 of T8's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        },
+        {
+          "id": "T8:miadia",
+          "alias": "miadia",
+          "also": [
+            "miadicp",
+            "miadiclaudeallplugins"
+          ],
+          "launch_alias": "claudeyolochronicle",
+          "loads": {
+            "plugins": [
+              "claude/miadi-chronicle-episode-kit",
+              "claude/miadi-stateloom",
+              "claude/miadi-storyweaver-orchestration-kit",
+              "claude/miadi-witness",
+              "claude/mia-episode-companion"
+            ],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": []
+          },
+          "description": "The earlier all-plugins launch: Claude Code with permissions bypassed and five kit plugins. Placed by measure: 2 of T8's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        },
+        {
+          "id": "T8:claudeyolochronicle",
+          "alias": "claudeyolochronicle",
+          "launch_alias": "claudeyolochronicle",
+          "loads": {
+            "plugins": [
+              "claude/miadi-chronicle-episode-kit"
+            ],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": []
+          },
+          "description": "Claude Code with permissions bypassed and the chronicle episode kit alone. Placed by measure: 1 of T8's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        },
+        {
+          "id": "T8:claudeissue",
+          "alias": "claudeissue",
+          "launch_alias": "claudeissue",
+          "loads": {
+            "plugins": [],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": [],
+            "env": {
+              "MIADI_SESSION_ISSUE": "1"
+            }
+          },
+          "description": "Plain claude, permissions not bypassed, with MIADI_SESSION_ISSUE=1: the miadi-session-issue plugin, when installed, opens a GitHub issue at the first prompt and comments on it at each exit. Placed by measure: 84 of T8's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        }
       ]
     },
     {
@@ -189,7 +736,50 @@
       "folders": [],
       "name_patterns": [
         "^t9-"
+      ],
+      "session_types": [
+        {
+          "id": "T9:miadia2",
+          "alias": "miadia2",
+          "also": [
+            "miadicp2",
+            "miadiclaudeallplugins2"
+          ],
+          "launch_alias": "claudeyolochronicle",
+          "loads": {
+            "plugins": [
+              "claude/miadi-chronicle-episode-kit",
+              "claude/miadi-stateloom",
+              "claude/miadi-storyweaver-orchestration-kit",
+              "claude/miadi-witness",
+              "claude/mia-episode-companion",
+              "claude/miadi-deepdiver",
+              "claude/miadi-operator-desk",
+              "claude/ava-companion"
+            ],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": []
+          },
+          "description": "The default team launch (MIADI_TEAM_LAUNCH): what mct new, mctgo and mctcode start when no launch is named. Claude Code with permissions bypassed and eight kit plugins. Placed by measure: 3 of T9's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        },
+        {
+          "id": "T9:claudeissue",
+          "alias": "claudeissue",
+          "launch_alias": "claudeissue",
+          "loads": {
+            "plugins": [],
+            "mcp_configs": [],
+            "skills": [],
+            "hooks": [],
+            "env": {
+              "MIADI_SESSION_ISSUE": "1"
+            }
+          },
+          "description": "Plain claude, permissions not bypassed, with MIADI_SESSION_ISSUE=1: the miadi-session-issue plugin, when installed, opens a GitHub issue at the first prompt and comments on it at each exit. Placed by measure: 8 of T9's sessions on gaia were launched with it between 2026-09-28 and 2026-11-30."
+        }
       ]
     }
-  ]
+  ],
+  "session_types_about": "session_types: PROPOSED, a draft for the circle of Episode 583 (jgwill/miadi-orchestration-kit#170, jgwill/Miadi#1124 step A6). Nobody has decided RS1, and no program reads these fields. RS1 as drafted in rispecs/session-types/SPEC.md: a team offers one or several session types, and a session type is the team with a launch alias. id is <team id>:<alias>. alias is the word a person or a launcher types, and also lists its other names. launch_alias is what the binding line records for a session started with it: miadia and miadia2 record claudeyolochronicle, because they set no name of their own (jgwill/Miadi scripts/fn_miadi.sh). loads is what the alias itself passes: plugins as kit folders, mcp_configs as the variables given to --mcp-config, env and add_dirs when it sets some. skills and hooks arrive with the plugins, so those two lists hold only what an alias would load outside a plugin: nothing today. A plugin an account installs at user scope loads in every session and is not listed. The aliases are those of scripts/fn_miadi.sh in jgwill/Miadi at 39ef6895, each placed in a team when at least one of that team's sessions on gaia was launched with it between 2026-09-28 and 2026-11-30 (terminal_bindings.jsonl, 1,614 sessions). The aliases no team's session used, and the launchers mctgo, mctcode, mctsh and mctdraft, are listed as unplaced in rispecs/session-types/01-current-reality.md. A session's type is read from its binding line (team and launch_alias), and the alias is never the session's identity."
 }
