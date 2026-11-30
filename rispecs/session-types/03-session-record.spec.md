@@ -1,6 +1,6 @@
 # The record a session leaves: the session inventory as a proposed schema
 
-Part of [SPEC.md](./SPEC.md). **Proposed, for the circle of Episode 583 (miadi-chronicle://583).** This page is apart from RS1: the circle can take RS1 without it. Its drawing is in [`session-types.erdf.json`](./session-types.erdf.json): nine entities and seventeen relations, each marked "Review of 2026-11-30".
+Part of [SPEC.md](./SPEC.md). **Proposed, for the circle of Episode 583 (miadi-chronicle://583).** This page is apart from RS1: the circle can take RS1 without it. Its drawing is in [`session-types.erdf.json`](./session-types.erdf.json): ten entities and nineteen relations, each marked "Review of 2026-11-30".
 
 Written on 2026-11-30 by the T8 review seat `t8-code-rs1-review-relations-2611300916` (miadi-tmux://mia@gaia:t8-code-rs1-review-relations-2611300916), at Guillaume's request through the factory mail seat.
 
@@ -21,6 +21,7 @@ The session inventory is Mino's work, the T3 witness seat. This page reads it an
 | The writers | `claude/miadi-witness/scripts/inventory.mjs` and `free-host.mjs` in this kit, and `/inventory-exit` of `miadi-session-observability` | read |
 | The seat | `/src/_sessiondata/abd7ba82-f029-4243-93fb-72b7de8537e5/MINO.md` | sections 13c and 16. The rest was not read |
 | Its issues | miadisabelle/workspace#73 (the schema) and jgwill/Miadi#1138 (the factory side), both opened by the seat `gaia-t1-mino-2611292145` on 2026-11-30 | whole |
+| A relative | jgwill/Miadi#1149, opened by the factory mail seat on 2026-11-30: a decomposition that knows its ceremonies and sessions | whole |
 
 The factory mail seat counted 650 records at 09:10 EST. This page measured 648 at 09:25 EST.
 
@@ -39,6 +40,7 @@ P means a part of the record. A count is the number of records, out of 648, that
 | P2, ceremonies | `ceremonial_relations[]` with one entry or more | 22 | 36 |
 | P3, charts | `chart_steps[]` | 69 | 83 |
 | P4, missions | `missions[]` | 35 | 56 |
+| P7, decompositions | `pde` | 34 | |
 | P5, how it ends | `exit` | 1 | |
 | | `suspension` | 10 | |
 | | `rest` | 69 | |
@@ -284,6 +286,27 @@ What the records say about each ending:
 
 jgwill/Miadi#1138 names these as "kinds of session" and asks for a session kind, `mission | standing | companion | elder`, "carried by tide's agent list or the binding line". That kind is not RS1's session type. N11 of the spec keeps the two apart.
 
+### P7. Decompositions
+
+34 records carry `pde` with a value: one decomposition per record, with `id`, `experiment_type`, `focus_areas` and `inquiry_reference`. Nine of the 34 also carry a `ceremony`.
+
+```json
+{
+  "session_id": "0fd8c046-55d3-4bb0-a398-d8b71ec94755",
+  "tmux_session_name": "connector-261114-cd829e11",
+  "pde": {
+    "id": "2611141945--caa19bd7-71b2-46f6-95aa-e1005a0784e1",
+    "experiment_type": "prompt_decomposition_experiment",
+    "focus_areas": ["the five doors offered as a Twine book"],
+    "inquiry_reference": null
+  }
+}
+```
+
+The block says which decomposition a session worked with. It does not say whether the session asked for it, made it or acted on it, and it names no ceremony.
+
+jgwill/Miadi#1149 measures the other side: "No `meta.json` names a ceremony of the wheel, a talking circle, the asking session or an acting session." It proposes, on the decomposition, `ceremonies[]` with a written description, `asked_by`, and `acted_on_by[]`. Its own example is this review: the decomposition `1952aebc` was asked for in the mail seat, made by an engine session, and "is acted on by the review session `t8-code-rs1-review-relations-2611300916`". None of the three is written on the decomposition or in a record today.
+
 ## What the records carry that the schema file does not say
 
 IR means an inventory reading: something measured in the records that `SCHEMA.md` does not say. They are for Mino. Nothing here changes the file.
@@ -307,6 +330,7 @@ Proposed. Each entity is in the drawing. "Exists" means the records hold it toda
 | `Chart`, `ActionStep` | the chart's own store | a structural tension chart and one of its steps | exist, outside the record |
 | `ChartStep` | `chart_steps[]` | the step a session stands on, and how | exists. `ceremony_id` is proposed |
 | `MissionLink` | `missions[]` | a miadi-run mission the session works on | exists |
+| `DecompositionLink` | `pde` | a decomposition the session worked with | exists, one per record. A list with a `relation` is proposed |
 | `Ending` | `exit`, `suspension`, `rest`, `closed` | one ending, with who decided it and how the session returns | exists as four blocks. One entity is proposed |
 | `Keeping` | `standing`, `companion`, `elder` | why a pass that frees a host leaves a session, or rests it with the line that wakes it | exists as three blocks. One entity is proposed |
 | `Draft` | `drafts/<draft id>.json` | what comes before a session | proposed in the schema, not written |
@@ -327,6 +351,8 @@ erDiagram
     Ceremony ||--o{ ChartStep : "hears"
     Episode ||--o{ Chart : "holds"
     SessionRecord ||--o{ MissionLink : "works on"
+    SessionRecord ||--o{ DecompositionLink : "works with"
+    Ceremony ||--o{ DecompositionLink : "hears of"
     SessionRecord ||--o{ Ending : "ends through"
     SessionRecord ||--o{ Keeping : "is kept as"
     Draft ||--o| Session : "becomes"
@@ -385,12 +411,13 @@ Proposals. No code was changed.
 
 SR means a proposal about the session record. Nobody has decided any of them.
 
-- **SR1. The record is the account a session leaves, keyed by its session id.** The nine entities above are its abstract shape. T3 keeps it, as today.
-- **SR2. The record keeps what K4 needs.** It copies the latest `session.start` line beside the latest line, with `host` and the session type read at that moment, null when the pair matches none. Without that, 89 records read two or three types and the 20 companion records read `claudeissue`.
+- **SR1. The record is the account a session leaves, keyed by its session id.** The ten entities above are its abstract shape. T3 keeps it, as today.
+- **SR2. The record keeps what K4 needs, and whose account it is.** It copies the latest `session.start` line beside the latest line, with `host`, `account_person` and the session type read at that moment, null when the pair matches none. Without that, 89 records read two or three types and the 20 companion records read `claudeissue`. Guillaume, in the dance recording of 2026-11-29, wants "the session data" to be "captured inside of the user's account, not inside a global folder like right now". Today the inventory is one folder in one account. A record that names its host and its person can be read with records kept in other accounts.
 - **SR3. `ceremonial_relations[]` stays what it is, beside participation.** It gains `participation_id` once participations are written, and `how_found: binding` once A5 lands, as jgwill/Miadi#1138 asks.
-- **SR4. A fourth place where the description of correction CB can live.** Episode 583's circle sheet lists three: a beat in the ceremony, a connector record, an edge on the wheel. The inventory shows a fourth that exists today: the session writes it in its own record at `/inventory-exit`, as the `note` of a `spoke-in` entry. It costs no new store. It is read only by who reads the inventory, so it does not replace a beat in the ceremony.
+- **SR4. A fourth place where the description of the relation can live.** Guillaume, in the dance recording: "associate sessions with ceremony with the description of our relation that it's going to have with the ceremony". Episode 583's circle sheet lists three places: a beat in the ceremony, a connector record, an edge on the wheel. The inventory shows a fourth that exists today: the session writes it in its own record at `/inventory-exit`, as the `note` of a `spoke-in` entry. It costs no new store. It is read only by who reads the inventory, so it does not replace a beat in the ceremony.
 - **SR5. One shape for the four endings, and a status that says "resting".** `Ending` carries `decided_by_kind` and `decided_by`, the pair page 02 proposes for a participation.
 - **SR6. Session kind and session type are two fields.** A kind says how a session is kept: `mission`, `standing`, `companion`, `elder` (jgwill/Miadi#1138). A type says what it was started with: a team and an alias (RS1). A companion is a kind, and it has a type or none.
+- **SR7. `pde` becomes a list, and each entry says the session's relation to the decomposition.** Three values: `asked`, `made`, `acted-on`. It is the session's side of `asked_by` and `acted_on_by[]` in jgwill/Miadi#1149, as `chart_steps[].relation` is the session's side of a chart. When the record and the decomposition differ, a reader shows both, as for a chart (CH2).
 
 ## Not verified
 

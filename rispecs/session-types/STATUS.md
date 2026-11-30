@@ -8,10 +8,10 @@ RS1 is still undecided. Nothing is merged, and the pull request stays a draft.
 
 ### Added by the review, proposed
 
-- [03-session-record.spec.md](./03-session-record.spec.md): the session inventory, Mino's work, abstracted into a proposed schema, with a count and one real record for each part, and the relation a chart needs to sessions and ceremonies (CH1 to CH5, SR1 to SR6).
-- `session-types.erdf.json`: nine entities and seventeen relations from the inventory. The drawing has 21 entities and 39 relations.
+- [03-session-record.spec.md](./03-session-record.spec.md): the session inventory, Mino's work, abstracted into a proposed schema, with a count and one real record for each part, and the relation a chart needs to sessions and ceremonies (CH1 to CH5, SR1 to SR7). Its `pde` part is the session's side of jgwill/Miadi#1149.
+- `session-types.erdf.json`: ten entities and nineteen relations from the inventory. The drawing has 22 entities and 41 relations.
 - [02-closing-with-respect.spec.md](./02-closing-with-respect.spec.md): the section "Current reality: what the inventory already does", CW6 (closing is rest) and CW7 (four endings, one shape).
-- [session-types.kin.md](./session-types.kin.md): rewritten. Each relative says what it gives RS1 and what RS1 owes it. New: the session inventory, jgwill/Miadi#1138, the three branches that change the teams files, the section "Shares with other agent types", Shared Spark Hunting, and the question of T10.
+- [session-types.kin.md](./session-types.kin.md): rewritten. Each relative says what it gives RS1 and what RS1 owes it. New: the session inventory, the transcription of the dance recording, jgwill/Miadi#1138, jgwill/Miadi#1149, the three branches that change the teams files, the section "Shares with other agent types", Shared Spark Hunting, and the question of T10.
 - [SPEC.md](./SPEC.md): N11 to N13.
 
 ### Corrected by the review
@@ -24,7 +24,7 @@ RC means a correction made by the review. Each names what the first version said
 - **RC4. jgwill/medicine-wheel#159.** The kin file reduced its comment of 2026-11-30 to one sentence. The comment recommends three relations: `stands_in`, `heard_in` and `advances`.
 - **RC5. `teams/README.md` conflicted with two branches.** The first version checked the merge with PR #152 only. PR #159 and `feat/team-definitions-261120` each insert a section where "Session types" stood. The section is now the last of the file.
 - **RC6. PR #159 changes `teams/teams.json`.** It adds T10. The kin file did not name it, or the order of the three branches, which a comment on PR #152 gives.
-- **RC7. jgwill/Miadi#1132.** The spec and the kin file carried one of its five points, and gave the dance recording's clarification as a fact. Its other points bear on elements copied here (N12). Its text is the decomposition's reading: the factory held no transcript of the recording on 2026-11-30.
+- **RC7. jgwill/Miadi#1132 and the dance recording.** The spec and the kin file carried one of the issue's five points, and gave its reading as the recording's own. The transcription reached the factory during the review (factory mail uid 277, chronicle `4583fda2`), and the review read it whole. Two points hold in Guillaume's words: "a session could be in multiple ceremony", and "the description of a relation a session has with a ceremony". Two wordings are the decomposition's and not his: "written, not computed", and "never graduated to automatic by the rulings ledger". His words there are "I'm not expecting the factory will do it automatically, but will need to be capable of wiring up a ceremony and its sessions". The recording says nothing of teams or session types. The spec now quotes him (the clarification, N5, N12).
 - **RC8. Code Mode (N9).** A Code Mode launch differs from the plain one in three ways, not one: the variable, the model and no remote control (jgwill/Miadi#1088).
 - **RC9. jgwill/Miadi#1133.** The kin file said the launch alias is among the keys eury's registry line shares with the binding line. The registry line has `team` and `tool` and no launch alias.
 - **RC10. jgwill/miadi-orchestration-kit#76.** Its endings `a`, `b`, `c` are the proposed ending 219 inventory records carry. The kin file named only its measure.
@@ -51,7 +51,7 @@ What the review read again and found right: the reading of rispec 85's three sec
 
 ### Not verified by the review
 
-- Guillaume's own words in the dance recording. No transcript had landed in the chronicle's `decomposition-day-261129/capture/` at 09:32 EST.
+- The recording of the dance itself. The factory holds its transcription, made by Iggy with faster-whisper, and not the audio.
 - Eury's inventory and eury's binding lines.
 - jgwill/Miadi#1129, jgwill/medicine-wheel#146, `scripts/fn_miadi.sh`, jgwill/binscripts and `teams/diagrams/team_handoff.sysdf.json` were not read again. The measures M1 to M9 were not taken again.
 - Asterion's importer was read from its status page and its schema, and not run.

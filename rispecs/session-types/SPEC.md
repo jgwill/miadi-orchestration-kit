@@ -29,7 +29,7 @@ Iggy's prayer for RS1, verbatim (factory mail uid 268). Iggy, at Guillaume's dir
 - **Q1**, as the T4 session left it in the circle: "Is a team a session type, or does a team offer several?"
 - **RS1**, the recommended resolution, decided by nobody: "A team offers one or several session types. A session type is a team with a launch alias. The alias is what loads tools and plugins, and the binding line already records it."
 - **What RS1 resolves** (finding F1 of the T4 session): a team is named both as a session type and as a group of seats inside a session, and a session cannot hold more than one team.
-- **The clarification from the dance recording** (jgwill/Miadi#1132): whatever a session type is, its sessions' participations are counted per (session, ceremony). One session of one type can hold several participations at once. The issue carries the decomposition's reading of the recording. The factory held no transcript of the recording on 2026-11-30, so the clarification is not yet checked against Guillaume's own words.
+- **The clarification from the dance recording.** Guillaume, 2026-11-29, in the transcription of the recording, at 19:13: "a session could be in multiple ceremony, so there's the description of a relation a session has with a ceremony". So whatever a session type is, its sessions' participations are counted per (session, ceremony), and one session of one type can hold several at once. jgwill/Miadi#1132 carries this as "RS1 confirmed". The recording says nothing of teams or of session types: it does not touch RS1 itself. The transcription reached the factory during the review (`_staging_for_new_episodes/decomposition-day-261129/capture/transcription-verbatim-261129.md` in the chronicle), and the review read it whole.
 
 ## Desired outcome
 
@@ -75,7 +75,7 @@ A session is identified by its `session_id` and reached by its address, `miadi-t
 
 ## Data
 
-The drawing is [`session-types.erdf.json`](./session-types.erdf.json): Episode 583's ERD (`sessions-in-a-ceremony.erdf.json`, chronicle commit `dcdcf8cb`) with what RS1 would change. For RS1 it has 12 entities and 22 relations, and every element RS1 changes says so in its description. The review added 9 entities and 17 relations from the session inventory, each marked "Review of 2026-11-30" ([page 03](./03-session-record.spec.md)). The drawing now has 21 entities and 39 relations.
+The drawing is [`session-types.erdf.json`](./session-types.erdf.json): Episode 583's ERD (`sessions-in-a-ceremony.erdf.json`, chronicle commit `dcdcf8cb`) with what RS1 would change. For RS1 it has 12 entities and 22 relations, and every element RS1 changes says so in its description. The review added 10 entities and 19 relations from the session inventory, each marked "Review of 2026-11-30" ([page 03](./03-session-record.spec.md)). The drawing now has 22 entities and 41 relations.
 
 | element | in Episode 583's ERD | in this variant, proposed |
 |---|---|---|
@@ -257,7 +257,7 @@ N means a matter RS1 leaves open. N1 to N6 belong to the circle.
 - **N2.** Q3, routing and a person's approval.
 - **N3.** Q4, how a participation is written.
 - **N4.** Q5, where the accepted drawing becomes a specification. This folder is where RS5 would keep session types. Nobody has decided RS5.
-- **N5.** CB, the written description of a participation (jgwill/Miadi#1132). This draft adds no description to `Participation`. Page 03 shows one place where such a description is written today (SR4).
+- **N5.** CB, the description of a participation. Guillaume, in the recording: "associate sessions with ceremony with the description of our relation that it's going to have with the ceremony". "Written, not computed" is the wording of jgwill/Miadi#1132, not his. This draft adds no description to `Participation`. Page 03 shows one place where such a description is written today (SR4).
 - **N6.** F2, where participation lives: a relation in the wheel's model, or a view computed in jgwill/Miadi.
 
 Four more were found while measuring. Each has a proposed resolution resting on something the factory already does.
@@ -270,7 +270,7 @@ Four more were found while measuring. Each has a proposed resolution resting on 
 Three more were found by the review of 2026-11-30, in the relations of this draft.
 
 - **N11. A session's kind is not its type.** jgwill/Miadi#1138, opened by the Mino seat on 2026-11-30, asks for a session kind, `mission | standing | companion | elder`, "carried by tide's agent list or the binding line". A kind says how a session is kept and how it ends. A type says what it was started with. Proposed: two words and two fields, never one. An episode companion is a kind, and it has a type or none.
-- **N12. What the dance recording's corrections would change in elements copied here.** jgwill/Miadi#1132 says placing a session in a ceremony "is deliberate" and that "routing may propose, it does not place". Episode 583's circle sheet (`circle-sheet-261130.md`) draws the consequence: `RoutingDecision 1:1 Participation` ("opens") would become "proposes", and `Participation` would gain `placed_by`. This draft copied both elements unchanged, because Q3 is undecided. If the circle takes that correction, the variant is redrawn with it.
+- **N12. What the dance recording would change in elements copied here.** Guillaume, in the recording: "we're going to need to work carefully in choosing which ceremony a session is with", and "I'm not expecting the factory will do it automatically, but will need to be capable of wiring up a ceremony and its sessions". jgwill/Miadi#1132 reads this as: placing a session "is deliberate, never graduated to automatic by the rulings ledger; routing may propose, it does not place". "Never" and the rulings ledger are the decomposition's words, not his. Episode 583's circle sheet (`circle-sheet-261130.md`) draws the consequence of that reading: `RoutingDecision 1:1 Participation` ("opens") would become "proposes", and `Participation` would gain `placed_by`. This draft copied both elements unchanged, because Q3 is undecided. If the circle takes that reading, the variant is redrawn with it.
 - **N13. A companion seat has no type today.** 18 of the 20 inventory records named `episode-<n>-mia-companion` are in no team, and 34 of the 36 sessions started with `claudeyolochroniclehonchomiacompanion` are in no team (M5). Under K4 they have no type. Proposed: the team that holds the episode's work offers the companion type, and the launch declares that team, the first rule the binding hook reads. The kin file gives the ground (SH2).
 
 ## Who decides that a session is complete
@@ -281,7 +281,7 @@ The review set it against the session inventory, where that cycle is practised t
 
 ## The record a session leaves
 
-[03-session-record.spec.md](./03-session-record.spec.md) abstracts the session inventory, Mino's work, into a proposed schema: identity, the ceremonies a session remembers set against RS1's participation, the chart steps it stands on, its missions, how it ends, and how it is kept. It proposes the relation a chart needs to sessions and ceremonies, in both directions, and says what `app/stc-monitor/`, asterion and `config/stc-workspaces.json` would read. The page is apart from RS1.
+[03-session-record.spec.md](./03-session-record.spec.md) abstracts the session inventory, Mino's work, into a proposed schema: identity, the ceremonies a session remembers set against RS1's participation, the chart steps it stands on, its missions, how it ends, and how it is kept. It proposes the relation a chart needs to sessions and ceremonies, in both directions, and says what `app/stc-monitor/`, asterion and `config/stc-workspaces.json` would read. Its `pde` part is the session's side of jgwill/Miadi#1149. The page is apart from RS1.
 
 ## Academic grounding
 

@@ -3,7 +3,7 @@
     "namespace": "Miadi.Kit.SessionTypes",
     "name": "SessionTypes",
     "description": "A variant of Episode 583's entity-relationship diagram that draws what RS1 would change: Team returns as an entity, a session type is a team with a launch alias, a session's type is read from its binding line, and participations are counted per (session, ceremony). A draft for the circle of Episode 583. RS1 is undecided.",
-    "notes": "A variant of Episode 583's ERD, drawn for the circle. Each element RS1 would change says so in its description, starting with \"RS1\". Elements with no such mark are copied unchanged from sessions-in-a-ceremony.erdf.json (chronicle commit dcdcf8cb). Nobody has decided RS1. Read the system's notes first.\n\nReview of 2026-11-30 (seat t8-code-rs1-review-relations-2611300916): nine entities and seventeen relations were added from the session inventory, Mino's work (miadisabelle/workspace, .mino/session-inventory/, schema 1.0.0, 648 records at 543945b). Each starts its description with \"Review of 2026-11-30\" and says whether it exists today in the records or is proposed: SessionRecord, CeremonialRelation, Chart, ActionStep, ChartStep, MissionLink, Ending, Keeping, Draft. The page is 03-session-record.spec.md. They are apart from RS1: the circle can take RS1 without them."
+    "notes": "A variant of Episode 583's ERD, drawn for the circle. Each element RS1 would change says so in its description, starting with \"RS1\". Elements with no such mark are copied unchanged from sessions-in-a-ceremony.erdf.json (chronicle commit dcdcf8cb). Nobody has decided RS1. Read the system's notes first.\n\nReview of 2026-11-30 (seat t8-code-rs1-review-relations-2611300916): ten entities and nineteen relations were added from the session inventory, Mino's work (miadisabelle/workspace, .mino/session-inventory/, schema 1.0.0, 648 records at 543945b). Each starts its description with \"Review of 2026-11-30\" and says whether it exists today in the records or is proposed: SessionRecord, CeremonialRelation, Chart, ActionStep, ChartStep, MissionLink, DecompositionLink, Ending, Keeping, Draft. The page is 03-session-record.spec.md. They are apart from RS1: the circle can take RS1 without them."
   },
   "entities": [
     {
@@ -886,6 +886,45 @@
           "description": "The session the draft started, when it started one."
         }
       ]
+    },
+    {
+      "name": "DecompositionLink",
+      "description": "Review of 2026-11-30, from the session inventory (03-session-record.spec.md). Exists today: the pde block of a record, one decomposition per record (34 of 648 records): id, experiment_type, focus_areas, inquiry_reference. Proposed: a list, with the relation the session has to the decomposition. It is the session side of jgwill/Miadi#1149, which proposes asked_by and acted_on_by[] on the decomposition.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "session_id",
+          "type": "string",
+          "references": "SessionRecord.session_id"
+        },
+        {
+          "name": "pde_id",
+          "type": "string",
+          "description": "The id of the decomposition, as its folder is named."
+        },
+        {
+          "name": "relation",
+          "type": "string",
+          "nullable": true,
+          "description": "Proposed: asked, made or acted-on. No record holds it today."
+        },
+        {
+          "name": "ceremony_id",
+          "type": "string",
+          "references": "Ceremony.id",
+          "nullable": true,
+          "description": "Proposed. The ceremony where the decomposition is spoken of, when the session names it."
+        },
+        {
+          "name": "inquiry_reference",
+          "type": "string",
+          "nullable": true
+        }
+      ]
     }
   ],
   "relationships": [
@@ -1152,6 +1191,20 @@
       "cardinality": "1:1",
       "label": "becomes",
       "description": "Review of 2026-11-30, from the session inventory. Proposed."
+    },
+    {
+      "from": "SessionRecord",
+      "to": "DecompositionLink",
+      "cardinality": "1:N",
+      "label": "works with",
+      "description": "Review of 2026-11-30, from the session inventory. Proposed."
+    },
+    {
+      "from": "Ceremony",
+      "to": "DecompositionLink",
+      "cardinality": "1:N",
+      "label": "hears of",
+      "description": "Review of 2026-11-30, from jgwill/Miadi#1149. Proposed."
     }
   ]
 }
