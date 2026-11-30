@@ -15,6 +15,7 @@ import fcntl
 import os
 import pty
 import pwd
+import re
 import select
 import shutil
 import socket
@@ -24,6 +25,7 @@ import sys
 import tempfile
 import termios
 import time
+from urllib.parse import quote
 
 conf, opener = sys.argv[1], os.path.abspath(sys.argv[2])
 FRONT = "https://front.test/api/chronicle/open?uri="
@@ -39,7 +41,7 @@ def tmux_version():
 class Scenario:
     """One private tmux server, one pane of `width` cells, one attached client."""
 
-    def __init__(self, width, program):
+    def __init__(self, width, program, status=False):
         self.work = tempfile.mkdtemp(prefix="miadi-tmux-click-")
         self.opened = os.path.join(self.work, "opened")
         stubs = os.path.join(self.work, "bin")
@@ -47,6 +49,10 @@ class Scenario:
         with open(os.path.join(stubs, "xdg-open"), "w") as fh:
             fh.write(f"#!/bin/sh\nprintf '%s\\n' \"$1\" >> {self.opened}\n")
         os.chmod(os.path.join(stubs, "xdg-open"), 0o755)
+        self.drawn = os.path.join(self.work, "drawn")       # what a QR code was drawn of
+        with open(os.path.join(stubs, "qrencode"), "w") as fh:
+            fh.write(f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> {self.drawn}\n")
+        os.chmod(os.path.join(stubs, "qrencode"), 0o755)
         local_conf = os.path.join(self.work, "miadi-chronicle.conf")
         with open(conf) as src, open(local_conf, "w") as dst:
             dst.write(src.read().replace("/usr/bin/miadi-chronicle-open", f"python3 {opener}"))
@@ -58,7 +64,7 @@ class Scenario:
         self.tmux = ["tmux", "-L", f"miadi-click-{os.getpid()}-{id(self)}", "-f", "/dev/null"]
         self.run("new-session", "-d", "-s", "click", "-x", str(width), "-y", "20", program)
         self.run("set", "-g", "mouse", "on")
-        self.run("set", "-g", "status", "off")
+        self.run("set", "-g", "status", "on" if status else "off")
         self.run("source-file", local_conf)
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
@@ -79,10 +85,10 @@ class Scenario:
                 except OSError:
                     return
 
-    def click(self, column, row=0, settle=0.8):  # 0-based cells; SGR mouse is 1-based
-        os.write(self.fd, f"\x1b[<0;{column + 1};{row + 1}M".encode())
+    def click(self, column, row=0, settle=0.8, button=0):  # 0-based cells; SGR mouse is 1-based; 16 is Ctrl
+        os.write(self.fd, f"\x1b[<{button};{column + 1};{row + 1}M".encode())
         self.drain(0.05)
-        os.write(self.fd, f"\x1b[<0;{column + 1};{row + 1}m".encode())
+        os.write(self.fd, f"\x1b[<{button};{column + 1};{row + 1}m".encode())
         self.drain(settle)
 
     def opened_lines(self):
@@ -90,6 +96,16 @@ class Scenario:
             return open(self.opened).read().split()
         except FileNotFoundError:
             return []
+
+    def drawn_lines(self):
+        try:
+            return open(self.drawn).read().splitlines()
+        except FileNotFoundError:
+            return []
+
+    def show(self, fmt):
+        return subprocess.run(self.tmux + ["display", "-p", "-t", "=click:", fmt], env=self.env,
+                              capture_output=True, text=True).stdout.strip()
 
     def snapshot(self):
         """The pane as tmux captured it when the click landed: what the reader saw."""
@@ -352,6 +368,38 @@ try:
           [f"{FRONT}miadi-tmux%3A%2F%2F{ME}%40{HOST}-elsewhere%2Fother-seat"])
 finally:
     s.close()
+
+# The status line names its session by its address, with QR beside it
+# (jgwill/miadi-orchestration-kit#174). The status row is the 20th of the client.
+if numbers >= (3, 6):
+    ADDRESS = f"miadi-tmux://{ME}@{HOST}/click"
+    DOOR = f"{FRONT}{quote(ADDRESS, safe='')}"
+    s = Scenario(100, "sleep 60", status=True)
+    try:
+        shown = re.sub(r"#\[[^]]*\]", "", s.show("#{T:status-left}")).strip()
+        results.append((f"the status line shows the address and QR ({shown!r})", shown == f"{ADDRESS} QR"))
+        s.click(5, row=19)
+        check("a click on the address opens its door", s.opened_lines(), [DOOR])
+        results.append((f"and the client stays (on {on_session(s)})", on_session(s) == "click"))
+        s.drain(1.6)
+        s.click(5, row=19, button=16)
+        check("a Ctrl+click on the address opens its door", s.opened_lines()[1:], [DOOR])
+        s.click(len(ADDRESS) + 2, row=19, settle=1.5)
+        check("a click on QR draws the door as a QR code in a popup",
+              [line for line in s.drawn_lines() if line.startswith("-t ANSIUTF8")], [f"-t ANSIUTF8 -m 1 {DOOR}"])
+        check("and opens no browser", s.opened_lines()[2:], [])
+        os.write(s.fd, b"q")                       # any key of the client closes the popup
+        s.drain(0.5)
+        s.run("new-window", "-d", "-t", "=click:", "sleep 60")
+        s.drain(0.5)
+        s.click(len(ADDRESS) + 4 + len("0:sleep* ") + 1, row=19)
+        window = s.show("#{window_index}")
+        results.append((f"a click on a window in the list still selects it (window {window})", window == "1"))
+        check("and opens nothing", s.opened_lines()[2:], [])
+    finally:
+        s.close()
+else:
+    print(f"  - status line skipped: tmux {version} keeps its own (the status block needs 3.6)")
 
 streaming(60, "a click in a streaming pane opens the row it landed on")
 streaming(20, "and when every reference wraps into rows that repeat")

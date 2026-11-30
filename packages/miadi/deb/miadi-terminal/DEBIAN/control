@@ -1,10 +1,10 @@
 Package: miadi-terminal
-Version: 0.4.13
+Version: 0.4.14
 Section: misc
 Priority: optional
 Architecture: all
 Depends: python3, xdg-utils, procps, iproute2, miadi-config (>= 0.2.1)
-Recommends: libnotify-bin, git, miadi-tide, miadi-tmux
+Recommends: libnotify-bin, git, miadi-tide, miadi-tmux, qrencode
 Suggests: terminator, tmux
 Maintainer: Miadi <mia@jgwill.com>
 Homepage: https://github.com/jgwill/miadi-orchestration-kit

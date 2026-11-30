@@ -12,6 +12,10 @@ registry page: miadi-capability:<owner>/<repo>/<kind>/<name> (0.4.1).
 A tmux session is miadi-tmux:<account>@<host>:<session> (0.4.8). In tmux, a click
 on a session of this account on this host moves that client there. Everywhere
 else it opens the Miadi front's cockpit. A click starts no ssh and types into no pane.
+With tmux 3.6 or later, the status line names its session by that address,
+miadi-tmux://<account>@<host>/<session>, with QR beside it (0.4.14). A click or
+a Ctrl+click on the address opens the session in the cockpit; a click on QR
+shows the same link as a QR code in a popup (qrencode), for a phone to open.
 
   sudo apt install miadi-terminal
   miadi-terminal front https://<your Miadi>   # only when MIADI_URL_BASE is not already it

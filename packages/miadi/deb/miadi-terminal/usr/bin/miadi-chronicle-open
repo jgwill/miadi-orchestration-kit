@@ -33,6 +33,10 @@ In running text a specification is found only with its //, so the word
     miadi-chronicle-open --open --line TEXT --column N
                                                       open the reference at
                                                       cell N of TEXT
+    miadi-chronicle-open --qr miadi-tmux:mia@gaia:t3      print the URL as a QR code,
+                                                      for a phone to open; with
+                                                      --client NAME, in a popup
+                                                      on that tmux client
     miadi-chronicle-open --open --tmux PANE --row Y --column X
                                                       open the reference under
                                                       a click in a tmux pane;
@@ -364,12 +368,57 @@ def repeated(url):
     return False
 
 
+QR_HINT = "Scan it with a phone to open it there."
+
+
+def show_qr(ref, url):
+    """The open door of `ref` as a QR code, drawn by qrencode, for a phone to scan."""
+    try:
+        drawn = subprocess.run(["qrencode", "-t", "ANSIUTF8", "-m", "1", url], timeout=10).returncode == 0
+    except FileNotFoundError:
+        print("qrencode is not installed: sudo apt install qrencode (Termux: pkg install libqrencode)")
+        drawn = False
+    except (OSError, subprocess.TimeoutExpired):
+        drawn = False
+    print(ref)
+    print(QR_HINT if drawn else url)
+    return 0 if drawn else 1
+
+
+def popup_qr(ref, url, client):
+    """The QR code in a popup on the tmux client that clicked QR on its status
+    line, as large as the code and its two lines, or the client when smaller.
+    tmux does not expand a popup's size, so it is measured here. Any key closes it."""
+    try:
+        drawing = subprocess.run(["qrencode", "-t", "UTF8", "-m", "1", url],
+                                 capture_output=True, text=True, timeout=10).stdout.splitlines()
+    except (OSError, subprocess.TimeoutExpired):
+        drawing = []
+    size = (tmux("display-message", "-p", "-c", client, "#{client_width} #{client_height}") or "").split()
+    if len(size) != 2 or not all(n.isdigit() for n in size):
+        return 1
+    client_width, client_height = int(size[0]), int(size[1])
+    inner = max([width(row) for row in drawing] + [len(QR_HINT)])
+    text = -(-len(ref) // inner) + 1
+    me = [sys.executable, os.path.abspath(__file__), "--qr", ref]
+    shown = tmux("display-popup", "-k", "-c", client, "-T", f" {ref.rpartition('/')[2]} ",
+                 "-w", str(min(client_width, inner + 2)), "-h", str(min(client_height, len(drawing) + text + 2)),
+                 " ".join(quote_shell(part) for part in me))
+    return 0 if shown is not None else 1
+
+
+def quote_shell(part):
+    return "'" + part.replace("'", "'\\''") + "'"
+
+
 def parse(argv):
-    options, refs = {"open": False}, []
+    options, refs = {"open": False, "qr": False}, []
     args = iter(argv)
     for arg in args:
         if arg == "--open":
             options["open"] = True
+        elif arg == "--qr":
+            options["qr"] = True
         elif arg in ("--line", "--column", "--tmux", "--row", "--width", "--client"):
             options[arg[2:]] = next(args, None)
         else:
@@ -424,6 +473,8 @@ def main(argv):
             opening, in_tmux)
         return 78
     url = f"{base}/api/chronicle/open?uri={quote(ref, safe='')}"
+    if options["qr"]:
+        return popup_qr(ref, url, options["client"]) if options.get("client") else show_qr(ref, url)
     if not opening:
         print(url)
         return 0
