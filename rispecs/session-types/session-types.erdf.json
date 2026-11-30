@@ -3,7 +3,7 @@
     "namespace": "Miadi.Kit.SessionTypes",
     "name": "SessionTypes",
     "description": "A variant of Episode 583's entity-relationship diagram that draws what RS1 would change: Team returns as an entity, a session type is a team with a launch alias, a session's type is read from its binding line, and participations are counted per (session, ceremony). A draft for the circle of Episode 583. RS1 is undecided.",
-    "notes": "A variant of Episode 583's ERD, drawn for the circle. Each element RS1 would change says so in its description, starting with \"RS1\". Elements with no such mark are copied unchanged from sessions-in-a-ceremony.erdf.json (chronicle commit dcdcf8cb). Nobody has decided RS1. Read the system's notes first."
+    "notes": "A variant of Episode 583's ERD, drawn for the circle. Each element RS1 would change says so in its description, starting with \"RS1\". Elements with no such mark are copied unchanged from sessions-in-a-ceremony.erdf.json (chronicle commit dcdcf8cb). Nobody has decided RS1. Read the system's notes first.\n\nReview of 2026-11-30 (seat t8-code-rs1-review-relations-2611300916): nine entities and seventeen relations were added from the session inventory, Mino's work (miadisabelle/workspace, .mino/session-inventory/, schema 1.0.0, 648 records at 543945b). Each starts its description with \"Review of 2026-11-30\" and says whether it exists today in the records or is proposed: SessionRecord, CeremonialRelation, Chart, ActionStep, ChartStep, MissionLink, Ending, Keeping, Draft. The page is 03-session-record.spec.md. They are apart from RS1: the circle can take RS1 without them."
   },
   "entities": [
     {
@@ -433,6 +433,459 @@
           "description": "Proposed, same page. For a model: the decision instance, pinned to its model's name, version and sha256 (rispec 85 of jgwill/smcraft), with the agent that acted on its answer. For a standing rule: the seat that applied it and the person who gave it. For a person: that person."
         }
       ]
+    },
+    {
+      "name": "SessionRecord",
+      "description": "Review of 2026-11-30, from the session inventory (03-session-record.spec.md). Exists today: one file <session id>.json in the session inventory (miadisabelle/workspace, .mino/session-inventory/, schema 1.0.0), 648 records on 2026-11-30. Proposed as an entity: the record a session leaves, written by the session before it ends or by the seat that inventories it.",
+      "attributes": [
+        {
+          "name": "session_id",
+          "type": "string",
+          "key": "pk",
+          "references": "Session.session_id",
+          "description": "The session id, which is also the file name. 645 of 648 records carry it."
+        },
+        {
+          "name": "tmux_session_name",
+          "type": "string",
+          "nullable": true,
+          "description": "A name the session carried. Never its identity (K6): every name it carried is in binding.names."
+        },
+        {
+          "name": "host",
+          "type": "string",
+          "nullable": true,
+          "description": "Proposed as a field of every record. The binding line holds it. 3 of 648 records carry it today."
+        },
+        {
+          "name": "team_id",
+          "type": "string",
+          "references": "Team.id",
+          "nullable": true,
+          "description": "binding.team.id, copied from the latest binding line."
+        },
+        {
+          "name": "launch_alias",
+          "type": "string",
+          "nullable": true,
+          "description": "binding.launch_alias. With team_id it is the pair K4 reads. The record keeps no argv, so miadia, miadia2 and bare claudeyolochronicle read the same here (M4)."
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "description": "Today: in_progress, unreviewed, complete, held, suspended, aborted. A rested session keeps the status it had. Proposed: resting."
+        },
+        {
+          "name": "mission",
+          "type": "string",
+          "nullable": true,
+          "description": "The purpose of the session in words."
+        },
+        {
+          "name": "written_by",
+          "type": "string",
+          "description": "The session itself, or the seat that inventoried it."
+        },
+        {
+          "name": "written_at",
+          "type": "datetime"
+        }
+      ]
+    },
+    {
+      "name": "CeremonialRelation",
+      "description": "Review of 2026-11-30, from the session inventory (03-session-record.spec.md). Exists today: one entry of ceremonial_relations[], per ceremony or per circle that holds none (36 entries in 22 records). Found after the fact. Set against Participation: the same key (session, ceremony), a strength in place of a state, and no lifecycle.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "session_id",
+          "type": "string",
+          "references": "SessionRecord.session_id"
+        },
+        {
+          "name": "ceremony_id",
+          "type": "string",
+          "references": "Ceremony.id",
+          "nullable": true,
+          "description": "Null for a circle that holds no ceremony: 19 of 36 entries. Participation cannot hold those."
+        },
+        {
+          "name": "circle_id",
+          "type": "string",
+          "references": "TalkingCircle.id",
+          "nullable": true
+        },
+        {
+          "name": "episode_number",
+          "type": "int",
+          "references": "Episode.number",
+          "nullable": true
+        },
+        {
+          "name": "relation",
+          "type": "string",
+          "description": "named-by-session, recorded, held-by-episode or spoke-in. Only spoke-in says the session took part (8 of 36)."
+        },
+        {
+          "name": "how_found",
+          "type": "string",
+          "description": "record, session-words, episode-ceremonies, episode-circles or session. One or several."
+        },
+        {
+          "name": "during_session",
+          "type": "boolean",
+          "nullable": true,
+          "description": "True when the ceremony was opened before the last activity of the session. Unknown in 28 of 36."
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "nullable": true,
+          "description": "Words written by who added the entry. Where it exists (3 of 36) it is the written description correction CB asks for (jgwill/Miadi#1132)."
+        },
+        {
+          "name": "participation_id",
+          "type": "string",
+          "references": "Participation.id",
+          "nullable": true,
+          "description": "Proposed. The participation this entry remembers, once participations are written (Q4). No record holds it today."
+        },
+        {
+          "name": "added_by",
+          "type": "string"
+        },
+        {
+          "name": "checked_at",
+          "type": "datetime"
+        }
+      ]
+    },
+    {
+      "name": "Chart",
+      "description": "Review of 2026-11-30, from the session inventory (03-session-record.spec.md). Exists today: a structural tension chart in a coaia-narrative store, a JSONL file or the wheel. Its own lines name no session and no ceremony.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk",
+          "description": "chart_<id>. It resolves only in the store that holds it."
+        },
+        {
+          "name": "store",
+          "type": "string",
+          "description": "Today a host path or a URL. Proposed: a workspace of config/stc-workspaces.json with a file, an episode with a file, or the wheel (CH1)."
+        },
+        {
+          "name": "issue_ref",
+          "type": "string",
+          "nullable": true,
+          "description": "owner/repo#number when the chart was written from an issue (metadata.github.issue)."
+        },
+        {
+          "name": "episode_number",
+          "type": "int",
+          "references": "Episode.number",
+          "nullable": true,
+          "description": "Proposed. The episode whose folder holds the store of the chart."
+        }
+      ]
+    },
+    {
+      "name": "ActionStep",
+      "description": "Review of 2026-11-30, from the session inventory (03-session-record.spec.md). Exists today in the store of its chart, with completionStatus.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "chart_id",
+          "type": "string",
+          "references": "Chart.id"
+        },
+        {
+          "name": "completed",
+          "type": "boolean",
+          "description": "completionStatus in the store. The inventory can say completed while the store still says false (CH2)."
+        }
+      ]
+    },
+    {
+      "name": "ChartStep",
+      "description": "Review of 2026-11-30, from the session inventory (03-session-record.spec.md). Exists today: one entry of chart_steps[], the chart and the action step a session stands on (83 entries in 69 records, 6 charts, 4 stores).",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "session_id",
+          "type": "string",
+          "references": "SessionRecord.session_id"
+        },
+        {
+          "name": "chart_id",
+          "type": "string",
+          "references": "Chart.id"
+        },
+        {
+          "name": "action_step_id",
+          "type": "string",
+          "references": "ActionStep.id",
+          "nullable": true,
+          "description": "Null for the chart itself: 1 of 83."
+        },
+        {
+          "name": "relation",
+          "type": "string",
+          "description": "worked-on, completed, created, resumes-on or inventoried-by."
+        },
+        {
+          "name": "ceremony_id",
+          "type": "string",
+          "references": "Ceremony.id",
+          "nullable": true,
+          "description": "Proposed. The ceremony in which the work on this step was spoken, when the session names it. No record holds it today."
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "added_by",
+          "type": "string"
+        },
+        {
+          "name": "added_at",
+          "type": "datetime"
+        }
+      ]
+    },
+    {
+      "name": "MissionLink",
+      "description": "Review of 2026-11-30, from the session inventory (03-session-record.spec.md). Exists today: one entry of missions[], a miadi-run mission the session works on (56 entries in 35 records).",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "session_id",
+          "type": "string",
+          "references": "SessionRecord.session_id"
+        },
+        {
+          "name": "mission_id",
+          "type": "string",
+          "description": "<miadiRun prompt>.v<N>."
+        },
+        {
+          "name": "how",
+          "type": "string",
+          "description": "received or prepared today. Later: signed, fork-of, named-after."
+        },
+        {
+          "name": "given_at",
+          "type": "datetime",
+          "nullable": true
+        },
+        {
+          "name": "episode_number",
+          "type": "int",
+          "references": "Episode.number",
+          "nullable": true
+        }
+      ]
+    },
+    {
+      "name": "Ending",
+      "description": "Review of 2026-11-30, from the session inventory (03-session-record.spec.md). Proposed as one entity. Exists today as four blocks of the record: exit (1 record), suspension (10), rest (69) and closed (51). One entry per ending, so who decided reads the same for each, as Participation.closed_by_kind does.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "session_id",
+          "type": "string",
+          "references": "SessionRecord.session_id"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "description": "exit (left before its work was done, with a reason), suspension (waits for something), rest (exited, kept ready to return) or close (its work is done)."
+        },
+        {
+          "name": "at",
+          "type": "datetime"
+        },
+        {
+          "name": "decided_by_kind",
+          "type": "string",
+          "nullable": true,
+          "description": "model, standing_rule or person. In the records today: a person in 48 decided dispositions, a seat in 19, a model in none."
+        },
+        {
+          "name": "decided_by",
+          "type": "string",
+          "nullable": true,
+          "description": "As Participation.closed_by."
+        },
+        {
+          "name": "rule",
+          "type": "string",
+          "nullable": true,
+          "description": "The standing rule applied, with the person who gave it."
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "nullable": true,
+          "description": "For an exit before the work is done: the words of the person, verbatim."
+        },
+        {
+          "name": "holds",
+          "type": "string",
+          "nullable": true,
+          "description": "What the session held when it stopped."
+        },
+        {
+          "name": "wake_when",
+          "type": "string",
+          "nullable": true,
+          "description": "What has to be true for it to return."
+        },
+        {
+          "name": "returns_by",
+          "type": "string",
+          "nullable": true,
+          "description": "The line that brings it back: session-door <session id> --open."
+        },
+        {
+          "name": "exit_sent_by",
+          "type": "string",
+          "nullable": true,
+          "description": "Who sent /exit: the person, or the seat that applied the rule. No closed block says the session ended itself."
+        },
+        {
+          "name": "end_verified_at",
+          "type": "datetime",
+          "nullable": true,
+          "description": "When session.end was read on the binding line."
+        }
+      ]
+    },
+    {
+      "name": "Keeping",
+      "description": "Review of 2026-11-30, from the session inventory (03-session-record.spec.md). Proposed as one entity. Exists today as three blocks of the record: standing (2 records), companion (3) and elder (5). Why a pass that frees a host leaves a session in place, or rests it with the line that wakes it.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "session_id",
+          "type": "string",
+          "references": "SessionRecord.session_id"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "description": "standing_seat, episode_companion or elder."
+        },
+        {
+          "name": "since",
+          "type": "datetime",
+          "nullable": true
+        },
+        {
+          "name": "named_by",
+          "type": "string",
+          "nullable": true,
+          "description": "The person who gave the function or chose the elder."
+        },
+        {
+          "name": "word",
+          "type": "string",
+          "nullable": true,
+          "description": "The words of the person."
+        },
+        {
+          "name": "function",
+          "type": "string",
+          "nullable": true,
+          "description": "For a standing seat: what the factory relies on this session for."
+        },
+        {
+          "name": "episode_number",
+          "type": "int",
+          "references": "Episode.number",
+          "nullable": true,
+          "description": "For an episode companion."
+        },
+        {
+          "name": "state",
+          "type": "string",
+          "nullable": true,
+          "description": "For a companion: listening or resting."
+        },
+        {
+          "name": "wake",
+          "type": "string",
+          "nullable": true,
+          "description": "What calls it back."
+        },
+        {
+          "name": "successor",
+          "type": "string",
+          "nullable": true,
+          "description": "For a standing seat: how the function continues if the session ends."
+        }
+      ]
+    },
+    {
+      "name": "Draft",
+      "description": "Review of 2026-11-30, from the session inventory (03-session-record.spec.md). Proposed in the schema of the inventory on 2026-11-29 and not written: no draft record exists. What comes before a session, a launch line typed and not sent. Never closed. Its text never enters a record.",
+      "attributes": [
+        {
+          "name": "draft_id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "team_id",
+          "type": "string",
+          "references": "Team.id",
+          "nullable": true
+        },
+        {
+          "name": "target_session",
+          "type": "string",
+          "description": "The tmux name the line would start."
+        },
+        {
+          "name": "state",
+          "type": "string",
+          "description": "typing, parked, ready, launching, started and the other states tide records."
+        },
+        {
+          "name": "became_session_id",
+          "type": "string",
+          "references": "Session.session_id",
+          "nullable": true,
+          "description": "The session the draft started, when it started one."
+        }
+      ]
     }
   ],
   "relationships": [
@@ -580,6 +1033,125 @@
       "cardinality": "1:1",
       "label": "opens",
       "description": "Proposed."
+    },
+    {
+      "from": "Session",
+      "to": "SessionRecord",
+      "cardinality": "1:1",
+      "label": "leaves",
+      "description": "Review of 2026-11-30, from the session inventory. Proposed."
+    },
+    {
+      "from": "SessionRecord",
+      "to": "CeremonialRelation",
+      "cardinality": "1:N",
+      "label": "keeps",
+      "description": "Review of 2026-11-30, from the session inventory. Proposed."
+    },
+    {
+      "from": "Ceremony",
+      "to": "CeremonialRelation",
+      "cardinality": "1:N",
+      "label": "is remembered in",
+      "description": "Review of 2026-11-30, from the session inventory. Proposed."
+    },
+    {
+      "from": "TalkingCircle",
+      "to": "CeremonialRelation",
+      "cardinality": "1:N",
+      "label": "is remembered in",
+      "description": "Review of 2026-11-30, from the session inventory. Proposed."
+    },
+    {
+      "from": "Participation",
+      "to": "CeremonialRelation",
+      "cardinality": "1:1",
+      "label": "is remembered as",
+      "description": "Review of 2026-11-30, from the session inventory. Proposed."
+    },
+    {
+      "from": "Episode",
+      "to": "Chart",
+      "cardinality": "1:N",
+      "label": "holds",
+      "description": "Review of 2026-11-30, from the session inventory. Proposed."
+    },
+    {
+      "from": "Chart",
+      "to": "ActionStep",
+      "cardinality": "1:N",
+      "label": "has",
+      "description": "Review of 2026-11-30, from the session inventory. Proposed."
+    },
+    {
+      "from": "SessionRecord",
+      "to": "ChartStep",
+      "cardinality": "1:N",
+      "label": "stands on",
+      "description": "Review of 2026-11-30, from the session inventory. Proposed."
+    },
+    {
+      "from": "Chart",
+      "to": "ChartStep",
+      "cardinality": "1:N",
+      "label": "is worked through",
+      "description": "Review of 2026-11-30, from the session inventory. Proposed."
+    },
+    {
+      "from": "ActionStep",
+      "to": "ChartStep",
+      "cardinality": "1:N",
+      "label": "is advanced through",
+      "description": "Review of 2026-11-30, from the session inventory. Proposed."
+    },
+    {
+      "from": "Ceremony",
+      "to": "ChartStep",
+      "cardinality": "1:N",
+      "label": "hears",
+      "description": "Review of 2026-11-30, from the session inventory. Proposed."
+    },
+    {
+      "from": "SessionRecord",
+      "to": "MissionLink",
+      "cardinality": "1:N",
+      "label": "works on",
+      "description": "Review of 2026-11-30, from the session inventory. Proposed."
+    },
+    {
+      "from": "Episode",
+      "to": "MissionLink",
+      "cardinality": "1:N",
+      "label": "is served through",
+      "description": "Review of 2026-11-30, from the session inventory. Proposed."
+    },
+    {
+      "from": "SessionRecord",
+      "to": "Ending",
+      "cardinality": "1:N",
+      "label": "ends through",
+      "description": "Review of 2026-11-30, from the session inventory. Proposed."
+    },
+    {
+      "from": "SessionRecord",
+      "to": "Keeping",
+      "cardinality": "1:N",
+      "label": "is kept as",
+      "description": "Review of 2026-11-30, from the session inventory. Proposed."
+    },
+    {
+      "from": "Episode",
+      "to": "Keeping",
+      "cardinality": "1:N",
+      "label": "is companioned through",
+      "description": "Review of 2026-11-30, from the session inventory. Proposed."
+    },
+    {
+      "from": "Draft",
+      "to": "Session",
+      "cardinality": "1:1",
+      "label": "becomes",
+      "description": "Review of 2026-11-30, from the session inventory. Proposed."
     }
   ]
 }
