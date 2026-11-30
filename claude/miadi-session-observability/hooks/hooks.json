@@ -31,11 +31,15 @@
           },
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/claude_hooks/corrective_feedback_hook.sh\""
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/claude_hooks/corrective_feedback_hook.sh\"",
+            "async": true,
+            "timeout": 180
           },
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/claude_hooks/accepted_redirection_hook.sh\""
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/claude_hooks/accepted_redirection_hook.sh\"",
+            "async": true,
+            "timeout": 180
           }
         ]
       },
