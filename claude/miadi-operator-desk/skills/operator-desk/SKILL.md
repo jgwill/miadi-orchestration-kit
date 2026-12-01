@@ -60,6 +60,7 @@ None yet. The first two questions are in the ledger.
 
 ## Log
 
+- **0.3.2, 2026-11-30.** `repository-capabilities` routes the words a person uses for a package inventory ("inventory the capabilities of", "what does <package> provide", "relational-git repository mapping") and says it is not the session inventory. The method is now read from the two skills `@medicine-wheel/developer-repository-mapping` 0.27.20 ships (`mw-repomap skill show capability-mapping`, `capability-hub`), and this skill keeps what is the factory's: signing, the jgwill hub, `miadi-repomap` reading a clone, and the cases met (a root package beside folders, a skill inside a package, a CLI's commands, work in progress, consumers elsewhere). jgwill/miadi-orchestration-kit#176.
 - **0.3.1, 2026-11-29.** `repository-capabilities` says where the jgwill meta hub is (jgwill/jgwill@7332781) and how to revise a row, and points to jgwill/medicine-wheel#185 and jgwill/medicine-wheel#186.
 - **0.3.0, 2026-11-28.** A second skill, `repository-capabilities`: how a session knows what the repository it is in provides and writes it down with `mw-repomap`. A question about what a repository offers starts there.
 - **0.2.1, 2026-11-14.** Related names T1's `codex-setup` skill, for a desk asked how to get an account ready to start Codex sessions for ceremonies (Jerry's desk on the gmusic account among them).
