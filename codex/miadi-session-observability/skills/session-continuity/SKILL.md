@@ -34,3 +34,14 @@ exists in this Codex version; do not promise their capture.
 Write a compact handoff naming desired state, current evidence, relevant paths,
 pending decisions and the next action. This plugin records locally. Publishing
 an issue or sending a message requires the operator's instruction.
+
+From this skill directory, `python3 ../../scripts/session-report.py SESSION_ID` gathers
+the binding, last request and reply, recent files, publications, prompt images, exposure
+receipts and child transcript paths. The session-end snapshot is `_session_inventory.json`.
+Use `--save` to refresh it after detached capture workers finish. Images in
+`_codex_images.jsonl` join to the native turn and message. The saved bytes came from the
+rollout. For an unfinished exit, preserve the person's reason and the native resume ID.
+
+Pass `--child CHILD_ID` to that report to read a child's archived input and replies in
+order. A native `user` role can carry an assignment from its parent. Attribute a message
+to a person only when its provenance supports that reading.

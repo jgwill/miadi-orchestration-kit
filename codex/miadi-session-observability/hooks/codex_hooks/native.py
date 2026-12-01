@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Codex wire-format adapter and durable rollout archive (stdlib only)."""
+import base64
+import binascii
 import contextlib
 import fcntl
 import hashlib
@@ -97,7 +99,72 @@ def normalize(data):
     return data
 
 
-def archive_jsonl(src, dest):
+IMAGE_TYPES = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
+MAX_IMAGE_BYTES = 16 * 1024 * 1024
+
+
+def prompt_images(chunk, output, offset, index_size):
+    """Use the user message's inline bytes. Paths and URLs mentioned in a rollout are never opened."""
+    index = output / "_codex_images.jsonl"
+    rows = []
+    for line in chunk.splitlines(keepends=True) if b'"input_image"' in chunk else ():
+        start = offset
+        offset += len(line)
+        if b'"input_image"' not in line:
+            continue
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(record, dict) or record.get("type") != "response_item":
+            continue
+        msg = record.get("payload")
+        if not isinstance(msg, dict) or msg.get("role") != "user" or msg.get("type") != "message":
+            continue
+        meta = msg.get("internal_chat_message_metadata_passthrough") or {}
+        content = msg.get("content")
+        if not isinstance(content, list) or not isinstance(meta, dict):
+            continue
+        message_id = msg.get("id")
+        if not isinstance(message_id, str) or not SAFE_ID.fullmatch(message_id) or len(message_id) > 160:
+            message_id = f"message-{start}"
+        texts = [c["text"] for c in content if isinstance(c, dict) and c.get("type") == "input_text"
+                 and isinstance(c.get("text"), str) and not c["text"].startswith(("<image ", "</image>"))]
+        kinds = meta.get("content_item_kinds") or []
+        images = [block for i, block in enumerate(content)
+                  if isinstance(block, dict) and block.get("type") == "input_image"
+                  and (i >= len(kinds) or kinds[i] == "user.image")]
+        for position, block in enumerate(images, start=1):
+            row = {"session_id": output.name, "message_uuid": message_id, "prompt_id": meta.get("turn_id"),
+                   "prompt_text": " ".join(texts)[:240], "layout": 2, "index": position, "count": len(images), "position": position, "read_from": "rollout"}
+            url = block.get("image_url")
+            header, _, encoded = url.partition(",") if isinstance(url, str) else ("", "", "")
+            media = header.removeprefix("data:").removesuffix(";base64")
+            if header != f"data:{media};base64" or media not in IMAGE_TYPES:
+                row["note"] = "unsupported or external image"
+            elif len(encoded) > 4 * ((MAX_IMAGE_BYTES + 2) // 3):
+                row["note"] = "image exceeds 16 MiB"
+            else:
+                try:
+                    data = base64.b64decode(encoded, validate=True)
+                except (ValueError, binascii.Error):
+                    data = b""
+                if data and len(data) <= MAX_IMAGE_BYTES:
+                    path = Path("images") / message_id / f"{position:02d}-image.{IMAGE_TYPES[media]}"
+                    atomic(output / path, data)
+                    row.update(path=str(path), media_type=media, kept_from="rollout", bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+                else:
+                    row["note"] = "empty or invalid image data"
+            rows.append(dumps(row))
+    if rows or index.exists() and index.stat().st_size != index_size:
+        # A replay after a crash drops the uncommitted suffix before appending it again.
+        existing = index.read_bytes()[:index_size] if index_size else b""
+        addition = sanitize(("\n".join(rows) + "\n").encode()) if rows else b""
+        atomic(index, existing + addition)
+    return index.stat().st_size if index.exists() else 0
+
+
+def archive_jsonl(src, dest, capture_images=False):
     """Append sanitized complete lines; recopy on truncation/replacement/copy damage."""
     src, dest = Path(src), Path(dest)
     if not src.is_file() or src.resolve() == dest.resolve():
@@ -113,10 +180,18 @@ def archive_jsonl(src, dest):
             and old.get("device") == stat.st_dev and old.get("size") == dest.stat().st_size
             and 0 <= old.get("offset", -1) <= stat.st_size):
         offset = old["offset"]
+    if capture_images:
+        index = dest.parent / "_codex_images.jsonl"
+        if "images_size" not in old or (index.stat().st_size if index.exists() else 0) < old["images_size"]:
+            offset = 0
     with src.open("rb") as source:
         if offset and old.get("head_sha"):
             head = source.read(min(offset, 4096))
             if hashlib.sha256(head).hexdigest() != old["head_sha"]:
+                offset = 0
+        if offset and old.get("tail_sha"):
+            source.seek(max(0, offset - 4096))
+            if hashlib.sha256(source.read(min(offset, 4096))).hexdigest() != old["tail_sha"]:
                 offset = 0
         if offset:
             source.seek(offset - 1)
@@ -125,8 +200,11 @@ def archive_jsonl(src, dest):
         source.seek(offset)
         chunk = source.read()
     chunk = chunk[:chunk.rfind(b"\n") + 1]
-    if not chunk:
+    if not chunk and (offset or not old or old.get("offset") == 0):
         return
+    derived = {}
+    if capture_images:
+        derived["images_size"] = prompt_images(chunk, dest.parent, offset, old["images_size"] if offset else 0)
     clean = sanitize(chunk)
     if offset:
         with dest.open("ab") as out:
@@ -134,9 +212,12 @@ def archive_jsonl(src, dest):
     else:
         atomic(dest, clean)
     with src.open("rb") as source:
-        head_sha = hashlib.sha256(source.read(min(offset + len(chunk), 4096))).hexdigest()
+        end = offset + len(chunk)
+        head_sha = hashlib.sha256(source.read(min(end, 4096))).hexdigest()
+        source.seek(max(0, end - 4096))
+        tail_sha = hashlib.sha256(source.read(min(end, 4096))).hexdigest()
     atomic(state, dumps({"offset": offset + len(chunk), "size": dest.stat().st_size, "head_sha": head_sha,
-                         "inode": stat.st_ino, "device": stat.st_dev}).encode())
+                         "inode": stat.st_ino, "device": stat.st_dev, "tail_sha": tail_sha, **derived}).encode())
 
 
 def archive(transcript, output, agent_id=None):
@@ -149,9 +230,19 @@ def archive(transcript, output, agent_id=None):
             if not SAFE_ID.fullmatch(agent_id):
                 return
             dest = output / "agents" / (agent_id + ".transcript.jsonl")
-        archive_jsonl(transcript, dest)
+        archive_jsonl(transcript, dest, capture_images=not agent_id)
         if agent_id or not dest.is_file():
             return
+        # SessionStart sweeps every retained rollout. Rebuild the derived files only
+        # when the sanitized archive changed or a previous rebuild was interrupted.
+        marker = output / ".codex-derived.json"
+        info = dest.stat()
+        generation = [info.st_ino, info.st_size, info.st_mtime_ns]
+        outputs = ["_codex_transcript_latest.jsonl", "_responses_progressive.jsonl", "_codex_responses_progressive.jsonl"]
+        with contextlib.suppress(OSError, ValueError):
+            state = json.loads(marker.read_text())
+            if state == [generation, [(output / name).stat().st_size for name in outputs]]:
+                return
         # Preserve both legacy names without another full sanitization pass.
         atomic(output / "_codex_transcript_latest.jsonl", dest.read_bytes())
         progressive = bytearray()
@@ -169,6 +260,7 @@ def archive(transcript, output, agent_id=None):
         for name in ("_responses_progressive.jsonl", "_codex_responses_progressive.jsonl"):
             atomic(output / name, progressive)
         plans(dest, output)
+        atomic(marker, dumps([generation, [(output / name).stat().st_size for name in outputs]]).encode())
 
 
 

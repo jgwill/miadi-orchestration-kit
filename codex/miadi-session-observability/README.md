@@ -3,7 +3,7 @@
 Capture a Codex session and the work it produces in the same
 `<root>/<session_id>/` tree used by the Claude plugin and the session observers.
 This plugin writes local capture data. It does not open session issues or publish
-anything itself. Tracking: [#98](https://github.com/jgwill/miadi-orchestration-kit/issues/98).
+anything itself. The original port is tracked in [#98](https://github.com/jgwill/miadi-orchestration-kit/issues/98) and cross-harness parity in [#99](https://github.com/jgwill/miadi-orchestration-kit/issues/99).
 
 ## Install
 
@@ -75,7 +75,9 @@ fall back to `${CODEX_HOME:-$HOME/.codex}/miadi-session-observability/_sessionda
 | Work in progress (0.1.4) | The Claude marker `<state>/miadi/working/<id>.json` from UserPromptSubmit to Stop, Interrupt or SessionEnd, with `harness: codex` and `agent_pid`, read by `tide agents restore`. A Codex turn ends when it proposes a plan, so a marker never stands for a waiting plan |
 | Sessions replying in the same repository (0.1.4) | At each prompt, `hookSpecificOutput.additionalContext` names the other live sessions with a reply in progress in the repository, Claude or Codex, with their prompt and last files. Liveness is the marker's `agent_pid`; Claude 0.1.46 reads it too |
 | Bash guards (0.1.4) | `session_lookup_guard.sh`, `tmux_server_guard.sh`, `secret_print_guard.sh`/`.py`, the Claude plugin's text and tests unchanged; each refusal exits 2 with its reason, measured to stop the command in Codex 0.167.0 and 0.169.0-alpha.11.1 |
-| Credential exposure alert | Not ported: its scrub (`miadi-scrub-secrets.py`) reads Claude transcripts only |
+| Credential exposure | PostToolUse records held names and shaped findings in `_codex_secret_exposures.jsonl`. The first finding produces a hook notice. `python3 scripts/miadi-scrub-secrets.py --root PATH` counts held values in selected native or captured JSONL. Add `--apply` for in-place, equal-length masking |
+| Prompt attachments | Each inline user image in a rollout is indexed in `_codex_images.jsonl` by turn, message and position. PNG, JPEG, GIF and WebP bodies up to 16 MiB are stored under `images/<message-id>/`. External URLs and invalid or oversized bodies get an omission receipt. The plugin reads the inline bytes and never opens a path from the message |
+| Exit inventory | SessionEnd saves the local binding, prompt, reply, child paths and recent evidence in `_session_inventory.json`. Run `python3 scripts/session-report.py SESSION_ID` for current results, including older captures. Add `--save` after a detached writer completes to refresh the snapshot. Factory-wide Witness assessment is a separate integration |
 | Steering inbox | The separate `codex/miadi-steering` package |
 | Publications | Inherited shell GitHub/npm/commit/push parser plus returned URLs from explicit GitHub connector writes; read calls are excluded |
 | Artifact publication/comment parser | Carried for compatible Artifact/ArtifactComments payloads; this does not provide a Claude Artifact service in Codex |
@@ -161,3 +163,5 @@ guards were added in 0.1.4 from `claude/miadi-session-observability` 0.1.46 (jgw
 Changes to this package reach installed users through a version bump and
 reinstallation, followed by a fresh session and hook review when definitions
 change.
+
+Version 0.1.7 was exercised with Codex CLI 0.172.0 against a local Responses fixture, including an attached image. After installing an updated version, review the changed plugin in `/hooks` and verify a fresh turn on that account.

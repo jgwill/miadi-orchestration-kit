@@ -171,6 +171,28 @@ _mtb_account_person() {
     printf '%s' "$p"
 }
 
+_mtb_mission_json() {  # <mission dir> <source>
+    local dir="$1" source="$2" id="${1##*/}"
+    case "$id" in ''|.|..) printf 'null'; return 0 ;; esac
+    if [ ! -r "$dir/mission.json" ]; then
+        jq -cn --arg id "$id" --arg source "$source" --arg dir "$dir" \
+            '{id: $id, source: $source, note: "no mission.json in \($dir)"}' 2>/dev/null || printf 'null'
+        return 0
+    fi
+    # -s and one document only: a second document would print a second line, and the
+    # binding line's --argjson would then fail and drop the line.
+    jq -c -s --arg source "$source" 'if length == 1 and (.[0] | type) == "object" then .[0]
+        | {id, prompt: (.prompt.reference // null), name: (.prompt.name // null),
+           version: (.prompt.version // null), sha256: (.prompt.sha256 // null),
+           trace: (.trace.reference // null), episode: (.episode.ref // null), source: $source}
+        else null end' "$dir/mission.json" 2>/dev/null || printf 'null'
+}
+
+_mtb_env_mission_json() {
+    case "${MIADI_RUN_MISSION:-}" in ''|*/*|.|..) printf 'null'; return 0 ;; esac
+    _mtb_mission_json "${MIADI_RUN_HOME:-$HOME/.miadi/missions}/$MIADI_RUN_MISSION" env
+}
+
 miadi_write_terminal_binding() {
     local agent="$1" event="$2" fields="$3" root="$4" session_id
     session_id=$(printf '%s' "$fields" | jq -r '.session_id // empty' 2>/dev/null)
@@ -197,6 +219,24 @@ miadi_write_terminal_binding() {
         "$name")
     episode_json=$(_mtb_episode_json "$cwd" "$argv_json")
 
+    local previous mission history
+    previous=$(tail -n 1 "$root/$session_id/_terminal_binding.jsonl" 2>/dev/null)
+    mission=$(jq -c '.mission // empty' <<< "$previous" 2>/dev/null)
+    if [[ "$event" == session.mission ]]; then
+        [[ -z "$mission" ]] || return 0
+        local dir
+        while IFS= read -r dir; do
+            [[ ${dir##*/} =~ ^[A-Za-z0-9._@-]+$ ]] || continue
+            [[ $(jq -r '.schema' "$dir/mission.json" 2>/dev/null) == miadi-run/mission@1 ]] || continue
+            mission=$(_mtb_mission_json "$dir" prompt)
+            break
+        done < <(jq -r '.prompt // "" | capture("Read (?<dir>/[^\n]*?)/prompt[.]md whole first"; "g").dir' <<< "$fields")
+        [[ -n "$mission" ]] || return 0
+    fi
+    [[ -n "$mission" ]] || mission=$(_mtb_env_mission_json)
+    history=$(jq -c --arg name "$name" '
+        (.name.former // []) + (if .name.name and .name.name != $name then [.name.name] else [] end)
+        | reduce .[] as $n ([]; if index($n) == null then . + [$n] else . end)' <<< "$previous")
     line=$(printf '%s' "$fields" | jq -c \
         --arg at "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" \
         --arg event "$event" \
@@ -209,14 +249,17 @@ miadi_write_terminal_binding() {
         --argjson tmux "${tmux_json:-null}" \
         --argjson team "${team_json:-null}" \
         --argjson episode "${episode_json:-null}" \
+        --argjson former "${history:-[]}" --argjson mission "${mission:-null}" \
         --arg account_person "$(_mtb_account_person)" \
         '{at: $at, event: $event, source: (.source // ""), agent: $agent,
           session_id: .session_id, cwd: (.cwd // ""), transcript_path: (.transcript_path // ""),
           host: $host, user: (if $user == "" then null else $user end),
           pid: ($pid | tonumber? // null), argv: $argv, launch_alias: $launch_alias,
           name: (if (.name // "") == "" then null
-                 else {name: .name, source: $agent, since: null, former: []} end),
+                 else {name: .name, source: $agent, since: null, former: $former} end),
           tmux: $tmux, team: $team, episode: $episode}
+          + (if .parent_session_file then {parent_session_file:.parent_session_file} else {} end)
+          + (if $mission then {mission:$mission} else {} end)
           + (if $account_person != "" then {account_person: $account_person} else {} end)' 2>/dev/null) || return 0
     [ -n "$line" ] || return 0
 

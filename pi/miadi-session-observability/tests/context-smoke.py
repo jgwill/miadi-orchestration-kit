@@ -17,9 +17,10 @@ export default function (pi) {
       content: [{type: 'text', text: `${i}: ${'ordinary context '.repeat(500)} ghp_fakeTestCredentialValue0123456789`}]}));
     return {messages: [event.messages[0], ...history, ...event.messages.slice(1)]};
   });
+  let calls = 0;
   pi.registerProvider('miadi-capture-test', {
     name: 'Local capture fixture', baseUrl: 'http://127.0.0.1:1', apiKey: 'local-fixture-only', api: 'miadi-capture-test-api',
-    models: [{id: 'fixture', name: 'Fixture', reasoning: false, input: ['text'],
+    models: [{id: 'fixture', name: 'Fixture', reasoning: false, input: ['text', 'image'],
       cost: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0}, contextWindow: 1000000, maxTokens: 128}],
     streamSimple(model, context) {
       const stream = createAssistantMessageEventStream();
@@ -30,8 +31,14 @@ export default function (pi) {
           usage: {input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2,
             cost: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0}},
           stopReason: 'stop', timestamp: Date.now()};
+        calls++;
+        if (calls <= 2) {
+          message.content = [{type: 'toolCall', id: 'call-' + calls, name: 'bash',
+            arguments: {command: calls === 1 ? "printf 'local fixture' > changed.txt" : "git add -A"}}];
+          message.stopReason = 'toolUse';
+        }
         stream.push({type: 'start', partial: message});
-        stream.push({type: 'done', reason: 'stop', message}); stream.end();
+        stream.push({type: 'done', reason: message.stopReason, message}); stream.end();
       });
       return stream;
     }
@@ -46,13 +53,18 @@ with tempfile.TemporaryDirectory(prefix="miadi-pi-context-smoke-") as root:
     env = dict(os.environ, MIADI_SESSION_DIR=root, PI_OFFLINE="1", MIADI_TEAM="T1")
     # Isolate package/auth configuration as well as captures and native sessions.
     env["PI_CODING_AGENT_DIR"] = str(path / "agent")
+    project = path / "work"
+    project.mkdir()
+    subprocess.run(["git", "init", "-q", str(project)], check=True)
+    env["XDG_STATE_HOME"] = str(path / "state")
+    env["MIADI_PI_CAPTURE_PROMPT_IMAGES"] = "1"
     errors = path / "stderr.log"
     with errors.open("wb") as stderr:
         process = subprocess.Popen(
             ["pi", "--offline", "--mode", "rpc", "--no-extensions", "--no-skills", "--no-context-files", "--no-mcp",
              "-e", str(extension), "-e", str(package), "--provider", "miadi-capture-test", "--model", "fixture",
              "--thinking", "off", "--session-id", "context-smoke", "--session-dir", str(path / "native")],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, env=env,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, env=env, cwd=project,
         )
         pending = b""
 
@@ -84,7 +96,8 @@ with tempfile.TemporaryDirectory(prefix="miadi-pi-context-smoke-") as root:
         try:
             send({"id": "state", "type": "get_state"})
             wait_for(lambda r: r.get("id") == "state")
-            send({"id": "prompt", "type": "prompt", "message": "Exercise context capture locally."})
+            send({"id": "prompt", "type": "prompt", "message": "Exercise context capture locally.", "images": [
+                {"type": "image", "mimeType": "image/png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAADElEQVR4nGNgGB4AAADIAAGtQHYiAAAAAElFTkSuQmCC"}]})
             wait_for(lambda r: r.get("type") == "agent_settled")
             process.stdin.close()
             process.wait(timeout=20)
@@ -93,12 +106,30 @@ with tempfile.TemporaryDirectory(prefix="miadi-pi-context-smoke-") as root:
             directory = path / "context-smoke"
             events = [json.loads(line) for line in (directory / "_pi_observability.jsonl").read_text().splitlines()]
             contexts = [event for event in events if event["payload"].get("custom_type") == "context_snapshot"]
-            assert len(contexts) == 1, [(event["type"], event["payload"].get("custom_type")) for event in events]
+            assert len(contexts) == 3, [(event["type"], event["payload"].get("custom_type")) for event in events]
             assert contexts[0]["payload"]["data"]["message_count"] >= 162
             assert events[-1]["type"] == "session_shutdown"
             assert any("Context reached the local provider intact." in event["payload"].get("text", "") for event in events)
             assert not (directory / ".pi-observability.lock").exists()
-            print("Pi context smoke passed: >1 MiB context captured, provider messages intact, clean stderr, normal shutdown")
+            report = json.loads((directory / "_session_inventory.json").read_text())
+            assert report["binding"]["event"] == "session.end"
+            assert report["images"]["count"] == 1 and (directory / report["images"]["recent"][0]["path"]).is_file()
+            doc, = [r for r in report["files_written"]["recent"] if r.get("path") == str(project / "changed.txt")]
+            assert (directory / doc["copy"]).read_text() == "local fixture"
+            assert not subprocess.check_output(["git", "-C", str(project), "diff", "--cached", "--name-only"])
+            assert any(e["type"] == "tool_result" and e["payload"]["is_error"] and
+                       "specific files" in e["payload"]["content_text"] for e in events)
+            source = report["binding"]["transcript_path"]
+            fork = subprocess.run(
+                ["pi", "--offline", "--mode", "rpc", "--no-extensions", "--no-skills", "--no-context-files", "--no-mcp",
+                 "-e", str(package), "--fork", source, "--session-dir", str(path / "native"), "--name", "fixture fork"],
+                input=b'{"type":"get_state","id":"branch"}\n', capture_output=True, cwd=project, env=env, timeout=25,
+                check=True)
+            assert "Failed to load extension" not in fork.stderr.decode()
+            child, = [p for p in path.glob("*/_pi_session_start.jsonl") if p.parent != directory]
+            start = json.loads((child.parent / "_pi_observability.jsonl").read_text().splitlines()[0])
+            assert start["session_id"] != report["session_id"] and start["payload"]["parent_session_file"] == source
+            print("Pi context smoke passed: image, bash write, guard refusal, exit inventory, native fork lineage, >1 MiB context captured, provider messages intact, clean stderr, normal shutdown")
         finally:
             if process.poll() is None:
                 process.kill()

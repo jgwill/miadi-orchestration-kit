@@ -4,6 +4,7 @@
 No external model request is made. Hook trust is bypassed only inside this
 isolated test home, whose sole plugin is the reviewed package under test.
 """
+import base64
 import http.server
 import json
 import os
@@ -111,8 +112,10 @@ requires_openai_auth = false
             for args in (["plugin", "marketplace", "add", str(marketplace), "--json"],
                          ["plugin", "add", "miadi-session-observability@miadi-observability-smoke", "--json"]):
                 subprocess.run(["codex", *args], env=env, capture_output=True, text=True, check=True, timeout=30)
+            photo = base / "attached.png"
+            photo.write_bytes(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAADElEQVR4nGNgGB4AAADIAAGtQHYiAAAAAElFTkSuQmCC"))
             result = subprocess.run(["codex", "exec", "--json", "--skip-git-repo-check", "--sandbox", "danger-full-access",
-                                     "--dangerously-bypass-hook-trust", "-C", str(project),
+                                     "--dangerously-bypass-hook-trust", "-C", str(project), "--image", str(photo), "--",
                                      "Run the local observability fixture."], env=env, capture_output=True, text=True, timeout=60,
                                     stdin=subprocess.DEVNULL)  # codex exec reads a non-terminal stdin to EOF
             if result.returncode:
@@ -127,9 +130,16 @@ requires_openai_auth = false
                         and (out / "_transcript_final.jsonl").is_file()
                         and (out / "_codex_files_written.jsonl").is_file()
                         and '"event":"session.end"' in (out / "_terminal_binding.jsonl").read_text()
+                        and (out / "_session_inventory.json").is_file() and (out / "_codex_images.jsonl").is_file()
                         and not list(out.glob(".end-event.*"))):
                     break
                 time.sleep(.1)
+            image, = [json.loads(line) for line in (out / "_codex_images.jsonl").read_text().splitlines()]
+            assert (out / image["path"]).read_bytes() == photo.read_bytes()
+            prompt = json.loads((out / "_codex_user_inputs.jsonl").read_text())
+            assert image["prompt_id"] == prompt["turn_id"] and image["prompt_text"] == prompt["prompt"]
+            inventory = json.loads((out / "_session_inventory.json").read_text())
+            assert inventory["binding"]["agent"] == "codex" and inventory["prompts"] == 1
             counts = {}
             for event in ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop", "SessionEnd"):
                 lines = (out / ("_codex_" + event + ".jsonl")).read_text().splitlines()

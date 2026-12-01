@@ -49,5 +49,5 @@ Only the **mia** account was cut over. `~/.pi/agent/settings.json` now adds the 
 
 - Account-by-account rollout and publication are William's; package is private/local, not npm-published.
 - T8 chooses projection of correlation metadata, authenticated snapshot delivery, service supervision and external exposure. The current reference server is a local development tool, not a production auth boundary.
-- No cross-account archive sweep, Bash/MCP filesystem tracing, publications/comments/btw index, subagent discovery, all extension-error capture or automatic retention. See #82/#83 and the parity notes in the README before treating this as Claude feature parity.
+- At the October handoff, cross-account archive sweeps, Bash/MCP writes, publications, Artifact comments, side questions, subagent discovery and retention were open. Version 0.1.3 adds workspace writes and shell publication receipts. See #82/#83 and the parity notes in the README before treating this as Claude feature parity.
 - The old running T1 process cannot retroactively acquire richer hooks. Idle reload is the last activation step; the live bootstrap service keeps it observable until then.

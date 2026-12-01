@@ -17,9 +17,9 @@ export function sessionPath(root, id) {
 function captureError(code) {
   return Object.assign(Error('Capture helper failed'), { captureCode: code });
 }
-export function runHook(script, args, input) {
+export function runHook(script, args, input, interpreter = 'bash') {
   return new Promise((resolve, reject) => {
-    const child = execFile('bash', ['-c', 'umask 077; exec bash "$@"', 'miadi-capture', script, ...args],
+    const child = execFile('bash', ['-c', 'umask 077; exec "$@"', 'miadi-capture', interpreter, script, ...args],
       { encoding: 'utf8', timeout: 5000, maxBuffer: 16 * 1024 * 1024 },
       (error, stdout) => error ? reject(captureError(
         error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' ? 'helper_output_limit' :

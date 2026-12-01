@@ -1,7 +1,7 @@
 # Pi session observability — T1 → T8
 
-Local Pi package, version **0.1.1**, tracked by [#99](https://github.com/jgwill/miadi-orchestration-kit/issues/99).
-Canonical successor to `/opt/binscripts/hooks/pi_hooks/event_capture.ts`. Tested with Pi **1.4.0**, Node **24** on gaia; Linux/Termux need `bash`, `perl`, `jq` (and `tmux` for terminal identity).
+Local Pi package, version **0.1.3**, tracked by [#99](https://github.com/jgwill/miadi-orchestration-kit/issues/99).
+Canonical successor to `/opt/binscripts/hooks/pi_hooks/event_capture.ts`. Tested with Pi **1.5.0** and Node **24** on Linux. Capture uses Bash, Perl and jq. Guards and inventory use Python 3. Workspace scans use GNU find, head and timeout. Terminal identity uses tmux when available.
 No runtime npm dependencies, network calls, background processes, or timers inside the extension. No publishing or issue-creation hooks.
 
 ## Install / cut over one account
@@ -61,7 +61,13 @@ Root: `MIADI_SESSION_DIR` → `MIADI_SESSIONDATA_ROOT` → `SESSION_DATA_ROOT` �
   _transcript_final.jsonl           # sanitized incremental native Pi transcript, not Claude JSONL
   .pi-transcript-offset.json        # source offsets / rewrite fingerprint
   _pi_snapshots/<kind>-<sha>.json    # content-addressed prompt, context, direct-write snapshots
-  _pi_files_written.jsonl           # direct write/edit outcomes, call IDs and snapshot refs
+  _pi_files_written.jsonl           # file receipts with native tool and prompt IDs
+  written/                          # sanitized file copies, previous versions with .~N~ suffix
+  _pi_publications.jsonl            # shell publication evidence, including verified commits
+  _pi_images.jsonl                  # prompt attachment receipts and optional paths
+  _pi_secret_exposures.jsonl        # credential findings from tool output
+  _responses_progressive.jsonl      # assistant-message envelopes, including reported usage
+  _session_inventory.json           # local handoff snapshot at shutdown
   .pi-forward-<endpoint-hash>.json   # dashboard acknowledgement cursor
 ```
 
@@ -79,9 +85,23 @@ Canonical events: `session_start/shutdown`, `agent_start/end`, `turn_start/end`,
 
 Package-owned capture directories are `0700`, files `0600`; shared binding helpers create new files under a private umask but leave pre-existing shared binding-file permissions unchanged. The bundled shared sanitizer runs **before persistence**; failure skips capture and emits a generic stderr diagnostic, never falls back to raw content or interrupts tools. It redacts recognized credential shapes, not all possible confidential prose; prefixes remain. Observe only trusted local sessions and treat captures as private. No `.env` autoloading, provider-header collection, or remote forwarding.
 
-Binary image/audio bodies are omitted. Legacy strings default to 64 KiB, normalized strings/snapshots to 128 KiB; containers to 256 entries and depth 16; records/snapshot documents to 1 MiB (oversize documents get an explicit omission receipt). Transcript lines over 1 MiB get an omission line. Agent-end raw capture stores a count rather than recopying the whole run; turn-end raw capture omits repeated boundary context/tool results. These are deliberate bounded differences from binscripts. Snapshot `bounded:true` always discloses that policy; this is not an unlimited forensic archive.
+Binary image/audio bodies are omitted from the journal, snapshots and forwarder. Prompt attachments get a private local receipt. With `MIADI_PI_CAPTURE_PROMPT_IMAGES=1`, the plugin also saves inline PNG, JPEG, GIF and WebP attachments up to 16 MiB each under `images/<prompt-id>/`. The receipt records the hash and path, or the reason bytes were omitted. Legacy strings default to 64 KiB, normalized strings/snapshots to 128 KiB; containers to 256 entries and depth 16; records/snapshot documents to 1 MiB (oversize documents get an explicit omission receipt). Transcript lines over 1 MiB get an omission line. Agent-end raw capture stores a count rather than recopying the whole run; turn-end raw capture omits repeated boundary context/tool results. These are deliberate bounded differences from binscripts. Snapshot `bounded:true` always discloses that policy; this is not an unlimited forensic archive.
 
-Successful native `write`/`edit` captures regular text files up to 256 KiB, with sanitized content-addressed snapshots and credential-name exclusions. Credential paths are indexed, not copied into snapshots. Symlink files and binary files are not copied. **Bash/MCP writes, subagent transcripts, Claude publications/Artifact-comment/btw indices, clone guard and fork commands are not ported.** Tool arguments/results and transcript content still receive pattern-based sanitization, including when a tool edits a credential file; the filename exclusion is not a guarantee that arbitrary passwords elsewhere cannot appear. The transcript is Pi-native and must not be fed to a Claude-only token parser.
+Successful native `write` and `edit` calls retain their existing content-addressed snapshots. Bash and named MCP tools also scan the current workspace between tool marks, including on failure. A scan has a three-second limit, lists up to 200 changed files and attempts up to 40 copies. Text copies up to 256 KiB are kept under `written/` with previous versions. Credential paths, binary files and oversized files get omission receipts. A scan can see another process's writes in the same workspace. Writes outside the scanned workspace need a native direct-write event for attribution.
+
+Native tool arguments, results and transcripts receive pattern-based sanitization. Treat captures as private, including when a tool edits a credential file.
+
+The publication parser recognizes GitHub, git, inquiry-weave and npm write evidence from shell output. File and publication receipts keep the calling prompt's ID if another input arrives before the tool finishes. The separate tool guard extension applies the shared tmux, session lookup, credential print, scoped git and workspace clone rules to Pi tools. Refusals appear as tool results in the journal.
+
+An active run keeps a private marker in `${XDG_STATE_HOME:-~/.local/state}/miadi/working`. Other live sessions working in the same repository are named to Pi when a run begins. Normal completion, abort and shutdown clear the marker. Terminal bindings keep the account, name history and the mission identified by the environment or a miadi-run starter prompt.
+
+Tool results containing a held credential or a recognized credential shape get a local exposure receipt. The first finding raises a UI or stderr notice. To count held values in a specific native session file or capture folder, run `python3 scripts/miadi-scrub-secrets.py --root PATH`. Adding `--apply` masks matches in JSONL files in place. The operator selects the files and whether to apply the change.
+
+### Continuation and exit
+
+From the package directory run `python3 scripts/session-report.py SESSION_ID` for the latest binding, prompt, reply and indexed evidence. Add `--root DIR` for an alternate capture root or `--save` to refresh the private exit inventory. The packaged `session-continuity` and `session-fork` skills cover handoff, native resume and a named fork. A fork's native parent file is recorded when Pi supplies it.
+
+Pi's tree navigation, compaction, live steering, usage and dashboard forwarder retain their native contracts. Third-party subagent extensions and Claude's Artifact service and side-question panel have no common Pi capture contract. Factory-wide exit assessment and publication belong to the Witness inventory consumer.
 
 There is no automatic deletion. Retention is an explicit remaining policy in [#83](https://github.com/jgwill/miadi-orchestration-kit/issues/83); repeated bounded context snapshots can still accumulate. No upload occurs without a separately started forwarder.
 
@@ -118,7 +138,7 @@ python3 pi/miadi-session-observability/tests/context-smoke.py  # real context ho
 OBS_TOKEN_FILE=<private-token-file> node pi/miadi-session-observability/tests/dashboard-smoke.mjs
 ```
 
-`hooks/secret_capture_sanitizer.sh` is byte-for-byte from `claude/miadi-session-observability/hooks/`; propagate fixes from that canonical sanitizer. `hooks/terminal_binding.sh` is the shared non-Claude writer, migrated byte-for-byte from `/opt/binscripts/hooks/terminal_binding.sh`; this is its kit home. Keep binscripts' live copy and other capture packages aligned when changing shared rules. Do not replace it with Claude's agent-specific writer.
+`hooks/secret_capture_sanitizer.sh` matches the Codex package, including its locked binding-ledger writer. The publication parser, neighbour notices, exposure detector, report and scrub utility ship inside both packages for standalone installation. The Pi binding writer originated in the shared non-Claude writer and adds native mission and rename evidence. Keep binscripts' live copy and other capture packages aligned when changing shared rules. Do not replace it with Claude's agent-specific writer.
 
 ## Steering
 

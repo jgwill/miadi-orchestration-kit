@@ -61,12 +61,13 @@ class Capture(unittest.TestCase):
         self.assertEqual(len(hooks), 12)
         self.assertNotIn("Notification", hooks)
         self.assertNotIn("PostToolUseFailure", hooks)
-        for event in hooks:
+        for event in [e for e in hooks if e != "SessionEnd"] + ["SessionEnd"]:
             self.event(event, prompt="a fresh request", tool_name="read_file", tool_use_id="event-call",
                        tool_input={})
             self.wait_for(lambda: (self.out / ("_codex_" + event + ".jsonl")).exists() and bool(self.lines("_codex_" + event + ".jsonl")))
             self.assertEqual(len(self.lines("_codex_" + event + ".jsonl")), 1)
         self.wait_for(lambda: '"event":"session.end"' in (self.out / "_terminal_binding.jsonl").read_text())
+        self.wait_for(lambda: (self.out / "_session_inventory.json").is_file())
         bindings = self.lines("_terminal_binding.jsonl")
         self.assertEqual(bindings[0]["agent"], "codex")
         self.assertEqual(bindings[0]["team"]["id"], "T1")
@@ -128,13 +129,80 @@ class Capture(unittest.TestCase):
         native.archive(transcript, self.out)
         self.assertEqual(dest.read_text(), transcript.read_text())
 
+    def test_images_replay_after_partial_and_rewrite(self):
+        transcript = self.base / "images.jsonl"
+        msg = {"type": "message", "role": "user", "id": "../../escape",
+               "internal_chat_message_metadata_passthrough": {"turn_id": "example-turn"},
+               "content": [{"type": "input_image", "image_url": "data:image/png;base64,SGVsbG8="},
+                           {"type": "input_image", "image_url": "https://invalid.test/no-fetch"}]}
+        line = json.dumps({"type": "response_item", "payload": msg})
+        transcript.write_text(line)
+        native.archive(transcript, self.out)
+        self.assertFalse((self.out / "_codex_images.jsonl").exists())
+        with transcript.open("a") as f:
+            f.write("\n" + line.replace('"user"', '"assistant"') + "\n")
+        native.archive(transcript, self.out)
+        native.archive(transcript, self.out)
+        copy = self.out / "_codex_transcript_latest.jsonl"
+        inode = copy.stat().st_ino
+        native.archive(transcript, self.out)
+        self.assertEqual(inode, copy.stat().st_ino)
+        first, other = self.lines("_codex_images.jsonl")
+        self.assertEqual(first["prompt_id"], "example-turn")
+        self.assertEqual(first["message_uuid"], "message-0")
+        self.assertEqual((self.out / first["path"]).read_bytes(), b"Hello")
+        self.assertNotIn("path", other)
+        # An interrupted append is discarded on retry and a truncated source replaces the index.
+        with (self.out / "_codex_images.jsonl").open("a") as f:
+            f.write("unfinished")
+        with transcript.open("a") as f:
+            f.write(line.replace('SGVsbG8=', 'bad!').replace('../../escape', 'next') + "\n")
+        native.archive(transcript, self.out)
+        self.assertEqual(len(self.lines("_codex_images.jsonl")), 4)
+        self.assertIn("invalid", self.lines("_codex_images.jsonl")[2]["note"])
+        transcript.write_text('{"type":"replacement"}\n')
+        native.archive(transcript, self.out)
+        self.assertEqual(self.lines("_codex_images.jsonl"), [])
+
+    def test_exposure_and_explicit_jsonl_scrub(self):
+        held = "Internal7" + "F3pQ9wJ2kSz8"
+        env = {**self.env, "FIXTURE_API_KEY": held}
+        data = {"session_id": "test-session", "hook_event_name": "PostToolUse", "tool_name": "Bash",
+                "turn_id": "turn-1", "tool_use_id": "call-1", "tool_response": {"stdout": held}}
+        for first in [True, False]:
+            run = subprocess.run(["bash", str(PLUGIN / "hooks/codex_hooks/dispatch.sh"), "PostToolUse"],
+                                 env=env, input=json.dumps(data), text=True, capture_output=True, check=True)
+            if first:
+                self.assertIn("FIXTURE_API_KEY", json.loads(run.stdout)["systemMessage"])
+            else:
+                self.assertEqual(run.stdout, "")
+            self.assertNotIn(held, run.stdout + run.stderr)
+        rows = self.lines("_codex_secret_exposures.jsonl")
+        self.assertEqual(len(rows), 2)
+        self.assertNotIn(held, json.dumps(rows))
+        source = self.base / "private-transcript.jsonl"
+        source.write_text(json.dumps({"value": held}) + "\n")
+        before = source.stat()
+        scrub = ["python3", str(PLUGIN / "scripts/miadi-scrub-secrets.py"), "--root", str(source)]
+        for args in [scrub, scrub + ["--apply"]]:
+            result = subprocess.run(args, env=env, text=True, capture_output=True, check=True)
+            self.assertNotIn(held, result.stdout + result.stderr)
+            self.assertEqual(held in source.read_text(), "--apply" not in args)
+        self.assertEqual(source.stat().st_mtime_ns, before.st_mtime_ns)
+        self.assertEqual(source.stat().st_size, before.st_size)
+        self.assertEqual(json.loads(source.read_text())["value"], "*" * len(held))
+
     def test_subagent_transcript_survives_and_has_metadata(self):
         transcript = self.base / "child.jsonl"
-        transcript.write_text('{"child":"record"}\n')
+        transcript.write_text(json.dumps({"type": "response_item", "payload": {"type": "message", "role": "assistant",
+            "content": [{"type": "output_text", "text": "child reply"}]}}) + "\n")
         self.event("SubagentStop", agent_id="child-id", agent_type="worker", agent_transcript_path=str(transcript))
         dest = self.out / "agents/child-id.transcript.jsonl"
         self.wait_for(dest.exists)
         self.assertEqual(dest.read_text(), transcript.read_text())
+        child = subprocess.check_output(["python3", str(PLUGIN / "scripts/session-report.py"), "test-session",
+                                         "--root", str(self.root), "--child", "child-id"])
+        self.assertEqual(json.loads(child)["text"], "child reply")
         self.assertEqual(json.loads((self.out / "agents/child-id.meta.json").read_text())["agent_id"], "child-id")
 
     def test_sweep_recovers_abruptly_ended_sessions_and_children(self):

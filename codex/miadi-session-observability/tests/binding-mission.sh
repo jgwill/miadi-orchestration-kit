@@ -35,7 +35,10 @@ jq -n --arg id "$mission" '{schema: "miadi-run/mission@1", id: $id,
 stdout_bytes=0
 hook() {  # <script> <json> [env assignments...]
     local script="$1" json="$2" o; shift 2
-    o=$(printf '%s' "$json" | env "$@" bash "$HOOKS/$script")
+    # Each fixture represents an independent seat. Sharing active markers would
+    # correctly produce neighbour notices while this suite checks binding silence.
+    local state="$WORK/state/$(jq -r .session_id <<< "$json")"
+    o=$(printf '%s' "$json" | env XDG_STATE_HOME="$state" "$@" bash "$HOOKS/$script")
     stdout_bytes=$((stdout_bytes + ${#o}))
 }
 lines() { cat "$CODEX_SESSIONDATA_ROOT/$1/_terminal_binding.jsonl" 2>/dev/null; }

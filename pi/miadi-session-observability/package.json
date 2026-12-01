@@ -1,16 +1,44 @@
 {
   "name": "@miadi/pi-session-observability",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "T1 durable, sanitized Pi session telemetry and T8 dashboard handoff",
   "type": "module",
   "license": "MIT",
   "publishConfig": {
     "access": "public"
   },
-  "keywords": ["pi-package", "miadi", "observability"],
-  "files": ["extensions", "lib", "hooks", "scripts", "README.md", "HANDOFF-T8.md"],
-  "pi": { "extensions": ["./extensions/event-capture.ts", "./extensions/steering-inbox.ts"] },
-  "peerDependencies": { "@earendil-works/pi-coding-agent": "*" },
-  "engines": { "node": ">=22.19" },
-  "scripts": { "test": "node --test tests/*.test.mjs", "forward": "node scripts/forward.mjs" }
+  "keywords": [
+    "pi-package",
+    "miadi",
+    "observability"
+  ],
+  "files": [
+    "extensions",
+    "skills",
+    "lib",
+    "hooks",
+    "scripts",
+    "README.md",
+    "HANDOFF-T8.md"
+  ],
+  "pi": {
+    "extensions": [
+      "./extensions/event-capture.ts",
+      "./extensions/tool-guards.ts",
+      "./extensions/steering-inbox.ts"
+    ],
+    "skills": [
+      "./skills"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "forward": "node scripts/forward.mjs"
+  }
 }

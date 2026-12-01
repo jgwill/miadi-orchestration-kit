@@ -47,7 +47,12 @@ archive_turn() {
     local transcript
     transcript=$(jq -r '.transcript_path // empty' <<< "$input")
     [ -f "$transcript" ] || return 0
-    codex_detach python3 "$SCRIPT_DIR/native.py" archive "$transcript" "$output_dir"
+    if [ "$event" = SessionEnd ]; then
+        # Already detached. Complete the final transcript and image index before inventory.
+        python3 "$SCRIPT_DIR/native.py" archive "$transcript" "$output_dir"
+    else
+        codex_detach python3 "$SCRIPT_DIR/native.py" archive "$transcript" "$output_dir"
+    fi
 }
 case "$event" in
     SessionStart)
@@ -128,6 +133,10 @@ case "$event" in
         if [ "$event" = PostToolUse ] && [ "$(jq -r '.codex_tool_failed' <<< "$input")" = true ]; then
             alias_event PostToolUseFailure "$(jq -c '. + {hook_event_name:"PostToolUseFailure",source:"derived_from_PostToolUse"}' <<< "$input")"
         fi
+        notice=$(printf '%s' "$input" | bash "$_CODEX_HOOKS_ROOT/exposure_alert.sh" codex "$output_dir")
+        if [ -n "$notice" ]; then
+            jq -nc --arg msg "$notice" '{systemMessage:$msg,hookSpecificOutput:{hookEventName:"PostToolUse",additionalContext:$msg}}'
+        fi
         codex_files_written_queue "$output_dir" "$input" "$tool"
         codex_publications_queue "$output_dir" "$input" "$tool"
         printf '%s' "$input" | python3 "$SCRIPT_DIR/native.py" publications "$output_dir"
@@ -175,6 +184,9 @@ case "$event" in
         [ "$event" != SessionEnd ] || codex_write_terminal_binding session.end "$input"
         case "$event" in Stop|Interrupt|SessionEnd) codex_work_finished "$input" ;; esac
         archive_turn
+        if [ "$event" = SessionEnd ]; then
+            python3 "$_CODEX_HOOKS_ROOT/../scripts/session-report.py" "$CODEX_SESSION_ID" --root "$CODEX_SESSIONDATA_ROOT" --save
+        fi
         ;;
 esac
 exit 0

@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, appendFile, stat, rm, readdir } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, appendFile, stat, rm, readdir, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { CaptureStore, archiveTranscript, sanitize, sha256, sessionPath, bounded, capRecord, runHook } from '../lib/storage.mjs';
 import { registerObserver, usage, text } from '../lib/observer.mjs';
+import { registerGuards } from '../lib/guards.mjs';
 import { forwardOnce } from '../scripts/forward.mjs';
 import { migratedSettings } from '../scripts/migrate-settings.mjs';
 
@@ -21,12 +22,13 @@ async function temporary(t) {
 async function harness(t) {
   const root = await mkdtemp(join(tmpdir(), 'miadi-pi-test-')), handlers = new Map(), warnings = [];
   let clock = 100;
-  registerObserver({ on: (name, fn) => handlers.set(name, fn) }, { root, now: () => clock, warn: m => warnings.push(m) });
+  registerObserver({ on: (name, fn) => handlers.set(name, fn) }, { root, stateHome: join(root, 'state'), now: () => clock, warn: m => warnings.push(m) });
   const ctx = context();
-  const send = async (name, extra = {}) => {
+  const send = async (name, extra = {}, expectNotice = false) => {
     const event = { type: name, ...extra }, original = structuredClone(event);
     const returned = await handlers.get(name)(event, ctx);
-    assert.equal(returned, undefined, `${name} must not gate or transform`);
+    if (expectNotice) assert.match(returned.message.content, /neighbour/);
+    else assert.equal(returned, undefined, `${name} must not gate or transform`);
     assert.deepEqual(event, original, `${name} must not mutate events`);
   };
   await send('session_start', { reason: 'startup' });
@@ -266,4 +268,81 @@ test('limits, invalid paths, and missing costs are explicit', () => {
   assert.match(bounded('x'.repeat(100), 10), /truncated/);
   assert.equal(capRecord({ text: 'large' }, 2).omitted, 'record size limit');
   assert.deepEqual(bounded({ type: 'image', data: secret }), { type: 'image', omitted: 'binary payload' });
+});
+
+test('one prompt joins images, failed shell writes, publication evidence and the exit handoff', async t => {
+  const h = await harness(t);
+  const project = await temporary(t);
+  h.ctx.cwd = project;
+  const data = Buffer.from('attached bytes').toString('base64');
+  const image = { type: 'image', mimeType: 'image/png', data };
+  t.mock.method(h.ctx.sessionManager, 'getSessionName', () => 'receipt fixture');
+  const old = process.env.MIADI_PI_CAPTURE_PROMPT_IMAGES;
+  t.after(() => { if (old === undefined) delete process.env.MIADI_PI_CAPTURE_PROMPT_IMAGES;
+    else process.env.MIADI_PI_CAPTURE_PROMPT_IMAGES = old; });
+  delete process.env.MIADI_PI_CAPTURE_PROMPT_IMAGES;
+  await h.send('input', { text: 'one', images: [image] });
+  process.env.MIADI_PI_CAPTURE_PROMPT_IMAGES = '1';
+  await h.send('input', { text: 'two', images: [image, { ...image, data: 'broken!' }] });
+  const [off, kept, bad] = await rows(join(h.dir, '_pi_images.jsonl'));
+  assert.match(off.note, /disabled/); assert.match(bad.note, /invalid/);
+  assert.equal((await readFile(join(h.dir, kept.path))).toString('base64'), data);
+  assert(!(await readFile(join(h.dir, '_pi_hooks_all.jsonl'), 'utf8')).includes(data));
+  const markers = join(h.root, 'state/miadi/working');
+  await mkdir(markers, { recursive: true });
+  await writeFile(join(markers, 'neighbour.json'), JSON.stringify({ session_id: 'neighbour', cwd: project,
+    started_at: new Date().toISOString(), harness: 'codex', agent_pid: process.pid, prompt: 'neighbour request' }));
+  await h.send('before_agent_start', { prompt: 'two' }, true);
+  const marker = join(markers, 'test-session.json');
+  assert.equal(JSON.parse(await readFile(marker)).turn_id, kept.prompt_id);
+  await h.send('tool_call', { toolName: 'bash', toolCallId: 'opaque|call', input: { command: 'gh issue create && false' } });
+  await writeFile(join(project, 'work.md'), 'work ' + secret);
+  await writeFile(join(project, '.env'), 'private');
+  await h.send('input', { text: 'later steering' });
+  await h.send('tool_result', { toolName: 'bash', toolCallId: 'opaque|call', isError: true,
+    content: [{ type: 'text', text: 'https://github.com/example/demo/issues/12' }, image] });
+  const files = await rows(join(h.dir, '_pi_files_written.jsonl'));
+  const doc = files.find(f => f.path.endsWith('work.md'));
+  assert.equal(doc.prompt_id, kept.prompt_id);
+  assert(!(await readFile(join(h.dir, doc.copy), 'utf8')).includes(secret));
+  assert.match(files.find(f => f.path.endsWith('/.env')).note, /credentials/);
+  const [publication] = await rows(join(h.dir, '_pi_publications.jsonl'));
+  assert.equal(publication.number, 12); assert.equal(publication.prompt_id, kept.prompt_id);
+  assert.equal(publication.tool_use_id, doc.tool_use_id);
+  await h.send('tool_call', { toolName: 'edit', toolCallId: 'edit', input: { path: 'work.md' } });
+  await writeFile(join(project, 'work.md'), 'replaced');
+  await h.send('tool_result', { toolName: 'edit', toolCallId: 'edit', content: [] });
+  assert.match(await readFile(join(h.dir, doc.copy + '.~1~'), 'utf8'), /^work /);
+  await h.send('agent_end', { messages: [] });
+  await assert.rejects(stat(marker), { code: 'ENOENT' });
+  await h.send('session_shutdown', { reason: 'quit' });
+  const report = JSON.parse(await readFile(join(h.dir, '_session_inventory.json')));
+  assert.equal(report.images.count, 3); assert.equal(report.publications.count, 1);
+  assert.equal(report.last_prompt, 'later steering'); assert.equal(report.binding.event, 'session.end');
+  assert.deepEqual(h.warnings, []);
+});
+
+test('Pi guard adapter blocks only an explicit refusal and gives an actionable reason', async () => {
+  let check;
+  registerGuards({ on: (_, fn) => { check = fn; } });
+  const call = (command) => check({ toolName: 'bash', input: { command } }, { cwd: '/test' });
+  assert.match((await call('tmux kill-server')).reason, /shared tmux server/);
+  assert.equal(await call('tmux list-sessions'), undefined);
+  assert.equal((await call('git add -A')).block, true);
+});
+
+test('mission and former name survive later Pi bindings', async t => {
+  const h = await harness(t);
+  const dir = join(h.root, 'mission with space', 'demo.v2');
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, 'mission.json'), JSON.stringify({ schema: 'miadi-run/mission@1', id: 'demo.v2',
+    prompt: { reference: 'example', version: 2 }, trace: { reference: 'trace' } }));
+  await h.send('input', { text: 'Read ' + join(dir, 'prompt.md') + ' whole first' });
+  h.ctx.sessionManager.getSessionName = () => 'renamed';
+  await h.send('session_info_changed', { name: 'renamed' });
+  await h.send('session_shutdown', { reason: 'quit' });
+  const bindings = await rows(join(h.dir, '_terminal_binding.jsonl'));
+  assert.equal(bindings.filter(b => b.event === 'session.mission').length, 1);
+  assert.equal(bindings.at(-1).mission.version, 2);
+  assert(bindings.at(-1).name.former.includes('capture test'));
 });
