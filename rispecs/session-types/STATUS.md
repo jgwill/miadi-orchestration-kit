@@ -30,6 +30,8 @@ RC means a correction made by the review. Each names what the first version said
 - **RC10. jgwill/miadi-orchestration-kit#76.** Its endings `a`, `b`, `c` are the proposed ending 219 inventory records carry. The kin file named only its measure.
 - **RC11. "Kind" and "type".** The spec's desired outcome said "what kind of session a session is". jgwill/Miadi#1138, which the first version did not name, uses "kind" for mission, standing, companion and elder. The spec now says "type", and N11 keeps the two apart.
 - **RC12. Episode 583's circle sheet** was not named. It says what each answer would change in the drawings.
+- **RC13. "Written description" had stayed in five places** after RC7: page 03 on jgwill/Miadi#1149, the kin file twice, one attribute of the drawing and the system's notes. Found by the review of the day (its M2, point 7), which named three of them. Each now gives his words, "the description of a relation a session has with a ceremony", and leaves open who writes it.
+- **RC14. His correction on closing was paraphrased** in the spec as "not a person's decision alone", which keeps the person as the base case. Found by the review of the day (its M3, point 5). The spec now quotes him: "that statement that closing a session is a human decision is not true."
 
 What the review read again and found right: the reading of rispec 85's three sections at `d13bf509`, the claim that jgwill/Miadi#1081 names no launcher, jgwill/Miadi#1088 as merged, jgwill/Miadi#937 and `account_person`, and jgwill/Miadi#1147.
 

@@ -545,7 +545,7 @@
           "name": "note",
           "type": "string",
           "nullable": true,
-          "description": "Words written by who added the entry. Where it exists (3 of 36) it is the written description correction CB asks for (jgwill/Miadi#1132)."
+          "description": "Words of who added the entry. Where it exists (3 of 36) it is a description of the relation the session has with the ceremony, which Guillaume names in the dance recording of 2026-11-29. Who writes it is left open."
         },
         {
           "name": "participation_id",

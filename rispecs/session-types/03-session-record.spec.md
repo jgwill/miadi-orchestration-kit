@@ -305,7 +305,7 @@ jgwill/Miadi#1138 names these as "kinds of session" and asks for a session kind,
 
 The block says which decomposition a session worked with. It does not say whether the session asked for it, made it or acted on it, and it names no ceremony.
 
-jgwill/Miadi#1149 measures the other side: "No `meta.json` names a ceremony of the wheel, a talking circle, the asking session or an acting session." It proposes, on the decomposition, `ceremonies[]` with a written description, `asked_by`, and `acted_on_by[]`. Its own example is this review: the decomposition `1952aebc` was asked for in the mail seat, made by an engine session, and "is acted on by the review session `t8-code-rs1-review-relations-2611300916`". None of the three is written on the decomposition or in a record today.
+jgwill/Miadi#1149 measures the other side: "No `meta.json` names a ceremony of the wheel, a talking circle, the asking session or an acting session." It proposes, on the decomposition, `ceremonies[]`, each with a description of the relation, then `asked_by` and `acted_on_by[]`. For the description it quotes Guillaume, "the description of a relation a session has with a ceremony", and it leaves open who writes it. Its own example is this review: the decomposition `1952aebc` was asked for in the mail seat, made by an engine session, and "is acted on by the review session `t8-code-rs1-review-relations-2611300916`". None of the three is written on the decomposition or in a record today.
 
 ## What the records carry that the schema file does not say
 

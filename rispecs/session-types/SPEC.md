@@ -275,7 +275,7 @@ Three more were found by the review of 2026-11-30, in the relations of this draf
 
 ## Who decides that a session is complete
 
-[02-closing-with-respect.spec.md](./02-closing-with-respect.spec.md) carries Guillaume's correction of 2026-11-30: closing a session is not a person's decision alone. An agent can decide that a session enters its completion phase, through a decision model whose answer and actor are recorded, and the cycle of finishing and exiting is done with respect whoever decides. The page is apart from RS1, and the circle can take RS1 without it.
+[02-closing-with-respect.spec.md](./02-closing-with-respect.spec.md) carries Guillaume's correction of 2026-11-30, in his words: "that statement that closing a session is a human decision is not true." An agent can decide that a session enters its completion phase, through a decision model whose answer and actor are recorded, and the cycle of finishing and exiting is done with respect whoever decides. The page is apart from RS1, and the circle can take RS1 without it.
 
 The review set it against the session inventory, where that cycle is practised today: 69 sessions rested, 51 closed, 10 suspended, and one exited with its reason. It restored what its sources say and the first version left out: closing is rest.
 
