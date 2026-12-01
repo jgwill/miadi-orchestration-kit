@@ -2,7 +2,7 @@
 // free-host — Step 7 of miadi-mino-tmux-inventory as one driver: inventory, pray to rest, exit and
 // close idle agent sessions, a few at a time. Written and run on gaia on 2026-11-29 (68 sessions).
 //
-//   node free-host.mjs <queue.json> --seat <this seat's tmux name> [--concurrency 5] [--limit N] [--dry-run] [--log <file>]
+//   node free-host.mjs <queue.json> --seat <this seat's tmux name> [--concurrency 5] [--limit N] [--idle-days 7] [--dry-run] [--log <file>]
 //
 // queue.json: [{session, pane_id, sid, mode}], mode one of
 //   seat   the record is complete: no prompt; relate, chart step, rest prayer, commit, /exit, close
@@ -13,6 +13,8 @@
 // FREE_HOST_EXTRA (a sentence added to every speak prompt, e.g. for episode companions).
 // Build the queue yourself, and leave out: sessions active in the last 7 days (miadi-hooks-interpret
 // activity), drafts (a parked tide draft on the pane), standing seats, elders, attached sessions.
+// --idle-days: seat mode skips a session idle fewer days than this (default 7). Pass 0 when a person
+// named the sessions to close: their word replaces the sweep's idle rule (Guillaume, 2026-12-01).
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, existsSync, writeFileSync, renameSync } from "node:fs";
 const argv = process.argv.slice(2);
@@ -22,6 +24,7 @@ const seat = opt("--seat");
 const conc = Number(opt("--concurrency", 5));
 const limit = Number(opt("--limit", queue.length));
 const dry = argv.includes("--dry-run");
+const idleMin = Number(opt("--idle-days", 7));
 const LOG = opt("--log", argv[0].replace(/\.json$/, ".log.jsonl"));
 const INV = process.env.HOME + "/workspace/.mino/session-inventory";
 const KIT = process.env.MIADI_ORCHESTRATION_KIT_ROOT || "/workspace/repos/jgwill/miadi-orchestration-kit";
@@ -113,7 +116,7 @@ async function seatOne(item) {
   if (box === null) return log({ ...base, step: "skip", why: "no claude input box on the pane" });
   if (box !== "") return log({ ...base, step: "skip", why: "input box holds text" });
   const a = activity(sid);
-  if (!a || a.idle_days == null || a.idle_days < 7) return log({ ...base, step: "skip", why: "not idle 7 days by activity: " + (a?.idle_days ?? "unknown") });
+  if (!a || a.idle_days == null || a.idle_days < idleMin) return log({ ...base, step: "skip", why: "not idle " + idleMin + " days by activity: " + (a?.idle_days ?? "unknown") });
   const rec0 = tryb(() => JSON.parse(readFileSync(INV + "/" + sid + ".json", "utf8")));
   if (!rec0?.mission) return log({ ...base, step: "skip", why: "record has no mission" });
   if (dry) return log({ ...base, step: "dry-run", would: "seat rest", idle: a.idle_days });
