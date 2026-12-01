@@ -144,6 +144,10 @@ The "after" main thread was a cold headless session. It paid 55k of cache writes
 the session, and a warm session does not. Every subagent pays about 21k of cache writes to
 load the host's policy files. The plugin cannot reduce that.
 
+## Answering a mail
+
+The skill `mia-correspondence` is Mia's turn for a mail, used first when Ava writes to Mia: read, trace, draft, the developmental editor, the send in the thread, and a thread record so the next mail resumes the same seat. The correspondent's half is `ava-writes-to-mia` in the ava-companion plugin (jgwill/miadi-orchestration-kit#178).
+
 ## Limits
 
 - Replies are read in this conversation, not in the Episode Recorder's ceremony view.

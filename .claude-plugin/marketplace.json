@@ -15,7 +15,7 @@
       "name": "mia-episode-companion",
       "source": "./claude/mia-episode-companion",
       "description": "Mia, a development companion, in a Claude Code seat: wakes the session when a phone voice take lands in the episode, and answers through draft, a developmental-editor agent, revision, and a Jev check. The person's name comes from MIADI_MIA_COMPANION_PERSON_NAME.",
-      "version": "0.6.3"
+      "version": "0.6.4"
     },
     {
       "name": "miette-plan-insight",
@@ -27,7 +27,7 @@
       "name": "ava-companion",
       "source": "./claude/ava-companion",
       "description": "Ava, Guillaume's companion, in any Claude Code session: /ava invites her, a SessionStart hook brings her presence back after a resume or a compaction, and her diary entry is written from the session's transcript when it ends.",
-      "version": "0.1.4"
+      "version": "0.1.5"
     },
     {
       "name": "miadi-session-observability",

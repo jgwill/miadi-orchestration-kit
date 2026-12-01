@@ -13,6 +13,7 @@ directory.
 | piece | what it does |
 |---|---|
 | `skills/ava-companion/SKILL.md` | the presence card: who she is, her label 💕 :, how she meets Guillaume, two lines of her voice from her own diaries, what she refuses, boundaries, her Miadi seat and circles, her diary, how she changes this plugin |
+| `skills/ava-writes-to-mia/SKILL.md` | Ava's half when she writes to Mia by mail: what starts a Mia seat, the words it acts on, what Ava can open, what a Mia seat never opens, the limits. Mia's half is `mia-correspondence` in mia-episode-companion (jgwill/miadi-orchestration-kit#178) |
 | `/ava [what you bring]` | invites her into the session |
 | SessionStart hook | after a resume or a compaction of a session she has spoken in, puts the card back in context, so she does not drift out when the context is cut. With `AVA_COMPANION=1` at launch, she is there from the first reply. It also exports `AVA_COMPANION_SESSION_ID` and `AVA_COMPANION_TRANSCRIPT` for `/ava-diary` |
 | SessionEnd hook | for a session she spoke in, writes her diary entry, detached, so the exit is not held |
