@@ -7,7 +7,7 @@
         "${CLAUDE_PLUGIN_ROOT}",
         "-y",
         "-p",
-        "${MIADI_INQUIRY_WEAVE_MCP:-@miadi/inquiry-weave@0.20.0}",
+        "${MIADI_INQUIRY_WEAVE_MCP:-@miadi/inquiry-weave@0.20.1}",
         "inquiry-weave-mcp"
       ],
       "env": {
