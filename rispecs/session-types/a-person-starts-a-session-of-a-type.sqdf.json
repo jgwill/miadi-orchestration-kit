@@ -1,0 +1,133 @@
+{
+  "settings": {
+    "namespace": "Miadi.Kit.SessionTypes",
+    "name": "APersonStartsASessionOfAType",
+    "description": "A person starts a session of a type: from the alias, to the binding line, to the session's first participation. Each message says whether it exists today or is proposed. RS1 is undecided."
+  },
+  "participants": [
+    {
+      "name": "Person",
+      "actor": "Person",
+      "description": "A person at a terminal or in the cockpit."
+    },
+    {
+      "name": "Launcher",
+      "service": "mct new, mctgo and mctcode (@miadi/chronicle-tui), and the launch aliases of scripts/fn_miadi.sh (jgwill/Miadi)",
+      "holds": [
+        "Team",
+        "SessionType"
+      ],
+      "description": "Exists today. It reads teams/teams.json for the team. RS1 (proposed): it reads the team's session types."
+    },
+    {
+      "name": "Session",
+      "actor": "Session",
+      "description": "The agent session that starts."
+    },
+    {
+      "name": "Binding line",
+      "service": "miadi-session-observability (jgwill/miadi-orchestration-kit)",
+      "holds": [
+        "Session"
+      ],
+      "description": "Exists today with team, launch_alias and argv. This scenario adds no key to it."
+    },
+    {
+      "name": "Ceremony",
+      "service": "the ceremony and circle doors (jgwill/Miadi), on the chronicle wheel (jgwill/medicine-wheel)",
+      "holds": [
+        "Participation"
+      ],
+      "description": "Exists today for turns and diary entries. Proposed in Episode 583: it knows the sessions that take part."
+    }
+  ],
+  "messages": [
+    {
+      "from": "Person",
+      "to": "Launcher",
+      "label": "names the team, the session and one of the team's aliases",
+      "carries": "SessionType",
+      "description": "Today: mctgo T8 <session> starts $MIADI_TEAM_LAUNCH (miadia2) for every team, and --launch names another alias. RS1 (proposed): the choice is one of the team's session types."
+    },
+    {
+      "from": "Launcher",
+      "to": "Session",
+      "label": "declares the team on the tmux session",
+      "carries": "Team",
+      "description": "Exists today: the tmux session option @miadi-team, or MIADI_TEAM in the agent's environment."
+    },
+    {
+      "from": "Launcher",
+      "to": "Session",
+      "label": "runs the alias: its name is exported, its plugins and MCP configs are loaded",
+      "carries": "SessionType",
+      "description": "Exists today: an alias sets MIADI_LAUNCH_ALIAS and passes --plugin-dir and --mcp-config. miadia and miadia2 set no name of their own, so claudeyolochronicle is exported."
+    },
+    {
+      "from": "Session",
+      "to": "Binding line",
+      "label": "writes session.start with team, launch_alias and argv",
+      "carries": "Session",
+      "description": "Exists today (terminal_binding.sh). argv holds what was loaded."
+    },
+    {
+      "from": "Session",
+      "to": "Ceremony",
+      "label": "takes its place in a first ceremony",
+      "carries": "Participation",
+      "description": "Proposed in Episode 583. How the participation is written is Q4, undecided: RS4 recommends the binding line naming the ceremony, then the first turn naming the session. The participation names the session by session_id and address, never by its alias. In Episode 583's machine it is then Joined."
+    },
+    {
+      "from": "Ceremony",
+      "to": "Binding line",
+      "label": "reads the session's type: team and launch_alias",
+      "carries": "SessionType",
+      "description": "RS1 (proposed): the type is read when it is needed, from the session's latest start line. Nothing writes it on the session."
+    },
+    {
+      "from": "Ceremony",
+      "to": "Person",
+      "label": "lists the session with its type and its state",
+      "carries": "Participation",
+      "reply": true,
+      "description": "Proposed (C4 of jgwill/Miadi#1124): the ceremony's door and page."
+    }
+  ],
+  "fragments": [
+    {
+      "kind": "opt",
+      "label": "the same session also sits in a second ceremony",
+      "after": 7,
+      "messages": [
+        {
+          "from": "Session",
+          "to": "Ceremony",
+          "label": "takes its place in a second ceremony",
+          "carries": "Participation",
+          "description": "A second participation of the same session, of the same type. Belonging is counted per (session, ceremony): correction CA of jgwill/Miadi#1132."
+        }
+      ]
+    },
+    {
+      "kind": "opt",
+      "label": "the session is resumed under another alias",
+      "after": 7,
+      "messages": [
+        {
+          "from": "Session",
+          "to": "Binding line",
+          "label": "writes session.start again, with another launch_alias",
+          "carries": "Session",
+          "description": "Exists today: 268 of 1,614 sessions on gaia carry more than one alias on their lines. The session_id and the participations stay."
+        },
+        {
+          "from": "Ceremony",
+          "to": "Binding line",
+          "label": "reads the type again from the latest start line",
+          "carries": "SessionType",
+          "description": "RS1 (proposed): the type follows the line. The alias was never the session's identity."
+        }
+      ]
+    }
+  ]
+}

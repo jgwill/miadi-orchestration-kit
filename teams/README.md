@@ -169,3 +169,14 @@ From William's @stckin note in `bash_aliases_common` (2026-09-29): this work "sh
 ## Not named yet
 
 Other sessions point to teams William has not named: trading (`trading-draw-on-ao-issue-154`, `mia-trading-wave-labeler-blueprint-service`), research (`ep316-concordia-pitch-revising`). Film production (`mw-film-prod-devops-credibility`) moved to the T6 stub on 2026-10-06. Naming them is William's.
+
+## Session types (proposed 2026-11-30, RS1 undecided)
+
+A draft for the circle of Episode 583 (miadi-chronicle://583). Nobody has decided it, and no program reads it yet. The specification and its drawings are in `rispecs/session-types/` (jgwill/miadi-orchestration-kit#170, jgwill/Miadi#1124 step A6).
+
+- A team offers one or several **session types**. A session type is the team with a **launch alias**: `T8:miadia2` is T8 started with `miadia2`.
+- The alias is what loads a session's plugins and MCP configs, with the skills, hooks and MCP servers they carry. It also exports its name, which the binding line records as `launch_alias` beside the team.
+- A session's type is read from its binding line: the team and `launch_alias`. The alias is never the session's identity. That is its session id.
+- One session of one type can take part in several ceremonies at once. Its participations are counted one per ceremony.
+- `teams/teams.json` lists each team's types under `session_types`: `id`, `alias`, `launch_alias`, `loads` and `description`. They were filled from the aliases of `scripts/fn_miadi.sh` in jgwill/Miadi, each placed where a team's sessions used it on gaia between 2026-09-28 and 2026-11-30. A team's lead corrects its own list. Change this section and `session_types` together.
+- Today every team starts with the same launcher, `miadia2`, so the nine `Tn:miadia2` types load the same eight plugins. `miadia` and `miadia2` set no name of their own, and the binding line records `claudeyolochronicle` for them.
