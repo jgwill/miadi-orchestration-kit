@@ -8,6 +8,7 @@ This module does not source person.env or any other environment/credential file.
 import json
 import os
 from pathlib import Path
+import pwd
 import re
 import socket
 import subprocess
@@ -128,6 +129,15 @@ def agent_process():
     return None, []
 
 
+def unix_user():
+    # The account the capture runs under, as `id -un` prints it: user@host names the
+    # account, and a Hermes line has no transcript_path to derive it from (jgwill/Miadi#1085, S1).
+    try:
+        return pwd.getpwuid(os.geteuid()).pw_name
+    except (KeyError, OSError):
+        return None
+
+
 def make_binding(sid, event, payload, previous=None):
     pid, argv = agent_process()
     cwd = payload["cwd"]
@@ -148,6 +158,7 @@ def make_binding(sid, event, payload, previous=None):
         "at": payload["captured_at"], "event": event, "source": payload["platform"],
         "agent": "hermes", "session_id": sid, "cwd": cwd,
         "transcript_path": "", "host": socket.gethostname().split(".")[0],
+        "user": unix_user(),
         "pid": pid, "argv": argv, "launch_alias": os.environ.get("MIADI_LAUNCH_ALIAS", ""),
         "name": name_info, "tmux": tmux, "team": team_binding(cwd, tmux, name),
         "episode": episode_binding(cwd, argv),

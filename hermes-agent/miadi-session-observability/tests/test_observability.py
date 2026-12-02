@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import pwd
 import sys
 import tempfile
 import unittest
@@ -127,6 +128,14 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual(rows(self.root / "s1" / "_terminal_binding.jsonl")[-1]["event"], "session.observed")
         self.event("on_session_finalize")
         self.assertEqual(rows(self.root / "s1" / "_terminal_binding.jsonl")[-1]["event"], "session.end")
+
+    def test_binding_names_the_unix_account(self):
+        # A Hermes line has no transcript_path, so user is the only place its account is named
+        # (jgwill/Miadi#1085, S1).
+        self.event("on_session_start")
+        line = rows(self.root / "s1" / "_terminal_binding.jsonl")[0]
+        self.assertEqual(line["transcript_path"], "")
+        self.assertEqual(line["user"], pwd.getpwuid(os.geteuid()).pw_name)
 
     def test_resume_without_start_is_indexed_and_bound(self):
         self.event("pre_llm_call", sid="resumed")

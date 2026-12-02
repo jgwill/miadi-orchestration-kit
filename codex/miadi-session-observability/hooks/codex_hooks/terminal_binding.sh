@@ -10,7 +10,8 @@
 # are renumbered every time the tmux server starts; pane_id is kept for joins while the
 # server runs. argv is the agent's own command line with the flags its launch alias
 # expanded to; launch_alias is MIADI_LAUNCH_ALIAS when a launcher exported it.
-# jgwill/binscripts#158.
+# jgwill/binscripts#158. user is the Unix account the hook runs under (id -un), so
+# user@host names the account (jgwill/Miadi#1085, S1). Lines written before it have no user.
 #
 # Sourced after lib.sh (CODEX_SESSIONDATA_ROOT, codex_sanitize_text). Hooks inject their
 # stdout into the conversation, so nothing here may print to stdout.
@@ -283,6 +284,7 @@ codex_write_terminal_binding() {
         --arg at "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" \
         --arg event "$event" \
         --arg host "$(hostname -s 2>/dev/null)" \
+        --arg user "$(id -un 2>/dev/null)" \
         --arg pid "$agent_pid" \
         --argjson argv "${argv_json:-[]}" \
         --arg launch_alias "${MIADI_LAUNCH_ALIAS:-}" \
@@ -294,7 +296,8 @@ codex_write_terminal_binding() {
         --argjson mission "${mission_json:-null}" \
         '{at: $at, event: $event, source: (.source // .reason // ""), agent: "codex",
           session_id: .session_id, cwd: (.cwd // ""), transcript_path: (.transcript_path // ""),
-          host: $host, pid: ($pid | tonumber? // null), argv: $argv,
+          host: $host, user: (if $user == "" then null else $user end),
+          pid: ($pid | tonumber? // null), argv: $argv,
           launch_alias: $launch_alias, name: $name, tmux: $tmux, team: $team,
           episode: $episode} + (if $mission then {mission: $mission} else {} end)
           + (if $account_person != "" then {account_person: $account_person} else {} end)' 2>/dev/null) || return 0

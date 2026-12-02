@@ -7,7 +7,8 @@
 #   <root>/data/terminal_bindings.jsonl        every session, one file
 #   <root>/<session_id>/_terminal_binding.jsonl
 # `agent` names the agent. Readers: tide (jgwill/Miadi), the tmux restore hooks (jgwill/gaia)
-# and the session inventory. jgwill/binscripts#158.
+# and the session inventory. jgwill/binscripts#158. user is the Unix account the hook runs
+# under (id -un), so user@host names the account (jgwill/Miadi#1085, S1).
 #
 # The tmux, team and episode rules are the same as in the Claude copy, whose canonical text lives in
 # the miadi-session-observability plugin (jgwill/miadi-orchestration-kit). Change them together.
@@ -201,6 +202,7 @@ miadi_write_terminal_binding() {
         --arg event "$event" \
         --arg agent "$agent" \
         --arg host "$(hostname -s 2>/dev/null)" \
+        --arg user "$(id -un 2>/dev/null)" \
         --arg pid "$agent_pid" \
         --argjson argv "${argv_json:-[]}" \
         --arg launch_alias "${MIADI_LAUNCH_ALIAS:-}" \
@@ -210,7 +212,8 @@ miadi_write_terminal_binding() {
         --arg account_person "$(_mtb_account_person)" \
         '{at: $at, event: $event, source: (.source // ""), agent: $agent,
           session_id: .session_id, cwd: (.cwd // ""), transcript_path: (.transcript_path // ""),
-          host: $host, pid: ($pid | tonumber? // null), argv: $argv, launch_alias: $launch_alias,
+          host: $host, user: (if $user == "" then null else $user end),
+          pid: ($pid | tonumber? // null), argv: $argv, launch_alias: $launch_alias,
           name: (if (.name // "") == "" then null
                  else {name: .name, source: $agent, since: null, former: []} end),
           tmux: $tmux, team: $team, episode: $episode}
