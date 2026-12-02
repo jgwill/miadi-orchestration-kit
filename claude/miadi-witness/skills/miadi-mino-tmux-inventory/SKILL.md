@@ -236,6 +236,16 @@ between them.
 - **Pray it to rest before the exit** (Iggy's teaching, 2026-11-29): receive it under the name it carries, witness what it did, record it, say how it returns, then write `rest.prayer` in the record, in the witness's own name, and commit it. `inventory.mjs relate` and `chart` run in the same step.
 - **Two things `/exit` can show.** Claude Code can cancel the SessionEnd hooks ("Hook cancelled"): the session has ended, and the pane prints its resume line, but no `session.end` binding line is written. Note it in the record, then close the shell. It can also open "1 unsent feedback draft" (Enter sends, Esc discards). That draft is not the seat's to send or discard: leave the session at the dialog and tell the person.
 
+### Step 7b: Draft session preparation (since 2026-12-02)
+
+A `mctgo-<yyMMddHHmm>` tmux session (opened by `mctdraft`) holds a line that starts a session, not an agent. It is inventoried with `scripts/inventory.mjs drafts`:
+
+- `inventory.mjs drafts` prints one line per drafting session with its verdict, and writes nothing.
+- `inventory.mjs drafts write --by <seat>` writes `drafts/<draft id>.json` for each `mctgo` draft and `drafts/sessions/<tmux name>.json` for each drafting session, and sets `derived_from_draft` on the session record a draft started (SCHEMA.md, Drafts). No words are written: tide's events are read for lengths, versions and states only.
+- The verdicts are `holds-unsent` (never closed), `no-launch` (kept, read the pane), `launched-running` (kept until the session it started ends) and `launched-ended` (it may be closed).
+- Guillaume, 2026-12-02: "exit draft (mctgo-*) that were sent already and are completed. Do not close draft that were not sent." So a person's word closes the `launched-ended` ones: check that each pane runs a shell, no terminal is attached and nothing is typed, run `tmux kill-session -t =<name>`, then `inventory.mjs drafts closed <name>... --by <seat> --note "<his word>"`.
+- **A parked `shell` draft in an agent's pane can be that agent's own launch line.** After a restore, tide keeps the resume command while the agent runs in the foreground, and closes it as sent only when the prompt comes back. Before treating it as unsent, compare the session id in its text (`tide drafts list --json --text`, read on the host only) with the arguments of the agent in that pane. On 2026-12-02 two of them matched, and both sessions were exited.
+
 ## Why a session is inventoried before it exits
 
 Guillaume, 2026-11-29, the day those sessions were closed:

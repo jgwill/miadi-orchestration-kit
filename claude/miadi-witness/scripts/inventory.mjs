@@ -22,6 +22,8 @@
 //                                                      stands in: ceremonial_relations[]
 //   inventory.mjs chart --session <id> --chart <id> --relation <r> [--step <id>] [--store <path>]
 //                                                      the chart and action step it stands on: chart_steps[]
+//   inventory.mjs drafts [plan|write|closed]          the mctgo drafts and the tmux sessions they are typed
+//                                                      in: drafts/ and drafts/sessions/ (drafts-inventory.mjs)
 //
 // The five links (links-lib.mjs): question, trace, evidence, criteria, judgment. The script
 // fills question from the hook capture, evidence with the Miadi reviews the session is named
@@ -582,11 +584,13 @@ const USAGE = `usage: inventory.mjs plan [--session <id>]... | write (--session 
        inventory.mjs capabilities --session <id> [--dry-run]
        inventory.mjs relate --session <id>... [--dry-run] [--json]
        inventory.mjs chart --session <id> --chart <chart id> --relation <worked-on|completed|created|resumes-on|inventoried-by> [--step <action step id>] [--store <path>] [--note <n>]
+       inventory.mjs drafts [plan] [--json] | drafts write [--by <seat>] | drafts closed <tmux name>... --by <seat> [--note <text>]
 inventory: ${inventoryDir()} (WITNESS_INVENTORY_DIR overrides)`;
 
 function main() {
   const args = parseArgs(process.argv.slice(2));
   const command = args._[0] ?? "plan";
+  if (command === "drafts") return import("./drafts-inventory.mjs").then((m) => m.main(process.argv.slice(3)));
   if (args.help || !["plan", "write", "verify-names", "link", "links", "hold", "capabilities", "relate", "chart"].includes(command)) {
     console.log(USAGE);
     return args.help ? 0 : 2;
