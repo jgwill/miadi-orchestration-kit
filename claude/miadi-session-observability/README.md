@@ -15,6 +15,17 @@ jgwill/miadi-orchestration-kit#56.
   person on the wheel the local account acts for (`MIADI_ACCOUNT_PERSON`, else
   `~/.miadi/person.env`, jgwill/Miadi#887). tmux restore and `tide agents restore` read
   these lines to bring agents back.
+- **Steering line** (0.1.61). Every prompt a session receives appends one line to
+  `<root>/data/steering.jsonl`: `at` and `at_ms`, `session_id`, `event: "prompt.submit"`,
+  `agent`, the tmux pane (`session`, `window`, `pane`, `pane_id`, `socket`, or null outside
+  tmux), `cwd`, `user`, `host` and `prompt_chars`. Never the prompt's words. After a reboot
+  `tide agents restore` reads it beside Claude Code's prompt history and brings back first the
+  sessions a person steered last, before the drafts and the other agents. tide writes each
+  briefing a restore sends into the same file (`source: "tide-restore"`), so a briefing never
+  counts as a person's steer. Earned 2026-12-03: gaia rebooted three times, and the session
+  Guillaume had answered last came back 43 minutes after boot, 48th of 48, because the restore
+  ordered agents by Claude Code's `updatedAt`, which moves when an agent works alone.
+  jgwill/miadi-orchestration-kit#180, jgwill/Miadi#1183. `tests/steering-ledger.sh`, 15 checks.
 - **Images attached to a prompt** (0.1.50, layout 2 since 0.1.52). The prompt's hook input
   holds its text only, and an image Guillaume attached from the iOS app or pasted on the
   desktop reached the capture as base64 inside `_transcript_final.jsonl`, and only at the

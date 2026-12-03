@@ -58,7 +58,14 @@ session name changes with `/rename`, and every change is a `session.rename` line
    environment, after pointing a dangling `last` at the newest save. tmux-continuum restores the
    last save: panes in their folders, with their visible screens.
 2. The `post-restore-all` hook (`tmux-restore-agents.sh`) starts `tide agents restore`.
-3. tide reads its last snapshot with panes from before this tmux server started. It relaunches
+3. tide reads its last snapshot with panes from before this tmux server started. First come the
+   sessions a person steered last (Returning Tide, jgwill/Miadi#1183): at most 6 of the running
+   ones a person sent a prompt within the 24 hours before the cut, the last steered first,
+   before the drafts and every other agent (`--first-wave`, `--steered-within-hours`). A steer
+   is read from Claude Code's prompt history and from `<root>/data/steering.jsonl`, the line this
+   plugin writes at each prompt (0.1.61). A briefing a restore sends is never a steer: tide
+   writes it into the same ledger. Each step of the restore log names its last steer and where
+   it was read. Then it relaunches
    the agents that were running, with their launch alias and `--resume <id>`, 10 seconds apart.
    The most recently active ones that fit above 16 GiB of available memory (384 MiB counted
    each, `--agent-memory-mb`) start, oldest of them first, so the last one resumed is the one
