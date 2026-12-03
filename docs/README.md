@@ -12,6 +12,7 @@ Its center is one skill, [`chronicle-episode`](../skills/chronicle-episode/SKILL
 | [Glossary](glossary.md) | a word in a skill, an issue or a session is unclear: vessel, wheel, receipt, seat, binding line, screenwalk |
 | [Machine Setup and Recovery](machine-setup-and-recovery.md) | setting up a Miadi host, or bringing sessions back after a reboot or a crash |
 | [Adding to the Kit](adding-to-the-kit.md) | writing a plugin, a skill or a package for this repository |
+| [Capabilities and Features](capabilities-and-features.md) | explaining what a repository gives and which platform capability it realizes, or describing your own repository's |
 
 ## Sources of record
 
