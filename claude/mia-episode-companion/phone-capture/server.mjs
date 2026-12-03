@@ -258,7 +258,7 @@ function listTakes(dir) {
 // ---------- marks (smcraft Spec 83) ----------
 // The person marks the episode's drawings on his stateloom canvas or in the room: elements or
 // an area, a few words, a thread of replies. The hub keeps them beside each drawing as
-// `<name>.<smdf|erdf|sqdf>.marks.json`. On 2026-10-20 he held a seven-mark conversation on
+// `<name>.<smdf|erdf|sqdf|dmdf>.marks.json`. On 2026-10-20 he held a seven-mark conversation on
 // Episode 550's drawings, and this page said nothing had been said (lane U, U1 and U14).
 // The rules mirror readMark and the scan depth of ../scripts/mia-listen.mjs; every read is
 // defensive, and a sidecar that does not parse is skipped.
@@ -266,7 +266,7 @@ function listTakes(dir) {
 // The thread carries marks only when asked (`include=marks`): a reader built before kind
 // "mark" existed may draw it wrong. The stateloom Talk dock renders every item that is not
 // a take as one of Mia's replies, with a play button and thumbs.
-const MARKS_SIDECAR = /\.(smdf|erdf|sqdf)\.marks\.json$/i;
+const MARKS_SIDECAR = /\.(smdf|erdf|sqdf|dmdf)\.marks\.json$/i;
 const DRAWINGS_DEPTH = 3;
 const MARK_LIMIT = 40;
 const MARK_TEXT_CHARS = 4000;

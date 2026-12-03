@@ -357,7 +357,7 @@ function unheard(state, takes) {
 // ---------- marks (smcraft Spec 83) ----------
 //
 // The person marks a drawing on his stateloom canvas: elements or an area, a few words, a
-// thread of replies. The hub keeps them beside the drawing, `<name>.<smdf|erdf|sqdf>.marks.json`.
+// thread of replies. The hub keeps them beside the drawing, `<name>.<smdf|erdf|sqdf|dmdf>.marks.json`.
 // A mark waiting on an agent wakes this seat as a take does. The rules mirror smcraft's
 // bridge-protocol/src/stage/marks.ts (readMark, marksWaitingOn, markAnchorText) in plain JS:
 // this script has no dependency on stateloom packages. A mark is context, never a reason to
@@ -372,7 +372,7 @@ function unheard(state, takes) {
 
 const MARK_KINDS = ["comment", "question", "looks_good", "delete"];
 const MARK_STATUSES = ["open", "answered", "resolved"];
-const MARKS_SIDECAR = /\.(smdf|erdf|sqdf)\.marks\.json$/i;
+const MARKS_SIDECAR = /\.(smdf|erdf|sqdf|dmdf)\.marks\.json$/i;
 const SYSTEM_FILE = /\.sysdf\.json$/i;
 const DRAWINGS_DEPTH = 3;
 const MARK_TEXT_CHARS = 1200;
@@ -1119,7 +1119,7 @@ export function relatedCard(spec, episode, env = process.env) {
   if (!room) throw new Error("set MIADI_URL_BASE_INTERNAL to link a file of the episode");
   const file = target.replace(/^\.?\//, "");
   if (file.split("/").includes("..") || !existsSync(join(episode.root, file))) throw new Error(`no such file in the episode: ${file}`);
-  const kind = /\.(svg|png|webp|smdf\.json|erdf\.json|sqdf\.json)$/.test(file) ? "diagram" : "file";
+  const kind = /\.(svg|png|webp|smdf\.json|erdf\.json|sqdf\.json|dmdf\.json)$/.test(file) ? "diagram" : "file";
   return { label, href: `${room}/chronicle/${encodeURIComponent(episode.folder)}?file=${encodeURIComponent(file)}`, kind };
 }
 
@@ -1209,6 +1209,23 @@ export function drawingNames(def, file) {
         add("event", message?.event);
       });
     });
+  } else if (/\.dmdf\.json$/i.test(file)) {
+    // A decision model (smcraft Spec 85): its inputs, decisions, knowledge, bars and declared
+    // groups by name, and each rule of a table as `rule:<decision>.<n>` (n from 1), with
+    // `rule:<decision>.failure` when the table states its failure route.
+    for (const input of Array.isArray(def?.inputs) ? def.inputs : []) add("input", input?.name);
+    for (const item of Array.isArray(def?.knowledge) ? def.knowledge : []) add("knowledge", item?.name);
+    for (const bar of Array.isArray(def?.bars) ? def.bars : []) add("bar", bar?.name);
+    for (const group of Array.isArray(def?.groups) ? def.groups : []) add("group", group?.name);
+    for (const decision of Array.isArray(def?.decisions) ? def.decisions : []) {
+      add("decision", decision?.name);
+      if (typeof decision?.name !== "string" || decision?.logic?.kind !== "table") continue;
+      (Array.isArray(decision.logic.rules) ? decision.logic.rules : []).forEach((rule, index) => add("rule", `${decision.name}.${index + 1}`));
+      if (decision.logic.failure && typeof decision.logic.failure === "object") add("rule", `${decision.name}.failure`);
+    }
+    // Every kind is checked, also one the document has none of: `bar:x` in a model with no
+    // bar names nothing, and the person would hear a step that lights nothing.
+    for (const kind of ["input", "decision", "knowledge", "bar", "group", "rule"]) if (!names.has(kind)) names.set(kind, new Set());
   }
   return names;
 }
@@ -1241,7 +1258,7 @@ export function stepProblems(steps) {
       const known = names.get(kind);
       if (!known || known.has(name.slice(at + 1))) continue;
       const some = [...known].slice(0, 10).join(", ");
-      problems.push(`step ${index + 1}: ${basename(doc)} holds no ${name} (its ${kind}s: ${some}${known.size > 10 ? ", …" : ""})`);
+      problems.push(`step ${index + 1}: ${basename(doc)} holds no ${name} (${known.size ? `its ${kind}s: ${some}${known.size > 10 ? ", …" : ""}` : `it has no ${kind}`})`);
     }
   });
   return problems;

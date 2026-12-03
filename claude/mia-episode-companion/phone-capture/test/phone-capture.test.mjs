@@ -804,6 +804,29 @@ test("without a voice layer the post says the reply is not voiced, and why", asy
 });
 
 
+// smcraft Spec 85: a decision model (`.dmdf.json`) is a drawing the person marks as the others.
+test("asked for marks, the thread carries a mark made on a decision model", async () => {
+  const b = await bridge({ transcriber: stubTranscriber });
+  try {
+    const diagrams = join(b.chronicleRoot, EPISODE, "diagrams");
+    mkdirSync(diagrams, { recursive: true });
+    const doc = join(diagrams, "gate.dmdf.json");
+    writeFileSync(doc, JSON.stringify({ settings: { name: "Gate" }, decisions: [{ name: "band", logic: { kind: "table", hit: "first", rules: [{ if: "otherwise", then: "go" }] } }] }));
+    writeFileSync(join(diagrams, "gate.dmdf.marks.json"), JSON.stringify({ doc: "gate.dmdf.json", marks: [
+      { id: "m-gate", kind: "question", elements: ["rule:band.1"], text: "Why does this rule hold?", author: { name: "Ada", role: "person" }, at: "2026-12-03T22:00:00.000Z", status: "open" },
+    ] }));
+    const thread = await (await fetch(`${b.url}/api/thread?episode=${EPISODE}&include=marks`)).json();
+    const marks = thread.items.filter((item) => item.kind === "mark");
+    assert.deepEqual(marks.map((mark) => mark.id), ["m-gate"]);
+    assert.equal(marks[0].doc, doc);
+    assert.equal(marks[0].drawing, "gate.dmdf.json");
+    assert.equal(marks[0].title, "Gate");
+    assert.deepEqual(marks[0].elements, ["rule:band.1"]);
+  } finally {
+    b.close();
+  }
+});
+
 // Lane U, 2026-10-20 (U1): a seven-mark conversation on Episode 550's drawings, and the
 // thread said nothing had been said. With `include=marks` it is one conversation.
 test("asked for marks, the thread carries the episode's marks, skips a sidecar that does not read, and keeps a reply's link to its mark", async () => {

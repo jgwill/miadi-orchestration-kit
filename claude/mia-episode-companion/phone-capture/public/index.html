@@ -354,7 +354,7 @@
   function drawingName(mark, doc) {
     if (mark && mark.title) return mark.title;
     var file = (mark && mark.drawing) || String(doc || "").split("/").pop() || "the drawing";
-    return file.replace(/\.(smdf|erdf|sqdf|sysdf)\.json$/i, "").replace(/\.json$/i, "");
+    return file.replace(/\.(smdf|erdf|sqdf|sysdf|dmdf)\.json$/i, "").replace(/\.json$/i, "");
   }
 
   // An entity's attributes are named by the entity when it is marked too.
