@@ -17,7 +17,7 @@ description: >
   (miadi-voice).
 metadata:
   type: skill
-  version: 0.8.1
+  version: 0.8.2
   scope: agent output to a two-host spoken dialogue, academic fields, feedback that changes this skill
 ---
 
@@ -91,6 +91,7 @@ The default cast is five: Ava, Mia, Miette, Mino, Tushell (the dialogue prompt's
 - No paths, file names, code, flags, ids, hashes or URLs. Name each thing by what it does: "the status command", "the review on System-1 decision engineering", "an option that writes the new version from the stored transcript".
 - A number only when it carries the point. Write version numbers and counts as a person would say them ("version fourteen", "four reviews").
 - Sentences under about 25 words. Turns under about 80 words. One idea per turn.
+- At most 40 turns when the dialogue will be spoken as one track. `voice_publish_dialogue` and `POST /api/voice/dialogue` refuse more, and a longer dialogue reaches the listener as two tracks.
 - A constraint given to the writer is never spoken. Do not say "in under 55 words".
 - Leave out what only the operator needed: tool narration, permissions, files left untouched, commit hashes, attribution lines, sign-offs, the harness's reminders. Keep a test count only when it says something about trust.
 - Do not introduce the dialogue. When the person asked for the dialogue alone, the dialogue is the whole deliverable. When the turn also carries other work, put the dialogue first and the report after it.
@@ -191,6 +192,7 @@ When a dialogue the person liked teaches something new, keep it in `examples/` b
 - 2026-11-03, 0.7.1. An independent review of 0.7.0 (Episode 569, `review-expectation-261103.md` and its contrast) found the first five-voice dialogue gave Mia 55% of the words and had two turns recite a voice's rules. Version 2 of `miadi-podcast-dialogue` and `miadi-podcast-persona-ava` was promoted; the script gained `--pin`, `promote`, refusal of unfilled placeholders and bold labels; step 4 above counts the shares.
 - 2026-11-06, 0.8.0. Guillaume, about the Episode 569 session: "next time I will not have to start a session like yours to create that", and "the episode 564 and the fact that this new class of model can help us decide which files we read". `POST /api/voice/podcast` starts a terminal that follows the new section, and `podcast-run.mjs` prepares its reading with Jev. On the first request the gate's bars alone admitted 2,230 of 2,237 lines, so the message goes in as what is known, a file scores relevant times new, and the writer reads the best that fit 500 lines.
 - 2026-11-06, 0.8.1. The first request's dialogue called Guillaume "he" 18 times and gave Mia 75% of the words, because the rule on pronouns was in this file and not in the prompt, and the one-third limit cannot hold for a cast of two. Version 3 of `miadi-podcast-dialogue` carries both, and `done` keeps the audio door's key rather than the store's path.
+- 2026-12-03, 0.8.2. Episode 587's interpretation circle had 41 turns. The voice route takes 40, so it was spoken as two tracks (`d9322fd2`, `a314085a`). A dialogue that will be spoken stays at 40 turns or fewer.
 
 ## Related
 
