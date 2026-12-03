@@ -431,6 +431,55 @@ test("a reply's steps that name what their drawings do not hold are refused, wit
 });
 
 // ---------- marks (smcraft Spec 83) ----------
+// smcraft Spec 85: a decision model is a fourth kind of drawing. A walk names its inputs,
+// decisions, knowledge, bars and groups, and a rule of a table as rule:<decision>.<n>.
+test("a reply's steps on a decision model are checked against its elements and its rules", async () => {
+  const { stepProblems, scanMarks } = await import("./mia-listen.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "mia-steps-dmd-"));
+  const gate = join(dir, "gate.dmdf.json");
+  writeFileSync(gate, JSON.stringify({
+    settings: { namespace: "t", name: "Gate" },
+    inputs: [{ name: "action" }],
+    knowledge: [{ name: "Study", kind: "source" }],
+    groups: [{ name: "gate", questions: ["deletes"] }],
+    bars: [{ name: "owner_at", value: 0.5 }],
+    decisions: [
+      { name: "deletes", logic: { kind: "question", type: "noul" }, requires: ["action"] },
+      { name: "band", logic: { kind: "table", hit: "first", rules: [{ if: "deletes.yes >= owner_at", then: "hold" }, { if: "otherwise", then: "go" }], failure: { then: "hold" } }, requires: ["deletes"] },
+      { name: "ruling", logic: { kind: "person", who: "the person", outcomes: ["hold", "go"] }, requires: ["band"] },
+    ],
+  }));
+  assert.deepEqual(stepProblems([
+    { say: "a", doc: gate, focus: "group:gate", spotlight: ["input:action", "decision:deletes", "knowledge:Study"] },
+    { say: "b", spotlight: ["rule:band.1", "rule:band.2", "rule:band.failure", "bar:owner_at", "decision:ruling"] },
+  ]), [], "every kind of element a decision model holds");
+  const problems = stepProblems([
+    { say: "a", doc: gate, focus: "decision:bnad" },
+    { say: "b", spotlight: ["rule:band.3", "rule:ruling.1", "bar:owner"] },
+  ]);
+  assert.equal(problems.length, 4, problems.join("\n"));
+  assert.match(problems[0], /step 1: gate\.dmdf\.json holds no decision:bnad \(its decisions: deletes, band, ruling\)/);
+  assert.match(problems[1], /step 2: gate\.dmdf\.json holds no rule:band\.3 \(its rules: band\.1, band\.2, band\.failure\)/);
+  assert.match(problems[2], /step 2: gate\.dmdf\.json holds no rule:ruling\.1/, "a person's decision has no rule");
+  assert.match(problems[3], /step 2: gate\.dmdf\.json holds no bar:owner /);
+
+  // A model with no bar: a step that names one is told so, not passed.
+  const bare = join(dir, "bare.dmdf.json");
+  writeFileSync(bare, JSON.stringify({ settings: { name: "B" }, decisions: [{ name: "q", logic: { kind: "question", type: "noul" } }] }));
+  assert.deepEqual(stepProblems([{ say: "a", doc: bare, focus: "bar:x" }]), ["step 1: bare.dmdf.json holds no bar:x (it has no bar)"]);
+
+  // A mark on a decision model is found as a mark on the three other kinds is.
+  const episodeRoot = mkdtempSync(join(tmpdir(), "mia-marks-dmd-"));
+  mkdirSync(join(episodeRoot, "diagrams"), { recursive: true });
+  writeFileSync(join(episodeRoot, "diagrams", "gate.dmdf.json"), readFileSync(gate, "utf8"));
+  writeFileSync(join(episodeRoot, "diagrams", "gate.dmdf.marks.json"), JSON.stringify({ doc: "gate.dmdf.json", marks: [
+    { id: "m-1", kind: "question", elements: ["rule:band.1", "bar:owner_at"], text: "Why 0.5?", author: { id: "p", name: "Ada", role: "person" }, at: "2026-12-03T22:00:00.000Z", status: "open" },
+  ] }));
+  const found = JSON.stringify(scanMarks(episodeRoot));
+  assert.match(found, /Why 0\.5\?/);
+  assert.match(found, /gate\.dmdf/);
+});
+
 // Episode 550, 2026-10-19: Ada marked a drawing and asked in the mark's thread "Are you
 // replying to me here". No seat listened for marks. A mark waiting on an agent now wakes the
 // episode's seat as a take does.
