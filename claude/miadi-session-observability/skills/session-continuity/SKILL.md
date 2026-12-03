@@ -65,7 +65,9 @@ session name changes with `/rename`, and every change is a `session.rename` line
    is read from Claude Code's prompt history and from `<root>/data/steering.jsonl`, the line this
    plugin writes at each prompt (0.1.61). A briefing a restore sends is never a steer: tide
    writes it into the same ledger. Each step of the restore log names its last steer and where
-   it was read. Then it relaunches
+   it was read. Before even those come the standing duties (`tide agents duty list`): a session
+   bound by its exact id because it holds a function of the factory, such as the mail watch,
+   resumed with its instruction as its first prompt. Then it relaunches
    the agents that were running, with their launch alias and `--resume <id>`, 10 seconds apart.
    The most recently active ones that fit above 16 GiB of available memory (384 MiB counted
    each, `--agent-memory-mb`) start, oldest of them first, so the last one resumed is the one
