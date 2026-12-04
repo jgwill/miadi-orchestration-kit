@@ -44,6 +44,10 @@ expect "each prompt appends a line" "2" "$(wc -l < "$ledger")"
 hook user_prompt_submit_hook.sh '{"cwd":"/tmp","prompt":"no id"}'
 expect "a prompt without a session id writes nothing" "2" "$(wc -l < "$ledger")"
 
+printf '%s' '{"session_id":"s-off","cwd":"/tmp","prompt":"quiet","hook_event_name":"UserPromptSubmit"}' \
+    | MIADI_STEERING_LEDGER=off bash "$HOOKS/user_prompt_submit_hook.sh" > /dev/null 2>&1
+expect "MIADI_STEERING_LEDGER=off writes nothing" "2" "$(wc -l < "$ledger")"
+
 out=$(cd "$HOOKS" && bash -c '. ./lib.sh; . ./terminal_binding.sh; . ./steering_ledger.sh; claude_steering_line "{\"session_id\":\"s-3\",\"prompt\":\"x\"}"' 2>&1)
 expect "the line prints nothing into the conversation" "" "$out"
 expect "and is written" "3" "$(wc -l < "$ledger")"

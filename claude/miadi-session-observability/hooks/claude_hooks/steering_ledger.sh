@@ -13,6 +13,7 @@
 
 claude_steering_line() {  # <hook input json>
     local input="$1" sid at_ms tmux line
+    [ "${MIADI_STEERING_LEDGER:-}" = "off" ] && return 0  # the session's environment turns the line off
     sid=$(jq -r '.session_id // empty' <<< "$input" 2>/dev/null)
     [ -n "$sid" ] || return 0
     at_ms=$(date +%s%3N)

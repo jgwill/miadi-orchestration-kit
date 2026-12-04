@@ -26,7 +26,7 @@ jgwill/miadi-orchestration-kit#56. The README says how to install it and how tea
 - `tests/btw.sh`: the `/btw` index (0.1.17), 38 checks.
 - `hooks/claude_hooks/steering_ledger.sh` and `tests/steering-ledger.sh`: one line per prompt in
   `<root>/data/steering.jsonl`, never its words, which tide reads to bring back first the sessions a
-  person steered last (0.1.61, jgwill/miadi-orchestration-kit#180, jgwill/Miadi#1183), 15 checks.
+  person steered last (0.1.61, jgwill/miadi-orchestration-kit#180, jgwill/Miadi#1183), 16 checks; `MIADI_STEERING_LEDGER=off` turns it off.
 - `hooks/claude_hooks/work_in_progress.sh` and `tests/work-in-progress.sh`: the marker of a session
   working on a prompt, which tide reads after a power-off (0.1.27, jgwill/gaia#97), 11 checks.
 - `hooks/claude_hooks/session_inventory.sh`, `commands/inventory-exit.md` and

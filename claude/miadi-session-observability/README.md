@@ -25,7 +25,8 @@ jgwill/miadi-orchestration-kit#56.
   counts as a person's steer. Earned 2026-12-03: gaia rebooted three times, and the session
   Guillaume had answered last came back 43 minutes after boot, 48th of 48, because the restore
   ordered agents by Claude Code's `updatedAt`, which moves when an agent works alone.
-  jgwill/miadi-orchestration-kit#180, jgwill/Miadi#1183. `tests/steering-ledger.sh`, 15 checks.
+  `MIADI_STEERING_LEDGER=off` in the session's environment turns the line off.
+  jgwill/miadi-orchestration-kit#180, jgwill/Miadi#1183. `tests/steering-ledger.sh`, 16 checks.
 - **Images attached to a prompt** (0.1.50, layout 2 since 0.1.52). The prompt's hook input
   holds its text only, and an image Guillaume attached from the iOS app or pasted on the
   desktop reached the capture as base64 inside `_transcript_final.jsonl`, and only at the
