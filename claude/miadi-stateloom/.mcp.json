@@ -7,7 +7,7 @@
         "${CLAUDE_PLUGIN_ROOT}",
         "-y",
         "-p",
-        "${STATELOOM_MCP:-@miadi/stateloom-mcp@0.4.1}",
+        "${STATELOOM_MCP:-@miadi/stateloom-mcp@0.5.0}",
         "stateloom-mcp"
       ],
       "env": {
