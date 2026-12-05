@@ -156,7 +156,11 @@ diagram: write it as steps — one or two sentences each, with the drawing and w
 step is lit; his phone plays them as one reply. The same turn applies: the editor reads the
 steps' words as the draft, Jev checks them, and they stay short enough to hear. `reply` reads
 each step's drawing first and refuses a step whose drawing is missing or does not hold a name it
-lights, listing the names that drawing does hold: correct the step and send again. When the wake
+lights, listing the names that drawing does hold: correct the step and send again. On a
+decision model (`.dmdf.json`, smcraft Spec 85) a step names `input:<name>`, `decision:<name>`,
+`knowledge:<name>`, `bar:<name>` and `group:<name>`, and a rule of a table as
+`rule:<decision>.<n>` (n from 1) or `rule:<decision>.failure`. The canvas draws a decision
+model from the stateloom release that follows jgwill/smcraft#33. When the wake
 says a step was on screen while he spoke (`while the step … was on screen`), he is speaking
 about that step.
 
