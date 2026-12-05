@@ -1,0 +1,366 @@
+{
+  "settings": {
+    "namespace": "miadi.factory",
+    "name": "ReadGate",
+    "description": "Whether a seat reads a file for a mission, how much of it, or leaves it unread.",
+    "notes": "The kit's read gate (jgwill/miadi-orchestration-kit claude/miadi-witness/scripts/read-gate.mjs), drawn to smcraft rispec 85 version 0.2 on 2026-12-03 in Episode 587 (miadi-chronicle://587). Guillaume asked for it that day: a decision model the companion seat passes to Jev to decide whether to read a file. The gate itself is Episode 567's (miadi-chronicle://567); this document draws it and invents no gate.\n\nThe questions, their criteria and the option texts are the ones read-gate.mjs sent on 2026-12-03 (its questions 0.1.0), copied from a dry request. The `verdict` table is the script's verdictOf, rule for rule. The `portion` table is step 4 of the jev-read-gate skill, which the script does not run: the seat applies it by hand. settings.version is the version each run recorded, so the ledger beside this file replays against the rules it ran.\n\nThree departures from the script, each forced by the format or added on purpose:\n1. The `action` question's criterion for read_part named the answer of the `section` question in backticks. Both are in one request, and rispec 85 allows a backticked name only for an input (D007) and an arrow between questions only across two requests (D010). The words here say 'the part the section question picks'.\n2. The `section` question's options are the file's own headings, keyed by line, so they arrive with each run. Rispec 85 has `criteria_from` for a noul and nothing for a choice. The option `heading` stands for all of them, and the ledger mapping leaves `section` out, since a recorded pick such as h8 is not a declared option.\n3. The bar `whole_under_lines` is a proposal of 2026-12-03 and is not in the script or the skill. At 100000 it changes nothing. It is here so a person can see it and try a value: on the first run of this episode the gate admitted eleven files of eleven, which says a file matters and never how much of it to read.",
+    "version": "0.1.0"
+  },
+  "binding": {
+    "model": "jev-1.14.0",
+    "credentials": "JEV_AI_API_KEY"
+  },
+  "inputs": [
+    {
+      "name": "mission",
+      "description": "What is being done next and for whom, in two or three sentences. It is data, never a rule. A broad mission admits almost everything."
+    },
+    {
+      "name": "known",
+      "description": "The seat's own statement of what it has already read. Optional."
+    },
+    {
+      "name": "known_items",
+      "description": "`known` split on lines and semicolons, one entry per thing read. Only `new_to_us` reads it."
+    },
+    {
+      "name": "path",
+      "description": "The candidate file. Gathered by listing, never by reading."
+    },
+    {
+      "name": "lines",
+      "type": "number",
+      "description": "The file's line count."
+    },
+    {
+      "name": "bytes",
+      "type": "number",
+      "description": "The file's size."
+    },
+    {
+      "name": "basis",
+      "description": "content, or outline when the file is over the state budget (about 25k tokens): a verdict on an outline is a verdict on the outline."
+    },
+    {
+      "name": "content",
+      "description": "The file's text when basis is content. It is Jev's state and never the seat's context until the verdict says read."
+    },
+    {
+      "name": "outline",
+      "description": "The first forty lines and the heading outline when basis is outline."
+    },
+    {
+      "name": "headings",
+      "description": "The file's own headings, level 1 to 3, keyed by line (h8 is the heading on line 8)."
+    }
+  ],
+  "knowledge": [
+    {
+      "name": "JevStudy",
+      "kind": "source",
+      "ref": "miadi-chronicle://564/jev-study-261026.md",
+      "description": "Levels 8 and 9: a file is the state and the agent never reads it, one call per file."
+    },
+    {
+      "name": "ReadGateScript",
+      "kind": "model",
+      "ref": "jgwill/miadi-orchestration-kit claude/miadi-witness/scripts/read-gate.mjs",
+      "description": "The four questions (0.1.0), the bars and verdictOf."
+    },
+    {
+      "name": "ReadGateSkill",
+      "kind": "source",
+      "ref": "jgwill/miadi-orchestration-kit claude/miadi-witness/skills/jev-read-gate/SKILL.md",
+      "description": "Protocol step 4: what the seat reads for each verdict."
+    },
+    {
+      "name": "PersonsWord",
+      "kind": "authority",
+      "description": "A person's word on a file is a ruling. A read against a verdict is written beside the decision."
+    }
+  ],
+  "groups": [
+    {
+      "name": "file",
+      "questions": [
+        "relevant",
+        "action",
+        "new_to_us",
+        "section"
+      ],
+      "description": "One request per candidate file. The four questions see the same file and mission, and each is answered without the others."
+    }
+  ],
+  "bars": [
+    {
+      "name": "read_at",
+      "value": 0.7,
+      "calibrated_from": 0,
+      "description": "relevant at or above it is a read (TypeSafe's suggested yes line). A starting line until twenty rulings exist."
+    },
+    {
+      "name": "skip_at",
+      "value": 0.3,
+      "calibrated_from": 0,
+      "description": "relevant at or below it is a skip (the suggested no line)."
+    },
+    {
+      "name": "action_at",
+      "value": 0.6,
+      "calibrated_from": 0,
+      "description": "The confidence at or above which the action Jev chose is taken: a top probability of 0.7 on four options."
+    },
+    {
+      "name": "whole_under_lines",
+      "value": 100000,
+      "calibrated_from": 0,
+      "description": "Proposed 2026-12-03, not in the script: a file longer than this is read by its picked part even when Jev chose the whole. At 100000 it changes nothing."
+    }
+  ],
+  "decisions": [
+    {
+      "name": "relevant",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does the file (`content`, or `outline` when `basis` is outline) bear on `mission`: would reading it change or ground what is done next for `mission`?",
+        "criteria": {
+          "true": "Reading it would change or ground what is done next for the mission.",
+          "false": "Reading it would not change what is done next for the mission."
+        }
+      },
+      "requires": [
+        "mission",
+        "basis",
+        "content",
+        "outline",
+        "path",
+        "lines",
+        "bytes"
+      ],
+      "knowledge": [
+        "ReadGateScript",
+        "JevStudy"
+      ]
+    },
+    {
+      "name": "action",
+      "logic": {
+        "kind": "question",
+        "type": "choice",
+        "instructions": "What should the agent do with this file for `mission`?",
+        "options": {
+          "read_whole": "Read the whole file now: most of it bears on `mission`, and it is short enough to read.",
+          "read_part": "Read one part now, the part the section question picks or the beginning; the rest does not bear on `mission`.",
+          "skip": "Do not read it: it does not bear on `mission`, or `known` already holds what it says.",
+          "later": "Not now: it bears on `mission`, but only after something else is done first."
+        }
+      },
+      "requires": [
+        "mission",
+        "known",
+        "content",
+        "outline"
+      ],
+      "knowledge": [
+        "ReadGateScript"
+      ]
+    },
+    {
+      "name": "new_to_us",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "`known_items` lists, one per entry, what the seat has already read for `mission`. Is there at least one thing the file says about `mission` that no entry of `known_items` covers? A file that restates, summarises or cites what an entry already covers adds nothing.",
+        "criteria": {
+          "true": "At least one thing it says about the mission is covered by no entry of known_items.",
+          "false": "Each thing it says about the mission is covered by some entry of known_items, or it says nothing about the mission."
+        }
+      },
+      "requires": [
+        "mission",
+        "known_items",
+        "content",
+        "outline"
+      ],
+      "knowledge": [
+        "ReadGateScript"
+      ]
+    },
+    {
+      "name": "section",
+      "logic": {
+        "kind": "question",
+        "type": "choice",
+        "instructions": "Which entry of `headings` starts the part of the file that bears most on `mission`?",
+        "options": {
+          "heading": "One entry of `headings`. The request sends each heading as its own option, keyed by its line, so the pick is a real place in the file.",
+          "none": "No single part: the whole file, or nothing in it."
+        }
+      },
+      "requires": [
+        "mission",
+        "headings"
+      ],
+      "knowledge": [
+        "ReadGateScript"
+      ]
+    },
+    {
+      "name": "verdict",
+      "logic": {
+        "kind": "table",
+        "hit": "first",
+        "rules": [
+          {
+            "when": "the file matters (0.7 or more) and Jev chose skip",
+            "if": "relevant.yes >= read_at and answered(action) and action.choice == \"skip\"",
+            "then": "skim"
+          },
+          {
+            "when": "the file matters (0.7 or more)",
+            "if": "relevant.yes >= read_at",
+            "then": "read"
+          },
+          {
+            "when": "the file does not matter (0.3 or less)",
+            "if": "relevant.yes <= skip_at",
+            "then": "skip"
+          },
+          {
+            "when": "otherwise, between the two bars",
+            "if": "otherwise",
+            "then": "skim"
+          }
+        ],
+        "failure": {
+          "then": "ask",
+          "description": "Jev did not answer whether the file matters. The seat decides with its own eyes and records a ruling."
+        }
+      },
+      "requires": [
+        "relevant",
+        "action"
+      ],
+      "knowledge": [
+        "ReadGateScript"
+      ],
+      "outcomes": [
+        "read",
+        "skim",
+        "skip",
+        "ask"
+      ]
+    },
+    {
+      "name": "portion",
+      "logic": {
+        "kind": "table",
+        "hit": "first",
+        "rules": [
+          {
+            "when": "the verdict is read, Jev chose the whole file above the action bar, and the file is short enough",
+            "if": "verdict.outcome == \"read\" and answered(action) and action.choice == \"read_whole\" and action.confidence >= action_at and lines <= whole_under_lines",
+            "then": "whole"
+          },
+          {
+            "when": "the verdict is read otherwise",
+            "if": "verdict.outcome == \"read\"",
+            "then": "section_and_beginning"
+          },
+          {
+            "when": "the verdict is skim",
+            "if": "verdict.outcome == \"skim\"",
+            "then": "section_or_first_forty"
+          },
+          {
+            "when": "the verdict is skip",
+            "if": "verdict.outcome == \"skip\"",
+            "then": "unread"
+          },
+          {
+            "when": "otherwise: Jev did not answer",
+            "if": "otherwise",
+            "then": "seat_decides"
+          }
+        ],
+        "failure": {
+          "then": "seat_decides",
+          "description": "Without a verdict the seat decides with its own eyes and records a ruling."
+        }
+      },
+      "requires": [
+        "verdict",
+        "action",
+        "lines"
+      ],
+      "knowledge": [
+        "ReadGateSkill"
+      ],
+      "outcomes": [
+        "whole",
+        "section_and_beginning",
+        "section_or_first_forty",
+        "unread",
+        "seat_decides"
+      ]
+    },
+    {
+      "name": "ruling",
+      "logic": {
+        "kind": "person",
+        "who": "the seat from the command line, or the person on the companion's phone page (Read it, Skip it)",
+        "description": "Written beside the decision it answers. A read against a skip, a skip against a read, and the person's word on a file are rulings. The latest one is in force."
+      },
+      "requires": [
+        "verdict"
+      ],
+      "authority": [
+        "PersonsWord"
+      ],
+      "outcomes": [
+        "read",
+        "skip"
+      ]
+    }
+  ],
+  "rulings": {
+    "ledger": "~/.miadi/decisions/read-gate.jsonl",
+    "snapshot": "read-gate.ledger-261203.jsonl",
+    "key": "decision_id",
+    "bar_after": 20,
+    "decision": "ruling",
+    "record": {
+      "version": "questions_version",
+      "values": {
+        "mission": "mission",
+        "path": "path",
+        "lines": "lines",
+        "bytes": "bytes",
+        "basis": "basis"
+      },
+      "answers": {
+        "relevant": {
+          "noul": "relevant"
+        },
+        "action": {
+          "choice": "action",
+          "confidence": "action_confidence",
+          "probabilities": "action_probabilities"
+        },
+        "new_to_us": {
+          "noul": "new_to_us"
+        }
+      },
+      "outcomes": {
+        "verdict": "verdict"
+      },
+      "ruling": {
+        "outcome": "verdict",
+        "by": "decided_by",
+        "words": "words",
+        "at": "at"
+      }
+    }
+  }
+}

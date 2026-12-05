@@ -1,13 +1,27 @@
 # Decision models of the Mia episode companion
 
-`companion-next-act.dmdf.json` (0.2.0) decides what the companion does next with a take: hold one act, reply only, steer a running session, open a session, or act in the seat. It is written to smcraft rispec 85 and is byte-identical to the document drawn in Episode 587 (miadi-chronicle://587), `diagrams/`, sha256 `7d89f1cf19f6c95d…`. The ledger lines recorded there name this document too.
+Five documents, written to smcraft rispec 85 and byte-identical to the ones drawn in Episode 587 (miadi-chronicle://587), `diagrams/`:
 
-The plugin's scripts do not call it yet. The runner that executes a `.dmdf.json` (`smcx decide`, MCP tool `run_decision`) is built on jgwill/smcraft branch `feat/85-decision-runner` and not released. Until it is, run the model with the episode's prototype runner:
+| document | version | what it decides | runs recorded |
+|---|---|---|---|
+| `companion-next-act.dmdf.json` | 0.2.0 | what the companion does next with a take | 6 on this version |
+| `open-question.dmdf.json` | 0.1.0 | who settles an open question | 15 |
+| `who-does-the-job.dmdf.json` | 0.1.0 | who does a job: a running session, this seat, a delegate, or the person | dry runs only |
+| `read-gate.dmdf.json` | see the file | read a file, a section of it, or nothing. Its code is in `claude/miadi-witness/` | in `read-gate.jsonl` |
+| `when-to-compact.dmdf.json` | 0.1.0 | whether a seat compacts now, writes its state first, finishes its step, or goes on | none |
+
+The plugin's scripts do not call them yet (jgwill/miadi-orchestration-kit#187, jgwill/miadi-orchestration-kit#189).
+
+## Running one
+
+The runner is released in `@miadi/stateloom-cli` 0.1.9 (jgwill/smcraft#39):
 
 ```bash
-R=<episode 587>/companion-next-act-261203/run.mjs
-node $R decisions/companion-next-act.dmdf.json --value take=@take.txt --value situation=@situation.md --by "<who>"
-node $R decisions/companion-next-act.dmdf.json --replay <decision id>
+smcx --doc decisions/open-question.dmdf.json decide question=@q.txt records=@r.txt work=@w.txt --subject "<words>" --by "<who>"
+smcx --doc decisions/open-question.dmdf.json decide --dry question=@q.txt records=@r.txt work=@w.txt   # sends nothing
+smcx --doc decisions/open-question.dmdf.json decide --replay <id>                                    # asks no engine
 ```
 
-A run writes one line to `~/.miadi/decisions/companion-next-act.jsonl` on the host that decided. The other models and the steps left are in jgwill/miadi-orchestration-kit#187.
+A run writes one line to the ledger the document names (`~/.miadi/decisions/<name>.jsonl`) on the host that decided. The MCP tool `run_decision` of `@miadi/stateloom-mcp` 0.6.0 does the same.
+
+**Known on 2026-12-05:** the released `--replay` does not find the runs recorded by Episode 587's prototype runner (lines keyed `decision_id`, without `kind: "decision"`): 0 of 6 next-act runs and 0 of 15 open-question runs were found. Replay those with the prototype, `node <episode 587>/companion-next-act-261203/run.mjs <document> --replay <id>`. Runs written by `smcx decide` replay with `smcx`.

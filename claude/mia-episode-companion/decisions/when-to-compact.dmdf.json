@@ -1,0 +1,262 @@
+{
+  "settings": {
+    "namespace": "miadi.factory",
+    "name": "WhenToCompact",
+    "description": "Whether an agent seat compacts its conversation now, writes its state first, finishes the step it is in, or goes on.",
+    "notes": "Draft drawn on 2026-12-05 in Episode 587 (miadi-chronicle://587) to smcraft rispec 85, at Guillaume's request in take 261205121545. It follows Level 7 of Episode 564's Jev study (jev-study-261026.md, should-compact.ts): the engine judges whether the work moved on, and code reads the context count against the bars, which never go to the engine. Not run on any session yet. The bars are starting lines.",
+    "version": "0.1.0"
+  },
+  "binding": {
+    "model": "jev-1.14.0",
+    "credentials": "JEV_AI_API_KEY"
+  },
+  "inputs": [
+    {
+      "name": "current_request",
+      "description": "What the person asked last, in a few lines."
+    },
+    {
+      "name": "previous_work",
+      "description": "What the seat did before that request, in a few lines."
+    },
+    {
+      "name": "recent_turn",
+      "description": "What the seat did in its last turn."
+    },
+    {
+      "name": "context_used_pct",
+      "description": "The share of the context window in use, from 0 to 100, read by code. It is never sent to the engine."
+    }
+  ],
+  "knowledge": [
+    {
+      "name": "JevStudyLevel7",
+      "kind": "source",
+      "ref": "miadi-chronicle://564/jev-study-261026.md, Level 7",
+      "description": "Jev says whether the work moved on, code says which tier."
+    },
+    {
+      "name": "PhaseEnd",
+      "kind": "authority",
+      "description": "Guillaume, 2026-12-03: finish the phase a thread is in and leave what the next one needs, so another agent can pick it up."
+    },
+    {
+      "name": "PersonsWord",
+      "kind": "authority",
+      "description": "The person's word on a compaction the seat made or held."
+    }
+  ],
+  "groups": [
+    {
+      "name": "session",
+      "questions": [
+        "switched_gears",
+        "at_boundary",
+        "mid_operation",
+        "state_on_disk"
+      ],
+      "description": "One request per check. The four questions see the same three texts."
+    }
+  ],
+  "bars": [
+    {
+      "name": "yes_at",
+      "value": 0.7,
+      "calibrated_from": 0,
+      "description": "A noul at or above it counts as yes."
+    },
+    {
+      "name": "may_at",
+      "value": 70,
+      "calibrated_from": 0,
+      "description": "Below this share of the context, the seat does not compact."
+    },
+    {
+      "name": "must_at",
+      "value": 92,
+      "calibrated_from": 0,
+      "description": "At or above this share, the seat compacts now, after writing its state if a step is open."
+    }
+  ],
+  "decisions": [
+    {
+      "name": "switched_gears",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Is `current_request` a different task from `previous_work`?",
+        "criteria": {
+          "true": "A new feature, a different file area or a different goal.",
+          "false": "The same task continuing, a follow-up, or a fix to what was just done."
+        }
+      },
+      "requires": [
+        "current_request",
+        "previous_work",
+        "recent_turn"
+      ],
+      "knowledge": [
+        "JevStudyLevel7"
+      ]
+    },
+    {
+      "name": "at_boundary",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Did `recent_turn` finish a unit of work?",
+        "criteria": {
+          "true": "A commit was made, a reply was delivered, tests passed, or a question was asked of the person.",
+          "false": "Mid-task, with more steps clearly remaining."
+        }
+      },
+      "requires": [
+        "current_request",
+        "previous_work",
+        "recent_turn"
+      ],
+      "knowledge": [
+        "JevStudyLevel7"
+      ]
+    },
+    {
+      "name": "mid_operation",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Is the seat in the middle of a multi-step change whose partial state exists only in the conversation?",
+        "criteria": {
+          "true": "Partial edits, an unfinished sequence of commands, or a draft not yet written to a file.",
+          "false": "Nothing is half done, or what is half done is written in a file."
+        }
+      },
+      "requires": [
+        "current_request",
+        "previous_work",
+        "recent_turn"
+      ],
+      "knowledge": [
+        "JevStudyLevel7"
+      ]
+    },
+    {
+      "name": "state_on_disk",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Do `previous_work` and `recent_turn` show that where the work stands is written in a file another seat could resume from?",
+        "criteria": {
+          "true": "A progress file, a threads file or a committed record says where the work stands.",
+          "false": "Where the work stands is said only in the conversation."
+        }
+      },
+      "requires": [
+        "current_request",
+        "previous_work",
+        "recent_turn"
+      ],
+      "authority": [
+        "PhaseEnd"
+      ]
+    },
+    {
+      "name": "compact",
+      "logic": {
+        "kind": "table",
+        "hit": "first",
+        "rules": [
+          {
+            "when": "the context has room",
+            "if": "context_used_pct < may_at",
+            "then": "not_yet"
+          },
+          {
+            "when": "the context is nearly full and a step is open",
+            "if": "context_used_pct >= must_at and mid_operation.yes >= yes_at",
+            "then": "write_state_then_compact"
+          },
+          {
+            "when": "the context is nearly full",
+            "if": "context_used_pct >= must_at",
+            "then": "compact_now"
+          },
+          {
+            "when": "a step is open",
+            "if": "mid_operation.yes >= yes_at",
+            "then": "finish_step_first"
+          },
+          {
+            "when": "a unit of work just ended and its state is not in a file",
+            "if": "at_boundary.yes >= yes_at and state_on_disk.yes < yes_at",
+            "then": "write_state_then_compact"
+          },
+          {
+            "when": "a unit of work just ended",
+            "if": "at_boundary.yes >= yes_at",
+            "then": "compact_now"
+          },
+          {
+            "when": "the person moved to another task",
+            "if": "switched_gears.yes >= yes_at",
+            "then": "compact_now"
+          },
+          {
+            "when": "otherwise",
+            "if": "otherwise",
+            "then": "not_yet"
+          }
+        ],
+        "failure": {
+          "then": "finish_step_first",
+          "description": "Without an answer from the engine, the seat goes on with its step and checks again at its next boundary. Claude Code's own compaction still applies when the window is full."
+        }
+      },
+      "requires": [
+        "switched_gears",
+        "at_boundary",
+        "mid_operation",
+        "state_on_disk",
+        "context_used_pct"
+      ],
+      "knowledge": [
+        "JevStudyLevel7"
+      ],
+      "authority": [
+        "PhaseEnd"
+      ],
+      "outcomes": [
+        "compact_now",
+        "write_state_then_compact",
+        "finish_step_first",
+        "not_yet"
+      ]
+    },
+    {
+      "name": "ruling",
+      "logic": {
+        "kind": "person",
+        "who": "the person, by his word on a compaction the seat made or held",
+        "description": "Written beside the decision it answers."
+      },
+      "requires": [
+        "compact"
+      ],
+      "authority": [
+        "PersonsWord"
+      ],
+      "outcomes": [
+        "compact_now",
+        "write_state_then_compact",
+        "finish_step_first",
+        "not_yet"
+      ]
+    }
+  ],
+  "rulings": {
+    "ledger": "~/.miadi/decisions/when-to-compact.jsonl",
+    "snapshot": "when-to-compact.ledger.jsonl",
+    "key": "decision_id",
+    "bar_after": 20,
+    "decision": "ruling"
+  }
+}

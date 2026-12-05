@@ -1,0 +1,308 @@
+{
+  "settings": {
+    "namespace": "miadi.factory",
+    "name": "WhoDoesTheJob",
+    "description": "Who does a job that is owed: the session that already holds its files, the companion seat, a delegate agent now, a delegate agent once the person triggers the phase, or the person.",
+    "notes": "Drawn on 2026-12-04 in Episode 587 (miadi-chronicle://587) to smcraft rispec 85 version 0.2. Guillaume asked in take 261203180200 for models that tell which jobs can be given to a delegate agent that is not Claude Code, the first being Kherix, a Hermes agent. Its first runs are on the jobs listed in lanes/kherix/jobs-261204.json. The bars are starting lines and no ruling has moved them.",
+    "version": "0.1.0"
+  },
+  "binding": {
+    "model": "jev-1.14.0",
+    "credentials": "JEV_AI_API_KEY"
+  },
+  "inputs": [
+    {
+      "name": "job",
+      "description": "The job as its brief states it: what to make, in which repository or folder, what proves it done."
+    },
+    {
+      "name": "delegate",
+      "description": "The agent the job could go to, and what it can and cannot use."
+    },
+    {
+      "name": "situation",
+      "description": "What runs now: the sessions, which files or branches each holds, what the person already authorized and what waits for his trigger."
+    }
+  ],
+  "knowledge": [
+    {
+      "name": "DispatchDiscipline",
+      "kind": "source",
+      "ref": "/etc/claude-code/skills/dispatch-discipline/SKILL.md",
+      "description": "Message the session that already holds the work. Never start its twin. A brief owes the task, the store, the scope, verified facts and the marks."
+    },
+    {
+      "name": "SunwiseLaw",
+      "kind": "authority",
+      "ref": "/etc/claude-code/CLAUDE.md, Sunwise Law",
+      "description": "What reaches outside or cannot be undone needs the person's word for that act."
+    },
+    {
+      "name": "NextPhases",
+      "kind": "source",
+      "ref": "miadi-chronicle://587/handoffs/decision-models-next-phases-261203.md",
+      "description": "N1 is running. N2 to N6 each start on the person's trigger."
+    },
+    {
+      "name": "CompanionSkill",
+      "kind": "model",
+      "ref": "jgwill/miadi-orchestration-kit claude/mia-episode-companion/skills/mia-episode-companion/SKILL.md",
+      "description": "Only the companion seat answers the person's takes on the phone page."
+    },
+    {
+      "name": "PersonsWord",
+      "kind": "authority",
+      "description": "The person's word on who does a job. It is written beside the decision it answers."
+    },
+    {
+      "name": "TheAsk",
+      "kind": "source",
+      "ref": "miadi-chronicle://587/captures/261203180200/transcription_261203180200_EN.txt",
+      "description": "Guillaume's request for this model."
+    }
+  ],
+  "groups": [
+    {
+      "name": "job",
+      "questions": [
+        "lane_holds",
+        "needs_this_seat",
+        "self_contained",
+        "reaches_outside",
+        "done_mark",
+        "triggered"
+      ],
+      "description": "One request per job. The six questions see the same three inputs, and each is answered without the others."
+    }
+  ],
+  "bars": [
+    {
+      "name": "yes_at",
+      "value": 0.7,
+      "calibrated_from": 0,
+      "description": "A noul at or above it counts as yes. A starting line until twenty rulings exist."
+    },
+    {
+      "name": "no_at",
+      "value": 0.3,
+      "calibrated_from": 0,
+      "description": "A noul at or below it counts as no."
+    }
+  ],
+  "decisions": [
+    {
+      "name": "lane_holds",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does `situation` name a running session that already holds the files, the branch or the steps `job` would change?",
+        "criteria": {
+          "true": "A running session already holds what the job changes.",
+          "false": "No running session holds it."
+        }
+      },
+      "requires": [
+        "job",
+        "delegate",
+        "situation"
+      ],
+      "knowledge": [
+        "DispatchDiscipline"
+      ]
+    },
+    {
+      "name": "needs_this_seat",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does `job` need what only the companion seat has: answering the person's takes on his phone page, the listener on the episode, or its own record of the conversation?",
+        "criteria": {
+          "true": "The job needs the companion seat.",
+          "false": "Another agent can do it."
+        }
+      },
+      "requires": [
+        "job",
+        "delegate",
+        "situation"
+      ],
+      "knowledge": [
+        "CompanionSkill"
+      ]
+    },
+    {
+      "name": "self_contained",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Can `delegate` do `job` from the files, records and commands the job names, with what `delegate` says it can use, and without the conversation it came from?",
+        "criteria": {
+          "true": "The brief and the named records are enough for this delegate.",
+          "false": "The delegate would need context or tools the brief does not give."
+        }
+      },
+      "requires": [
+        "job",
+        "delegate",
+        "situation"
+      ],
+      "knowledge": [
+        "DispatchDiscipline"
+      ]
+    },
+    {
+      "name": "reaches_outside",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Would `job` reach a person outside the factory, publish a package, merge into a shared branch, or do something hard to undo?",
+        "criteria": {
+          "true": "It reaches outside or is hard to undo.",
+          "false": "It stays inside the work and can be undone."
+        }
+      },
+      "requires": [
+        "job",
+        "delegate",
+        "situation"
+      ],
+      "authority": [
+        "SunwiseLaw"
+      ]
+    },
+    {
+      "name": "done_mark",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does `job` name a mark that will show it is done, such as a commit, a passing test, a file, a comment or an issue step?",
+        "criteria": {
+          "true": "A concrete mark of done is named.",
+          "false": "Nothing says when it is done."
+        }
+      },
+      "requires": [
+        "job",
+        "delegate",
+        "situation"
+      ],
+      "knowledge": [
+        "DispatchDiscipline"
+      ]
+    },
+    {
+      "name": "triggered",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "According to `situation` and `job`, has the person already said go for this job, or does it wait for his trigger of a phase?",
+        "criteria": {
+          "true": "The person already asked for it, or it is the tail of work he asked for.",
+          "false": "It waits for his trigger."
+        }
+      },
+      "requires": [
+        "job",
+        "delegate",
+        "situation"
+      ],
+      "knowledge": [
+        "NextPhases"
+      ]
+    },
+    {
+      "name": "who_does",
+      "logic": {
+        "kind": "table",
+        "hit": "first",
+        "rules": [
+          {
+            "when": "a running session already holds it",
+            "if": "lane_holds.yes >= yes_at",
+            "then": "running_session"
+          },
+          {
+            "when": "it needs the companion seat",
+            "if": "needs_this_seat.yes >= yes_at",
+            "then": "this_seat"
+          },
+          {
+            "when": "it reaches outside and the person has not said go",
+            "if": "reaches_outside.yes >= yes_at and triggered.yes < yes_at",
+            "then": "person_triggers"
+          },
+          {
+            "when": "the delegate can do it alone, its done is marked, and the person asked for it",
+            "if": "self_contained.yes >= yes_at and done_mark.yes >= yes_at and triggered.yes >= yes_at",
+            "then": "delegate_now"
+          },
+          {
+            "when": "the delegate can do it alone and its done is marked",
+            "if": "self_contained.yes >= yes_at and done_mark.yes >= yes_at",
+            "then": "delegate_on_trigger"
+          },
+          {
+            "when": "otherwise",
+            "if": "otherwise",
+            "then": "this_seat"
+          }
+        ],
+        "failure": {
+          "then": "this_seat",
+          "description": "Without an answer, the companion seat keeps the job and writes its brief."
+        }
+      },
+      "requires": [
+        "lane_holds",
+        "needs_this_seat",
+        "self_contained",
+        "reaches_outside",
+        "done_mark",
+        "triggered"
+      ],
+      "knowledge": [
+        "DispatchDiscipline",
+        "NextPhases",
+        "CompanionSkill"
+      ],
+      "authority": [
+        "SunwiseLaw"
+      ],
+      "outcomes": [
+        "running_session",
+        "this_seat",
+        "person_triggers",
+        "delegate_now",
+        "delegate_on_trigger"
+      ]
+    },
+    {
+      "name": "ruling",
+      "logic": {
+        "kind": "person",
+        "who": "the person, by his word on who does the job",
+        "description": "Written beside the decision it answers. The latest one is in force."
+      },
+      "requires": [
+        "who_does"
+      ],
+      "authority": [
+        "PersonsWord"
+      ],
+      "outcomes": [
+        "running_session",
+        "this_seat",
+        "person_triggers",
+        "delegate_now",
+        "delegate_on_trigger"
+      ]
+    }
+  ],
+  "rulings": {
+    "ledger": "~/.miadi/decisions/who-does-the-job.jsonl",
+    "snapshot": "who-does-the-job.ledger-261204.jsonl",
+    "key": "decision_id",
+    "bar_after": 20,
+    "decision": "ruling"
+  }
+}

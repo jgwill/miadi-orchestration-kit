@@ -1,0 +1,313 @@
+{
+  "settings": {
+    "namespace": "miadi.factory",
+    "name": "OpenQuestion",
+    "description": "Who settles an open question that a piece of work holds: the record already does, the work does not need it now, the agent answers and says why, or a person answers.",
+    "notes": "Drawn on 2026-12-03 in Episode 587 (miadi-chronicle://587) to smcraft rispec 85 version 0.2. Guillaume asked in take 261203173555 for decision models that help an agent try to answer the questions that block work, so a person is not kept near the loop. Its first runs are on the questions held around jgwill/smcraft#33. The bars are starting lines and no ruling has moved them.",
+    "version": "0.1.0"
+  },
+  "binding": {
+    "model": "jev-1.14.0",
+    "credentials": "JEV_AI_API_KEY"
+  },
+  "inputs": [
+    {
+      "name": "question",
+      "description": "The open question as it is written where it is held, with its options when it has some."
+    },
+    {
+      "name": "records",
+      "description": "What the records already say about it, with dates: the person's words and rulings, the specification, earlier answers and proposals."
+    },
+    {
+      "name": "work",
+      "description": "What the work is, and what stops until the question is answered."
+    }
+  ],
+  "knowledge": [
+    {
+      "name": "FinishRule",
+      "kind": "authority",
+      "ref": "/etc/claude-code/CLAUDE.md, Infer the Trivial Non-Destructive Finish",
+      "description": "An agent finishes what is obvious and says so. It holds only what a named person owns: shared merges and redeploys, names, deletions."
+    },
+    {
+      "name": "SunwiseLaw",
+      "kind": "authority",
+      "ref": "/etc/claude-code/CLAUDE.md, Sunwise Law",
+      "description": "What reaches outside or cannot be undone needs the person's word for that act."
+    },
+    {
+      "name": "ModellingDetail",
+      "kind": "authority",
+      "description": "Guillaume, 2026-11-24: how a record is modelled is decided by the agent and said in one sentence, without a question or a menu of options."
+    },
+    {
+      "name": "DispatchHolds",
+      "kind": "source",
+      "ref": "/etc/claude-code/skills/dispatch-discipline/SKILL.md, sections 2 and 5",
+      "description": "A held question goes to the seat that owns it before it goes to the person. Every hold names where its answer is recorded and who lifts it."
+    },
+    {
+      "name": "PersonsWord",
+      "kind": "authority",
+      "description": "The person's word on an answer the agent gave, or on the question itself. It is written beside the decision it answers."
+    },
+    {
+      "name": "TheAsk",
+      "kind": "source",
+      "ref": "miadi-chronicle://587/captures/261203173555/transcription_261203173555_EN.txt",
+      "description": "Guillaume's request for this model."
+    }
+  ],
+  "groups": [
+    {
+      "name": "question",
+      "questions": [
+        "record_answers",
+        "blocks_now",
+        "owner_kind",
+        "undoable",
+        "builder_detail",
+        "evidence"
+      ],
+      "description": "One request per open question. The six questions see the same three inputs, and each is answered without the others."
+    }
+  ],
+  "bars": [
+    {
+      "name": "yes_at",
+      "value": 0.7,
+      "calibrated_from": 0,
+      "description": "A noul at or above it counts as yes. A starting line until twenty rulings exist."
+    },
+    {
+      "name": "no_at",
+      "value": 0.3,
+      "calibrated_from": 0,
+      "description": "A noul at or below it counts as no."
+    }
+  ],
+  "decisions": [
+    {
+      "name": "record_answers",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Do `records` hold the person's own answer to `question`, or a rule or document with authority over it that answers it?",
+        "criteria": {
+          "true": "An answer is on record, from the person or from a document that has authority over the question.",
+          "false": "Nothing on record answers it, or only a lean, a proposal or a recommendation does."
+        }
+      },
+      "requires": [
+        "question",
+        "records",
+        "work"
+      ],
+      "knowledge": [
+        "DispatchHolds"
+      ]
+    },
+    {
+      "name": "blocks_now",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does `work` stop now until `question` is answered?",
+        "criteria": {
+          "true": "A step of the work cannot be done or finished without the answer.",
+          "false": "The work goes on without the answer."
+        }
+      },
+      "requires": [
+        "question",
+        "records",
+        "work"
+      ],
+      "knowledge": [
+        "DispatchHolds"
+      ]
+    },
+    {
+      "name": "owner_kind",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Is `question` about something a named person owns: a name people will say or see, a deletion, money or a rate, a threshold that decides in a person's place, another person's repository or words, or what is shown to people outside?",
+        "criteria": {
+          "true": "The question is of a kind a named person owns.",
+          "false": "The question is inside the work and no person owns its kind."
+        }
+      },
+      "requires": [
+        "question",
+        "records",
+        "work"
+      ],
+      "authority": [
+        "FinishRule",
+        "SunwiseLaw"
+      ]
+    },
+    {
+      "name": "undoable",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Whichever answer is chosen, can it be changed later at low cost, with nothing lost and nobody outside told something false?",
+        "criteria": {
+          "true": "The answer can be changed later at low cost.",
+          "false": "The answer is costly or impossible to take back."
+        }
+      },
+      "requires": [
+        "question",
+        "records",
+        "work"
+      ],
+      "authority": [
+        "SunwiseLaw"
+      ]
+    },
+    {
+      "name": "builder_detail",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Is `question` about how something is built, shaped, ordered or named inside the work, where a competent builder chooses and says so in one sentence?",
+        "criteria": {
+          "true": "It is a detail of building or modelling.",
+          "false": "It is more than a detail of building or modelling."
+        }
+      },
+      "requires": [
+        "question",
+        "records",
+        "work"
+      ],
+      "authority": [
+        "ModellingDetail"
+      ]
+    },
+    {
+      "name": "evidence",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Do `records` and `work` together give enough to choose one answer and state its reason?",
+        "criteria": {
+          "true": "The records and the work are enough to choose and to say why.",
+          "false": "Choosing would be a guess."
+        }
+      },
+      "requires": [
+        "question",
+        "records",
+        "work"
+      ],
+      "knowledge": [
+        "DispatchHolds"
+      ]
+    },
+    {
+      "name": "who_answers",
+      "logic": {
+        "kind": "table",
+        "hit": "first",
+        "rules": [
+          {
+            "when": "the record already answers it",
+            "if": "record_answers.yes >= yes_at",
+            "then": "apply_the_record"
+          },
+          {
+            "when": "the work does not stop for it",
+            "if": "blocks_now.yes <= no_at",
+            "then": "defer"
+          },
+          {
+            "when": "a named person owns this kind of question",
+            "if": "owner_kind.yes >= yes_at",
+            "then": "person_answers"
+          },
+          {
+            "when": "the answer can be changed later and the records are enough to choose",
+            "if": "undoable.yes >= yes_at and evidence.yes >= yes_at",
+            "then": "agent_answers"
+          },
+          {
+            "when": "the answer can be changed later and it is a detail of building",
+            "if": "undoable.yes >= yes_at and builder_detail.yes >= yes_at",
+            "then": "agent_answers"
+          },
+          {
+            "when": "the answer cannot be taken back",
+            "if": "undoable.yes <= no_at",
+            "then": "person_answers"
+          },
+          {
+            "when": "otherwise",
+            "if": "otherwise",
+            "then": "agent_answers_person_reviews"
+          }
+        ],
+        "failure": {
+          "then": "person_answers",
+          "description": "The engine did not answer. The question goes to the person with the agent's position."
+        }
+      },
+      "requires": [
+        "record_answers",
+        "blocks_now",
+        "owner_kind",
+        "undoable",
+        "builder_detail",
+        "evidence"
+      ],
+      "knowledge": [
+        "DispatchHolds"
+      ],
+      "authority": [
+        "FinishRule",
+        "SunwiseLaw",
+        "ModellingDetail"
+      ],
+      "outcomes": [
+        "apply_the_record",
+        "defer",
+        "agent_answers",
+        "agent_answers_person_reviews",
+        "person_answers"
+      ]
+    },
+    {
+      "name": "ruling",
+      "logic": {
+        "kind": "person",
+        "who": "the person, by his word on the answer the agent gave or on the question itself",
+        "description": "Written beside the decision it answers. The latest one is in force."
+      },
+      "requires": [
+        "who_answers"
+      ],
+      "authority": [
+        "PersonsWord"
+      ],
+      "outcomes": [
+        "apply_the_record",
+        "defer",
+        "agent_answers",
+        "agent_answers_person_reviews",
+        "person_answers"
+      ]
+    }
+  ],
+  "rulings": {
+    "ledger": "~/.miadi/decisions/open-question.jsonl",
+    "snapshot": "open-question.ledger-261203.jsonl",
+    "key": "decision_id",
+    "bar_after": 20,
+    "decision": "ruling"
+  }
+}
