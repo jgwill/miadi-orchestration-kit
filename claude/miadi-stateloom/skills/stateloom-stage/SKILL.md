@@ -59,7 +59,9 @@ show_step {
 
 Element names are `<kind>:<name>`: `state:`, `event:` (machine — and on a sequence, every message
 that fires it), `entity:`, `attribute:Entity.field` (ERD), `participant:`, `message:9` / `message:f1.2`
-(sequence), `machine:`, `object:`.
+(sequence), `machine:`, `object:`. On a decision model (`.dmdf.json`): `input:`, `decision:`,
+`knowledge:`, `bar:`, `group:`, and a rule of a table as `rule:band.2` (numbered from 1) or
+`rule:band.failure`.
 
 A step during a playing tour pauses the tour; closing the caption returns to it.
 
