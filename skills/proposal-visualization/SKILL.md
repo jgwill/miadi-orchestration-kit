@@ -263,6 +263,7 @@ Asked for "a visual artefact on the issue", or for questions a person can look a
    ```bash
    python3 scripts/issue-artifact.py <owner/repo> <issue number> page.html
    ```
+   The artifact's name takes letters, numbers, spaces, periods, hyphens and underscores only. A title with `:` or `,` is refused, so pass `--name`.
 7. **Publish the same file to claude.ai** with the artifact publisher, where a person can comment on a card directly. Add its link to the issue.
 8. **Answers come back in two places:** `gh issue view <n> -R <owner/repo> --comments`, and the artifact tools' `read_comments`. Then follow "Revisions after comments", and run step 6 again.
 
@@ -273,6 +274,16 @@ What GitHub's issue artifacts do, as of 2026-11-05 (public preview, so check whe
 - **There is no anchored comment on it.** So each card shows its code, and the page says how to answer: comment on the issue and start with the code.
 - The preview's sandbox is not documented. Make the page complete with no script and no outside request: inline CSS and SVG only, a switch as a CSS checkbox. How a page looks inside the sandbox has not been seen by an agent: a signed-out browser shows the issue with no Artifacts section at all, so ask the person to confirm the first time.
 - Say in your report what you could not see.
+
+## The designed screen, exported beside the spec
+
+RISE 2.5.0, Phase 4: a screen designed with a specification is exported as one self-contained, interactive HTML file beside the spec (`NN-<topic>-mockup.html`). It must work without script too, so the same file can be an issue artifact. A design-canvas screen is exported with:
+
+```bash
+python3 scripts/dc-export.py <screen.dc.html> <rispecs/<topic>/NN-<topic>-mockup.html> --title "<title>" --note "<one paragraph>"
+```
+
+It carries its own small runtime (`{{ }}`, `sc-for`, `sc-if`, `onClick`, `onChange`, `setState`), never the canvas type's. It writes the first state into the page for viewers that run no script. Test one interaction headlessly before committing. Example: jgwill/Miadi `rispecs/tide-runtime/returning-tide/01-sessions-cockpit-mockup.html` (Episode 588). An agent that designed in another tool writes the same kind of file by its own means.
 
 ## Publishing
 

@@ -1,0 +1,11 @@
+[Unit]
+Description=Bring back an agent session cut mid-work while tmux keeps running (miadi-tide)
+Documentation=https://github.com/jgwill/Miadi/issues/1190
+
+[Service]
+Type=oneshot
+# The boot restore brings back what a reboot or a tmux server's end cut; this, a session whose
+# process ended while the server ran. It acts only in the session's own idle pane.
+Environment=TIDE_ALLOW_NON_INTERACTIVE_RUN=1
+ExecStart=/usr/bin/tide agents return --run
+Nice=10

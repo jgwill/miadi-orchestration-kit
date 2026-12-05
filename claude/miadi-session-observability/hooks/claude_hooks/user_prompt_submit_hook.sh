@@ -13,6 +13,9 @@ claude_work_started "$input"
 claude_check_terminal_binding_rename "$input"
 # A seat miadi-run launched names its mission's prompt.md in its first prompt.
 claude_check_terminal_binding_mission "$input"
+# When this session was steered, for the order a restore brings sessions back in (steering_ledger.sh).
+. "$SCRIPT_DIR/steering_ledger.sh"
+claude_steering_line "$input"
 session_id=$(echo "$input" | jq -r .session_id)
 output_dir="$CLAUDE_SESSIONDATA_ROOT/$session_id"
 mkdir -p "$output_dir"

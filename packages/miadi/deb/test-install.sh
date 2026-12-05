@@ -286,7 +286,9 @@ PY
     tide --help | grep -q "daemon" && echo "tide $($venv/bin/pip show ironsilk | sed -n "s/^Version: //p") runs from its own venv ($($venv/bin/python -V)), pinned dependencies only"
     test "$(node_pkg() { sed -n "s/^  \"$1\": \"\(.*\)\",/\1/p" /usr/share/miadi-tide/node/@miadi/tide/package.json; }; node_pkg name)" = "@miadi/tide"
     ! grep -q "workspace:" /usr/share/miadi-tide/node/@miadi/*/package.json && echo "the @miadi/tide sources are the packed form, no workspace: ranges"
-    for u in tide-runtime.service tide-store-prune.service tide-store-prune.timer; do test -f /usr/lib/systemd/user/$u; done
+    for u in tide-runtime.service tide-store-prune.service tide-store-prune.timer tide-agents-return.service tide-agents-return.timer; do test -f /usr/lib/systemd/user/$u; done
+    grep -q "^ExecStart=/usr/bin/tide agents return --run" /usr/lib/systemd/user/tide-agents-return.service && echo "the return of a cut session ships as a user timer, off until enabled"
+    tide agents --help | grep -q "return" && echo "tide agents return is there"
     grep -q "^ExecStart=/usr/bin/tide daemon" /usr/lib/systemd/user/tide-runtime.service && echo "the server half ships as user units"
     code() { set +e; "$@" >/dev/null 2>&1; echo $?; set -e; }
     test "$(code tan)" = 64 && echo "tan without a target: 64"

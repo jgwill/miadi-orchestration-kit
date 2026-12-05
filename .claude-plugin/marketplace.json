@@ -33,7 +33,7 @@
       "name": "miadi-session-observability",
       "source": "./claude/miadi-session-observability",
       "description": "Session capture installed once per host: every Claude Code event under <root>/<session_id>/, every file a tool call writes copied to written/, every publication (Artifact, GitHub, commit, push, npm) listed with its prompt, and a binding line per session start, end and rename with its tmux pane, command line, name history, team and chronicle episode, every image attached to a prompt, and every /btw side question with the story of its fork. Carries the session-continuity skill (T1).",
-      "version": "0.1.60"
+      "version": "0.1.61"
     },
     {
       "name": "miadi-session-issue",
@@ -51,7 +51,7 @@
       "name": "miadi-stateloom",
       "source": "./claude/miadi-stateloom",
       "description": "The stateloom design loom in one install: its MCP server from npm and the design skills. Design a system's data, behaviours and scenarios as one system; check the names that cross between them; replay a scenario through the machines; let it update the machines, the ERD and the actors (propose or auto); point the live canvas while talking; the agent shows its work on the live canvas as steps or tours and reads what the person marks.",
-      "version": "0.2.6"
+      "version": "0.2.7"
     },
     {
       "name": "miadi-deepdiver",
