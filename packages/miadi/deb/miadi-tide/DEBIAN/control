@@ -1,5 +1,5 @@
 Package: miadi-tide
-Version: 0.1.52
+Version: 0.1.53
 Section: misc
 Priority: optional
 Architecture: amd64
@@ -20,5 +20,6 @@ Description: The tide review loop and runtime on a Miadi host
  /usr/share/miadi-tide/node/.
  .
  Client: tide, tan, plannotator-tmux-review, plannotator-tui, @miadi/tide.
- Server: `tide daemon`, as the user units tide-runtime.service and
- tide-store-prune.timer, off until a user enables them.
+ Server: `tide daemon`, as the user units tide-runtime.service,
+ tide-store-prune.timer and tide-agents-return.timer (brings back a session
+ cut mid-work while tmux keeps running), off until a user enables them.

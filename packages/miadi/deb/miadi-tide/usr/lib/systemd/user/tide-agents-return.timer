@@ -1,0 +1,10 @@
+[Unit]
+Description=Look every minute for an agent session cut mid-work while tmux keeps running (miadi-tide)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
