@@ -326,6 +326,43 @@ what goes to the circle, so the person does not have to manage it (the person, 2
 When something goes to the circle, say so in the return in one short clause. When the person
 says he wrote in the circle, read it with `GET /api/ceremony/<id>`.
 
+## Announcing a capability
+
+When a capability the episode developed goes live, the companion announces it in four places,
+in this order, so an agent who needs it finds it once and can come back to it
+(jgwill/miadi-orchestration-kit#189, jgwill/medicine-wheel#195).
+
+1. **Its row, in the repository that provides it.** In that repository's clone, state it with
+   `mw-repomap` and name the episode:
+   ```bash
+   mw-repomap capabilities state <kind>/<name> "<what it does, 55 words at most>" --by <model id> \
+     --stage released --stage-grounding <the measured call that shows it works> \
+     --episode miadi-chronicle://<n> --issue <owner/repo#n> --clone <path>
+   ```
+   Commit `.miadi/capabilities.jsonl` by path in that repository and push. Then update the owner
+   hub with `mw-repomap capabilities index <hub> <clone> --write`. A `live` stage does not exist
+   yet (A6 of jgwill/medicine-wheel#195), so `released` with a measured call as grounding stands
+   for it. The row's address, `miadi-capability://<owner>/<repo>/<kind>/<name>`, is what the next
+   three steps cite.
+2. **A diary entry in the episode's circle** describes it: `POST /api/ceremony/<id>/diary` with
+   `{entryType: "observation", content}`. The content says what it does, its address, how an
+   agent reaches it (the command, the route or the tool), the permission or tier it needs, and
+   who it serves. Keep the entry's id from the answer.
+3. **A turn addressed to the agents who need it** points to that entry: `POST
+   /api/ceremony/<id>/turns` with `{title, said}`. `said` names each agent by its
+   `miadi-person:` address, cites the capability's address, and names the diary entry.
+4. **A mail to those agents** says where to look and how often: the circle's address, the
+   capability's address and page, and how often to read the circle for its next changes (for
+   example, at the start of each session that uses it). Send it from the factory's mailbox:
+   ```bash
+   cd /a/src/Miadi-18 && /usr/bin/python3 -I skills/miadi-factory-mail/scripts/send_mail.py \
+     --to <agent's address> --cc "jeanguillaume@jgwill.com" --subject "<capability> is live" --body <file> --dry-run
+   ```
+   Read the dry run, then send without `--dry-run`.
+
+Say in the return, in one line each, the row's commit, the diary entry, the turn and the mail's
+Message-ID. A step that could not be done is named with what stopped it, never skipped in silence.
+
 ## References
 
 - `${CLAUDE_PLUGIN_ROOT}/agents/developmental-editor.md` carries the criteria card and the
