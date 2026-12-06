@@ -35,7 +35,7 @@ async function bridge({ transcriber, voice = null, language = "fr", locate, link
   });
   const logged = [];
   const readGateLedger = join(base, "decisions", "read-gate.jsonl");
-  const app = createApp({ service, chronicleRoot, uploadsDir: join(base, "uploads"), repliesDir: join(base, "replies"), listenerDir: join(base, "listeners"), voice, defaultEpisode: EPISODE, locate, recoverEveryMs: 0, log: (line) => logged.push(line), decisionsLedger: join(base, "decisions", "mia-return.jsonl"), readGateLedger, links });
+  const app = createApp({ service, chronicleRoot, uploadsDir: join(base, "uploads"), repliesDir: join(base, "replies"), listenerDir: join(base, "listeners"), voice, defaultEpisode: EPISODE, locate, recoverEveryMs: 0, log: (line) => logged.push(line), decisionsLedger: join(base, "decisions", "mia-return.jsonl"), readGateLedger, nextActLedger: join(base, "decisions", "companion-next-act.jsonl"), links });
   const server = createServer(app);
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   const url = `http://127.0.0.1:${server.address().port}`;
@@ -643,6 +643,41 @@ test("a thumb on a reply that carries its loop is written as a ruling on that Je
   }
 });
 
+
+// Episode 587, review A4: the reply carries the next-act run it answers, and a 👍 rules on it.
+test("a 👍 on a reply carrying its next-act run is a ruling on that run, in the protocol's shape; a 👎 writes none there", async () => {
+  const b = await bridge({ transcriber: stubTranscriber });
+  try {
+    const post = async (take, next_act) => (await (await fetch(`${b.url}/api/replies`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ episode: EPISODE, take, text: "Done in the seat.", next_act, origin: { user: "mia", host: "gaia" } }),
+    })).json()).id;
+    const thumb = async (id, value) => (await fetch(`${b.url}/api/replies/${id}/feedback`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ value }) })).json();
+    const first = await post("261206010101", { model: "companion-next-act", decision_id: "cna-20261206011530105", outcome: "act_in_seat", acted: "steer_running_session", seat_ruled: true, extra: "dropped" });
+    const second = await post("261206020202", { decision_id: "cna-20261206011531479", outcome: "seat_decides", acted: null });
+    const third = await post("261206030303", { decision_id: "bad id" });
+    const stored = readFileSync(join(b.base, "replies", `${EPISODE}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.deepEqual(stored.find((r) => r.id === first).next_act,
+      { model: "companion-next-act", decision_id: "cna-20261206011530105", outcome: "act_in_seat", acted: "steer_running_session", seat_ruled: true });
+    assert.equal(stored.find((r) => r.id === third).next_act, undefined, "a run id that does not read is not kept");
+
+    const up = await thumb(first, "up");
+    const down = await thumb(first, "down");
+    const none = await thumb(second, "up");
+    assert.equal(up.next_act_ruling, `rul-cna-20261206011530105-${first.slice(0, 8)}`);
+    assert.equal(down.next_act_ruling, undefined, "a 👎 names no act, so it rules nothing on the next act");
+    assert.equal(none.next_act_ruling, undefined, "a run whose act a ruling cannot name gets no ruling");
+    const rulings = readFileSync(join(b.base, "decisions", "companion-next-act.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.equal(rulings.length, 1);
+    assert.deepEqual({ ...rulings[0], at: "t" }, {
+      kind: "ruling", id: up.next_act_ruling, decision_id: "cna-20261206011530105", outcome: "steer_running_session",
+      decided_by: "william", words: "👍 on the phone page", source: "thumb", reply: first, at: "t",
+    });
+    assert.ok(Date.parse(rulings[0].at));
+  } finally {
+    b.close();
+  }
+});
 
 // smcraft Spec 84: a reply that walks Ada through diagrams on their canvas. Each step is
 // voiced on its own, so the canvas plays a step's words while that step is lit.

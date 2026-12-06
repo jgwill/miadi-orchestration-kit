@@ -12,7 +12,7 @@ Relates to Episode 339's cross-device companion requirement:
 
 | Pi extension (canonical) | this plugin |
 |---|---|
-| `observer.cjs` polls `captures/` inside the session every second | `scripts/mia-listen.mjs await` runs as a background Bash task and exits on the first new take, which re-invokes the session |
+| `observer.cjs` polls `captures/` inside the session every second | `scripts/mia-listen.mjs await` runs as a background task (Bash `run_in_background`, or in code mode a REPL command awaited with a short timeout) and exits on the first new take, which re-invokes the session |
 | reads the vessel on ilex, where the recorder writes | reads the working tree **and** `origin/<branch>` from the object store, because takes reach gaia by git. It fetches and never merges |
 | baseline and delivered state kept in the Pi session file | the same, in `$MIADI_MIA_COMPANION_STATE_DIR` (default `$XDG_STATE_HOME/miadi-mia-companion/<episode>.json`) |
 | draft, editor, and reviser as three tool calls by one resident | draft and revision by Mia, with the editor as a separate `developmental-editor` agent in its own context |
@@ -67,6 +67,15 @@ The short form is shown below.
 /mia-listen stop
 /mia-listen phone            # start phone-capture if it is down; print the iPhone link
 ```
+
+### Starting the listener in each mode
+
+| mode | start | where the wake is read | recorded run |
+|---|---|---|---|
+| Bash tool | `node …/mia-listen.mjs await` with `run_in_background: true` | the background task's result | Episode 564 (miadi-chronicle://564), Claude session `bab9b0b6-36bc-4ac2-8dde-e4b65d837295`: 21 starts, the last on 2026-12-05 18:04 UTC |
+| code mode (REPL only) | `` await $`node …/mia-listen.mjs await --episode <dir>`.timeout(3000) ``, which moves it to the background | the output file of the task the notification names | Episode 587 (miadi-chronicle://587), 2026-12-03: woke on take 261203143838 and was re-armed the same way (jgwill/miadi-orchestration-kit#182) |
+
+Code mode refuses `run_in_background`. Never start a second listener while one runs.
 
 The first listen on an episode takes every existing take as its baseline, so nothing old
 wakes the session. After that, takes recorded while no session was listening are unheard,
