@@ -1281,12 +1281,15 @@ export function inTheRoom(file) {
 // Whether a visitor sees the episode, asked of the episode door on the public Miadi domain
 // (MIADI_PUBLIC_URL) with no credential: 200 naming the episode means public, 404 means an episode
 // for the community, which a visitor does not see (jgwill/Miadi#712). Any other answer, or no public
-// base, gives "" and the card keeps the tailnet address.
+// base, gives "" and the card keeps the tailnet address. The door is asked by the episode's number:
+// on 2026-12-06 the public domain answered 404 by folder name and 200 by number for Episode 587,
+// and a number two episodes share is hidden from a visitor, so asking by number fails closed.
 export async function episodeAudience(episode, env = process.env, fetchImpl = fetch) {
   const site = str(env.MIADI_PUBLIC_URL).trim().replace(/\/+$/, "");
   if (!/^https?:\/\/[^/\s]+/.test(site) || !episode?.folder) return "";
   try {
-    const response = await fetchImpl(`${site}/api/chronicle/episodes/${encodeURIComponent(episode.folder)}`, {
+    const ref = episodeNumber(episode) ?? episode.folder;
+    const response = await fetchImpl(`${site}/api/chronicle/episodes/${encodeURIComponent(String(ref))}`, {
       headers: { accept: "application/json" }, signal: AbortSignal.timeout(8_000),
     });
     if (response.status === 404) return "community";
