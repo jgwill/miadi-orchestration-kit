@@ -846,14 +846,16 @@ test("a card to a file of a public episode opens on the public domain; a communi
   const asked = [];
   const door = (status, body) => async (url, options) => { asked.push([url, options?.headers?.authorization]); return new Response(JSON.stringify(body), { status }); };
   assert.equal(await episodeAudience(episode, env, door(200, { identity: { name: episode.folder } })), "public");
-  assert.equal(asked[0][0], "https://miadi.example.org/api/chronicle/episodes/2026-12-03-episode-587-fixture");
+  assert.equal(asked[0][0], "https://miadi.example.org/api/chronicle/episodes/587", "the door is asked by the episode's number");
   assert.equal(asked[0][1], undefined, "the door is asked as a visitor, with no credential");
   assert.equal(await episodeAudience(episode, env, door(404, { error: "episode_not_found" })), "community");
   assert.equal(await episodeAudience(episode, env, door(200, { identity: { name: "another-episode" } })), "", "a door naming another episode is not an answer");
   assert.equal(await episodeAudience(episode, env, door(502, {})), "");
   assert.equal(await episodeAudience(episode, env, async () => { throw new Error("offline"); }), "");
   assert.equal(await episodeAudience(episode, {}, door(200, { identity: { name: episode.folder } })), "", "no public base, no question");
-  assert.equal(asked.length, 4, "four doors answered; without a public base nothing was asked");
+  assert.equal(await episodeAudience({ root, folder: "notes-without-a-number" }, env, door(200, { identity: { name: "notes-without-a-number" } })), "public");
+  assert.equal(asked.at(-1)[0], "https://miadi.example.org/api/chronicle/episodes/notes-without-a-number", "without a number the folder is the reference");
+  assert.equal(asked.length, 5, "without a public base nothing was asked");
 });
 
 test("reply posts the take's next-act run beside its loop, and a card to a public episode's file on the public domain", async () => {
@@ -886,7 +888,7 @@ test("reply posts the take's next-act run beside its loop, and a card to a publi
     `https://miadi.example.org/chronicle/${FOLDER}?file=chapters%2F07.md`,
     "https://github.com/jgwill/miadi-orchestration-kit/issues/188",
   ]);
-  assert.deepEqual(doorAsked, [`/api/chronicle/episodes/${FOLDER}`]);
+  assert.deepEqual(doorAsked, ["/api/chronicle/episodes/900"]);
 });
 
 test("the wake's re-arm line names the code mode start beside run_in_background", async () => {
