@@ -106,6 +106,8 @@ returns, commits, and re-arms.** Every extra tool call re-reads the whole sessio
 40-word test take cost 26 main-thread turns and a 20-turn editor before this budget
 existed. Spend beyond it only when the take asks for work, and say that you are doing so.
 
+**The next-act decision.** A take's wake may carry a line `Next-act decision (companion-next-act 0.2.0, cna-…): …`. The listener ran the plugin's next-act model (`decisions/companion-next-act.dmdf.json`) on the take through the released runner, `smcx decide`, and the run is a line of `~/.miadi/decisions/companion-next-act.jsonl`. Weigh it with the take. When the turn acts otherwise, say so backstage and add a ruling line beside it, in the form the wake shows. Those rulings are what will set the model's bars (Episode 587, chapter 8). `MIADI_MIA_DECIDE=0` turns the run off.
+
 1. **Hear.** Name what the person is asking, what he is only exploring, and what he is
    correcting. Read a file only when the take names something the wake does not carry.
 2. **Draft, backstage.** Write the candidate return. Do not show it.

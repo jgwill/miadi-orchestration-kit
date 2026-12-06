@@ -12,6 +12,7 @@ const SCRIPT = fileURLToPath(new URL("./mia-listen.mjs", import.meta.url));
 // The person's name is the host's (MIADI_MIA_COMPANION_PERSON_NAME), never the plugin's.
 // Every test below runs as a host that set it; children inherit it.
 process.env.MIADI_MIA_COMPANION_PERSON_NAME = "Ada";
+process.env.MIADI_MIA_DECIDE = "0";
 
 test("the person's name comes from MIADI_MIA_COMPANION_PERSON_NAME, and is \"the person\" when unset", async () => {
   const { personName } = await import("./mia-listen.mjs");
@@ -744,4 +745,11 @@ test("reply --mark still answers in the thread when phone-capture is down, and s
   assert.equal(out.status, 3);
   assert.match(out.stdout, /^mia-listen: reply not delivered to phone-capture \(.+\) · not voiced · answers mark m-1 on walk\.smdf\.json, in its thread/);
   assert.equal(sidecarOf(fx).marks[0].status, "answered");
+});
+
+test("the next-act decision is off with MIADI_MIA_DECIDE=0, and silent when smcx is not found", async () => {
+  const { nextActLines } = await import("./mia-listen.mjs");
+  const take = { takeId: "t1", english: { text: "Please start the next step." } };
+  assert.deepEqual(nextActLines({ root: "/nowhere" }, take, [], { MIADI_MIA_DECIDE: "0" }), []);
+  assert.deepEqual(nextActLines({ root: "/nowhere" }, take, [], { PATH: "/nonexistent", HOME: "/nonexistent" }), []);
 });

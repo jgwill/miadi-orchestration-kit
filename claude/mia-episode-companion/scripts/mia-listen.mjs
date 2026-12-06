@@ -15,9 +15,9 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import {
-  accessSync, constants as fsConstants, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync,
+  accessSync, constants as fsConstants, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync,
 } from "node:fs";
-import { homedir, hostname, userInfo } from "node:os";
+import { homedir, hostname, tmpdir, userInfo } from "node:os";
 import { basename, delimiter, join, posix, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -916,8 +916,65 @@ function spokenAtLines(episode, take) {
   }
 }
 
+// The companion's next-act decision model, run on each take of a wake (Episode 587, chapter 8, S1).
+// It runs through the released runner (smcx decide, @miadi/stateloom-cli 0.1.9 or later), which writes
+// one line to the ledger the document names. It never blocks a wake: without smcx it prints nothing,
+// and a failed run prints one line saying why. MIADI_MIA_DECIDE=0 turns it off.
+const NEXT_ACT_DOC = resolve(SCRIPT, "..", "..", "decisions", "companion-next-act.dmdf.json");
+export function nextActLines(episode, take, canvas = [], env = process.env) {
+  if (env.MIADI_MIA_DECIDE === "0" || !existsSync(NEXT_ACT_DOC)) return [];
+  const text = str(take?.english?.text).trim();
+  if (!text) return [];
+  let label = "";
+  try { label = episodeLabel(episode); } catch { label = str(episode?.root); }
+  const situation = [
+    `The take arrived in ${label}.`,
+    ...canvas.filter((line) => typeof line === "string" && line.trim()),
+    "The listener wrote this situation from the wake alone: what the person authorized earlier in the conversation, and which sessions run for this episode, are known to the seat, not to the listener.",
+  ].join("\n");
+  let dir = "";
+  try {
+    dir = mkdtempSync(join(tmpdir(), "mia-next-act-"));
+    writeFileSync(join(dir, "take.txt"), text);
+    writeFileSync(join(dir, "situation.txt"), situation);
+    const args = ["--doc", NEXT_ACT_DOC, "decide", `take=@${join(dir, "take.txt")}`, `situation=@${join(dir, "situation.txt")}`,
+      "--subject", `take ${take.takeId}`, "--by", `mia-listen ${hostname()}`, "--json"];
+    // The released runner reads the engine's key from its environment only. The listener hands it the
+    // key from ~/.env (or TYPESAFE_ENV_FILE), read and never sourced or printed, as lane-check's decider does.
+    const childEnv = { ...env };
+    if (!childEnv.JEV_AI_API_KEY) {
+      try {
+        const envFile = env.TYPESAFE_ENV_FILE || join(homedir(), ".env");
+        const found = readFileSync(envFile, "utf8").split("\n").map((l) => l.match(/^\s*(?:export\s+)?JEV_AI_API_KEY\s*=\s*["']?([^"'\s#]+)/)).find(Boolean);
+        if (found) childEnv.JEV_AI_API_KEY = found[1];
+      } catch { /* no file: smcx says so */ }
+    }
+    let out = "";
+    try {
+      out = execFileSync("smcx", args, { encoding: "utf8", timeout: 120_000, env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
+    } catch (error) {
+      if (error?.code === "ENOENT") return [];
+      out = str(error?.stdout);
+      if (!out.trim()) return [`Next-act decision: not run (${message(error).split("\n")[0].slice(0, 200)}).`, ""];
+    }
+    const record = JSON.parse(out);
+    if (record?.refused || !record?.line) return [`Next-act decision: not run (${str(record?.refused).split("\n")[0].slice(0, 200) || "the runner wrote no line"}).`, ""];
+    const line = record.line;
+    const outcomes = Object.entries(line?.outcomes ?? {}).map(([name, value]) => `${name}=${value ?? "none"}`).join(", ");
+    return [
+      `Next-act decision (companion-next-act ${line?.definition?.version ?? "?"}, ${line?.id ?? "no id"}): ${outcomes || "no outcome"}.`,
+      "  Weigh it with the take. When you act otherwise, say so backstage and add a ruling beside it in ~/.miadi/decisions/companion-next-act.jsonl: {\"ruling_on\": \"<that id>\", \"outcome\": \"<what you did>\", \"by\": \"<seat>\", \"words\": \"<why>\"}.",
+      "",
+    ];
+  } catch (error) {
+    return [`Next-act decision: not run (${message(error).split("\n")[0].slice(0, 200)}).`, ""];
+  } finally {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 // A wake carries the takes, the marks, or both: one turn answers everything that arrived.
-export function formatWake(episode, takes, { rearm = true, canvas = [], marks = [] } = {}) {
+export function formatWake(episode, takes, { rearm = true, canvas = [], marks = [], nextAct = {} } = {}) {
   const lines = [];
   if (takes.length) lines.push(`NEW TAKE${takes.length > 1 ? "S" : ""} FROM ${personName().toUpperCase()} · ${episodeLabel(episode)}`, "");
   for (const take of takes) {
@@ -934,6 +991,7 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
       "",
       commitLine(episode, take),
       "",
+      ...(nextAct[take.takeId] ?? []),
     );
   }
   if (marks.length) lines.push(`NEW MARK${marks.length > 1 ? "S" : ""} FROM ${personName().toUpperCase()} · ${episodeLabel(episode)}`, "");
@@ -1494,7 +1552,9 @@ async function main() {
         ...(marks.length ? { marks: [...new Set(marks.map((mark) => mark.id))] } : {}),
         since: listeningSince,
       });
-      console.log(formatWake(episode, ready, { marks, canvas: await canvasContext(process.env, { skip: marks.map((mark) => mark.id), episode: episode.root, marksOnly: !ready.length }) }));
+      const canvas = await canvasContext(process.env, { skip: marks.map((mark) => mark.id), episode: episode.root, marksOnly: !ready.length });
+      const nextAct = Object.fromEntries(ready.map((take) => [take.takeId, nextActLines(episode, take, canvas)]));
+      console.log(formatWake(episode, ready, { marks, canvas, nextAct }));
       return 0;
     }
     if (Date.now() >= deadline) {
