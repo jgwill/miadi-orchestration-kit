@@ -106,7 +106,7 @@ returns, commits, and re-arms.** Every extra tool call re-reads the whole sessio
 40-word test take cost 26 main-thread turns and a 20-turn editor before this budget
 existed. Spend beyond it only when the take asks for work, and say that you are doing so.
 
-**The next-act decision.** A take's wake may carry a line `Next-act decision (companion-next-act 0.2.0, cna-…): …`. The listener ran the plugin's next-act model (`decisions/companion-next-act.dmdf.json`) on the take through the released runner, `smcx decide`, and the run is a line of `~/.miadi/decisions/companion-next-act.jsonl`. Weigh it with the take. When the turn acts otherwise, say so backstage and add a ruling line beside it, in the form the wake shows. Those rulings are what will set the model's bars (Episode 587, chapter 8). `MIADI_MIA_DECIDE=0` turns the run off.
+**The next-act decision.** A take's wake may carry a line `Next-act decision (companion-next-act 0.2.0, cna-…): …`. The listener ran the plugin's next-act model (`decisions/companion-next-act.dmdf.json`) on the take through the released runner, `smcx decide`, and the run is a line of `~/.miadi/decisions/companion-next-act.jsonl`. Weigh it with the take. When the turn acts otherwise, say so backstage and add a ruling line beside it, in the form the wake shows. Those rulings are what will set the model's bars (Episode 587, chapter 8). Each run names the take, the episode and this seat (`--subject "take <id> · episode <n>"`, `--by "mia-listen <host> · tmux <session> · claude <session id>"`), and its situation lists the sessions running for the episode (`tide agents list`: an agent in the episode folder, or a tmux session named for it), so `session_holds_it` can answer yes. The reply carries the run (`next_act`: its id, its outcome, and what you did, which is your ruling when you wrote one), and his 👍 on the reply is his ruling that what you did was right. `MIADI_MIA_DECIDE=0` turns the run off.
 
 **Decisions this seat runs.** Each model is in this plugin's `decisions/` (its README says how to run it with `smcx`), and each run is a line of `~/.miadi/decisions/<model>.jsonl`. Episode 587's review (`reviews/new-companion-readiness-261206.md`) found that a seat ran only the first of these unless it remembered the rest.
 
@@ -150,8 +150,9 @@ When the turn acts otherwise than an outcome, append a ruling to that model's le
    same message, make one Bash call that pipes that exact text to the `reply` command the
    wake prints and runs its commit command if it shows one. The person's phone page is
    waiting for the reply there. It can copy it or voice it as Mia through the voice
-   layer, and he may be listening rather than reading. Then run the re-arm with Bash
-   `run_in_background: true`. A reply that cannot be delivered stays in this
+   layer, and he may be listening rather than reading. Then run the re-arm the wake prints,
+   with Bash `run_in_background: true`, or in code mode awaited with `.timeout(3000)`
+   (below, "Starting the listener in code mode"). A reply that cannot be delivered stays in this
    conversation. Say so in one line.
 
 **When the person is looking at a diagram.** With `STATELOOM_BRIDGE_URL` set in this seat, the
@@ -207,6 +208,23 @@ while the canvas lights what she means. So each mark gets **one act**, in one Ba
 
 Then re-arm, as after a take.
 
+### Starting the listener in code mode
+
+A seat in code mode has no Bash tool. Its shell commands run inside a REPL script, where
+`run_in_background: true` is refused ("run_in_background is not available in the async REPL").
+Start and re-arm the listener by awaiting the command with a short timeout, which moves it to
+the background as a task:
+
+```js
+await $`node "<plugin>/scripts/mia-listen.mjs" await --episode "<episode dir>"`.timeout(3000).nothrow()
+```
+
+The result's `running.outputPath` names the task's output file. The wake arrives as a
+background-task notification, and its text is in that file: read it there, then take the turn
+as for any wake. Pass `--episode` every time, since a `$` command run with `.cwd()` can move
+the seat's working directory. Never start a second listener while one runs. First run: Episode
+587 (miadi-chronicle://587), 2026-12-03, take 261203143838 (jgwill/miadi-orchestration-kit#182).
+
 ### When the listener ended without a wake
 
 The listener runs in the background of one Claude Code process and ends with it: an exit, a
@@ -217,7 +235,8 @@ the plugin's SessionStart hook on a resume ("This Mia seat was resumed…", `hoo
 and a first prompt from the restore ("You were cut off while background work you started was
 still running…", `tide agents restore`, ironsilk 0.9.86 and later).
 
-On any of them: run `status`, start the listener with Bash `run_in_background: true`, and say in
+On any of them: run `status`, start the listener in the background (Bash `run_in_background:
+true`, or in code mode the awaited form above), and say in
 one line that Mia is listening on the episode and how many takes are unheard. Takes recorded
 meanwhile wake it at once, and each gets the ordinary turn. Leave it stopped only when the person
 had asked Mia to stop listening.
@@ -248,6 +267,17 @@ important elements."
 
 The person's answer to the notes often arrives while they are still landing. It is a new
 take: give it its own overview, then its own notes.
+
+### Ending a phase
+
+When the person says the usage window is nearly used, asks to split the work into phases, or
+asks to be wise about what comes next in a wide session, follow the skill
+`mia-phase-schedule` (`skills/mia-phase-schedule/SKILL.md`): each thread finishes the phase
+it is in and starts nothing new, the episode gets a threads page and the next phase of each
+thread written as a specification another seat can pick up, and this seat schedules its own
+resume at the reset. Episode 587's `handoffs/threads-at-phase-end-261203.md` and
+`handoffs/decision-models-next-phases-261203.md` are the form. A next phase starts only when
+it is triggered.
 
 ## What the person says to your subagents and forks
 

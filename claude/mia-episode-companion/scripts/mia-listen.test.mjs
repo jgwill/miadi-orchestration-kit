@@ -753,3 +753,145 @@ test("the next-act decision is off with MIADI_MIA_DECIDE=0, and silent when smcx
   assert.deepEqual(nextActLines({ root: "/nowhere" }, take, [], { MIADI_MIA_DECIDE: "0" }), []);
   assert.deepEqual(nextActLines({ root: "/nowhere" }, take, [], { PATH: "/nonexistent", HOME: "/nonexistent" }), []);
 });
+
+// Episode 587, review A4 and A5: a run names its episode and the seat it decides for, and the
+// situation it is given names the sessions running for the episode.
+test("a next-act run names its episode and seat, and its situation names the sessions running for the episode", async () => {
+  const { nextActLines } = await import("./mia-listen.mjs");
+  const base = mkdtempSync(join(tmpdir(), "mia-next-act-"));
+  const bin = join(base, "bin");
+  mkdirSync(bin, { recursive: true });
+  const log = join(base, "smcx.log");
+  // A stand-in for smcx decide: keeps its arguments and the situation it was given, answers one run.
+  writeFileSync(join(bin, "smcx"), `#!/usr/bin/env node
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+const at = args.find((a) => a.startsWith("situation=@"));
+fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args, situation: at ? fs.readFileSync(at.slice(11), "utf8") : null }) + "\\n");
+console.log(JSON.stringify({ line: { id: "cna-test-0001", definition: { version: "0.2.0" }, outcomes: { next_act: "steer_running_session" } } }));
+`, { mode: 0o755 });
+  const root = join(base, FOLDER);
+  mkdirSync(root, { recursive: true });
+  const episode = { root, folder: FOLDER, number: 900 };
+  const take = { takeId: "261206010101", english: { text: "Ask the lane to finish its phase." } };
+  const env = { PATH: `${bin}:${join(process.execPath, "..")}`, HOME: base, JEV_AI_API_KEY: "test" };
+  const origin = { host: "gaia", session: "episode-900-mia-companion", occupantId: "sess-1" };
+  const agent = (fields) => ({ kind: "claude", state: "running", status: "idle", ...fields });
+  const panes = [
+    { session: "episode-900-mia-companion", pane_id: "%1", agent: agent({ cwd: root }) },
+    { session: "ep900-lane", pane_id: "%2", agent: agent({ cwd: "/a/ws/kit/lane", status: "busy" }) },
+    { session: "ep900-lane", pane_id: "%3", agent: agent({ cwd: "/a/ws/kit/lane" }) },
+    { session: "docs", pane_id: "%4", agent: agent({ cwd: join(root, "chapters") }) },
+    { session: "ep9000-other", pane_id: "%5", agent: agent({ cwd: "/elsewhere" }) },
+    { session: "episode-900-ended", pane_id: "%6", agent: agent({ state: "exited", cwd: root }) },
+    { session: "shell", pane_id: "%7", agent: null },
+  ];
+  const lines = nextActLines(episode, take, [], env, { origin, panes });
+  const listed = nextActLines(episode, take, [], env, { origin, panes: { error: "tide is not on PATH" } });
+  const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+
+  assert.match(lines[0], /^Next-act decision \(companion-next-act 0\.2\.0, cna-test-0001\): next_act=steer_running_session\.$/);
+  const flag = (args, name) => args[args.indexOf(name) + 1];
+  assert.equal(flag(calls[0].args, "--subject"), "take 261206010101 · episode 900");
+  assert.equal(flag(calls[0].args, "--by"), "mia-listen gaia · tmux episode-900-mia-companion · claude sess-1");
+  assert.match(calls[0].situation, /Sessions running for this episode besides this seat \(tide agents list\): 2\.\n- ep900-lane: claude, busy, named for episode 900, working in \/a\/ws\/kit\/lane\n- docs: claude, idle, in the episode folder\n/);
+  assert.doesNotMatch(calls[0].situation, /episode-900-mia-companion|ep9000|ended/, "the seat itself, another number and an ended agent are not named");
+  assert.match(calls[1].situation, /could not list the sessions \(tide is not on PATH\)/);
+  assert.equal(listed.length, lines.length);
+});
+
+test("a reply carries its take's next-act run and what the seat did, which a ruling of the seat changes", async () => {
+  const { nextActOf } = await import("./mia-listen.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "mia-next-act-of-"));
+  writeFileSync(join(dir, "companion-next-act.jsonl"), [
+    { kind: "decision", id: "cna-older-0001", subject: "take 261206010101", outcomes: { next_act: "reply_only" } },
+    { kind: "decision", id: "cna-newer-0002", subject: "take 261206010101 · episode 900", outcomes: { next_act: "act_in_seat" } },
+    { kind: "ruling", decision_id: "cna-newer-0002", outcome: "steer_running_session", decided_by: "seat", words: "a lane holds it", at: "2026-12-06T01:00:00Z" },
+    { kind: "decision", id: "cna-other-0003", subject: "take 261206020202 · episode 900", outcomes: { next_act: "seat_decides" } },
+    { kind: "decision", id: "cna-plain-0004", subject: "take 261206030303", outcomes: { next_act: "reply_only" } },
+  ].map((r) => JSON.stringify(r)).join("\n") + "\n");
+  const env = { MIADI_DECISIONS_DIR: dir };
+  assert.deepEqual(nextActOf("261206010101", env), {
+    model: "companion-next-act", decision_id: "cna-newer-0002", outcome: "act_in_seat", acted: "steer_running_session", seat_ruled: true,
+  });
+  assert.equal(nextActOf("261206020202", env).acted, null, "seat_decides is not an outcome a ruling may name");
+  assert.deepEqual(nextActOf("261206030303", env), {
+    model: "companion-next-act", decision_id: "cna-plain-0004", outcome: "reply_only", acted: "reply_only", seat_ruled: false,
+  });
+  assert.equal(nextActOf("261206040404", env), null, "a take with no run carries none");
+  assert.equal(nextActOf(undefined, env), null);
+});
+
+// jgwill/miadi-orchestration-kit#188: a card to a public episode's file opens on the public domain.
+test("a card to a file of a public episode opens on the public domain; a community episode's file, or one outside the room, keeps the tailnet", async () => {
+  const { relatedCard, episodeAudience, inTheRoom, publicChronicleBase } = await import("./mia-listen.mjs");
+  const root = mkdtempSync(join(tmpdir(), "mia-public-"));
+  mkdirSync(join(root, "chapters"), { recursive: true });
+  mkdirSync(join(root, "ceremonies", "c1"), { recursive: true });
+  writeFileSync(join(root, "chapters", "07.md"), "chapter\n");
+  writeFileSync(join(root, "ceremonies", "c1", "notes.md"), "notes\n");
+  const episode = { root, folder: "2026-12-03-episode-587-fixture" };
+  const env = { MIADI_URL_BASE_INTERNAL: "https://miadi.tail.example", MIADI_PUBLIC_URL: "https://miadi.example.org", MIADI_CHRONICLE_URL_BASE: "https://miadi.example.org/chronicle/" };
+  const place = "2026-12-03-episode-587-fixture?file=chapters%2F07.md";
+  assert.equal(relatedCard("Chapter 7=chapters/07.md", episode, env, { audience: "public" }).href, `https://miadi.example.org/chronicle/${place}`);
+  assert.equal(relatedCard("Chapter 7=chapters/07.md", episode, env, { audience: "community" }).href, `https://miadi.tail.example/chronicle/${place}`);
+  assert.equal(relatedCard("Chapter 7=chapters/07.md", episode, env).href, `https://miadi.tail.example/chronicle/${place}`, "an audience not known keeps the tailnet");
+  assert.match(relatedCard("Notes=ceremonies/c1/notes.md", episode, env, { audience: "public" }).href, /^https:\/\/miadi\.tail\.example\//, "a ceremony's notes are not in the room");
+  assert.equal(relatedCard("Chapter 7=chapters/07.md", episode, { MIADI_PUBLIC_URL: "https://miadi.example.org" }, { audience: "public" }).href,
+    `https://miadi.example.org/chronicle/${place}`, "without MIADI_CHRONICLE_URL_BASE the public site's /chronicle is used");
+  assert.equal(publicChronicleBase({ MIADI_PUBLIC_URL: "http://plain.example" }), "", "a public base is https");
+  assert.deepEqual(["chapters/07.md", "captures/notebook-a/n.md", "captures/screenwalk-1/screenwalk.json", "captures/261206010101/x.txt", "desk/draft.md", ".pde/x.json", "ceremonies/c1/notes.md"].map(inTheRoom),
+    [true, true, true, false, false, false, false]);
+
+  const asked = [];
+  const door = (status, body) => async (url, options) => { asked.push([url, options?.headers?.authorization]); return new Response(JSON.stringify(body), { status }); };
+  assert.equal(await episodeAudience(episode, env, door(200, { identity: { name: episode.folder } })), "public");
+  assert.equal(asked[0][0], "https://miadi.example.org/api/chronicle/episodes/2026-12-03-episode-587-fixture");
+  assert.equal(asked[0][1], undefined, "the door is asked as a visitor, with no credential");
+  assert.equal(await episodeAudience(episode, env, door(404, { error: "episode_not_found" })), "community");
+  assert.equal(await episodeAudience(episode, env, door(200, { identity: { name: "another-episode" } })), "", "a door naming another episode is not an answer");
+  assert.equal(await episodeAudience(episode, env, door(502, {})), "");
+  assert.equal(await episodeAudience(episode, env, async () => { throw new Error("offline"); }), "");
+  assert.equal(await episodeAudience(episode, {}, door(200, { identity: { name: episode.folder } })), "", "no public base, no question");
+  assert.equal(asked.length, 4, "four doors answered; without a public base nothing was asked");
+});
+
+test("reply posts the take's next-act run beside its loop, and a card to a public episode's file on the public domain", async () => {
+  const { createServer } = await import("node:http");
+  const fx = fixture();
+  mkdirSync(join(fx.episodeRoot, "chapters"), { recursive: true });
+  writeFileSync(join(fx.episodeRoot, "chapters", "07.md"), "chapter\n");
+  const decisions = join(fx.base, "decisions");
+  mkdirSync(decisions, { recursive: true });
+  writeFileSync(join(decisions, "companion-next-act.jsonl"), JSON.stringify({ kind: "decision", id: "cna-reply-0001", subject: "take 261206010101 · episode 900", outcomes: { next_act: "act_in_seat" } }) + "\n");
+  const doorAsked = [];
+  const door = createServer((req, res) => {
+    doorAsked.push(req.url);
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ identity: { name: FOLDER } }));
+  });
+  await new Promise((done) => door.listen(0, "127.0.0.1", done));
+  const { server, received, port } = await stubCapture();
+  const empty = join(fx.base, "no-smcx");
+  mkdirSync(empty, { recursive: true });
+  const out = await replyMark(fx, ["261206010101", "--related", "Chapter 7=chapters/07.md", "--related", "Issue=jgwill/miadi-orchestration-kit#188"], "The chapter is public.\n", {
+    PATH: empty, MIADI_PHONE_CAPTURE_PORT: String(port), MIADI_DECISIONS_DIR: decisions,
+    MIADI_PUBLIC_URL: `http://127.0.0.1:${door.address().port}`, MIADI_CHRONICLE_URL_BASE: "https://miadi.example.org/chronicle", MIADI_URL_BASE_INTERNAL: "https://miadi.tail.example",
+  });
+  server.close();
+  door.close();
+
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(received[0].next_act, { model: "companion-next-act", decision_id: "cna-reply-0001", outcome: "act_in_seat", acted: "act_in_seat", seat_ruled: false });
+  assert.deepEqual(received[0].related.map((card) => card.href), [
+    `https://miadi.example.org/chronicle/${FOLDER}?file=chapters%2F07.md`,
+    "https://github.com/jgwill/miadi-orchestration-kit/issues/188",
+  ]);
+  assert.deepEqual(doorAsked, [`/api/chronicle/episodes/${FOLDER}`]);
+});
+
+test("the wake's re-arm line names the code mode start beside run_in_background", async () => {
+  const { formatWake } = await import("./mia-listen.mjs");
+  const wake = formatWake({ root: "/nowhere", folder: FOLDER, number: 900 }, [], { marks: [] });
+  assert.match(wake, /re-arm in the background: node ".*mia-listen\.mjs" await --episode "\/nowhere"\n {2}With a Bash tool: run_in_background: true\. In code mode \(a REPL script\): await \$`…`\.timeout\(3000\)/);
+  assert.match(wake, /its wake is in the output file the task notification names\. Never start a second one while one runs\./);
+});

@@ -7,8 +7,10 @@
 // output, a validated English translation, raw audio never read.
 //
 // What differs: Pi holds a poll inside its session and injects a user message.
-// Claude Code cannot, so `await` is run as a background Bash command and exits on
-// the first new take, which re-invokes the session with this script's output.
+// Claude Code cannot, so `await` runs in the background and exits on the first new
+// take, which re-invokes the session with this script's output: a Bash command with
+// run_in_background, or in code mode a REPL command awaited with a short timeout, which
+// moves it to the background (jgwill/miadi-orchestration-kit#182).
 // Takes recorded on the phone reach gaia through git, so `origin/<branch>` is read
 // from the object store (fetch, never merge) beside the working tree.
 
@@ -921,16 +923,23 @@ function spokenAtLines(episode, take) {
 // one line to the ledger the document names. It never blocks a wake: without smcx it prints nothing,
 // and a failed run prints one line saying why. MIADI_MIA_DECIDE=0 turns it off.
 const NEXT_ACT_DOC = resolve(SCRIPT, "..", "..", "decisions", "companion-next-act.dmdf.json");
-export function nextActLines(episode, take, canvas = [], env = process.env) {
+// Each run names its episode and the seat it decides for (--subject, --by), so a person traces a
+// reply to its run without knowing the host's ledger (Episode 587, review A4). The situation names
+// the sessions running for the episode, so session_holds_it can answer yes (review A5).
+export function nextActLines(episode, take, canvas = [], env = process.env, { origin, panes } = {}) {
   if (env.MIADI_MIA_DECIDE === "0" || !existsSync(NEXT_ACT_DOC)) return [];
   const text = str(take?.english?.text).trim();
   if (!text) return [];
+  if (!commandOnPath("smcx", env)) return [];
   let label = "";
   try { label = episodeLabel(episode); } catch { label = str(episode?.root); }
+  const seat = origin ?? currentOrigin(env);
+  const number = episodeNumber(episode);
   const situation = [
     `The take arrived in ${label}.`,
     ...canvas.filter((line) => typeof line === "string" && line.trim()),
-    "The listener wrote this situation from the wake alone: what the person authorized earlier in the conversation, and which sessions run for this episode, are known to the seat, not to the listener.",
+    ...sessionsSituation(episode, seat, panes === undefined ? tidePanes(env) : panes),
+    "What the person authorized earlier in the conversation is known to the seat, not to the listener.",
   ].join("\n");
   let dir = "";
   try {
@@ -938,7 +947,7 @@ export function nextActLines(episode, take, canvas = [], env = process.env) {
     writeFileSync(join(dir, "take.txt"), text);
     writeFileSync(join(dir, "situation.txt"), situation);
     const args = ["--doc", NEXT_ACT_DOC, "decide", `take=@${join(dir, "take.txt")}`, `situation=@${join(dir, "situation.txt")}`,
-      "--subject", `take ${take.takeId}`, "--by", `mia-listen ${hostname()}`, "--json"];
+      "--subject", `take ${take.takeId}${number ? ` · episode ${number}` : ""}`, "--by", seatName(seat), "--json"];
     // The released runner reads the engine's key from its environment only. The listener hands it the
     // key from ~/.env (or TYPESAFE_ENV_FILE), read and never sourced or printed, as lane-check's decider does.
     const childEnv = { ...env };
@@ -971,6 +980,67 @@ export function nextActLines(episode, take, canvas = [], env = process.env) {
   } finally {
     if (dir) rmSync(dir, { recursive: true, force: true });
   }
+}
+
+// The episode's number, from the episode or its folder name (…-episode-587-…).
+export function episodeNumber(episode) {
+  if (Number.isInteger(episode?.number) && episode.number > 0) return episode.number;
+  const found = str(episode?.folder || basename(str(episode?.root))).match(/(?:^|-)episode-0*(\d+)(?:-|$)/);
+  return found ? Number(found[1]) : null;
+}
+
+// Who a decision is made for: the listener, its host, and the seat it wakes (tmux session,
+// Claude session id), read from the origin a reply carries too.
+export function seatName(origin) {
+  return [`mia-listen ${origin?.host || hostname()}`, origin?.session ? `tmux ${origin.session}` : "", origin?.occupantId ? `claude ${origin.occupantId}` : ""]
+    .filter(Boolean).join(" · ");
+}
+
+// The panes of the running tmux server and the agent in each (`tide agents list --json`, one
+// object per pane). An object with the reason when tide cannot answer.
+export function tidePanes(env = process.env) {
+  try {
+    const out = execFileSync("tide", ["agents", "list", "--json"], { encoding: "utf8", timeout: 20_000, env, stdio: ["ignore", "pipe", "ignore"] });
+    return out.split("\n").filter((line) => line.trim()).flatMap((line) => {
+      try { return [JSON.parse(line)]; } catch { return []; }
+    });
+  } catch (error) {
+    return { error: error?.code === "ENOENT" ? "tide is not on PATH" : message(error).split("\n")[0].slice(0, 160) };
+  }
+}
+
+// The sessions running for an episode besides the seat itself: an agent working in the episode
+// folder, or a tmux session named for the episode (ep587-…, episode-587-…), as lanes in a worktree are.
+export function episodeSessions(episode, panes, own = "") {
+  const number = episodeNumber(episode);
+  const named = number ? new RegExp(`(?:^|[^a-z0-9])(?:ep|episode-?)0*${number}(?![0-9])`, "i") : null;
+  const root = str(episode?.root).replace(/\/+$/, "");
+  const found = new Map();
+  for (const pane of Array.isArray(panes) ? panes : []) {
+    const agent = pane?.agent;
+    const session = str(pane?.session);
+    if (!agent || agent.state !== "running" || !session || session === own || found.has(session)) continue;
+    const cwd = str(agent.cwd);
+    const inFolder = Boolean(root) && (cwd === root || cwd.startsWith(`${root}/`));
+    if (!inFolder && !(named && (named.test(session) || named.test(str(agent.name))))) continue;
+    found.set(session, {
+      session, kind: str(agent.kind) || "agent", status: str(agent.status) || "unknown",
+      where: inFolder ? "in the episode folder" : `named for episode ${number}, working in ${cwd || "a folder tide does not know"}`,
+    });
+  }
+  return [...found.values()];
+}
+
+function sessionsSituation(episode, origin, panes) {
+  if (!Array.isArray(panes)) {
+    return [`The listener could not list the sessions (${panes?.error || "no answer"}), so which sessions run for this episode is known to the seat, not to the listener.`];
+  }
+  const found = episodeSessions(episode, panes, origin?.session);
+  if (!found.length) return ["No other session runs in this episode's folder or under its number (tide agents list)."];
+  return [
+    `Sessions running for this episode besides this seat (tide agents list): ${found.length}.`,
+    ...found.slice(0, 8).map((s) => `- ${s.session}: ${s.kind}, ${s.status}, ${s.where}`),
+  ];
 }
 
 // A wake carries the takes, the marks, or both: one turn answers everything that arrived.
@@ -1041,7 +1111,10 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
     );
   }
   if (rearm) {
-    lines.push(`After your ${takes.length ? "return" : "answer"}, re-arm in the background: node "${SCRIPT}" await --episode "${episode.root}"`);
+    lines.push(
+      `After your ${takes.length ? "return" : "answer"}, re-arm in the background: node "${SCRIPT}" await --episode "${episode.root}"`,
+      "  With a Bash tool: run_in_background: true. In code mode (a REPL script): await $`…`.timeout(3000), which moves it to the background; its wake is in the output file the task notification names. Never start a second one while one runs.",
+    );
   }
   return lines.join("\n");
 }
@@ -1132,9 +1205,9 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 // that answer at somebody else's terminal. The Claude session id is the one part a
 // reboot does not change: phone-capture follows it on the binding line to the pane the
 // restore resumed this seat in.
-function currentOrigin() {
-  const pane = process.env.TMUX_PANE;
-  const occupantId = process.env.CLAUDE_CODE_SESSION_ID;
+function currentOrigin(env = process.env) {
+  const pane = env.TMUX_PANE;
+  const occupantId = env.CLAUDE_CODE_SESSION_ID;
   let session = "";
   if (pane) {
     try {
@@ -1161,8 +1234,10 @@ async function readStdin() {
 
 // A card under the reply for something it names that the person can open (the person, Episode 120,
 // 2026-10-12: "when you relate to something very important they would be joined on the
-// actual reply"). A file in the episode opens in the chronicle room over the tailnet.
-export function relatedCard(spec, episode, env = process.env) {
+// actual reply"). A file of a public episode that its room shows opens on the public Miadi domain,
+// so it can be shared (jgwill/miadi-orchestration-kit#188, Episode 587, take 261205123011). Any
+// other file of the episode opens in the chronicle room over the tailnet.
+export function relatedCard(spec, episode, env = process.env, { audience = "" } = {}) {
   const at = spec.indexOf("=");
   if (at <= 0) throw new Error(`--related takes "<label>=<target>": ${spec}`);
   const label = spec.slice(0, at).trim();
@@ -1173,12 +1248,60 @@ export function relatedCard(spec, episode, env = process.env) {
     return { label, href: `https://miadi-review-service.vercel.app/review/${match[1]}`, kind: "review" };
   }
   if ((match = target.match(/^([\w.-]+\/[\w.-]+)#(\d+)$/))) return { label, href: `https://github.com/${match[1]}/issues/${match[2]}`, kind: "issue" };
-  const room = String(env.MIADI_URL_BASE_INTERNAL || env.MIADI_URL_BASE || "").replace(/\/$/, "");
-  if (!room) throw new Error("set MIADI_URL_BASE_INTERNAL to link a file of the episode");
   const file = target.replace(/^\.?\//, "");
   if (file.split("/").includes("..") || !existsSync(join(episode.root, file))) throw new Error(`no such file in the episode: ${file}`);
   const kind = /\.(svg|png|webp|smdf\.json|erdf\.json|sqdf\.json|dmdf\.json)$/.test(file) ? "diagram" : "file";
-  return { label, href: `${room}/chronicle/${encodeURIComponent(episode.folder)}?file=${encodeURIComponent(file)}`, kind };
+  const place = `${encodeURIComponent(episode.folder)}?file=${encodeURIComponent(file)}`;
+  const open = publicChronicleBase(env);
+  if (audience === "public" && open && inTheRoom(file)) return { label, href: `${open}/${place}`, kind };
+  const room = String(env.MIADI_URL_BASE_INTERNAL || env.MIADI_URL_BASE || "").replace(/\/$/, "");
+  if (!room) throw new Error("set MIADI_URL_BASE_INTERNAL to link a file of the episode");
+  return { label, href: `${room}/chronicle/${place}`, kind };
+}
+
+// The public chronicle the host names: MIADI_CHRONICLE_URL_BASE, else MIADI_PUBLIC_URL's /chronicle
+// (/opt/binscripts/etc/bash_env_common exports both). Empty unless it is https.
+export function publicChronicleBase(env = process.env) {
+  const chronicle = str(env.MIADI_CHRONICLE_URL_BASE).trim().replace(/\/+$/, "");
+  const site = str(env.MIADI_PUBLIC_URL).trim().replace(/\/+$/, "");
+  const base = chronicle || (site ? `${site}/chronicle` : "");
+  return /^https:\/\/[^/\s]+/.test(base) ? base : "";
+}
+
+// What a public room shows a visitor: not ceremonies/, captures/ (except a notebook's files and a
+// screenwalk's record) or desk/, and no dot segment (@medicine-wheel/episode-vessel isOutsideTheRoom,
+// jgwill/Miadi#712). A card to anything else keeps the tailnet address, where the person can open it.
+export function inTheRoom(file) {
+  const path = posix.normalize(String(file).replace(/\\/g, "/")).replace(/^\.\//, "");
+  if (path.split("/").some((segment) => segment.startsWith("."))) return false;
+  if (/^captures\/notebook-[^/]+\/[^/].*$/.test(path) || /^captures\/screenwalk-[^/]+\/screenwalk\.json$/.test(path)) return true;
+  return !["captures/", "ceremonies/", "desk/"].some((prefix) => path.startsWith(prefix));
+}
+
+// Whether a visitor sees the episode, asked of the episode door on the public Miadi domain
+// (MIADI_PUBLIC_URL) with no credential: 200 naming the episode means public, 404 means an episode
+// for the community, which a visitor does not see (jgwill/Miadi#712). Any other answer, or no public
+// base, gives "" and the card keeps the tailnet address.
+export async function episodeAudience(episode, env = process.env, fetchImpl = fetch) {
+  const site = str(env.MIADI_PUBLIC_URL).trim().replace(/\/+$/, "");
+  if (!/^https?:\/\/[^/\s]+/.test(site) || !episode?.folder) return "";
+  try {
+    const response = await fetchImpl(`${site}/api/chronicle/episodes/${encodeURIComponent(episode.folder)}`, {
+      headers: { accept: "application/json" }, signal: AbortSignal.timeout(8_000),
+    });
+    if (response.status === 404) return "community";
+    if (!response.ok) return "";
+    const body = await response.json().catch(() => null);
+    return body?.identity?.name === episode.folder ? "public" : "";
+  } catch {
+    return "";
+  }
+}
+
+// True when a --related spec names a file of the episode (not a URL, a review or an issue).
+function namesEpisodeFile(spec) {
+  const target = spec.slice(spec.indexOf("=") + 1).trim();
+  return !/^https?:\/\//.test(target) && !/^miadi-review:/.test(target) && !/^[\w.-]+\/[\w.-]+#\d+$/.test(target);
 }
 
 function linkKind(url) {
@@ -1209,6 +1332,38 @@ export function loopOf(takeId, text, env = process.env) {
     flags: (run.answers ?? []).filter((a) => a.flag).map((a) => a.id),
     revised_after_check: run.draft_sha256 ? run.draft_sha256 !== finalSha : null,
     facts: Array.isArray(run.evidence) ? run.evidence.slice(0, 20) : [],
+  };
+}
+
+// The next-act run a reply answers, read from its ledger: the run on this take, the outcome it gave,
+// and what the seat did (the seat's ruling when it wrote one, else the run's outcome). A thumb on the
+// reply then rules on that run: phone-capture writes the ruling (Episode 587, review A4). `acted` is
+// null when it is not an outcome a ruling may name (seat_decides), so no thumb writes it.
+export function nextActOf(takeId, env = process.env, doc = NEXT_ACT_DOC) {
+  if (!takeId) return null;
+  const ledger = join(env.MIADI_DECISIONS_DIR || join(homedir(), ".miadi", "decisions"), "companion-next-act.jsonl");
+  if (!existsSync(ledger)) return null;
+  const records = readFileSync(ledger, "utf8").split("\n").filter(Boolean).flatMap((line) => {
+    try { return [JSON.parse(line)]; } catch { return []; }
+  });
+  const subject = `take ${takeId}`;
+  const run = records.filter((r) => r?.kind === "decision" && typeof r.id === "string"
+    && (r.subject === subject || str(r.subject).startsWith(`${subject} ·`))).at(-1);
+  if (!run) return null;
+  const ruling = records.filter((r) => r?.kind === "ruling" && r.decision_id === run.id && typeof r.outcome === "string").at(-1);
+  const outcome = typeof run.outcomes?.next_act === "string" ? run.outcomes.next_act : null;
+  let rulable = null;
+  try {
+    const def = JSON.parse(readFileSync(doc, "utf8"));
+    rulable = def.decisions?.find((d) => d.name === (def.rulings?.decision ?? "ruling"))?.outcomes ?? null;
+  } catch { /* no document: the outcome is not checked */ }
+  const acted = ruling?.outcome ?? outcome;
+  return {
+    model: "companion-next-act",
+    decision_id: run.id,
+    outcome,
+    acted: acted && (!Array.isArray(rulable) || rulable.includes(acted)) ? acted : null,
+    seat_ruled: Boolean(ruling),
   };
 }
 
@@ -1334,6 +1489,7 @@ async function postReply(episode, takeId, text, related = [], steps = [], mark =
       ...(steps.length ? { steps } : {}),
       ...(mark ? { mark } : {}),
       ...(loopOf(takeId, text) ? { loop: loopOf(takeId, text) } : {}),
+      ...(nextActOf(takeId) ? { next_act: nextActOf(takeId) } : {}),
     }),
   });
   const answer = await response.json().catch(() => ({}));
@@ -1444,7 +1600,9 @@ async function main() {
     }
     let related = [];
     try {
-      related = (args.related ?? []).map((spec) => relatedCard(spec, episode));
+      const specs = args.related ?? [];
+      const audience = specs.some(namesEpisodeFile) ? await episodeAudience(episode) : "";
+      related = specs.map((spec) => relatedCard(spec, episode, process.env, { audience }));
     } catch (error) {
       console.error(`mia-listen: ${message(error)}`);
       return EXIT_NO_EPISODE;

@@ -518,6 +518,22 @@ function cleanLoop(loop) {
 }
 const THUMB_VERDICT = { up: "ready", down: "revise" };
 
+// The next-act run a reply answers, posted by mia-listen beside the loop (Episode 587, review A4):
+// the run's id, the outcome it gave, and what the seat did. A 👍 rules that what the seat did was
+// right, as a ruling the protocol's ledger reader counts (it names an outcome of the model's ruling
+// decision). A 👎 says the reply missed, not which act was right, so it writes no ruling there.
+function cleanNextAct(next) {
+  if (!next || typeof next !== "object" || typeof next.decision_id !== "string" || !/^[\w-]{8,64}$/.test(next.decision_id)) return null;
+  const outcome = (value) => (typeof value === "string" && /^[a-z_]{1,40}$/.test(value) ? value : null);
+  return {
+    model: typeof next.model === "string" && /^[\w.-]{1,64}$/.test(next.model) ? next.model : "companion-next-act",
+    decision_id: next.decision_id,
+    outcome: outcome(next.outcome),
+    acted: outcome(next.acted),
+    seat_ruled: next.seat_ruled === true,
+  };
+}
+
 const MAX_RELATED = 6;
 function cleanRelated(list) {
   if (!Array.isArray(list)) return [];
@@ -684,7 +700,7 @@ const VOICE_AT_POST_MS = 20_000;
 export function createApp({
   service, chronicleRoot, uploadsDir, repliesDir, listenerDir, voice = null, defaultEpisode = "",
   locate = () => null, log = () => {}, partStaleMs = PART_STALE_MS, recoverEveryMs = RECOVER_EVERY_MS, decisionsLedger = "",
-  readGateLedger = "",
+  readGateLedger = "", nextActLedger = "",
   links = {},
 }) {
   const linkBases = { loom: linkBase(links.loom), room: linkBase(links.room) };
@@ -786,6 +802,8 @@ export function createApp({
     if (mark) reply.mark = mark;
     const loop = cleanLoop(body.loop);
     if (loop) reply.loop = loop;
+    const nextAct = cleanNextAct(body.next_act);
+    if (nextAct) reply.next_act = nextAct;
     mkdirSync(repliesDir, { recursive: true });
     appendFileSync(join(repliesDir, `${reply.episode}.jsonl`), `${JSON.stringify(reply)}\n`, { mode: 0o600 });
     // Told to the seat that posts: while the person records, the reply shows on his page and
@@ -857,7 +875,18 @@ export function createApp({
       mkdirSync(resolve(decisionsLedger, ".."), { recursive: true });
       appendFileSync(decisionsLedger, `${JSON.stringify(ruling)}\n`);
     }
-    return { success: true, reply: id, value, ...(ruling ? { ruling: ruling.id } : {}) };
+    // A 👍 is also his ruling on the next act the seat took for this take, in the protocol's shape.
+    let nextActRuling = null;
+    if (value === "up" && reply.next_act?.acted && nextActLedger) {
+      nextActRuling = {
+        kind: "ruling", id: `rul-${reply.next_act.decision_id}-${id.slice(0, 8)}`, decision_id: reply.next_act.decision_id,
+        outcome: reply.next_act.acted, decided_by: entry.by || "william", words: "👍 on the phone page",
+        source: "thumb", reply: id, at: entry.at,
+      };
+      mkdirSync(resolve(nextActLedger, ".."), { recursive: true });
+      appendFileSync(nextActLedger, `${JSON.stringify(nextActRuling)}\n`);
+    }
+    return { success: true, reply: id, value, ...(ruling ? { ruling: ruling.id } : {}), ...(nextActRuling ? { next_act_ruling: nextActRuling.id } : {}) };
   }
 
   // ---- The read gate's rulings (Episode 567, fork 01, 2026-11-03). The witness plugin's
@@ -1316,6 +1345,7 @@ async function main() {
     log: (line) => console.log(`[phone-capture] ${line}`),
     decisionsLedger: join(process.env.MIADI_DECISIONS_DIR || join(homedir(), ".miadi", "decisions"), "mia-return.jsonl"),
     readGateLedger: process.env.READ_GATE_LEDGER || join(process.env.MIADI_DECISIONS_DIR || join(homedir(), ".miadi", "decisions"), "read-gate.jsonl"),
+    nextActLedger: join(process.env.MIADI_DECISIONS_DIR || join(homedir(), ".miadi", "decisions"), "companion-next-act.jsonl"),
     links: { loom: process.env.MIADI_PHONE_CAPTURE_LOOM_URL, room: process.env.MIADI_PHONE_CAPTURE_ROOM_URL },
   });
   createServer(handle).listen(port, host, () => {
