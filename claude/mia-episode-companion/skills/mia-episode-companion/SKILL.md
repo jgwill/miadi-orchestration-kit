@@ -108,6 +108,19 @@ existed. Spend beyond it only when the take asks for work, and say that you are 
 
 **The next-act decision.** A take's wake may carry a line `Next-act decision (companion-next-act 0.2.0, cna-…): …`. The listener ran the plugin's next-act model (`decisions/companion-next-act.dmdf.json`) on the take through the released runner, `smcx decide`, and the run is a line of `~/.miadi/decisions/companion-next-act.jsonl`. Weigh it with the take. When the turn acts otherwise, say so backstage and add a ruling line beside it, in the form the wake shows. Those rulings are what will set the model's bars (Episode 587, chapter 8). `MIADI_MIA_DECIDE=0` turns the run off.
 
+**Decisions this seat runs.** Each model is in this plugin's `decisions/` (its README says how to run it with `smcx`), and each run is a line of `~/.miadi/decisions/<model>.jsonl`. Episode 587's review (`reviews/new-companion-readiness-261206.md`) found that a seat ran only the first of these unless it remembered the rest.
+
+- **companion-next-act**: the listener runs it on every take.
+- **The read gate**, before reading a file whose relevance to the take is uncertain: `node "$MIADI_ORCHESTRATION_KIT_ROOT/claude/miadi-witness/scripts/read-gate.mjs" --mission-file <what the turn is for> <file|dir|glob>...`, then read only what it says to read. It runs by its path, because this seat does not load the miadi-witness plugin.
+- **who-does-the-job**, before giving work to a subagent, a helper session or a running seat.
+- **open-question**, on a point the take leaves open, to know who settles it.
+- **The issue decision**, before opening an issue (the `structural-issue-authoring` skill).
+- **when-to-compact** is a proposal (Episode 587, chapter 7): nothing reads a seat's context share yet.
+
+When the turn acts otherwise than an outcome, append a ruling to that model's ledger: `{"kind": "ruling", "decision_id": "<id>", "outcome": "<what you did>", "decided_by": "<seat>", "words": "<why>", "at": "<ISO time>"}`. The runner reads only this shape: `smcx --doc <model> decide --replay <id>` names it, and it counts toward the model's bar.
+
+**A seat Mia starts.** A helper session started with `miadi-run start` loads neither this plugin nor miadi-witness. Its brief names the read gate by its path and the decisions it is to run, and says that it records them. Start it as Opus in code mode: `MIADI_MCT` points at a wrapper that runs `mct "$@" --model claude-opus-5-5 --env CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 --no-remote`, and `--dry-run` goes first.
+
 1. **Hear.** Name what the person is asking, what he is only exploring, and what he is
    correcting. Read a file only when the take names something the wake does not carry.
 2. **Draft, backstage.** Write the candidate return. Do not show it.

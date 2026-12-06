@@ -963,7 +963,7 @@ export function nextActLines(episode, take, canvas = [], env = process.env) {
     const outcomes = Object.entries(line?.outcomes ?? {}).map(([name, value]) => `${name}=${value ?? "none"}`).join(", ");
     return [
       `Next-act decision (companion-next-act ${line?.definition?.version ?? "?"}, ${line?.id ?? "no id"}): ${outcomes || "no outcome"}.`,
-      "  Weigh it with the take. When you act otherwise, say so backstage and add a ruling beside it in ~/.miadi/decisions/companion-next-act.jsonl: {\"ruling_on\": \"<that id>\", \"outcome\": \"<what you did>\", \"by\": \"<seat>\", \"words\": \"<why>\"}.",
+      "  Weigh it with the take. When you act otherwise, say so backstage and add a ruling beside it in ~/.miadi/decisions/companion-next-act.jsonl: {\"kind\": \"ruling\", \"decision_id\": \"<that id>\", \"outcome\": \"<what you did>\", \"decided_by\": \"<seat>\", \"words\": \"<why>\", \"at\": \"<ISO time>\"}. smcx decide --replay <that id> then names it.",
       "",
     ];
   } catch (error) {
