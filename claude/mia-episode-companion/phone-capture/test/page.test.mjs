@@ -658,3 +658,11 @@ test("Mia seats that leave no companion to wake keep the page's away notice and 
   await settle(60);
   assert.match(h.elements.listening.textContent, /No session is listening on this episode/);
 });
+
+test("a wake tide holds reads as waiting for the seat, with why, not as Mia answering", async () => {
+  const h = harness({ presence: () => ({ state: "waking", takes: ["261207124555"], marks: [], session: "episode-901-mia-companion", why: "composing", seat: true, start: null }) });
+  await settle(60);
+  assert.equal(h.elements.listening.textContent,
+    "Mia's companion seat (episode-901-mia-companion) has not read take 261207124555 yet. It is typed to her when the seat is free: now text is waiting unsent in the seat's input box.");
+  assert.doesNotMatch(h.elements.listening.textContent, /answering/);
+});

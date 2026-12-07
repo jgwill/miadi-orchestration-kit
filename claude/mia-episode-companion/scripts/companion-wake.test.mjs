@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 const base = mkdtempSync(join(tmpdir(), "companion-wake-"));
 process.env.MIADI_MIA_COMPANION_STATE_DIR = join(base, "state");
-const { companionFolders, companionSeats, companionSeen, wakeLogger, wakePrompt, wakeTarget, wakeTick } = await import("./companion-wake.mjs");
+const { companionFolders, companionSeats, companionSeen, wakeAnswered, wakeLogger, wakePrompt, wakeTarget, wakeTick } = await import("./companion-wake.mjs");
 
 const ROOT = join(base, "chronicle");
 const FOLDER = "2026-01-01-episode-900-fixture";
@@ -187,4 +187,42 @@ test("the typed line names the person, the phone page, the missing listener and 
   } finally {
     if (before === undefined) delete process.env.MIADI_MIA_COMPANION_PERSON_NAME; else process.env.MIADI_MIA_COMPANION_PERSON_NAME = before;
   }
+});
+
+const HELD = "2026-01-03-episode-903-held-wake";
+mkdirSync(join(ROOT, HELD), { recursive: true });
+writeFileSync(join(ROOT, HELD, "episode.yaml"), "episode: 903\n");
+const heldWake = (fields = {}) => writeFileSync(join(process.env.MIADI_MIA_COMPANION_STATE_DIR, `${HELD}.wake.json`),
+  JSON.stringify({ version: 1, state: "handed", job: "job9", file: wakeFile, takes: ["261207124555"], marks: [], seat: "episode-903-mia-companion", ...fields }));
+const readHeld = () => JSON.parse(readFileSync(join(process.env.MIADI_MIA_COMPANION_STATE_DIR, `${HELD}.wake.json`), "utf8"));
+
+test("while tide holds a wake, the wake records why, for the phone page", async () => {
+  heldWake();
+  const panes = [seat("episode-903-mia-companion", join(ROOT, HELD))];
+  const [record] = await wakeTick({ root: ROOT, panes, folders: new Set([HELD]), status: () => ({ status: "pending", reason: "composing" }),
+    compose: async () => assert.fail("no second wake while one is held"), cancel: () => assert.fail("not answered") });
+  assert.deepEqual([record.waiting, record.status, record.reason], ["job9", "pending", "composing"]);
+  assert.deepEqual([readHeld().state, readHeld().jobStatus, readHeld().jobReason], ["handed", "pending", "composing"]);
+});
+
+test("a held wake whose takes the seat answered in its own turn is cancelled, never typed (take 261207124555, job dfebdbf4)", async () => {
+  heldWake();
+  const panes = [seat("episode-903-mia-companion", join(ROOT, HELD))];
+  const cancelled = [];
+  const [record] = await wakeTick({ root: ROOT, panes, folders: new Set([HELD]), status: () => ({ status: "pending", reason: "busy" }),
+    answered: (folder, wake) => folder === HELD && wake.takes.includes("261207124555"), cancel: (job) => cancelled.push(job),
+    compose: async () => assert.fail("nothing is composed in the pass that cancels") });
+  assert.deepEqual([record.cancelled, cancelled], ["job9", ["job9"]]);
+  assert.equal(readHeld().state, "closed:answered");
+  const lines = [];
+  wakeLogger((line) => lines.push(line))([record]);
+  assert.equal(lines.length, 1, "a cancel is logged");
+});
+
+test("a wake is answered when every take and mark it carries has a reply", () => {
+  const wake = { takes: ["261207124555", "261207124700"], marks: ["m-1"] };
+  assert.equal(wakeAnswered(wake, [{ take: "261207124555" }]), false);
+  assert.equal(wakeAnswered(wake, [{ take: "261207124555" }, { take: "261207124700" }, { take: null, mark: { id: "m-1" } }]), true);
+  assert.equal(wakeAnswered({ takes: [], marks: [] }, [{ take: "1" }]), false, "an empty wake is not answered");
+  assert.equal(wakeAnswered(wake, [{ take: null, text: "a typed message" }]), false);
 });
