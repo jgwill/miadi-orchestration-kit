@@ -1356,6 +1356,13 @@ async function main() {
       console.log(`[phone-capture] pending registrations: ${flushed.delivered} delivered, ${flushed.remaining} queued`);
     }
   });
+  // A take that lands in an episode whose Mia seat runs no listener wakes that seat once, through tide's
+  // schedule queue (scripts/companion-wake.mjs, jgwill/miadi-orchestration-kit#193). MIADI_COMPANION_WAKE=0 turns it off.
+  if (process.env.MIADI_COMPANION_WAKE !== "0") {
+    import("../scripts/companion-wake.mjs")
+      .then(({ startWakeLoop }) => startWakeLoop({ root: chronicleRoot, log: (line) => console.log(`[phone-capture] ${line}`) }))
+      .catch((error) => console.error(`[phone-capture] companion wake not started: ${error.message}`));
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
