@@ -737,11 +737,16 @@ export function createApp({
   // the page said she was answering).
   function wakingState(episode) {
     const wake = wakeOf(episode);
-    if (wake?.state !== "handed" || !wake.job || (wake.jobStatus && !["pending", "dispatching"].includes(wake.jobStatus))) return null;
+    const handed = wake?.state === "handed" && wake.job && (!wake.jobStatus || ["pending", "dispatching"].includes(wake.jobStatus));
+    // Written and not handed yet: tide refused it (no live binding for the seat), or the next pass hands it.
+    const written = wake?.state === "pending" && seatSeen(episode) !== false;
+    if (!handed && !written) return null;
+    const refused = typeof wake.heldReason === "string" ? wake.heldReason : "";
     const clean = (list, test) => (Array.isArray(list) ? list.filter((item) => typeof item === "string" && test(item)) : []);
     return {
       state: "waking", takes: clean(wake.takes, (take) => /^\d{12}$/.test(take)), marks: clean(wake.marks, (id) => MARK_ID.test(id)).slice(0, 40),
-      session: typeof wake.seat === "string" ? wake.seat : "", why: typeof wake.jobReason === "string" ? wake.jobReason : "",
+      session: typeof wake.seat === "string" ? wake.seat : (companionSeen(episode)?.session || ""),
+      why: handed ? (typeof wake.jobReason === "string" ? wake.jobReason : "") : (/no matching live binding/.test(refused) ? "unbound" : refused),
     };
   }
 

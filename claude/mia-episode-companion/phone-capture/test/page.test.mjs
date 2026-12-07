@@ -666,3 +666,9 @@ test("a wake tide holds reads as waiting for the seat, with why, not as Mia answ
     "Mia's companion seat (episode-901-mia-companion) has not read take 261207124555 yet. It is typed to her when the seat is free: now text is waiting unsent in the seat's input box.");
   assert.doesNotMatch(h.elements.listening.textContent, /answering/);
 });
+
+test("a wake tide could not hand over says so", async () => {
+  const h = harness({ presence: () => ({ state: "waking", takes: ["261207130423"], marks: [], session: "episode-901-mia-companion", why: "unbound", seat: true, start: null }) });
+  await settle(60);
+  assert.match(h.elements.listening.textContent, /has not read take 261207130423 yet\. .*tide sees no live session bound to the seat's pane/);
+});
