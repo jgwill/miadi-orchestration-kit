@@ -340,6 +340,18 @@ function ensureState(episode, takes) {
   return { state, created: true };
 }
 
+// A take the person asked Mia's seat to be started for stays unheard for the first seat that listens,
+// however long after it was recorded: a first baseline would count it heard once older than CATCH_UP_MS
+// (jgwill/miadi-orchestration-kit#193, phase 3). A take already delivered stays heard.
+export function holdForSeat(episode, takeIds) {
+  const scan = scanAll(episode, { fetch: false });
+  const { state, created } = ensureState(episode, scan.takes);
+  const keys = new Set(scan.takes.filter((take) => takeIds.includes(take.takeId)).map((take) => take.key));
+  const baseline = state.baseline.filter((key) => !keys.has(key));
+  if (baseline.length !== state.baseline.length) saveState(episode, { ...state, baseline });
+  return { created, held: scan.takes.filter((take) => keys.has(take.key) && !state.delivered.includes(take.key)).map((take) => take.takeId) };
+}
+
 export function listenerOf(episode) {
   try {
     const beat = JSON.parse(readFileSync(heartbeatPath(episode), "utf8"));

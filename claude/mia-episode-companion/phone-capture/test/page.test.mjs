@@ -40,7 +40,8 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
   const started = Date.now();
   const recorderPosts = [];
   const ids = ["episode", "filter", "matches", "listening", "record", "timer", "status", "result", "resultHead", "transcript",
-    "replyControls", "replyNotice", "thread", "replyAudio", "hearReply", "copyReply", "replyStatus", "autoplay", "ask", "links"];
+    "replyControls", "replyNotice", "thread", "replyAudio", "hearReply", "copyReply", "replyStatus", "autoplay", "ask", "links",
+    "startSeatRow", "startSeat"];
   const elements = Object.fromEntries(ids.map((id) => [id, element(id)]));
   const made = [];
   const stoppedTracks = { count: 0 };
@@ -601,4 +602,36 @@ test("a mark on an entity and its attributes is named by the entity", async () =
   const h = harness({ thread: () => [erd] });
   await settle(80);
   assert.match(words(h.elements.thread.appended[0]), /You marked Screenwalk, Review and Other\.x on ScreenwalkRecords/);
+});
+
+test("where no seat runs, an unchecked box starts Mia's seat when the take is sent (jgwill/miadi-orchestration-kit#193)", async () => {
+  const h = harness({
+    presence: () => ({ state: "away", seat: false, start: null }),
+    takeAnswer: { success: true, take: "261206230000", english: "Heard.", listening: false, presence: { state: "away", seat: false },
+      companion: { state: "starting", takes: ["261206230000"] } },
+  });
+  await settle(30);
+  assert.equal(h.elements.startSeatRow.hidden, false, "the box shows beside the notice");
+  assert.equal(h.elements.startSeat.checked, false, "unchecked");
+  h.elements.startSeat.checked = true;
+  h.tap();
+  await settle(60);
+  h.tap();
+  await settle(150);
+  const sent = h.calls.filter((c) => c.url.startsWith("api/takes?"));
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].url, /&start=1$/);
+  assert.match(h.elements.resultHead.appended.map((c) => c.text || c.textContent).join(" "), /Mia's seat is starting in this episode/);
+  assert.equal(h.elements.startSeat.checked, false, "the box is unchecked once used");
+});
+
+test("where a seat runs or someone listens, the box is hidden and a take carries no start", async () => {
+  const h = harness({ presence: () => ({ state: "away", seat: true, start: null }) });
+  await settle(30);
+  assert.equal(h.elements.startSeatRow.hidden, true);
+  h.tap();
+  await settle(60);
+  h.tap();
+  await settle(150);
+  assert.doesNotMatch(h.calls.find((c) => c.url.startsWith("api/takes?")).url, /start=1/);
 });

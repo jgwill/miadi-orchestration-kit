@@ -95,21 +95,36 @@ export function scheduleWake(seat, text, { tide = "tide", at = new Date() } = {}
   return job;
 }
 
+// The episodes the last pass found a Mia seat in, for the phone page: true or false, or null when no
+// pass ran in the last two minutes (the loop is off, or tide did not answer).
+let lastSeats = null;
+export function seatSeen(folder, now = Date.now()) {
+  if (!lastSeats || now - lastSeats.at > 120_000) return null;
+  return lastSeats.folders.has(folder);
+}
+
 // One pass. Returns one record per companion episode with a live seat: what was done, or why nothing.
 export async function wakeTick({
   root = process.env.MIADI_CHRONICLE_ROOT, panes, folders, schedule = scheduleWake, status = jobStatus,
-  compose = composeWake, at = () => new Date(),
+  compose = composeWake, at = () => new Date(), starting = () => false,
 } = {}) {
   if (!root) return [{ skipped: "no MIADI_CHRONICLE_ROOT" }];
   const listed = panes ?? tidePanes();
   if (!Array.isArray(listed)) return [{ skipped: `tide could not list the panes: ${listed?.error || "no answer"}` }];
   const results = [];
-  for (const [folder, seats] of companionSeats(listed, root, folders ?? companionFolders())) {
+  const found = companionSeats(listed, root, folders ?? companionFolders());
+  lastSeats = { at: Date.now(), folders: new Set(found.keys()) };
+  for (const [folder, seats] of found) {
     if (seats.length !== 1) {
       results.push({ folder, skipped: `${seats.length} Mia seats run in this episode: ${seats.map((s) => s.session).join(", ")}` });
       continue;
     }
     const [seat] = seats;
+    // A seat the phone is starting for a take: tide types /mia-listen into it, so nothing else does.
+    if (starting(folder)) {
+      results.push({ folder, seat: seat.session, nothing: "Mia's seat is being started for a take; tide primes it" });
+      continue;
+    }
     const episode = findEpisode(join(root, folder));
     if (!episode) continue;
     const handed = readWake(episode);

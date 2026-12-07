@@ -108,6 +108,22 @@ test("one process scanning two episodes of one repo reads each episode's own tak
   assert.deepEqual(ids(scanRemote(fx.episodeRoot, FOLDER, ctx(FOLDER))), ["260101000001"]);
 });
 
+test("a take the person started a seat for stays unheard, however old, unless a seat heard it", async () => {
+  const fx = fixture();
+  const before = process.env.MIADI_MIA_COMPANION_STATE_DIR;
+  process.env.MIADI_MIA_COMPANION_STATE_DIR = fx.state;
+  try {
+    const { findEpisode, holdForSeat } = await import("./mia-listen.mjs");
+    const held = holdForSeat(findEpisode(fx.episodeRoot), ["260101000001"]);
+    assert.deepEqual(held, { created: true, held: ["260101000001"] });
+  } finally {
+    if (before === undefined) delete process.env.MIADI_MIA_COMPANION_STATE_DIR; else process.env.MIADI_MIA_COMPANION_STATE_DIR = before;
+  }
+  const status = run(fx, ["status"]);
+  assert.doesNotMatch(status.stdout, /unheard: none/);
+  assert.match(status.stdout, /260101000001/);
+});
+
 test("the first status takes a baseline, so earlier takes never wake the seat", () => {
   const fx = fixture();
   const status = run(fx, ["status"]);

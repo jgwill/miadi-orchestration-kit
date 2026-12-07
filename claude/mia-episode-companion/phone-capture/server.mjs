@@ -22,6 +22,8 @@ import { createServer } from "node:http";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { startCompanion, startState } from "./companion-start.mjs";
+import { seatSeen } from "../scripts/companion-wake.mjs";
 import {
   CaptureService,
   ConcatSegmentJoiner,
@@ -708,6 +710,30 @@ export function createApp({
   const voicing = new Map(); // reply id → in-flight synthesis, so two taps make one voice
   const recorders = new Map(); // episode → { recording, since, seen }
 
+  // Who is in the room, plus what the page needs where nobody listens: whether the last companion-wake
+  // pass saw a Mia seat in the episode (it wakes it on a take), and a seat started from this page
+  // (jgwill/miadi-orchestration-kit#193, phase 3).
+  function presenceOf(episode) {
+    return { ...listenerState(listenerDir, episode), seat: seatSeen(episode), start: startState(episode) };
+  }
+
+  // The person's word on the phone: start Mia's seat for these takes, or use the one that appeared.
+  async function companionFor(episode, takes) {
+    try {
+      return await startCompanion({ root: chronicleRoot, folder: episode, takes });
+    } catch (error) {
+      return { state: "failed", takes, detail: String(error?.message || error).slice(0, 200) };
+    }
+  }
+
+  async function postCompanionStart(req) {
+    const body = await readJson(req);
+    episodeDir(chronicleRoot, body.episode);
+    const takes = (Array.isArray(body.takes) ? body.takes : [body.take]).filter((take) => typeof take === "string" && /^\d{12}$/.test(take));
+    if (!takes.length) throw new Refusal(400, "name the take Mia's seat is started for");
+    return { success: true, episode: body.episode, companion: await companionFor(body.episode, takes) };
+  }
+
   function recorderState(episode) {
     const seen = recorders.get(episode);
     if (!seen || !seen.recording || Date.now() - seen.seen > RECORDING_STALE_MS) return { recording: false };
@@ -738,7 +764,7 @@ export function createApp({
     // `include=marks` adds the episode's marks, capped on their own so they never push a take out.
     const include = new Set(url.searchParams.getAll("include").flatMap((value) => value.split(",")).map((value) => value.trim()));
     const items = include.has("marks") ? [...said, ...readEpisodeMarks(dir)].sort(byTime) : said;
-    return { success: true, episode, presence: listenerState(listenerDir, episode), recorder: recorderState(episode), items };
+    return { success: true, episode, presence: presenceOf(episode), recorder: recorderState(episode), items };
   }
 
   // One voice per reply, rendered once and cached as a file on this host.
@@ -844,7 +870,7 @@ export function createApp({
       .reverse()
       .slice(0, 10)
       .map((reply) => publicReply(reply, repliesDir, readFeedback(repliesDir, episode)));
-    const presence = listenerState(listenerDir, episode);
+    const presence = presenceOf(episode);
     return { success: true, episode, listening: presence.state !== "away", presence, recorder: recorderState(episode), replies };
   }
 
@@ -990,7 +1016,7 @@ export function createApp({
       if (purpose) writeFileSync(join(takeDir, "purpose.json"), `${JSON.stringify({ purpose, at: new Date().toISOString() })}\n`);
       if (canvas) writeFileSync(join(takeDir, "canvas.json"), `${JSON.stringify(canvas, null, 2)}\n`);
     }
-    const presence = listenerState(listenerDir, episode);
+    const presence = presenceOf(episode);
     return {
       success: true,
       episode,
@@ -1029,7 +1055,7 @@ export function createApp({
     await rm(partPath(rec), { force: true });
   }
   function doneAnswer(meta) {
-    const presence = listenerState(listenerDir, meta.episode);
+    const presence = presenceOf(meta.episode);
     return {
       success: true, episode: meta.episode, take: meta.take, bytes: meta.bytes, already: meta.state,
       listening: presence.state !== "away", presence, english: "",
@@ -1134,10 +1160,11 @@ export function createApp({
     if (purpose && !PURPOSES.has(purpose)) throw new Refusal(400, `unknown purpose: ${purpose}`);
     const rec = recordingId(url);
     const given = cleanContext(url.searchParams.get("context"));
+    const startSeat = url.searchParams.get("start") === "1";
     const upload = await receive(req, uploadsDir, extension);
     const recordedBy = String(req.headers["tailscale-user-login"] ?? "") || undefined;
     try {
-      return await serial(async () => {
+      const answer = await serial(async () => {
         // Sent again after gaia already stored its parts: answer with that take, never a second one.
         const earlier = rec ? readPartMeta(rec) : null;
         if (earlier && earlier.state !== "open" && earlier.take) return doneAnswer(earlier);
@@ -1146,6 +1173,15 @@ export function createApp({
         if (rec) await closePart(rec, { state: "stored", take: answer.take });
         return answer;
       });
+      // "Start my companion seat when I finish my recording": once the transcript is ready. A take
+      // sent again (already stored) or without a transcript starts nothing.
+      if (startSeat && answer?.take && !answer.already) {
+        answer.companion = answer.transcriptError
+          ? { state: "held", takes: [answer.take], detail: "no transcript yet, so no seat was started" }
+          : await companionFor(answer.episode, [answer.take]);
+        answer.presence = presenceOf(answer.episode);
+      }
+      return answer;
     } finally {
       await rm(upload.path, { force: true });
     }
@@ -1209,6 +1245,10 @@ export function createApp({
       }
       if (req.method === "POST" && url.pathname === "/api/takes") {
         sendJson(res, 200, await storeTake(req, url));
+        return;
+      }
+      if (req.method === "POST" && url.pathname === "/api/companion/start") {
+        sendJson(res, 200, await postCompanionStart(req));
         return;
       }
       if (url.pathname === "/api/recorder") {
@@ -1360,7 +1400,7 @@ async function main() {
   // schedule queue (scripts/companion-wake.mjs, jgwill/miadi-orchestration-kit#193). MIADI_COMPANION_WAKE=0 turns it off.
   if (process.env.MIADI_COMPANION_WAKE !== "0") {
     import("../scripts/companion-wake.mjs")
-      .then(({ startWakeLoop }) => startWakeLoop({ root: chronicleRoot, log: (line) => console.log(`[phone-capture] ${line}`) }))
+      .then(({ startWakeLoop }) => startWakeLoop({ root: chronicleRoot, starting: (folder) => startState(folder)?.state === "starting", log: (line) => console.log(`[phone-capture] ${line}`) }))
       .catch((error) => console.error(`[phone-capture] companion wake not started: ${error.message}`));
   }
 }

@@ -1,0 +1,61 @@
+// node --test test/companion-start.test.mjs — phase 3 of jgwill/miadi-orchestration-kit#193.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { forgetStarts, startCompanion, startDone, startState } from "../companion-start.mjs";
+
+const FOLDER = "2026-12-06-episode-902-start-fixture";
+
+function chronicle() {
+  const root = join(mkdtempSync(join(tmpdir(), "companion-start-")), "chronicle");
+  mkdirSync(join(root, FOLDER), { recursive: true });
+  writeFileSync(join(root, FOLDER, "episode.yaml"), "episode: 902\n");
+  return root;
+}
+
+const seatIn = (root) => [{
+  session: "ep902-mia", pane_id: "%5",
+  agent: { state: "running", kind: "claude", cwd: join(root, FOLDER), argv: ["claude", "--plugin-dir", "/k/mia-episode-companion"], session_id: "s1", status: "idle" },
+}];
+
+test("a seat already in the episode is used: no second seat, the take kept for it", async () => {
+  forgetStarts();
+  const root = chronicle();
+  const held = [];
+  let opened = 0;
+  const answer = await startCompanion({ root, folder: FOLDER, takes: ["261206220000"], panes: seatIn(root),
+    hold: (episode, takes) => held.push([episode.folder, ...takes]), open: async () => { opened += 1; return { ok: true }; } });
+  assert.equal(answer.state, "used");
+  assert.equal(answer.session, "ep902-mia");
+  assert.equal(opened, 0);
+  assert.deepEqual(held, [[FOLDER, "261206220000"]]);
+});
+
+test("with no seat, one is started once, however often the person asks while it starts", async () => {
+  forgetStarts();
+  const root = chronicle();
+  let opened = 0;
+  let finish;
+  const open = () => { opened += 1; return new Promise((done) => { finish = done; }); };
+  const hold = () => {};
+  const first = await startCompanion({ root, folder: FOLDER, takes: ["261206220000"], panes: [], hold, open });
+  const again = await startCompanion({ root, folder: FOLDER, takes: ["261206220100"], panes: [], hold, open });
+  assert.equal(first.state, "starting");
+  assert.deepEqual(again.takes, ["261206220000", "261206220100"]);
+  assert.equal(opened, 1);
+  finish({ ok: true, session: "episode-902-mia-companion" });
+  const done = await startDone(FOLDER);
+  assert.equal(done.state, "started");
+  assert.equal(startState(FOLDER).session, "episode-902-mia-companion");
+});
+
+test("a seat that did not start says why", async () => {
+  forgetStarts();
+  const root = chronicle();
+  await startCompanion({ root, folder: FOLDER, takes: ["261206220000"], panes: [], hold: () => {},
+    open: async () => ({ ok: false, detail: "launcher miacompanionyolo not found" }) });
+  const done = await startDone(FOLDER);
+  assert.deepEqual([done.state, done.detail], ["failed", "launcher miacompanionyolo not found"]);
+});

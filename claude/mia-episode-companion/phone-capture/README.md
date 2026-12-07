@@ -39,6 +39,15 @@ listener and holds an unheard take, it writes the listener's wake to a file (`mi
 and hands the seat one line naming it through `tide schedule add`. tide types it only at an empty
 prompt and confirms it arrived. `MIADI_COMPANION_WAKE=0` turns this off.
 
+Where nobody listens and no Mia seat runs in the episode, the page shows an unchecked box under
+the notice: "Start my companion seat when I finish my recording". Ticked, the take goes with
+`start=1`, and once its transcript is stored the service runs `tide companion open --episode
+<folder> --run` (with `TIDE_ALLOW_NON_INTERACTIVE_RUN=1`, as the :3335 app does). The take is kept
+unheard, so the new seat's listener hears it. Unticked, the take waits, and each waiting take has a
+**Start companion** button (`POST /api/companion/start {episode, take}`). A seat that appeared
+meanwhile is used and no second one starts. While a seat starts, the wake loop leaves it to tide.
+A take with no transcript starts nothing (jgwill/miadi-orchestration-kit#193, phase 3).
+
 On the iPhone, open `https://<host>.<tailnet>.ts.net:8443/` in Safari and allow the
 microphone. The hook gives each session the link with `?episode=<its folder>`. The page
 also remembers the last episode.

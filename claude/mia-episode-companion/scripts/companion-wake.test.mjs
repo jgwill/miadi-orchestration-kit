@@ -113,3 +113,16 @@ echo "0123456789abcdef0123456789abcdef  s  now"
   assert.equal(calls.length, 2);
   assert.match(calls[1], /--file -$/);
 });
+
+test("a seat the phone is starting is left to tide: no wake is typed into it meanwhile", async () => {
+  const panes = [seat("episode-900-mia-companion", join(ROOT, FOLDER))];
+  let composed = 0;
+  const [record] = await wakeTick({
+    root: ROOT, panes, folders: new Set([FOLDER]), starting: (folder) => folder === FOLDER,
+    compose: async () => { composed += 1; return { wake: { takes: ["260101000010"], marks: [] } }; },
+    schedule: () => { throw new Error("nothing is scheduled"); },
+    status: () => "pending",
+  });
+  assert.equal(composed, 0);
+  assert.match(record.nothing, /being started/);
+});

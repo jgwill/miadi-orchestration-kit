@@ -50,6 +50,11 @@
   .autoplay { display:flex; align-items:center; gap:9px; margin:2px 0 0; color:var(--muted); font-size:.9rem; font-weight:400; }
   .autoplay input { width:22px; height:22px; accent-color:var(--mint); }
   .notice { color:var(--gold); font-size:.92rem; min-height:0; }
+  .start-seat { margin-top:8px; }
+  .start-seat[hidden] { display:none; }
+  .start-companion { display:inline-flex; align-items:center; gap:7px; margin-top:10px; }
+  .start-companion svg { flex:0 0 auto; }
+  .start-companion:disabled { opacity:.5; }
   .thread { display:flex; flex-direction:column; gap:10px; }
   .thread[hidden] { display:none; }
   .entry { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:11px 13px; }
@@ -110,6 +115,7 @@
     <select id="episode"><option value="">Loading episodes…</option></select>
     <div id="matches" class="matches" hidden></div>
     <div id="listening" class="listening"></div>
+    <label id="startSeatRow" class="autoplay start-seat" hidden><input id="startSeat" type="checkbox"> Start my companion seat when I finish my recording</label>
     <a id="ask" class="ask" target="_blank" rel="noopener" hidden>Ask Mia to listen in the room →</a>
     <div id="links" class="links-row" hidden></div>
   </div>
@@ -157,6 +163,8 @@
   var filter = document.getElementById("filter");
   var matches = document.getElementById("matches");
   var listening = document.getElementById("listening");
+  var startSeatRow = document.getElementById("startSeatRow");
+  var startSeat = document.getElementById("startSeat");
   var ask = document.getElementById("ask");
   var linksRow = document.getElementById("links");
   var episodes = [];
@@ -276,6 +284,7 @@
   var THUMB = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 10.5v9H4.5v-9zM7.5 10.5l3.5-6.5a2 2 0 0 1 2.5 2.2l-.6 3.3h5.4a2 2 0 0 1 2 2.4l-1.3 6.2a2 2 0 0 1-2 1.4H7.5"/></svg>';
 
   // Drawn, not typed, in the current colour: a pin for a mark, an arrow for a link out.
+  var PLAY = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>';
   var PIN = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.8-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 15.2 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.3"/></svg>';
   var OUT = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
 
@@ -575,9 +584,53 @@
   // Who is in the room, read from the listener's heartbeat: listening, answering a take,
   // just answered and re-arming, or away. Answering used to read as away, so the page said
   // nobody was listening while Mia was writing her reply.
+  // Nobody listens and no Mia seat runs in the episode: the person may have one started when the
+  // take is sent, or later from the take (jgwill/miadi-orchestration-kit#193, phase 3).
+  function nobodyThere(seen) {
+    return !!seen && seen.state === "away" && seen.seat !== true && !(seen.start && seen.start.state === "starting");
+  }
+
+  function companionLine(c) {
+    return {
+      starting: " Mia's seat is starting in this episode. She hears this take when it is ready.",
+      started: " Mia's seat started in this episode.",
+      used: " Mia's seat " + (c.session || "") + " is already in this episode. She hears it there.",
+      held: " No seat was started: " + (c.detail || ""),
+      failed: " Mia's seat did not start: " + (c.detail || ""),
+    }[c && c.state] || "";
+  }
+
+  function startButton(take) {
+    var start = document.createElement("button");
+    start.type = "button";
+    start.className = "start-companion";
+    start.innerHTML = PLAY + "<span>Start companion</span>";
+    start.title = "Start Mia's seat in this episode and hand it take " + take;
+    start.setAttribute("aria-label", "Start Mia's companion seat for take " + take);
+    start.addEventListener("click", async function () {
+      start.disabled = true;
+      try {
+        var answer = await (await fetch("api/companion/start", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ episode: select.value, take: take }),
+        })).json();
+        replyNotice.textContent = answer.success ? companionLine(answer.companion).trim() : (answer.error || "Mia's seat did not start.");
+      } catch (_) {
+        replyNotice.textContent = "Mia's seat did not start: gaia did not answer.";
+        start.disabled = false;
+        return;
+      }
+      threadKey = "";
+      loadThread();
+    });
+    return start;
+  }
+
   function showListening(seen) {
     presence = seen || null;
     showAsk();
+    startSeatRow.hidden = !nobodyThere(seen) || !select.value;
+    if (startSeatRow.hidden) startSeat.checked = false;
     if (!seen || !select.value) { listening.textContent = ""; listening.className = "listening"; return; }
     var takes = (seen.takes || []).join(", ");
     listening.textContent = {
@@ -585,6 +638,9 @@
       answering: "Mia is answering" + (takes ? " take " + takes : "") + ".",
       answered: "Mia has answered. The session is getting ready to listen again.",
     }[seen.state] || "No session is listening on this episode. A take you record waits here until one starts.";
+    if (seen.state === "away" && seen.start && seen.start.state === "starting") {
+      listening.textContent = "Mia's seat is starting in this episode. She hears your take when it is ready.";
+    }
     listening.className = "listening" + (seen.state === "away" ? " none" : "");
   }
 
@@ -605,8 +661,10 @@
     try {
       var answer = await (await fetch("api/thread?episode=" + encodeURIComponent(episode) + "&include=marks")).json();
       if (!answer.success || episode !== select.value) return;
+      if (answer.presence) showListening(answer.presence);
       var items = answer.items || [];
-      var key = episode + "|" + items.map(function (item) {
+      var there = answer.presence ? answer.presence.state + ":" + answer.presence.seat + ":" + (answer.presence.start ? answer.presence.start.state : "") : "";
+      var key = episode + "|" + there + "|" + items.map(function (item) {
         return (item.id || item.take) + ":" + (item.text || "").length + (unheard[item.id] ? "u" : "") + (item.feedback || "")
           + (item.kind === "mark" ? ":" + item.status + ":" + (item.replies || []).length : "");
       }).join(",");
@@ -632,6 +690,12 @@
     thread.textContent = "";
     var marks = {};
     items.forEach(function (item) { if (item.kind === "mark") marks[item.id] = item; });
+    // The takes after her last reply wait for a seat to hear them.
+    var waitingTakes = {};
+    items.forEach(function (item) {
+      if (item.kind === "reply") waitingTakes = {};
+      else if (item.kind === "take") waitingTakes[item.take] = true;
+    });
     items.slice().reverse().forEach(function (item) {
       if (item.kind === "mark") { thread.appendChild(markEntry(item)); return; }
       if (item.kind !== "reply" && item.kind !== "take") return; // a kind this page does not know yet
@@ -734,6 +798,7 @@
         });
         entry.appendChild(cards);
       }
+      if (!mia && waitingTakes[item.take] && nobodyThere(presence)) entry.appendChild(startButton(item.take));
       thread.appendChild(entry);
     });
     thread.hidden = items.length === 0;
@@ -987,6 +1052,7 @@
   });
 
   select.addEventListener("change", function () {
+    startSeat.checked = false;
     stopWaiting();
     rememberWait();
     current = null;
@@ -1310,7 +1376,8 @@
     remember("episode", episode);
     say("Sending " + (blob.size / 1024 / 1024).toFixed(1) + " MB, then transcribing and storing on gaia…");
     try {
-      var response = await fetch("api/takes?episode=" + encodeURIComponent(episode) + (recId ? "&rec=" + recId : ""), {
+      var response = await fetch("api/takes?episode=" + encodeURIComponent(episode) + (recId ? "&rec=" + recId : "")
+        + (startSeat.checked ? "&start=1" : ""), {
         method: "POST",
         headers: { "content-type": (blob.type || "audio/mp4").split(";")[0] },
         body: blob,
@@ -1333,6 +1400,10 @@
           answering: " Mia is answering an earlier take. She hears this one next.",
           answered: " The session there hears it as soon as it listens again.",
         }[seen.state] || " No session is listening yet. It waits here, and her reply appears on this page when a session answers it."));
+      if (answer.companion) {
+        resultHead.appendChild(document.createTextNode(companionLine(answer.companion)));
+        startSeat.checked = false;
+      }
       // The words are in the conversation just below, newest first. Printing them here too
       // pushed her reply out of sight while it played (the person, 2026-10-08, 08:04).
       transcript.textContent = "";
