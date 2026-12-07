@@ -182,7 +182,10 @@ function fetchUpstream(episodeRoot, ctx) {
   }
 }
 
-const remoteCache = { rev: "", results: [] };
+// One entry per episode: the upstream revision last scanned and what it held. A process that
+// serves several episodes (the capture service's companion wake) must never answer one episode
+// with another's takes, which a single entry keyed by revision alone did (jgwill/miadi-orchestration-kit#193).
+const remoteCache = new Map();
 
 export function scanRemote(episodeRoot, episodeFolder, ctx) {
   let rev;
@@ -191,7 +194,8 @@ export function scanRemote(episodeRoot, episodeFolder, ctx) {
   } catch {
     return [];
   }
-  if (rev === remoteCache.rev) return remoteCache.results;
+  const cached = remoteCache.get(episodeRoot);
+  if (cached?.rev === rev) return cached.results;
 
   const catFile = (relativePath) =>
     git(episodeRoot, ["cat-file", "blob", `${rev}:${ctx.prefix}${relativePath}`], { encoding: "buffer" });
@@ -214,8 +218,7 @@ export function scanRemote(episodeRoot, episodeFolder, ctx) {
     }
     return { ...validateBundle({ takeId, episodeFolder, captureBytes, readOutput: catFile }), source: ctx.upstream };
   });
-  remoteCache.rev = rev;
-  remoteCache.results = results;
+  remoteCache.set(episodeRoot, { rev, results });
   return results;
 }
 
