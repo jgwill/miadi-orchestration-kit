@@ -1,7 +1,7 @@
 // node --test claude/mia-episode-companion/scripts/companion-wake.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -87,4 +87,29 @@ test("two seats in one episode, or a queue that refuses, wake nobody and keep th
 
 test("tide not answering is said once, not per episode", async () => {
   assert.deepEqual(await wakeTick({ root: ROOT, panes: { error: "tide is not on PATH" } }), [{ skipped: "tide could not list the panes: tide is not on PATH" }]);
+});
+
+test("the wake is scheduled after the usage limit, and without the flag on a tide that lacks it", async () => {
+  const { scheduleWake } = await import("./companion-wake.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "companion-wake-tide-"));
+  const log = join(dir, "args");
+  const stub = (rejects) => {
+    const path = join(dir, rejects ? "old-tide" : "tide");
+    writeFileSync(path, `#!/bin/sh
+echo "$@" >> ${log}
+${rejects ? 'case "$*" in *--after-limit*) echo "Error: No such option: --after-limit" >&2; exit 2;; esac' : ""}
+cat > /dev/null
+echo "0123456789abcdef0123456789abcdef  s  now"
+`);
+    chmodSync(path, 0o755);
+    return path;
+  };
+  const seat = { session: "s", pane: "%1" };
+  assert.equal(scheduleWake(seat, "wake", { tide: stub(false) }), "0123456789abcdef0123456789abcdef");
+  assert.match(readFileSync(log, "utf8"), /--file - --after-limit\n$/);
+  writeFileSync(log, "");
+  assert.equal(scheduleWake(seat, "wake", { tide: stub(true) }), "0123456789abcdef0123456789abcdef");
+  const calls = readFileSync(log, "utf8").trim().split("\n");
+  assert.equal(calls.length, 2);
+  assert.match(calls[1], /--file -$/);
 });
