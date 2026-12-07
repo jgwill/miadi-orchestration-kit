@@ -23,7 +23,7 @@ import { homedir, hostname, tmpdir, userInfo } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startCompanion, startState } from "./companion-start.mjs";
-import { seatSeen } from "../scripts/companion-wake.mjs";
+import { companionSeen, seatSeen } from "../scripts/companion-wake.mjs";
 import {
   CaptureService,
   ConcatSegmentJoiner,
@@ -714,7 +714,7 @@ export function createApp({
   // pass saw a Mia seat in the episode (it wakes it on a take), and a seat started from this page
   // (jgwill/miadi-orchestration-kit#193, phase 3).
   function presenceOf(episode) {
-    return { ...listenerState(listenerDir, episode), seat: seatSeen(episode), start: startState(episode) };
+    return { ...listenerState(listenerDir, episode), seat: seatSeen(episode), companion: companionSeen(episode), start: startState(episode) };
   }
 
   // The person's word on the phone: start Mia's seat for these takes, or use the one that appeared.

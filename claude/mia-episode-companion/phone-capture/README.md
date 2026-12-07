@@ -39,6 +39,13 @@ listener and holds an unheard take, it writes the listener's wake to a file (`mi
 and hands the seat one line naming it through `tide schedule add`. tide types it only at an empty
 prompt and confirms it arrived. `MIADI_COMPANION_WAKE=0` turns this off.
 
+Where several Mia seats run in one episode (a helper launched with the plugin in the episode folder
+beside the companion), the wake goes to the one whose tmux session is named `*-mia-companion`. When
+there is not exactly one, the wake is held and the journal says why, once when it begins or changes.
+The page's presence carries `companion` (`{session, wakes}`, or `{wakes: false, why}`): where the
+companion seat runs with no listener, the page says a take wakes it and hides "Ask Mia to listen in
+the room".
+
 Where nobody listens and no Mia seat runs in the episode, the page shows an unchecked box under
 the notice: "Start my companion seat when I finish my recording". Ticked, the take goes with
 `start=1`, and once its transcript is stored the service runs `tide companion open --episode

@@ -69,12 +69,35 @@ export function jobStatus(job, { tide = "tide" } = {}) {
 
 // The one line typed to the seat. The wake itself stays in its file and the seat reads it, as it reads a
 // listener's output file: typed whole, many lines arrive as pasted content, and tide cannot confirm them.
+// It says plainly what happened: the person recorded on the phone page for the episode's companion, no
+// listener ran, and the capture service woke this seat (Episode 587, take 261207120501).
 export function wakePrompt(wake, episode) {
-  const what = wake.takes?.length ? `NEW TAKE${wake.takes.length > 1 ? "S" : ""}` : `NEW MARK${wake.marks?.length > 1 ? "S" : ""}`;
-  const number = episodeNumber(episode);
-  return `${what} FROM ${personName().toUpperCase()} in episode ${number ?? episode.folder}, while no listener ran on it: `
-    + `the capture service wrote the wake your listener would have given to ${wake.file}. Read that file whole and follow it `
-    + "as your listener's wake, then re-arm the listener.";
+  const takes = wake.takes?.length ?? 0;
+  const marks = wake.marks?.length ?? 0;
+  const what = takes ? `NEW TAKE${takes > 1 ? "S" : ""}` : `NEW MARK${marks > 1 ? "S" : ""}`;
+  const name = personName();
+  const where = `episode ${episodeNumber(episode) ?? episode.folder}`;
+  const did = takes
+    ? `${name} recorded ${takes > 1 ? `${takes} takes` : "a take"} on the phone page for the companion of ${where}`
+    : `${name} left ${marks > 1 ? `${marks} marks` : "a mark"} on the phone page for the companion of ${where}`;
+  return `${what} FROM ${name.toUpperCase()} in ${where}. ${did}. No listener ran on the episode, so the capture service `
+    + `woke this seat. The wake your listener would have given is in ${wake.file}. Read that file whole, answer it as you `
+    + "answer a listener's wake, then re-arm the listener.";
+}
+
+// Which of an episode's Mia seats a wake goes to. One seat: that seat. Several (a helper launched with the
+// plugin in the episode folder beside the companion, as ep587-docs-pass is): the one whose tmux session is
+// named *-mia-companion. Otherwise none, and why.
+export function wakeTarget(seats) {
+  if (seats.length === 1) return { seat: seats[0] };
+  const named = seats.filter((seat) => /-mia-companion$/.test(seat.session));
+  if (named.length === 1) return { seat: named[0] };
+  const all = seats.map((seat) => seat.session).join(", ");
+  return {
+    why: named.length
+      ? `${named.length} sessions named *-mia-companion run in this episode (${named.map((seat) => seat.session).join(", ")}), so none is woken`
+      : `${seats.length} Mia seats run in this episode and no session among them is named *-mia-companion (${all}), so none is woken`,
+  };
 }
 
 // Hand a wake to tide's queue for one seat, due now. Returns the job id.
@@ -103,6 +126,13 @@ export function seatSeen(folder, now = Date.now()) {
   return lastSeats.folders.has(folder);
 }
 
+// The seat a take recorded now would wake, for the phone page: { session, wakes: true }, or { wakes: false,
+// why } when the episode's seats leave none to wake; null when no seat or no recent pass.
+export function companionSeen(folder, now = Date.now()) {
+  if (!lastSeats || now - lastSeats.at > 120_000) return null;
+  return lastSeats.companions.get(folder) ?? null;
+}
+
 // One pass. Returns one record per companion episode with a live seat: what was done, or why nothing.
 export async function wakeTick({
   root = process.env.MIADI_CHRONICLE_ROOT, panes, folders, schedule = scheduleWake, status = jobStatus,
@@ -113,13 +143,18 @@ export async function wakeTick({
   if (!Array.isArray(listed)) return [{ skipped: `tide could not list the panes: ${listed?.error || "no answer"}` }];
   const results = [];
   const found = companionSeats(listed, root, folders ?? companionFolders());
-  lastSeats = { at: Date.now(), folders: new Set(found.keys()) };
+  const companions = new Map();
   for (const [folder, seats] of found) {
-    if (seats.length !== 1) {
-      results.push({ folder, skipped: `${seats.length} Mia seats run in this episode: ${seats.map((s) => s.session).join(", ")}` });
+    const { seat, why } = wakeTarget(seats);
+    companions.set(folder, seat ? { session: seat.session, wakes: true } : { session: "", wakes: false, why });
+  }
+  lastSeats = { at: Date.now(), folders: new Set(found.keys()), companions };
+  for (const [folder, seats] of found) {
+    const { seat, why } = wakeTarget(seats);
+    if (!seat) {
+      results.push({ folder, skipped: why });
       continue;
     }
-    const [seat] = seats;
     // A seat the phone is starting for a take: tide types /mia-listen into it, so nothing else does.
     if (starting(folder)) {
       results.push({ folder, seat: seat.session, nothing: "Mia's seat is being started for a take; tide primes it" });
@@ -152,15 +187,40 @@ export async function wakeTick({
   return results;
 }
 
+// What a pass is worth a line in the journal: every wake handed, and a skip or a hold once, when it
+// begins or changes, and the pass that ends it. "*" is a pass that could not list the panes.
+export function wakeLogger(log) {
+  const said = new Map();
+  return (records) => {
+    const seen = new Set();
+    for (const record of records) {
+      const key = record.folder ?? "*";
+      seen.add(key);
+      const why = record.skipped ?? record.held ?? "";
+      if (why) {
+        if (said.get(key) !== why) log(`[companion-wake] ${JSON.stringify(record)}`);
+        said.set(key, why);
+        continue;
+      }
+      if (record.handed || said.has(key)) log(`[companion-wake] ${JSON.stringify(record)}`);
+      said.delete(key);
+    }
+    for (const key of [...said.keys()]) {
+      if (seen.has(key)) continue;
+      if (key === "*") log("[companion-wake] tide lists the panes again");
+      said.delete(key);
+    }
+  };
+}
+
 let running = false;
 export function startWakeLoop({ intervalMs = 30_000, log = (line) => console.log(line), ...options } = {}) {
+  const record = wakeLogger(log);
   const pass = async () => {
     if (running) return;
     running = true;
     try {
-      for (const record of await wakeTick(options)) {
-        if (record.handed || record.held || (record.skipped && !record.folder)) log(`[companion-wake] ${JSON.stringify(record)}`);
-      }
+      record(await wakeTick(options));
     } catch (error) {
       log(`[companion-wake] pass failed: ${String(error?.message || error).split("\n")[0]}`);
     } finally {

@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 const base = mkdtempSync(join(tmpdir(), "companion-wake-"));
 process.env.MIADI_MIA_COMPANION_STATE_DIR = join(base, "state");
-const { companionFolders, companionSeats, wakeTick } = await import("./companion-wake.mjs");
+const { companionFolders, companionSeats, companionSeen, wakeLogger, wakePrompt, wakeTarget, wakeTick } = await import("./companion-wake.mjs");
 
 const ROOT = join(base, "chronicle");
 const FOLDER = "2026-01-01-episode-900-fixture";
@@ -55,7 +55,7 @@ test("a ready wake goes to the seat's queue once, and waits while its job is ope
   assert.equal(first.handed, "job1");
   assert.equal(scheduled.length, 1);
   assert.deepEqual(scheduled[0].slice(0, 2), ["episode-900-mia-companion", "%episode-900-mia-companion"]);
-  assert.match(scheduled[0][2], new RegExp(`^NEW TAKE FROM .* in episode 900, while no listener ran on it: .*${wakeFile}\\. Read that file whole`));
+  assert.match(scheduled[0][2], new RegExp(`^NEW TAKE FROM .* in episode 900\\. .* recorded a take on the phone page for the companion of episode 900\\. No listener ran on the episode, so the capture service woke this seat\\. The wake your listener would have given is in ${wakeFile}\\. Read that file whole`));
   assert.doesNotMatch(scheduled[0][2], /\n/, "one line: tide confirms it arrived");
   const handed = JSON.parse(readFileSync(join(process.env.MIADI_MIA_COMPANION_STATE_DIR, `${FOLDER}.wake.json`), "utf8"));
   assert.equal(handed.state, "handed");
@@ -72,10 +72,12 @@ test("a ready wake goes to the seat's queue once, and waits while its job is ope
   assert.equal(closed.state, "submitted", "typed: the next take may wake the seat again");
 });
 
-test("two seats in one episode, or a queue that refuses, wake nobody and keep the wake", async () => {
+test("two seats with no companion among them, or a queue that refuses, wake nobody and keep the wake", async () => {
   const two = [seat("episode-900-mia-companion", join(ROOT, FOLDER)), seat("ep900-mia-companion-2", join(ROOT, FOLDER))];
-  const [skipped] = await wakeTick({ root: ROOT, panes: two, folders: new Set([FOLDER]), compose: async () => assert.fail("no wake for two seats") });
-  assert.match(skipped.skipped, /2 Mia seats/);
+  const plain = [seat("ep900-docs-pass", join(ROOT, FOLDER)), seat("ep900-review", join(ROOT, FOLDER))];
+  const [skipped] = await wakeTick({ root: ROOT, panes: plain, folders: new Set([FOLDER]), compose: async () => assert.fail("no wake for two seats") });
+  assert.match(skipped.skipped, /2 Mia seats run in this episode and no session among them is named/);
+  assert.deepEqual(companionSeen(FOLDER), { session: "", wakes: false, why: skipped.skipped });
   writeFileSync(join(process.env.MIADI_MIA_COMPANION_STATE_DIR, `${FOLDER}.wake.json`), "{}");
   const [held] = await wakeTick({
     root: ROOT, panes: two.slice(0, 1), folders: new Set([FOLDER]),
@@ -125,4 +127,64 @@ test("a seat the phone is starting is left to tide: no wake is typed into it mea
   });
   assert.equal(composed, 0);
   assert.match(record.nothing, /being started/);
+});
+
+const TWO = "2026-01-02-episode-902-two-seats";
+mkdirSync(join(ROOT, TWO), { recursive: true });
+writeFileSync(join(ROOT, TWO, "episode.yaml"), "episode: 902\n");
+
+test("among several Mia seats, the wake goes to the one session named *-mia-companion (Episode 587, take 261207120501)", async () => {
+  const panes = [seat("ep902-docs-pass", join(ROOT, TWO)), seat("episode-902-mia-companion", join(ROOT, TWO))];
+  const scheduled = [];
+  const [record] = await wakeTick({
+    root: ROOT, panes, folders: new Set([TWO]),
+    compose: async () => ({ wake: { takes: ["261207120501"], marks: [], file: wakeFile } }),
+    schedule: (target) => { scheduled.push(target.session); return "job2"; },
+    status: () => "pending",
+  });
+  assert.deepEqual([record.handed, record.seat, scheduled], ["job2", "episode-902-mia-companion", ["episode-902-mia-companion"]]);
+  assert.deepEqual(companionSeen(TWO), { session: "episode-902-mia-companion", wakes: true });
+});
+
+test("several Mia seats and not exactly one companion among them: the wake is held, and the record says why", () => {
+  const two = (a, b) => [{ session: a }, { session: b }];
+  assert.match(wakeTarget(two("ep902-docs-pass", "ep902-review")).why, /no session among them is named \*-mia-companion \(ep902-docs-pass, ep902-review\)/);
+  assert.match(wakeTarget(two("episode-902-mia-companion", "old-mia-companion")).why, /2 sessions named \*-mia-companion/);
+  assert.equal(wakeTarget([{ session: "ep902-lane" }]).seat.session, "ep902-lane", "a seat alone is woken whatever its name");
+});
+
+test("the journal gets a skip once, when it begins or changes, and the pass that ends it", () => {
+  const lines = [];
+  const record = wakeLogger((line) => lines.push(line));
+  const held = { folder: TWO, skipped: "2 Mia seats run in this episode and no session among them is named *-mia-companion (a, b), so none is woken" };
+  record([held]);
+  record([held]);
+  record([held]);
+  assert.equal(lines.length, 1, "not every 30 s");
+  record([{ ...held, skipped: "2 sessions named *-mia-companion run in this episode (a-mia-companion, b-mia-companion), so none is woken" }]);
+  assert.equal(lines.length, 2, "a changed reason is logged");
+  record([{ folder: TWO, seat: "episode-902-mia-companion", nothing: "nothing unheard" }]);
+  assert.equal(lines.length, 3, "the pass that ends it is logged");
+  record([{ folder: TWO, seat: "episode-902-mia-companion", nothing: "nothing unheard" }]);
+  record([{ skipped: "tide could not list the panes: spawnSync tide ETIMEDOUT" }]);
+  record([{ skipped: "tide could not list the panes: spawnSync tide ETIMEDOUT" }]);
+  record([]);
+  assert.deepEqual(lines.slice(3).map((line) => line.replace(/^\[companion-wake\] /, "")),
+    ['{"skipped":"tide could not list the panes: spawnSync tide ETIMEDOUT"}', "tide lists the panes again"]);
+  record([{ folder: TWO, seat: "s", handed: "job3", takes: ["1"] }]);
+  assert.equal(lines.length, 6, "every wake handed is logged");
+});
+
+test("the typed line names the person, the phone page, the missing listener and the capture service, on one line", () => {
+  const before = process.env.MIADI_MIA_COMPANION_PERSON_NAME;
+  process.env.MIADI_MIA_COMPANION_PERSON_NAME = "Guillaume";
+  try {
+    const line = wakePrompt({ takes: ["261207120501"], marks: [], file: "/s/wake.txt" }, { folder: TWO, number: 902 });
+    assert.equal(line, "NEW TAKE FROM GUILLAUME in episode 902. Guillaume recorded a take on the phone page for the companion of episode 902. "
+      + "No listener ran on the episode, so the capture service woke this seat. The wake your listener would have given is in /s/wake.txt. "
+      + "Read that file whole, answer it as you answer a listener's wake, then re-arm the listener.");
+    assert.match(wakePrompt({ takes: [], marks: ["m-1", "m-2"], file: "/s/w" }, { folder: TWO, number: 902 }), /^NEW MARKS FROM GUILLAUME in episode 902\. Guillaume left 2 marks on the phone page/);
+  } finally {
+    if (before === undefined) delete process.env.MIADI_MIA_COMPANION_PERSON_NAME; else process.env.MIADI_MIA_COMPANION_PERSON_NAME = before;
+  }
 });

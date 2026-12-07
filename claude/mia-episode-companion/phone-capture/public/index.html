@@ -334,8 +334,13 @@
 
   // Nobody listening: the room's diagrams section is where a writer opens Mia's seat
   // (jgwill/Miadi#825).
+  // The episode's companion seat runs with no listener: the capture service wakes it on a take.
+  function companionWakes(seen) {
+    return !!seen && seen.state === "away" && !!seen.companion && seen.companion.wakes === true;
+  }
+
   function showAsk() {
-    var href = presence && presence.state === "away" ? roomUrl(select.value, "#diagrams") : "";
+    var href = presence && presence.state === "away" && !companionWakes(presence) ? roomUrl(select.value, "#diagrams") : "";
     if (href) ask.setAttribute("href", href);
     ask.hidden = !href;
   }
@@ -640,12 +645,15 @@
     }[seen.state] || "No session is listening on this episode. A take you record waits here until one starts.";
     if (seen.state === "away" && seen.start && seen.start.state === "starting") {
       listening.textContent = "Mia's seat is starting in this episode. She hears your take when it is ready.";
+    } else if (companionWakes(seen)) {
+      listening.textContent = "The episode's companion seat (" + seen.companion.session + ") is here with no listener running. A take you record wakes it.";
     }
     listening.className = "listening" + (seen.state === "away" ? " none" : "");
   }
 
   function waitingLabel(take) {
     var state = presence ? presence.state : "";
+    if (state === "away" && companionWakes(presence)) return "Waking the companion seat… ";
     if (state === "away") return "Waiting for a session to hear it… ";
     if (state === "answering" && (presence.takes || []).indexOf(take) !== -1) return "Mia is answering… ";
     return "Waiting for Mia… ";
@@ -1399,7 +1407,9 @@
           listening: " The session listening there will hear it.",
           answering: " Mia is answering an earlier take. She hears this one next.",
           answered: " The session there hears it as soon as it listens again.",
-        }[seen.state] || " No session is listening yet. It waits here, and her reply appears on this page when a session answers it."));
+        }[seen.state] || (companionWakes(seen)
+          ? " The episode's companion seat is woken for it, and her reply appears on this page."
+          : " No session is listening yet. It waits here, and her reply appears on this page when a session answers it.")));
       if (answer.companion) {
         resultHead.appendChild(document.createTextNode(companionLine(answer.companion)));
         startSeat.checked = false;

@@ -243,10 +243,13 @@ had asked Mia to stop listening.
 
 Since ironsilk 0.9.103 the restore brings back a seat that was only listening without a word, so it
 costs nothing until the person speaks. The take then wakes it through the capture service
-(`scripts/companion-wake.mjs`, run by phone-capture): a one-line prompt "NEW TAKE FROM … while no
-listener ran on it" naming a file that holds the listener's wake. That prompt is the listener's wake:
+(`scripts/companion-wake.mjs`, run by phone-capture): a one-line prompt "NEW TAKE FROM … <person> recorded
+a take on the phone page for the companion of episode N. No listener ran on the episode, so the capture
+service woke this seat" naming a file that holds the listener's wake. That prompt is the listener's wake:
 read the file whole and give the take the ordinary turn, re-arm included. The takes it carries are
-already marked heard (jgwill/miadi-orchestration-kit#193).
+already marked heard. Where several Mia seats run in the episode, the wake goes to the one whose tmux
+session is named `*-mia-companion`, and to none when there is not exactly one
+(jgwill/miadi-orchestration-kit#193).
 
 A take asking for work gets the smallest reversible act that the thread already
 authorized. Exploring an idea does not authorize acting on it. Consent to one act does not
