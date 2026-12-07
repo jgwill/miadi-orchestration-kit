@@ -9,5 +9,10 @@
     "Report an episode at the last stage proven (created, committed, pushed, registered, receipt-verified), each with its own probe.",
     "Reach the chronicle wheel through MIADI_CHRONICLE_MW_URL and the app through MIADI_API_URL; never hardcode a wheel URL.",
     "Resolve exact @miadi/* versions and CLI flags from the npm registry or https://docs.miadi.jgwill.com/packages/llms.txt, not from a kit prompt."
-  ]
+  ],
+   "excludeFiles": [
+    "archived",
+    ".coaia",
+    "STC*"
+   ]
 }
