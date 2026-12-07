@@ -897,3 +897,41 @@ test("the wake's re-arm line names the code mode start beside run_in_background"
   assert.match(wake, /re-arm in the background: node ".*mia-listen\.mjs" await --episode "\/nowhere"\n {2}With a Bash tool: run_in_background: true\. In code mode \(a REPL script\): await \$`…`\.timeout\(3000\)/);
   assert.match(wake, /its wake is in the output file the task notification names\. Never start a second one while one runs\./);
 });
+
+
+// The capture service's wake, for a seat that runs no listener (jgwill/miadi-orchestration-kit#193).
+test("wake writes the wake await would print to a file, once, and marks its takes heard", () => {
+  const fx = fixture();
+  run(fx, ["status"]);
+  assert.equal(run(fx, ["wake", "--no-fetch"]).code, 4, "nothing unheard: no wake");
+  writeTake(fx.episodeRoot, "260101000010", "Mia, nobody was listening when I said this.\n");
+  const first = run(fx, ["wake", "--no-fetch"]);
+  assert.equal(first.code, 0, first.stderr);
+  const wake = JSON.parse(first.stdout);
+  assert.deepEqual(wake.takes, ["260101000010"]);
+  assert.equal(wake.again, false);
+  const text = readFileSync(wake.file, "utf8");
+  assert.match(text, /^\(No listener ran on this episode when this arrived/);
+  assert.match(text, /NEW TAKE FROM ADA/);
+  assert.match(text, /Mia, nobody was listening when I said this\./);
+  assert.match(text, /re-arm in the background: node .*mia-listen\.mjs" await --episode/);
+  const state = JSON.parse(readFileSync(join(fx.state, `${FOLDER}.json`), "utf8"));
+  assert.equal(state.delivered.length, 1, "the take is heard once its wake is written");
+  const again = JSON.parse(run(fx, ["wake", "--no-fetch"]).stdout);
+  assert.equal(again.file, wake.file, "a wake not yet handed is given again, never a second one");
+  assert.equal(again.again, true);
+  assert.equal(run(fx, ["await", "--no-fetch", "--timeout", "1", "--interval", "5"]).code, 4, "await does not wake on it either");
+});
+
+test("wake leaves an episode alone while its listener runs or its seat is answering", () => {
+  const fx = fixture();
+  run(fx, ["status"]);
+  writeTake(fx.episodeRoot, "260101000011", "Heard by the listener.\n");
+  const beat = join(fx.state, `${FOLDER}.listening.json`);
+  writeFileSync(beat, JSON.stringify({ state: "listening", pid: process.pid, at: new Date().toISOString() }));
+  assert.equal(run(fx, ["wake", "--no-fetch"]).code, 4);
+  writeFileSync(beat, JSON.stringify({ state: "answering", takes: ["260101000001"], at: new Date().toISOString() }));
+  assert.match(run(fx, ["wake", "--no-fetch"]).stdout, /answering/);
+  writeFileSync(beat, JSON.stringify({ state: "listening", pid: 999999999, at: new Date().toISOString() }));
+  assert.equal(run(fx, ["wake", "--no-fetch"]).code, 0, "a heartbeat from a process that died is not a listener");
+});

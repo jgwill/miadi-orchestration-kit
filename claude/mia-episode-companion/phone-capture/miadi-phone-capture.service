@@ -1,0 +1,20 @@
+# phone-capture as a systemd user unit, written by ensure.sh --install-unit (mia-episode-companion).
+# It runs at boot whether or not a companion seat exists: the iPhone records into the episodes, and a take
+# that lands where a Mia seat runs no listener wakes that seat once (scripts/companion-wake.mjs,
+# jgwill/miadi-orchestration-kit#193). The secrets come from start.sh's env file, never from this unit.
+[Unit]
+Description=phone-capture: the iPhone recorder and the companion wake (mia-episode-companion)
+Documentation=https://github.com/jgwill/miadi-orchestration-kit/tree/main/claude/mia-episode-companion/phone-capture
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=PATH=@PATH@
+Environment="MIADI_MIA_COMPANION_PERSON_NAME=@PERSON@"
+ExecStart=/bin/bash -c 'if [ -r /usr/share/miadi/env.sh ]; then . /usr/share/miadi/env.sh; fi; exec "@HERE@/ensure.sh" --serve'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

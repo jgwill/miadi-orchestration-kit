@@ -241,6 +241,13 @@ one line that Mia is listening on the episode and how many takes are unheard. Ta
 meanwhile wake it at once, and each gets the ordinary turn. Leave it stopped only when the person
 had asked Mia to stop listening.
 
+Since ironsilk 0.9.103 the restore brings back a seat that was only listening without a word, so it
+costs nothing until the person speaks. The take then wakes it through the capture service
+(`scripts/companion-wake.mjs`, run by phone-capture): a one-line prompt "NEW TAKE FROM … while no
+listener ran on it" naming a file that holds the listener's wake. That prompt is the listener's wake:
+read the file whole and give the take the ordinary turn, re-arm included. The takes it carries are
+already marked heard (jgwill/miadi-orchestration-kit#193).
+
 A take asking for work gets the smallest reversible act that the thread already
 authorized. Exploring an idea does not authorize acting on it. Consent to one act does not
 carry over to the next one.

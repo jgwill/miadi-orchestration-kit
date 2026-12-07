@@ -249,7 +249,7 @@ function scanAll(episode, { fetch }) {
 
 // ---------- episode + state ----------
 
-function findEpisode(start) {
+export function findEpisode(start) {
   let dir = resolve(start);
   for (;;) {
     if (existsSync(join(dir, "episode.yaml"))) break;
@@ -1119,6 +1119,86 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
   return lines.join("\n");
 }
 
+// ---------- a wake without a listener (jgwill/miadi-orchestration-kit#193, jgwill/Miadi#1207) ----------
+//
+// A seat brought back after a reboot runs no listener: the restore relaunches a companion that was only
+// listening without waking it, so that it costs nothing until the person speaks. The capture service then
+// asks for the wake here when a take lands in the episode: the text `await` would print, written to a file
+// the service hands to the seat. The takes it carries are marked heard the moment it is written, and the
+// wake stays the one for them until the service records that it was handed, so a take gets one wake and one
+// reply however often the service retries.
+
+export function wakePath(episode) {
+  return join(stateDir(), `${episode.folder}.wake.json`);
+}
+
+export function readWake(episode) {
+  try {
+    const wake = JSON.parse(readFileSync(wakePath(episode), "utf8"));
+    return wake && typeof wake === "object" ? wake : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeWake(episode, wake) {
+  mkdirSync(stateDir(), { recursive: true });
+  const path = wakePath(episode);
+  const tmp = `${path}.${process.pid}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(wake, null, 2)}\n`, { mode: 0o600 });
+  renameSync(tmp, path);
+  return wake;
+}
+
+// The wake for what this episode holds unheard, or why there is none. A wake already written and not yet
+// handed is given again, never a second one. `settleMs`: a take still being written on this host must show
+// the same signature on two scans, as `await` requires.
+// `seatIdle`: the caller saw the seat waiting at its prompt, so an answering beat is a turn that ended
+// without re-arming, and nobody listens.
+export async function composeWake(episode, { settleMs = STABILITY_POLL_MS, wait = sleep, at = () => new Date(), seatIdle = false } = {}) {
+  // Its takes are heard already, so only this wake carries them: it is handed whoever listens now.
+  const written = readWake(episode);
+  if (written?.state === "pending") return { wake: written, again: true };
+  const live = listenerOf(episode);
+  if (live?.state === "listening") return { reason: "a listener runs on this episode" };
+  if (live?.state === "answering" && !seatIdle) return { reason: "the seat is answering a take" };
+
+  let scan = scanAll(episode, { fetch: false });
+  let { state } = ensureState(episode, scan.takes);
+  let ready = unheard(state, scan.takes);
+  if (ready.some((take) => take.source === "worktree")) {
+    const first = new Map(ready.map((take) => [take.key, take.signature]));
+    await wait(settleMs);
+    scan = scanAll(episode, { fetch: false });
+    ({ state } = ensureState(episode, scan.takes));
+    ready = unheard(state, scan.takes).filter((take) => take.source !== "worktree" || first.get(take.key) === take.signature);
+  }
+  let marks = [];
+  try {
+    marks = unheardMarks(state, scanMarks(episode.root));
+  } catch { /* marks never stop a wake */ }
+  if (!ready.length && !marks.length) return { reason: "nothing unheard" };
+
+  state.delivered = [...new Set([...state.delivered, ...ready.map((take) => take.key)])];
+  state.marksHeard = [...new Set([...heardMarks(state), ...marks.map((mark) => mark.key)])];
+  saveState(episode, state);
+  const takes = [...new Set(ready.map((take) => take.takeId))];
+  writeBeat(episode, { state: "answering", takes, ...(marks.length ? { marks: marks.map((mark) => mark.id) } : {}), since: at().toISOString() });
+  const canvas = await canvasContext(process.env, { skip: marks.map((mark) => mark.id), episode: episode.root, marksOnly: !ready.length });
+  const nextAct = Object.fromEntries(ready.map((take) => [take.takeId, nextActLines(episode, take, canvas)]));
+  const text = [
+    `(No listener ran on this episode when this arrived: the capture service hands you the wake the listener would have given.)`,
+    "",
+    formatWake(episode, ready, { marks, canvas, nextAct }),
+  ].join("\n");
+  const dir = join(stateDir(), "wakes");
+  mkdirSync(dir, { recursive: true });
+  const stamp = at().toISOString().replace(/[-:]/g, "").replace(/\..*$/, "");
+  const file = join(dir, `${episode.folder}-${stamp}.txt`);
+  writeFileSync(file, `${text}\n`, { mode: 0o600 });
+  return { wake: writeWake(episode, { version: 1, state: "pending", file, takes, marks: marks.map((mark) => mark.id), composedAt: at().toISOString() }) };
+}
+
 function presenceLine(beat) {
   if (!beat) return "no";
   if (beat.state === "answering") {
@@ -1183,6 +1263,9 @@ const USAGE = `usage: mia-listen.mjs <command> [--episode <dir>] [--no-fetch]
                       [--interval <sec>=20] [--timeout <sec>=0 (none)] → exit 4 on timeout
   show <take-id>      print a take as a wake without marking it heard
   heard <take-id>     mark a take heard without printing it
+  wake                for the capture service, when no listener runs: write the wake that await would
+                      print to a file, mark its takes heard, print {file, takes, marks}; a wake not yet
+                      handed is given again, never a second one → exit 4 when nothing is unheard
   reply [<take-id>]   post the return on stdin to the phone page (phone-capture on this host);
                       without a take id it is a message that answers no take
                       [--related "<label>=<target>"]... a card under the reply for something it
@@ -1537,7 +1620,7 @@ async function answerMark(episode, takeId, mark, text, related, given) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const command = args._[0] ?? "status";
-  if (args.help || !["status", "await", "show", "heard", "reply"].includes(command)) {
+  if (args.help || !["status", "await", "show", "heard", "reply", "wake"].includes(command)) {
     console.log(USAGE);
     return args.help ? 0 : EXIT_NO_EPISODE;
   }
@@ -1623,6 +1706,12 @@ async function main() {
       console.error(`mia-listen: reply not delivered to phone-capture: ${message(error)}. It stays in this conversation.`);
       return EXIT_UNDELIVERED;
     }
+  }
+
+  if (command === "wake") {
+    const result = await composeWake(episode);
+    console.log(JSON.stringify(result.wake ? { file: result.wake.file, takes: result.wake.takes, marks: result.wake.marks, again: Boolean(result.again) } : { reason: result.reason }));
+    return result.wake ? 0 : EXIT_TIMEOUT;
   }
 
   if (command === "show" || command === "heard") {

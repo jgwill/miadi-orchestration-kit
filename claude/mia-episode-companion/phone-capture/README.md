@@ -27,6 +27,18 @@ adds `tailscale serve --https=8443` when that mapping is absent. It leaves an 84
 serves something else untouched and says so. A `flock` keeps concurrent sessions to one
 service. On a host without `MIADI_CHRONICLE_ROOT`, it does nothing.
 
+To have it run at boot whether or not a companion seat exists, run `./ensure.sh --install-unit`
+once from the checkout the seats load the plugin from. It writes the systemd user unit
+`miadi-phone-capture.service` (`ExecStart` runs `ensure.sh --serve` in the foreground), enables it,
+and replaces an idle service started with `setsid`. From then on ensure starts and restarts the
+service through systemd. Run it again after a node upgrade: the unit names node's folder.
+
+The service also wakes a Mia seat that runs no listener (`../scripts/companion-wake.mjs`): every
+30 s it lists the panes with `tide agents list`, and for an episode whose one Mia seat has no
+listener and holds an unheard take, it writes the listener's wake to a file (`mia-listen.mjs wake`)
+and hands the seat one line naming it through `tide schedule add`. tide types it only at an empty
+prompt and confirms it arrived. `MIADI_COMPANION_WAKE=0` turns this off.
+
 On the iPhone, open `https://<host>.<tailnet>.ts.net:8443/` in Safari and allow the
 microphone. The hook gives each session the link with `?episode=<its folder>`. The page
 also remembers the last episode.
