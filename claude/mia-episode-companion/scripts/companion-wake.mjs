@@ -78,9 +78,18 @@ export function wakePrompt(wake, episode) {
 }
 
 // Hand a wake to tide's queue for one seat, due now. Returns the job id.
+// --after-limit (ironsilk 0.9.104): a seat held in Claude Code's usage-limit dialog gets the wake once
+// the limit has reset, the dialog closed first (jgwill/Miadi#1207). A tide without it is asked without it.
 export function scheduleWake(seat, text, { tide = "tide", at = new Date() } = {}) {
-  const out = execFileSync(tide, ["schedule", "add", "--session", seat.session, "--pane", seat.pane, "--at", at.toISOString(), "--file", "-"],
-    { encoding: "utf8", timeout: 30_000, input: text, stdio: ["pipe", "pipe", "pipe"] });
+  const base = ["schedule", "add", "--session", seat.session, "--pane", seat.pane, "--at", at.toISOString(), "--file", "-"];
+  const add = (args) => execFileSync(tide, args, { encoding: "utf8", timeout: 30_000, input: text, stdio: ["pipe", "pipe", "pipe"] });
+  let out;
+  try {
+    out = add([...base, "--after-limit"]);
+  } catch (error) {
+    if (!/no such option/i.test(String(error.stderr ?? ""))) throw error;
+    out = add(base);
+  }
   const job = out.trim().split(/\s+/)[0];
   if (!/^[0-9a-f]{32}$/.test(job)) throw new Error(`tide schedule add answered: ${out.trim().slice(0, 160)}`);
   return job;
