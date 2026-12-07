@@ -30,14 +30,14 @@ const FOLDER = "2026-01-01-episode-900-fixture";
 const sha = (text) => createHash("sha256").update(text).digest("hex");
 const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
-function writeTake(episodeRoot, takeId, english, { corruptHash = false, when = "2026-01-01T00:00:00.000Z" } = {}) {
+function writeTake(episodeRoot, takeId, english, { corruptHash = false, when = "2026-01-01T00:00:00.000Z", folder = FOLDER } = {}) {
   const dir = join(episodeRoot, "captures", takeId);
   mkdirSync(dir, { recursive: true });
   const enName = `transcription_${takeId}_EN.txt`;
   writeFileSync(join(dir, enName), english);
   writeFileSync(join(dir, "capture.json"), JSON.stringify({
     schema: "miadi.episode-capture.v1",
-    episode: { path: FOLDER, number: 900 },
+    episode: { path: folder, number: 900 },
     source: { filename: `${takeId}.m4a` },
     transcription: {
       timestamp: when,
@@ -88,6 +88,25 @@ function run(fx, args) {
     return { code: error.status, stdout: String(error.stdout ?? ""), stderr: String(error.stderr ?? "") };
   }
 }
+
+test("one process scanning two episodes of one repo reads each episode's own takes from upstream", async () => {
+  const fx = fixture();
+  const OTHER = "2026-01-02-episode-901-fixture";
+  const otherRoot = join(fx.seat, "miadi-chronicle", OTHER);
+  mkdirSync(otherRoot, { recursive: true });
+  writeFileSync(join(otherRoot, "episode.yaml"), "episode: 901\n");
+  writeTake(otherRoot, "260102000001", "A take of the other episode.\n", { folder: OTHER });
+  git(fx.seat, "add", "miadi-chronicle");
+  git(fx.seat, "commit", "--quiet", "-m", "second episode");
+  git(fx.seat, "push", "--quiet", "origin", "HEAD:main");
+  git(fx.seat, "fetch", "--quiet", "origin");
+  const { scanRemote } = await import("./mia-listen.mjs");
+  const ctx = (folder) => ({ prefix: `miadi-chronicle/${folder}/`, upstream: "origin/main", remote: "origin", branch: "main" });
+  const ids = (results) => results.map((take) => take.takeId);
+  assert.deepEqual(ids(scanRemote(fx.episodeRoot, FOLDER, ctx(FOLDER))), ["260101000001"]);
+  assert.deepEqual(ids(scanRemote(otherRoot, OTHER, ctx(OTHER))), ["260102000001"]);
+  assert.deepEqual(ids(scanRemote(fx.episodeRoot, FOLDER, ctx(FOLDER))), ["260101000001"]);
+});
 
 test("the first status takes a baseline, so earlier takes never wake the seat", () => {
   const fx = fixture();
