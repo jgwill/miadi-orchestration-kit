@@ -547,6 +547,28 @@ function cleanRelated(list) {
   });
 }
 
+// A card that opens a drawing on the episode's board (?diagram=, jgwill/Miadi#1213) also walks this
+// reply there when its walk starts on that drawing, so the reply waits on it, ready to play
+// (jgwill/miadi-orchestration-kit#202). The reply's id exists only here, once it is posted.
+export function withWalk(related, replyId, steps) {
+  if (!steps.length) return related;
+  const first = steps[0]?.doc ?? "";
+  return related.map((card) => {
+    if (card.kind !== "diagram") return card;
+    let url;
+    try {
+      url = new URL(card.href);
+    } catch {
+      return card;
+    }
+    const drawing = url.searchParams.get("diagram");
+    if (!drawing || url.searchParams.has("walk")) return card;
+    if (first && !first.endsWith(`/diagrams/${drawing}`)) return card;
+    url.searchParams.set("walk", replyId);
+    return { ...card, href: url.toString() };
+  });
+}
+
 // A reply may walk the person through diagrams on their stateloom canvas while it is
 // heard (smcraft Spec 84): each step names a drawing, what to light in it, and the words
 // said there. Each step is voiced on its own, so the canvas plays a step's words while that
@@ -885,7 +907,7 @@ export function createApp({
       origin: body.origin && typeof body.origin === "object" ? body.origin : null,
       at: new Date().toISOString(),
     };
-    const related = cleanRelated(body.related);
+    const related = withWalk(cleanRelated(body.related), reply.id, steps);
     if (related.length) reply.related = related;
     if (steps.length) reply.steps = steps;
     const mark = cleanMark(body.mark);
