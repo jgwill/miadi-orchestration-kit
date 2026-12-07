@@ -399,6 +399,7 @@ bash tests/files-written.sh
 bash tests/publications.sh
 bash tests/artifact-comments.sh
 bash tests/binding-agent.sh
+bash tests/binding-print-run.sh
 bash tests/binding-mission.sh
 bash tests/workspace-clone-guard.sh
 bash tests/uncommitted-not-written.sh

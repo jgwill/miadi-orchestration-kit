@@ -167,6 +167,15 @@ _tb_episode_json() {
           else null end' 2>/dev/null || printf 'null'
 }
 
+# True when the agent's command line is a `claude --print` (-p) run: a tool a seat used (miaco decompose,
+# a Jev check), never a seat. Its hooks run in the seat's pane, and until 0.1.62 its binding line
+# took the pane from the seat, so tide found no live binding for it and could not hand it a wake
+# (Episode 587, take 261207130423). Only the flags before `--` count: the prompt may say "-p".
+_tb_print_run() {  # <argv json>
+    printf '%s' "${1:-[]}" | jq -e '(. as $a | [range(length) | select($a[.] == "--")] | first) as $stop
+        | .[0:($stop // length)] | any(. == "--print" or . == "-p" or startswith("--print="))' >/dev/null 2>&1
+}
+
 # The agent's command line as a JSON array, [] when the process is gone.
 _tb_argv_json() {
     if [ -n "$1" ] && [ -r "/proc/$1/cmdline" ]; then
@@ -275,6 +284,7 @@ claude_write_terminal_binding() {
     else
         argv_json=$(_tb_argv_json "$agent_pid")
     fi
+    _tb_print_run "$argv_json" && return 0
     local team_json episode_json cwd
     cwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)
     team_json=$(_tb_team_json \
@@ -326,6 +336,18 @@ claude_check_terminal_binding_rename() {
     if [ ! -r "$state" ]; then
         claude_write_terminal_binding "session.observed" "$input"
         return 0
+    fi
+    # The last line written for this pane names another session (a nested run before 0.1.62): tide
+    # sees no live binding for this seat until its line is written again.
+    if [ -n "${TMUX_PANE:-}" ] && [ -n "${TMUX:-}" ]; then
+        local last
+        last=$(tac "$CLAUDE_SESSIONDATA_ROOT/data/terminal_bindings.jsonl" 2>/dev/null \
+            | grep -F "\"pane_id\":\"$TMUX_PANE\"" \
+            | jq -r --arg socket "${TMUX%%,*}" 'select(.tmux.socket == $socket) | .session_id' 2>/dev/null | head -n 1)
+        if [ -n "$last" ] && [ "$last" != "$session_id" ]; then
+            claude_write_terminal_binding "session.observed" "$input"
+            return 0
+        fi
     fi
     pid=$(jq -r '.pid // empty' "$state" 2>/dev/null)
     [ -n "$pid" ] && [ -r "$HOME/.claude/sessions/$pid.json" ] || return 0

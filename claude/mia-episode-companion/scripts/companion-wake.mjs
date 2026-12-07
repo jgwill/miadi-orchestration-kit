@@ -11,7 +11,9 @@
 // wake goes to tide's schedule queue (`tide schedule add`) as one line naming its file, which the queue types
 // only when the seat waits at an empty prompt (the live binding, the pane guard, an empty input box, paste
 // mode) and confirms it arrived. A wake is handed once, and no other is composed while its job waits or
-// while the seat answers it, so one take gets one reply.
+// while the seat answers it, so one take gets one reply. Its takes become heard when tide has typed it or the
+// seat answered them, never while it is held, so a listener re-armed meanwhile hears them (and the wake is
+// withdrawn).
 //
 //   companion-wake.mjs tick [--root <chronicle root>]   one pass, one JSON line per seat
 //   companion-wake.mjs run  [--interval <sec>=30]       the loop phone-capture runs
@@ -20,11 +22,13 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { composeWake, episodeNumber, findEpisode, personName, readWake, stateDir, tidePanes, writeWake } from "./mia-listen.mjs";
+import { cancelWakeJob, composeWake, episodeNumber, findEpisode, listenerOf, markWakeHeard, personName, readWake, stateDir, tidePanes, writeWake } from "./mia-listen.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
 // The statuses of a tide schedule job that may still type into the pane. "submitted" has typed it.
 const OPEN_JOB = new Set(["pending", "dispatching"]);
+// The statuses of a job that typed the wake, or may have ("uncertain": tide never types twice after it).
+const TYPED_JOB = new Set(["submitted", "received", "uncertain"]);
 
 const str = (value) => (typeof value === "string" ? value : "");
 
@@ -65,15 +69,16 @@ export function jobStatus(job, { tide = "tide" } = {}) {
   try {
     const shown = JSON.parse(execFileSync(tide, ["schedule", "show", job], { encoding: "utf8", timeout: 20_000, stdio: ["ignore", "pipe", "pipe"] }));
     return { status: str(shown.status), reason: str(shown.reason) };
-  } catch {
-    return { status: "unknown", reason: "" };
+  } catch (error) {
+    // tide answered that the job is gone (deleted by hand): nothing will type it. Any other failure (tide timing
+    // out just after a boot) says nothing about the job, so the wake keeps waiting on it.
+    if (/Unknown schedule ID/.test(String(error?.stderr ?? ""))) return { status: "gone", reason: "" };
+    return { status: "unreachable", reason: String(error?.code || error?.message || "").split("\n")[0] };
   }
 }
 
 // Withdraw a wake tide has not typed. tide refuses a job it is typing or has typed.
-export function cancelJob(job, { tide = "tide" } = {}) {
-  execFileSync(tide, ["schedule", "cancel", job], { encoding: "utf8", timeout: 20_000, stdio: ["ignore", "pipe", "pipe"] });
-}
+export const cancelJob = cancelWakeJob;
 
 // Every take and mark a wake carries has a reply on the phone page.
 export function wakeAnswered(wake, replies) {
@@ -153,6 +158,7 @@ export function companionSeen(folder, now = Date.now()) {
 export async function wakeTick({
   root = process.env.MIADI_CHRONICLE_ROOT, panes, folders, schedule = scheduleWake, status = jobStatus,
   compose = composeWake, at = () => new Date(), starting = () => false, answered = () => false, cancel = cancelJob,
+  listening = (episode) => listenerOf(episode)?.state === "listening", heard = markWakeHeard,
 } = {}) {
   if (!root) return [{ skipped: "no MIADI_CHRONICLE_ROOT" }];
   const listed = panes ?? tidePanes();
@@ -182,13 +188,28 @@ export async function wakeTick({
     if (handed?.state === "handed" && handed.job) {
       const got = status(handed.job);
       const { status: now, reason = "" } = typeof got === "string" ? { status: got } : got;
+      if (now === "unreachable") {
+        results.push({ folder, seat: seat.session, waiting: handed.job, status: now, ...(reason ? { reason } : {}) });
+        continue;
+      }
       if (OPEN_JOB.has(now)) {
+        // A listener was re-armed while tide held the wake: it hears the takes, which are still unheard.
+        if (listening(episode)) {
+          try {
+            cancel(handed.job);
+            writeWake(episode, { ...handed, state: "closed:listener", closedAt: at().toISOString() });
+            results.push({ folder, seat: seat.session, cancelled: handed.job, why: "a listener runs on the episode and hears the take" });
+          } catch (error) {
+            results.push({ folder, seat: seat.session, held: `a listener runs, but job ${handed.job} could not be cancelled: ${String(error?.message || error).split("\n")[0]}` });
+          }
+          continue;
+        }
         // The seat answered the take in its own turn while tide held the wake: typed now, it would be a
         // second reply (Episode 587, take 261207124555, job dfebdbf4 cancelled by hand at 12:51).
         if (answered(folder, handed)) {
           try {
             cancel(handed.job);
-            writeWake(episode, { ...handed, state: "closed:answered", closedAt: at().toISOString() });
+            writeWake(episode, { ...handed, state: "closed:answered", closedAt: at().toISOString(), heardAt: heard(episode, handed, { at: at() }) });
             results.push({ folder, seat: seat.session, cancelled: handed.job, why: "the seat answered it in its own turn before tide typed the wake" });
           } catch (error) {
             results.push({ folder, seat: seat.session, held: `answered, but job ${handed.job} could not be cancelled: ${String(error?.message || error).split("\n")[0]}` });
@@ -201,7 +222,11 @@ export async function wakeTick({
         results.push({ folder, seat: seat.session, waiting: handed.job, status: now, ...(reason ? { reason } : {}) });
         continue;
       }
-      writeWake(episode, { ...handed, state: ["received", "submitted"].includes(now) ? now : `closed:${now}`, closedAt: at().toISOString() });
+      // Typed: its takes are heard now, and the page says Mia answers them. Cancelled by hand, or gone, the job
+      // typed nothing: they stay unheard, and this pass writes the wake again.
+      const typed = TYPED_JOB.has(now);
+      const heardAt = typed ? heard(episode, handed, { beat: !answered(folder, handed), at: at() }) : undefined;
+      writeWake(episode, { ...handed, state: ["received", "submitted"].includes(now) ? now : `closed:${now}`, closedAt: at().toISOString(), ...(heardAt ? { heardAt } : {}) });
     }
     const { wake, reason, again } = await compose(episode, { seatIdle: seat.status === "idle" });
     if (!wake) {
@@ -211,7 +236,7 @@ export async function wakeTick({
     // A wake written and not yet handed (tide had no live binding for the seat, say) whose takes the seat
     // answered meanwhile is closed, never handed.
     if (answered(folder, wake)) {
-      writeWake(episode, { ...wake, state: "closed:answered", closedAt: at().toISOString() });
+      writeWake(episode, { ...wake, state: "closed:answered", closedAt: at().toISOString(), heardAt: heard(episode, wake, { at: at() }) });
       results.push({ folder, seat: seat.session, nothing: "answered before it was handed: the wake is closed" });
       continue;
     }

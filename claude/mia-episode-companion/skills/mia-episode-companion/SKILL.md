@@ -246,8 +246,10 @@ costs nothing until the person speaks. The take then wakes it through the captur
 (`scripts/companion-wake.mjs`, run by phone-capture): a one-line prompt "NEW TAKE FROM … <person> recorded
 a take on the phone page for the companion of episode N. No listener ran on the episode, so the capture
 service woke this seat" naming a file that holds the listener's wake. That prompt is the listener's wake:
-read the file whole and give the take the ordinary turn, re-arm included. The takes it carries are
-already marked heard. Where several Mia seats run in the episode, the wake goes to the one whose tmux
+read the file whole and give the take the ordinary turn, re-arm included. Its takes become heard when
+tide has typed it. While tide holds it (text in the input box, a busy seat, the usage limit, no live
+binding for the pane), `status` names them unheard and says why (`capture service wake: …`), and a
+listener you re-arm hears them; the service then withdraws the wake. Where several Mia seats run in the episode, the wake goes to the one whose tmux
 session is named `*-mia-companion`, and to none when there is not exactly one. tide holds the wake while
 the person has text in the seat's input box or the seat is busy. If you answer the take in your own turn
 meanwhile, reply with its take id (`mia-listen.mjs reply <take>`): the service then withdraws the held
@@ -290,6 +292,31 @@ thread written as a specification another seat can pick up, and this seat schedu
 resume at the reset. Episode 587's `handoffs/threads-at-phase-end-261203.md` and
 `handoffs/decision-models-next-phases-261203.md` are the form. A next phase starts only when
 it is triggered.
+
+### A slash command in another seat
+
+Claude Code runs a slash command only when it arrives as typed text. A long line sent with one
+`tmux send-keys -l` arrives as a paste: the input box shows `[Pasted text #1]`, and Enter sends it to the
+model as an ordinary message, which reads it and works on it. On 2026-12-07 a long `/compact …` sent that
+way into a seat cost about a tenth of Guillaume's five-hour window (Episode 587, take 261207130423). On a
+scratch seat the same day (Claude Code 2.1.337), a 2,793-character `/compact` in one call ran as a
+message, a 473-character one still ran as the command, and the steps below ran it as the command.
+
+Type into another seat only when you started it or were asked to steer it.
+
+1. Write the context the command needs to a file in the episode, for example
+   `handoffs/compact-<seat>-<yymmddHHMM>.md`.
+2. Keep the argument short and name the file in it: `/compact Follow <file>`.
+3. Type it in chunks of 8 characters with a pause between them, then read the input box:
+   ```bash
+   pane=%NN; cmd="/compact Follow $file"
+   for ((i = 0; i < ${#cmd}; i += 8)); do tmux send-keys -t "$pane" -l "${cmd:i:8}"; sleep 0.12; done
+   tmux capture-pane -p -t "$pane" | tail -5
+   ```
+   The box must show the command as typed. If it shows `[Pasted text #N]`, do not press Enter.
+4. Press Enter (`tmux send-keys -t "$pane" Enter`) and read the pane back for the command's own output, a
+   `⎿` line under it: `/compact` answers `Compacted (ctrl+o to see full summary)` or `Not enough messages
+   to compact.` A model reply under it (a line starting with `●`) means it ran as a message.
 
 ## What the person says to your subagents and forks
 
