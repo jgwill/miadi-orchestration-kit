@@ -46,6 +46,13 @@ The page's presence carries `companion` (`{session, wakes}`, or `{wakes: false, 
 companion seat runs with no listener, the page says a take wakes it and hides "Ask Mia to listen in
 the room".
 
+A wake handed to tide is not an answer yet. Until tide has typed it, presence is `waking` with the
+takes, the seat and why tide holds it (`composing`: text waits unsent in the seat's input box; `busy`:
+the seat is in a turn), and the page says the seat has not read the take. When a reply for every take
+and mark of a held wake is posted (the seat answered in its own turn), the service cancels the job
+(`tide schedule cancel`) at once, and the wake loop does the same on its next pass, so the wake is
+never typed as a second reply.
+
 Where nobody listens and no Mia seat runs in the episode, the page shows an unchecked box under
 the notice: "Start my companion seat when I finish my recording". Ticked, the take goes with
 `start=1`, and once its transcript is stored the service runs `tide companion open --episode
