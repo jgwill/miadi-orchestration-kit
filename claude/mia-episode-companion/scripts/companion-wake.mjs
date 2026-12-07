@@ -208,12 +208,21 @@ export async function wakeTick({
       results.push({ folder, seat: seat.session, nothing: reason });
       continue;
     }
+    // A wake written and not yet handed (tide had no live binding for the seat, say) whose takes the seat
+    // answered meanwhile is closed, never handed.
+    if (answered(folder, wake)) {
+      writeWake(episode, { ...wake, state: "closed:answered", closedAt: at().toISOString() });
+      results.push({ folder, seat: seat.session, nothing: "answered before it was handed: the wake is closed" });
+      continue;
+    }
     try {
       const job = schedule(seat, wakePrompt(wake, episode), { at: at() });
       writeWake(episode, { ...wake, state: "handed", job, seat: seat.session, pane: seat.pane, sessionId: seat.sessionId, handedAt: at().toISOString() });
       results.push({ folder, seat: seat.session, handed: job, takes: wake.takes, marks: wake.marks, again: Boolean(again) });
     } catch (error) {
-      results.push({ folder, seat: seat.session, held: `not handed, kept for the next pass: ${String(error?.message || error).split("\n")[0]}` });
+      // tide's own words, not the command line: its --at changes every pass, and the journal logs a hold once.
+      const said = String(error?.stderr || "").trim().split("\n").filter(Boolean).pop() || String(error?.message || error).split("\n")[0];
+      results.push({ folder, seat: seat.session, held: `not handed, kept for the next pass: ${said}` });
     }
   }
   return results;

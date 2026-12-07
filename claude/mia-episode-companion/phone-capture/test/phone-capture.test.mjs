@@ -1050,6 +1050,13 @@ test("a wake tide holds is not an answer: the page says the seat has not read it
     assert.ok(b.logged.some((line) => /"cancelled":"dfebdbf4ff824e479bda7a990370cf16"/.test(line)));
     const after = await (await fetch(`${b.url}/api/thread?episode=${EPISODE}`)).json();
     assert.notEqual(after.presence.state, "waking");
+
+    // Written and never handed (no live binding): the reply closes it, with nothing to cancel.
+    wake({ state: "pending", job: null, takes: ["261207130423"] });
+    await fetch(`${b.url}/api/replies`, { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ episode: EPISODE, take: "261207130423", text: "🧠: Heard, before the wake was handed." }) });
+    assert.equal(JSON.parse(readFileSync(wakeFile, "utf8")).state, "closed:answered");
+    assert.equal(cancelled.length, 1, "no job to cancel");
   } finally {
     b.close();
   }
