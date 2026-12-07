@@ -76,11 +76,11 @@ function fixture() {
   return { base, seat, phone, episodeRoot, state: join(base, "state") };
 }
 
-function run(fx, args) {
+function run(fx, args, env = {}) {
   try {
     const stdout = execFileSync("node", [SCRIPT, ...args, "--episode", fx.episodeRoot], {
       encoding: "utf8",
-      env: { ...process.env, MIADI_MIA_COMPANION_STATE_DIR: fx.state },
+      env: { ...process.env, MIADI_MIA_COMPANION_STATE_DIR: fx.state, ...env },
       stdio: ["ignore", "pipe", "pipe"],
     });
     return { code: 0, stdout };
@@ -935,7 +935,7 @@ test("the wake's re-arm line names the code mode start beside run_in_background"
 
 
 // The capture service's wake, for a seat that runs no listener (jgwill/miadi-orchestration-kit#193).
-test("wake writes the wake await would print to a file, once, and marks its takes heard", () => {
+test("wake writes the wake await would print to a file, once, and leaves its takes unheard (take 261207130423)", () => {
   const fx = fixture();
   run(fx, ["status"]);
   assert.equal(run(fx, ["wake", "--no-fetch"]).code, 4, "nothing unheard: no wake");
@@ -951,11 +951,77 @@ test("wake writes the wake await would print to a file, once, and marks its take
   assert.match(text, /Mia, nobody was listening when I said this\./);
   assert.match(text, /re-arm in the background: node .*mia-listen\.mjs" await --episode/);
   const state = JSON.parse(readFileSync(join(fx.state, `${FOLDER}.json`), "utf8"));
-  assert.equal(state.delivered.length, 1, "the take is heard once its wake is written");
+  assert.equal(state.delivered.length, 0, "written is not heard: tide may hold it");
+  const written = JSON.parse(readFileSync(join(fx.state, `${FOLDER}.wake.json`), "utf8"));
+  assert.deepEqual([written.state, written.keys.length], ["pending", 1], "the wake keeps the keys its typing makes heard");
+  const status = run(fx, ["status", "--no-fetch"]).stdout;
+  assert.match(status, /unheard: 260101000010 \(worktree\)/);
+  assert.match(status, /capture service wake: written, not handed · 260101000010/);
   const again = JSON.parse(run(fx, ["wake", "--no-fetch"]).stdout);
   assert.equal(again.file, wake.file, "a wake not yet handed is given again, never a second one");
   assert.equal(again.again, true);
-  assert.equal(run(fx, ["await", "--no-fetch", "--timeout", "1", "--interval", "5"]).code, 4, "await does not wake on it either");
+});
+
+test("a wake tide typed makes its takes heard, and the seat is answering", async () => {
+  const fx = fixture();
+  run(fx, ["status"]);
+  writeTake(fx.episodeRoot, "260101000012", "Typed by tide.\n");
+  assert.equal(run(fx, ["wake", "--no-fetch"]).code, 0);
+  const before = process.env.MIADI_MIA_COMPANION_STATE_DIR;
+  process.env.MIADI_MIA_COMPANION_STATE_DIR = fx.state;
+  try {
+    const { findEpisode, markWakeHeard, readWake } = await import("./mia-listen.mjs");
+    const episode = findEpisode(fx.episodeRoot);
+    markWakeHeard(episode, readWake(episode), { beat: true });
+  } finally {
+    if (before === undefined) delete process.env.MIADI_MIA_COMPANION_STATE_DIR; else process.env.MIADI_MIA_COMPANION_STATE_DIR = before;
+  }
+  const status = run(fx, ["status", "--no-fetch"]).stdout;
+  assert.match(status, /unheard: none/);
+  assert.match(status, /listening now: answering 260101000012/);
+  assert.equal(run(fx, ["await", "--no-fetch", "--timeout", "1", "--interval", "5"]).code, 4, "a typed wake's take never wakes the listener");
+});
+
+test("a listener re-armed while tide holds the wake hears its take, and the wake is withdrawn", () => {
+  const fx = fixture();
+  run(fx, ["status"]);
+  writeTake(fx.episodeRoot, "260101000013", "Said while the seat was at its usage limit.\n");
+  assert.equal(run(fx, ["wake", "--no-fetch"]).code, 0);
+  const wakeJson = join(fx.state, `${FOLDER}.wake.json`);
+  writeFileSync(wakeJson, JSON.stringify({ ...JSON.parse(readFileSync(wakeJson, "utf8")), state: "handed", job: "job13" }));
+  const bin = join(fx.base, "bin");
+  mkdirSync(bin, { recursive: true });
+  const calls = join(fx.base, "tide-calls");
+  writeFileSync(join(bin, "tide"), `#!/bin/sh\necho "$*" >> "${calls}"\n`, { mode: 0o755 });
+  const heard = run(fx, ["await", "--no-fetch", "--timeout", "20", "--interval", "5"], { PATH: `${bin}:${process.env.PATH}` });
+  assert.equal(heard.code, 0, heard.stderr);
+  assert.match(heard.stdout, /Said while the seat was at its usage limit\./);
+  assert.equal(readFileSync(calls, "utf8").trim(), "schedule cancel job13", "tide's job is cancelled: one take, one reply");
+  assert.equal(JSON.parse(readFileSync(wakeJson, "utf8")).state, "closed:listener");
+});
+
+test("a reply to a take marks it heard, so a held wake never brings it back", () => {
+  const fx = fixture();
+  run(fx, ["status"]);
+  writeTake(fx.episodeRoot, "260101000014", "Answered in the seat's own turn.\n");
+  assert.equal(run(fx, ["wake", "--no-fetch"]).code, 0);
+  try {
+    execFileSync("node", [SCRIPT, "reply", "260101000014", "--episode", fx.episodeRoot], {
+      input: "Answered.", env: { ...process.env, MIADI_MIA_COMPANION_STATE_DIR: fx.state }, stdio: ["pipe", "ignore", "ignore"],
+    });
+  } catch { /* no phone-capture in tests: the reply is undelivered, and the take is heard all the same */ }
+  assert.match(run(fx, ["status", "--no-fetch"]).stdout, /unheard: none/);
+});
+
+test("a wake phone-capture closed as answered leaves nothing to wake", () => {
+  const fx = fixture();
+  run(fx, ["status"]);
+  writeTake(fx.episodeRoot, "260101000015", "Answered before tide typed it.\n");
+  assert.equal(run(fx, ["wake", "--no-fetch"]).code, 0);
+  const wakeJson = join(fx.state, `${FOLDER}.wake.json`);
+  writeFileSync(wakeJson, JSON.stringify({ ...JSON.parse(readFileSync(wakeJson, "utf8")), state: "closed:answered" }));
+  assert.equal(run(fx, ["wake", "--no-fetch"]).code, 4, "no second wake for an answered take");
+  assert.ok(JSON.parse(readFileSync(wakeJson, "utf8")).heardAt);
 });
 
 test("wake leaves an episode alone while its listener runs or its seat is answering", () => {
@@ -965,6 +1031,9 @@ test("wake leaves an episode alone while its listener runs or its seat is answer
   const beat = join(fx.state, `${FOLDER}.listening.json`);
   writeFileSync(beat, JSON.stringify({ state: "listening", pid: process.pid, at: new Date().toISOString() }));
   assert.equal(run(fx, ["wake", "--no-fetch"]).code, 4);
+  writeFileSync(join(fx.state, `${FOLDER}.wake.json`), JSON.stringify({ version: 1, state: "pending", takes: ["260101000011"] }));
+  assert.equal(run(fx, ["wake", "--no-fetch"]).code, 4);
+  assert.equal(JSON.parse(readFileSync(join(fx.state, `${FOLDER}.wake.json`), "utf8")).state, "closed:listener", "the listener hears what a wake not handed carries");
   writeFileSync(beat, JSON.stringify({ state: "answering", takes: ["260101000001"], at: new Date().toISOString() }));
   assert.match(run(fx, ["wake", "--no-fetch"]).stdout, /answering/);
   writeFileSync(beat, JSON.stringify({ state: "listening", pid: 999999999, at: new Date().toISOString() }));

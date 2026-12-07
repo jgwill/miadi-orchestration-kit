@@ -1165,17 +1165,77 @@ export function writeWake(episode, wake) {
   return wake;
 }
 
+// Marks the takes named heard by this seat. Returns how many were found.
+function markTakesHeard(episode, takeIds, scan = scanAll(episode, { fetch: false })) {
+  const keys = scan.takes.filter((take) => takeIds.includes(take.takeId)).map((take) => take.key);
+  if (!keys.length) return 0;
+  const { state } = ensureState(episode, scan.takes);
+  state.delivered = [...new Set([...state.delivered, ...keys])];
+  saveState(episode, state);
+  return keys.length;
+}
+
+// What a wake carries becomes heard when tide has typed it into the seat, or when the seat answered it, never
+// when it is written: a wake tide holds (the seat at its usage limit, no live binding for its pane) leaves its
+// takes unheard, so a listener re-armed meanwhile hears them (Episode 587, take 261207130423). `beat`: typed and
+// not answered yet, so the page says Mia answers it. A wake written before 0.6.23 carries no keys: its takes
+// were heard when it was composed. Returns the time they were marked.
+export function markWakeHeard(episode, wake, { beat = false, at = new Date() } = {}) {
+  const takes = Array.isArray(wake?.takes) ? wake.takes : [];
+  const marks = Array.isArray(wake?.marks) ? wake.marks : [];
+  if (Array.isArray(wake?.keys) || Array.isArray(wake?.markKeys)) {
+    const scan = scanAll(episode, { fetch: false });
+    const { state } = ensureState(episode, scan.takes);
+    state.delivered = [...new Set([...state.delivered, ...(wake.keys ?? [])])];
+    state.marksHeard = [...new Set([...heardMarks(state), ...(wake.markKeys ?? [])])];
+    saveState(episode, state);
+  } else if (takes.length) {
+    markTakesHeard(episode, takes);
+  }
+  if (beat) writeBeat(episode, { state: "answering", takes, ...(marks.length ? { marks } : {}), since: at.toISOString() });
+  return at.toISOString();
+}
+
+export function cancelWakeJob(job, { tide = "tide" } = {}) {
+  execFileSync(tide, ["schedule", "cancel", job], { encoding: "utf8", timeout: 20_000, stdio: ["ignore", "pipe", "pipe"] });
+}
+
+// A listener that wakes on what the capture service's wake still carries takes it over: that wake is closed and
+// its tide job cancelled, so the take gets one reply. Null when no open wake carries them; `error` when tide
+// would not cancel the job (it typed it already).
+export function withdrawWake(episode, { takes = [], marks = [] } = {}, { why = "listener", cancel = cancelWakeJob, at = new Date() } = {}) {
+  const wake = readWake(episode);
+  if (!["pending", "handed"].includes(wake?.state)) return null;
+  const carried = [...(wake.takes ?? []), ...(wake.marks ?? [])];
+  if (!carried.some((id) => takes.includes(id) || marks.includes(id))) return null;
+  if (wake.state === "handed" && wake.job) {
+    try {
+      cancel(wake.job);
+    } catch (error) {
+      return { job: wake.job, error: String(error?.stderr || error?.message || error).trim().split("\n").pop() };
+    }
+  }
+  writeWake(episode, { ...wake, state: `closed:${why}`, closedAt: at.toISOString() });
+  return { job: wake.job ?? "", closed: `closed:${why}` };
+}
+
 // The wake for what this episode holds unheard, or why there is none. A wake already written and not yet
 // handed is given again, never a second one. `settleMs`: a take still being written on this host must show
 // the same signature on two scans, as `await` requires.
 // `seatIdle`: the caller saw the seat waiting at its prompt, so an answering beat is a turn that ended
 // without re-arming, and nobody listens.
 export async function composeWake(episode, { settleMs = STABILITY_POLL_MS, wait = sleep, at = () => new Date(), seatIdle = false } = {}) {
-  // Its takes are heard already, so only this wake carries them: it is handed whoever listens now.
   const written = readWake(episode);
-  if (written?.state === "pending") return { wake: written, again: true };
+  // Closed because the seat answered it in its own turn (phone-capture settles it): what it carried is heard.
+  if (written?.state === "closed:answered" && !written.heardAt) writeWake(episode, { ...written, heardAt: markWakeHeard(episode, written, { at: at() }) });
   const live = listenerOf(episode);
-  if (live?.state === "listening") return { reason: "a listener runs on this episode" };
+  // The listener hears what a wake not yet handed carries, since its takes are still unheard.
+  if (live?.state === "listening") {
+    if (written?.state === "pending") writeWake(episode, { ...written, state: "closed:listener", closedAt: at().toISOString() });
+    return { reason: "a listener runs on this episode" };
+  }
+  // Written and not handed yet (tide refused it): given again, never a second one.
+  if (written?.state === "pending") return { wake: written, again: true };
   if (live?.state === "answering" && !seatIdle) return { reason: "the seat is answering a take" };
 
   let scan = scanAll(episode, { fetch: false });
@@ -1194,11 +1254,8 @@ export async function composeWake(episode, { settleMs = STABILITY_POLL_MS, wait 
   } catch { /* marks never stop a wake */ }
   if (!ready.length && !marks.length) return { reason: "nothing unheard" };
 
-  state.delivered = [...new Set([...state.delivered, ...ready.map((take) => take.key)])];
-  state.marksHeard = [...new Set([...heardMarks(state), ...marks.map((mark) => mark.key)])];
-  saveState(episode, state);
+  // Nothing is marked heard here (markWakeHeard): the keys say what tide's typing makes heard.
   const takes = [...new Set(ready.map((take) => take.takeId))];
-  writeBeat(episode, { state: "answering", takes, ...(marks.length ? { marks: marks.map((mark) => mark.id) } : {}), since: at().toISOString() });
   const canvas = await canvasContext(process.env, { skip: marks.map((mark) => mark.id), episode: episode.root, marksOnly: !ready.length });
   const nextAct = Object.fromEntries(ready.map((take) => [take.takeId, nextActLines(episode, take, canvas)]));
   const text = [
@@ -1211,7 +1268,10 @@ export async function composeWake(episode, { settleMs = STABILITY_POLL_MS, wait 
   const stamp = at().toISOString().replace(/[-:]/g, "").replace(/\..*$/, "");
   const file = join(dir, `${episode.folder}-${stamp}.txt`);
   writeFileSync(file, `${text}\n`, { mode: 0o600 });
-  return { wake: writeWake(episode, { version: 1, state: "pending", file, takes, marks: marks.map((mark) => mark.id), composedAt: at().toISOString() }) };
+  return { wake: writeWake(episode, {
+    version: 1, state: "pending", file, takes, keys: ready.map((take) => take.key),
+    marks: marks.map((mark) => mark.id), markKeys: marks.map((mark) => mark.key), composedAt: at().toISOString(),
+  }) };
 }
 
 function presenceLine(beat) {
@@ -1234,6 +1294,16 @@ function markStatusLines(state, marks) {
   ];
 }
 
+// The capture service's wake not typed yet: what it carries is still unheard, and this says why.
+function wakeStatusLines(wake) {
+  if (!["pending", "handed"].includes(wake?.state)) return [];
+  const carried = [...(wake.takes ?? []), ...(wake.marks ?? []).map((id) => `mark ${id}`)].join(", ");
+  const where = wake.state === "handed"
+    ? `handed to tide, job ${wake.job}${wake.jobStatus ? ` ${wake.jobStatus}` : ""}${wake.jobReason ? ` (${wake.jobReason})` : ""}`
+    : `written, not handed${wake.heldReason ? `: ${wake.heldReason}` : ""}`;
+  return [`capture service wake: ${where} · ${carried}`];
+}
+
 function printStatus(episode, state, scan, created, marks) {
   const pending = unheard(state, scan.takes);
   const lastDelivered = state.delivered.at(-1);
@@ -1245,6 +1315,7 @@ function printStatus(episode, state, scan, created, marks) {
     `last heard: ${lastDelivered ?? "none"}`,
     `listening now: ${presenceLine(listenerOf(episode))}`,
     `unheard: ${pending.length ? pending.map((take) => `${take.takeId} (${take.source})`).join(", ") : "none"}`,
+    ...wakeStatusLines(readWake(episode)),
     ...scan.blockers.map((result) => `waiting: ${result.takeId}@${result.source}: ${result.blocker}`),
     ...scan.warnings.map((warning) => `warning: ${warning}`),
     ...markStatusLines(state, marks),
@@ -1279,8 +1350,9 @@ const USAGE = `usage: mia-listen.mjs <command> [--episode <dir>] [--no-fetch]
   show <take-id>      print a take as a wake without marking it heard
   heard <take-id>     mark a take heard without printing it
   wake                for the capture service, when no listener runs: write the wake that await would
-                      print to a file, mark its takes heard, print {file, takes, marks}; a wake not yet
-                      handed is given again, never a second one → exit 4 when nothing is unheard
+                      print to a file, print {file, takes, marks}; its takes stay unheard until tide
+                      types it or a reply answers them; a wake not yet handed is given again, never a
+                      second one → exit 4 when nothing is unheard
   reply [<take-id>]   post the return on stdin to the phone page (phone-capture on this host);
                       without a take id it is a message that answers no take
                       [--related "<label>=<target>"]... a card under the reply for something it
@@ -1708,6 +1780,11 @@ async function main() {
       console.error(`mia-listen: ${message(error)}`);
       return EXIT_NO_EPISODE;
     }
+    // The seat answers this take, so it is heard: a wake tide still holds for it, or a listener re-armed
+    // later, must not bring it back for a second reply.
+    if (takeId) {
+      try { markTakesHeard(episode, [takeId]); } catch { /* a reply never waits on the seen-state */ }
+    }
     if (mark) return answerMark(episode, takeId, mark, text, related, steps);
     try {
       const answer = await postReply(episode, takeId, text, related, steps);
@@ -1741,9 +1818,7 @@ async function main() {
       console.log(formatWake(episode, matches, { rearm: false, canvas: await canvasContext(process.env, { episode: episode.root }) }));
       return 0;
     }
-    const { state } = ensureState(episode, scan.takes);
-    state.delivered = [...new Set([...state.delivered, ...matches.map((take) => take.key)])];
-    saveState(episode, state);
+    markTakesHeard(episode, [takeId], scan);
     console.log(`mia-listen: ${takeId} marked heard`);
     return 0;
   }
@@ -1811,6 +1886,12 @@ async function main() {
       state.marksHeard = [...new Set([...heardMarks(state), ...marks.map((mark) => mark.key)])];
       saveState(episode, state);
       woke = true;
+      // The capture service may hold a wake for the same takes (the seat was busy when it was handed): this
+      // listener answers them, so that wake is withdrawn.
+      try {
+        const withdrawn = withdrawWake(episode, { takes: ready.map((take) => take.takeId), marks: marks.map((mark) => mark.id) });
+        if (withdrawn?.error) console.error(`mia-listen: the capture service handed tide a wake for this (job ${withdrawn.job}) and it could not be withdrawn: ${withdrawn.error}. If it is typed into this seat, it is the same take: answer it once.`);
+      } catch { /* the wake is the listener's, whatever the capture service holds */ }
       writeBeat(episode, {
         state: "answering",
         takes: [...new Set(ready.map((take) => take.takeId))],

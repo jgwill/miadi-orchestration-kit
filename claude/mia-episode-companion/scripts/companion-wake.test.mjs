@@ -251,3 +251,44 @@ test("a refused hand-off is logged with tide's own words, once", async () => {
   assert.match(lines[0], /not handed, kept for the next pass: Error: Select one verified agent in episode-903-mia-companion: no matching live binding/);
   assert.deepEqual([readHeld().state, readHeld().heldReason, readHeld().seat], ["pending", "Error: Select one verified agent in episode-903-mia-companion: no matching live binding", "episode-903-mia-companion"]);
 });
+
+// Take 261207130423: written is not heard. The pass marks a wake's takes heard when tide typed it, and leaves
+// them unheard when nothing was typed.
+test("a wake tide typed makes its takes heard and says Mia answers; a cancelled one is written again", async () => {
+  const panes = [seat("episode-903-mia-companion", join(ROOT, HELD))];
+  const heard = [];
+  const scheduled = [];
+  const options = { root: ROOT, panes, folders: new Set([HELD]), heard: (episode, wake, { beat = false } = {}) => { heard.push([wake.job, beat]); return "t"; },
+    compose: async () => ({ wake: { version: 1, state: "pending", file: wakeFile, takes: ["261207130423"], marks: [] } }),
+    schedule: () => { scheduled.push(1); return "job10"; } };
+  heldWake();
+  await wakeTick({ ...options, status: () => ({ status: "submitted", reason: "" }) });
+  assert.deepEqual(heard, [["job9", true]], "typed and not answered: heard, and the page says Mia answers");
+  heldWake();
+  heard.length = 0;
+  await wakeTick({ ...options, status: () => ({ status: "submitted", reason: "" }), answered: (folder, wake) => wake.job === "job9" });
+  assert.deepEqual(heard, [["job9", false]], "typed after the seat answered: heard, no answering beat");
+  heldWake();
+  heard.length = 0;
+  scheduled.length = 0;
+  const [rewritten] = await wakeTick({ ...options, status: () => ({ status: "cancelled", reason: "" }) });
+  assert.deepEqual([heard.length, scheduled.length, rewritten.handed], [0, 1, "job10"], "cancelled by hand, nothing typed: still unheard, handed again");
+});
+
+test("a job tide cannot be asked about keeps its wake waiting, never a second job", async () => {
+  heldWake();
+  const panes = [seat("episode-903-mia-companion", join(ROOT, HELD))];
+  const [record] = await wakeTick({ root: ROOT, panes, folders: new Set([HELD]), status: () => ({ status: "unreachable", reason: "ETIMEDOUT" }),
+    compose: async () => assert.fail("no wake composed while the job may still type"), heard: () => assert.fail("nothing typed") });
+  assert.deepEqual([record.waiting, record.status, readHeld().state], ["job9", "unreachable", "handed"]);
+});
+
+test("a listener re-armed while tide holds the wake cancels the job: the listener hears the take", async () => {
+  heldWake();
+  const panes = [seat("episode-903-mia-companion", join(ROOT, HELD))];
+  const cancelled = [];
+  const [record] = await wakeTick({ root: ROOT, panes, folders: new Set([HELD]), status: () => ({ status: "pending", reason: "busy" }),
+    listening: () => true, cancel: (job) => cancelled.push(job), heard: () => assert.fail("the listener marks what it hears"),
+    compose: async () => assert.fail("nothing is composed in the pass that cancels") });
+  assert.deepEqual([record.cancelled, cancelled, readHeld().state], ["job9", ["job9"], "closed:listener"]);
+});

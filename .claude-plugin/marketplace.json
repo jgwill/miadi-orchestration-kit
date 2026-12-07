@@ -15,7 +15,7 @@
       "name": "mia-episode-companion",
       "source": "./claude/mia-episode-companion",
       "description": "Mia, a development companion, in a Claude Code seat: wakes the session when a phone voice take lands in the episode, and answers through draft, a developmental-editor agent, revision, and a Jev check. The person's name comes from MIADI_MIA_COMPANION_PERSON_NAME.",
-      "version": "0.6.22"
+      "version": "0.6.23"
     },
     {
       "name": "miette-plan-insight",
@@ -33,7 +33,7 @@
       "name": "miadi-session-observability",
       "source": "./claude/miadi-session-observability",
       "description": "Session capture installed once per host: every Claude Code event under <root>/<session_id>/, every file a tool call writes copied to written/, every publication (Artifact, GitHub, commit, push, npm) listed with its prompt, and a binding line per session start, end and rename with its tmux pane, command line, name history, team and chronicle episode, every image attached to a prompt, and every /btw side question with the story of its fork. Carries the session-continuity skill (T1).",
-      "version": "0.1.61"
+      "version": "0.1.62"
     },
     {
       "name": "miadi-session-issue",
