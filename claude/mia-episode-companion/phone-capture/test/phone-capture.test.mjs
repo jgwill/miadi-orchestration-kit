@@ -396,7 +396,7 @@ test("the page is told whether a seat is listening on the episode", async () => 
     state({ state: "answering", takes: ["260929100901"], at: new Date(Date.now() - 6 * 60 * 1000).toISOString(), pid: 2147480000 });
     const answering = await (await fetch(`${b.url}/api/replies?episode=${EPISODE}`)).json();
     assert.equal(answering.listening, true, "a seat answering a take is in the room");
-    assert.deepEqual(answering.presence, { state: "answering", takes: ["260929100901"], marks: [] });
+    assert.deepEqual(answering.presence, { state: "answering", takes: ["260929100901"], marks: [], seat: null, start: null });
     state({ state: "answering", takes: ["260929100901"], at: new Date(Date.now() - 16 * 60 * 1000).toISOString() });
     assert.equal(listenerState(listeners, EPISODE).state, "away", "an answer that never came ends after fifteen minutes");
     state({ state: "answered", takes: ["260929100901"], at: new Date().toISOString() });
@@ -407,7 +407,7 @@ test("the page is told whether a seat is listening on the episode", async () => 
     // A seat woken by marks on the drawings says which, so a page can say "Mia is answering your mark".
     state({ state: "answering", takes: [], marks: ["m-0mvg4iw5pd4sg", "not a mark", 7, "m-2"], at: new Date().toISOString() });
     const marking = await (await fetch(`${b.url}/api/thread?episode=${EPISODE}`)).json();
-    assert.deepEqual(marking.presence, { state: "answering", takes: [], marks: ["m-0mvg4iw5pd4sg", "m-2"] });
+    assert.deepEqual(marking.presence, { state: "answering", takes: [], marks: ["m-0mvg4iw5pd4sg", "m-2"], seat: null, start: null });
     state({ state: "answered", takes: [], marks: ["m-2"], at: new Date().toISOString() });
     assert.deepEqual(listenerState(listeners, EPISODE), { state: "answered", takes: [], marks: ["m-2"] });
     state({ state: "answered", takes: [], marks: ["m-2"], at: new Date(Date.now() - 3 * 60 * 1000).toISOString() });
@@ -972,5 +972,48 @@ test("the phone page's address for an episode is the tailnet one, and no address
   } finally {
     tailnet.close();
     loopback.close();
+  }
+});
+
+test("the box on the phone starts Mia's seat when the transcript is ready, and a take can start one later", async () => {
+  const bin = mkdtempSync(join(tmpdir(), "phone-capture-tide-"));
+  const calls = join(bin, "calls");
+  writeFileSync(join(bin, "tide"), `#!/bin/sh
+echo "$@" >> "${calls}"
+case "$1 $2" in
+  "agents list") exit 0 ;;
+  "companion open") echo '{"session": "episode-901-mia-companion", "state": "create"}' ;;
+esac
+`, { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}:${path}`;
+  const state = mkdtempSync(join(tmpdir(), "phone-capture-state-"));
+  const stateBefore = process.env.MIADI_MIA_COMPANION_STATE_DIR;
+  process.env.MIADI_MIA_COMPANION_STATE_DIR = state;
+  const b = await bridge({ transcriber: stubTranscriber });
+  try {
+    const plain = await (await fetch(`${b.url}/api/takes?episode=${EPISODE}`, { method: "POST", headers: { "content-type": "audio/mp4" }, body: Buffer.from("a take") })).json();
+    assert.equal(plain.companion, undefined, "an unchecked box starts nothing");
+    const asked = await (await fetch(`${b.url}/api/takes?episode=${EPISODE}&start=1`, { method: "POST", headers: { "content-type": "audio/mp4" }, body: Buffer.from("a second take") })).json();
+    assert.equal(asked.success, true, JSON.stringify(asked));
+    assert.equal(asked.companion.state, "starting");
+    assert.deepEqual(asked.companion.takes, [asked.take]);
+    let presence;
+    for (let i = 0; i < 50; i += 1) {
+      presence = (await (await fetch(`${b.url}/api/thread?episode=${EPISODE}`)).json()).presence;
+      if (presence.start?.state !== "starting") break;
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    assert.deepEqual([presence.start.state, presence.start.session], ["started", "episode-901-mia-companion"]);
+    assert.match(readFileSync(calls, "utf8"), /companion open --episode \S+episode-901-phone-fixture --run --format json/);
+    // The first take, kept with "Start companion": the seat now runs, so it is used, not a second one.
+    const later = await fetch(`${b.url}/api/companion/start`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ episode: EPISODE }) });
+    assert.equal(later.status, 400);
+    const held = JSON.parse(readFileSync(join(state, `${EPISODE}.json`), "utf8"));
+    assert.ok(!held.baseline.some((key) => key.startsWith(asked.take)), "the take is kept unheard for the seat");
+  } finally {
+    b.close();
+    process.env.PATH = path;
+    if (stateBefore === undefined) delete process.env.MIADI_MIA_COMPANION_STATE_DIR; else process.env.MIADI_MIA_COMPANION_STATE_DIR = stateBefore;
   }
 });

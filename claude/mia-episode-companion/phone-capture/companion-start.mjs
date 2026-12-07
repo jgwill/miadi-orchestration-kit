@@ -1,0 +1,70 @@
+// Mia's seat started for a take recorded where none runs (jgwill/miadi-orchestration-kit#193, phase 3):
+// the box "Start my companion seat when I finish my recording", or "Start companion" on a waiting take.
+// One companion, one reply. The take is kept unheard (holdForSeat), so whichever hears first, the new
+// seat's listener or the companion wake, answers it once. A seat that appeared meanwhile is used, not a
+// second one started.
+import { execFile } from "node:child_process";
+import { join } from "node:path";
+
+import { companionSeats } from "../scripts/companion-wake.mjs";
+import { findEpisode, holdForSeat, tidePanes } from "../scripts/mia-listen.mjs";
+
+const starts = new Map(); // episode folder -> { state: starting|started|used|failed, takes, at, session, detail }
+
+export function startState(folder) {
+  const record = starts.get(folder);
+  return record ? { state: record.state, takes: record.takes, at: record.at, session: record.session || "", detail: record.detail || "" } : null;
+}
+
+// `tide companion open --run` waits for the seat's prompt, then primes it to listen on the episode.
+// The service has no terminal, so it says so as the :3335 app does (@miadi/tide openCompanion):
+// TIDE_ALLOW_NON_INTERACTIVE_RUN=1 on this one call, after the person ticked the box or pressed Start.
+export function openSeat(episodeRoot, { tide = "tide", timeoutMs = 240_000 } = {}) {
+  return new Promise((resolve) => {
+    execFile(tide, ["companion", "open", "--episode", episodeRoot, "--run", "--format", "json"],
+      { encoding: "utf8", timeout: timeoutMs, maxBuffer: 4 << 20, env: { ...process.env, TIDE_ALLOW_NON_INTERACTIVE_RUN: "1" } },
+      (error, stdout, stderr) => {
+        if (error) {
+          const said = `${stdout || ""}\n${stderr || ""}`.split("\n").map((line) => line.trim()).filter(Boolean);
+          resolve({ ok: false, detail: (said.slice(-2).join(" ") || String(error.message).split("\n")[0]).slice(0, 300) });
+          return;
+        }
+        let plan = null;
+        try { plan = JSON.parse(stdout); } catch { /* text answer: the session name is not read */ }
+        resolve({ ok: true, session: String(plan?.session ?? plan?.name ?? "") });
+      });
+  });
+}
+
+export async function startCompanion({ root, folder, takes = [], panes, open = openSeat, hold = holdForSeat, now = () => new Date() }) {
+  const episode = findEpisode(join(root, folder));
+  if (!episode) return { state: "failed", takes, detail: "no such episode" };
+  hold(episode, takes);
+  const record = starts.get(folder);
+  if (record?.state === "starting") {
+    record.takes = [...new Set([...record.takes, ...takes])];
+    return startState(folder);
+  }
+  const listed = panes ?? tidePanes();
+  const seats = companionSeats(Array.isArray(listed) ? listed : [], root, new Set([folder])).get(folder) ?? [];
+  if (seats.length) {
+    starts.set(folder, { state: "used", takes, at: now().toISOString(), session: seats[0].session });
+    return startState(folder);
+  }
+  const started = { state: "starting", takes, at: now().toISOString() };
+  starts.set(folder, started);
+  started.done = Promise.resolve(open(episode.root)).then((result) => {
+    Object.assign(started, result?.ok ? { state: "started", session: result.session || "" } : { state: "failed", detail: result?.detail || "tide companion open failed" });
+    return startState(folder);
+  });
+  return startState(folder);
+}
+
+// For tests: the promise of a start still running.
+export function startDone(folder) {
+  return starts.get(folder)?.done ?? Promise.resolve(startState(folder));
+}
+
+export function forgetStarts() {
+  starts.clear();
+}
