@@ -1051,8 +1051,11 @@ test("a wake tide holds is not an answer: the page says the seat has not read it
     const after = await (await fetch(`${b.url}/api/thread?episode=${EPISODE}`)).json();
     assert.notEqual(after.presence.state, "waking");
 
-    // Written and never handed (no live binding): the reply closes it, with nothing to cancel.
-    wake({ state: "pending", job: null, takes: ["261207130423"] });
+    // Written and never handed (no live binding): the page says so, not that she is answering.
+    wake({ state: "pending", job: null, takes: ["261207130423"], heldReason: "Error: Select one verified agent in episode-901-mia-companion: no matching live binding" });
+    const unbound = await (await fetch(`${b.url}/api/thread?episode=${EPISODE}`)).json();
+    assert.deepEqual([unbound.presence.state, unbound.presence.takes, unbound.presence.session, unbound.presence.why], ["waking", ["261207130423"], "episode-901-mia-companion", "unbound"]);
+    // The reply closes it, with nothing to cancel.
     await fetch(`${b.url}/api/replies`, { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ episode: EPISODE, take: "261207130423", text: "🧠: Heard, before the wake was handed." }) });
     assert.equal(JSON.parse(readFileSync(wakeFile, "utf8")).state, "closed:answered");

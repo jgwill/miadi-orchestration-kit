@@ -217,11 +217,13 @@ export async function wakeTick({
     }
     try {
       const job = schedule(seat, wakePrompt(wake, episode), { at: at() });
-      writeWake(episode, { ...wake, state: "handed", job, seat: seat.session, pane: seat.pane, sessionId: seat.sessionId, handedAt: at().toISOString() });
+      writeWake(episode, { ...wake, state: "handed", job, seat: seat.session, pane: seat.pane, sessionId: seat.sessionId, handedAt: at().toISOString(), heldReason: undefined, heldAt: undefined });
       results.push({ folder, seat: seat.session, handed: job, takes: wake.takes, marks: wake.marks, again: Boolean(again) });
     } catch (error) {
       // tide's own words, not the command line: its --at changes every pass, and the journal logs a hold once.
       const said = String(error?.stderr || "").trim().split("\n").filter(Boolean).pop() || String(error?.message || error).split("\n")[0];
+      // The page says why the take is not with the seat yet.
+      if (wake.heldReason !== said) writeWake(episode, { ...wake, heldReason: said, heldAt: at().toISOString(), seat: seat.session });
       results.push({ folder, seat: seat.session, held: `not handed, kept for the next pass: ${said}` });
     }
   }

@@ -249,4 +249,5 @@ test("a refused hand-off is logged with tide's own words, once", async () => {
   record(await wakeTick(options));
   assert.equal(lines.length, 1);
   assert.match(lines[0], /not handed, kept for the next pass: Error: Select one verified agent in episode-903-mia-companion: no matching live binding/);
+  assert.deepEqual([readHeld().state, readHeld().heldReason, readHeld().seat], ["pending", "Error: Select one verified agent in episode-903-mia-companion: no matching live binding", "episode-903-mia-companion"]);
 });
