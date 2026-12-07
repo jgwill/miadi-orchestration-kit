@@ -14,7 +14,7 @@
 import { execFile, execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
-  appendFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync,
+  appendFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync,
 } from "node:fs";
 import { copyFile, rm } from "node:fs/promises";
 import { promisify } from "node:util";
@@ -23,7 +23,7 @@ import { homedir, hostname, tmpdir, userInfo } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startCompanion, startState } from "./companion-start.mjs";
-import { companionSeen, seatSeen } from "../scripts/companion-wake.mjs";
+import { companionSeen, seatSeen, wakeAnswered } from "../scripts/companion-wake.mjs";
 import {
   CaptureService,
   ConcatSegmentJoiner,
@@ -726,6 +726,7 @@ export function createApp({
   locate = () => null, log = () => {}, partStaleMs = PART_STALE_MS, recoverEveryMs = RECOVER_EVERY_MS, decisionsLedger = "",
   readGateLedger = "", nextActLedger = "",
   links = {},
+  cancelWake = (job) => execFileAsync("tide", ["schedule", "cancel", job], { timeout: 20_000 }),
 }) {
   const linkBases = { loom: linkBase(links.loom), room: linkBase(links.room) };
   const serial = serializer();
@@ -736,7 +737,70 @@ export function createApp({
   // pass saw a Mia seat in the episode (it wakes it on a take), and a seat started from this page
   // (jgwill/miadi-orchestration-kit#193, phase 3).
   function presenceOf(episode) {
-    return { ...listenerState(listenerDir, episode), seat: seatSeen(episode), companion: companionSeen(episode), start: startState(episode) };
+    return { ...(wakingState(episode) ?? listenerState(listenerDir, episode)), seat: seatSeen(episode), companion: companionSeen(episode), start: startState(episode) };
+  }
+
+  // The wake the capture service handed for this episode (scripts/companion-wake.mjs writes it).
+  function wakeFile(episode) {
+    return join(listenerDir, `${episode}.wake.json`);
+  }
+
+  function wakeOf(episode) {
+    try {
+      const wake = JSON.parse(readFileSync(wakeFile(episode), "utf8"));
+      return wake && typeof wake === "object" ? wake : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // Handed to tide and not yet typed: the seat has not read it, so Mia is not answering yet. The page
+  // says it waits and why, until the job is typed (Episode 587, take 261207124555: held "composing" while
+  // the page said she was answering).
+  function wakingState(episode) {
+    const wake = wakeOf(episode);
+    const handed = wake?.state === "handed" && wake.job && (!wake.jobStatus || ["pending", "dispatching"].includes(wake.jobStatus));
+    // Written and not handed yet: tide refused it (no live binding for the seat), or the next pass hands it.
+    const written = wake?.state === "pending" && seatSeen(episode) !== false;
+    if (!handed && !written) return null;
+    const refused = typeof wake.heldReason === "string" ? wake.heldReason : "";
+    const clean = (list, test) => (Array.isArray(list) ? list.filter((item) => typeof item === "string" && test(item)) : []);
+    return {
+      state: "waking", takes: clean(wake.takes, (take) => /^\d{12}$/.test(take)), marks: clean(wake.marks, (id) => MARK_ID.test(id)).slice(0, 40),
+      session: typeof wake.seat === "string" ? wake.seat : (companionSeen(episode)?.session || ""),
+      why: handed ? (typeof wake.jobReason === "string" ? wake.jobReason : "") : (/no matching live binding/.test(refused) ? "unbound" : refused),
+    };
+  }
+
+  function answeredWake(episode, wake) {
+    return wakeAnswered(wake, readReplies(repliesDir, episode));
+  }
+
+  // A reply posted for every take the handed wake carries: the seat answered in its own turn, so the
+  // wake tide still holds would be a second reply. Withdrawn before the seat is free to receive it.
+  async function settleWake(episode) {
+    const wake = wakeOf(episode);
+    if (!["handed", "pending"].includes(wake?.state) || !answeredWake(episode, wake)) return;
+    if (wake.state === "pending" || !wake.job) {
+      // Written and never handed: nothing to cancel, it is only closed.
+      const tmp = `${wakeFile(episode)}.${process.pid}.tmp`;
+      writeFileSync(tmp, `${JSON.stringify({ ...wake, state: "closed:answered", closedAt: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
+      renameSync(tmp, wakeFile(episode));
+      log(`[companion-wake] {"folder":${JSON.stringify(episode)},"closed":"answered before it was handed"}`);
+      return;
+    }
+    try {
+      await cancelWake(wake.job);
+      const now = wakeOf(episode);
+      if (now?.job === wake.job) {
+        const tmp = `${wakeFile(episode)}.${process.pid}.tmp`;
+        writeFileSync(tmp, `${JSON.stringify({ ...now, state: "closed:answered", closedAt: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
+        renameSync(tmp, wakeFile(episode));
+      }
+      log(`[companion-wake] {"folder":${JSON.stringify(episode)},"cancelled":${JSON.stringify(wake.job)},"why":"answered in the seat's own turn before tide typed the wake"}`);
+    } catch (error) {
+      log(`[companion-wake] {"folder":${JSON.stringify(episode)},"held":"answered, but job ${wake.job} could not be cancelled: ${String(error?.stderr || error?.message || error).trim().split("\n")[0].replace(/"/g, "'")}"}`);
+    }
   }
 
   // The person's word on the phone: start Mia's seat for these takes, or use the one that appeared.
@@ -854,6 +918,7 @@ export function createApp({
     if (nextAct) reply.next_act = nextAct;
     mkdirSync(repliesDir, { recursive: true });
     appendFileSync(join(repliesDir, `${reply.episode}.jsonl`), `${JSON.stringify(reply)}\n`, { mode: 0o600 });
+    if (reply.take || reply.mark) await settleWake(reply.episode);
     // Told to the seat that posts: while the person records, the reply shows on his page and
     // waits in silence until he has sent his take.
     const recording = recorderState(reply.episode).recording ? { recording: true } : {};
@@ -1334,6 +1399,7 @@ export function createApp({
     }
   };
   handle.recoverParts = recoverParts;
+  handle.answeredWake = answeredWake;
   return handle;
 }
 
@@ -1422,7 +1488,7 @@ async function main() {
   // schedule queue (scripts/companion-wake.mjs, jgwill/miadi-orchestration-kit#193). MIADI_COMPANION_WAKE=0 turns it off.
   if (process.env.MIADI_COMPANION_WAKE !== "0") {
     import("../scripts/companion-wake.mjs")
-      .then(({ startWakeLoop }) => startWakeLoop({ root: chronicleRoot, starting: (folder) => startState(folder)?.state === "starting", log: (line) => console.log(`[phone-capture] ${line}`) }))
+      .then(({ startWakeLoop }) => startWakeLoop({ root: chronicleRoot, starting: (folder) => startState(folder)?.state === "starting", answered: handle.answeredWake, log: (line) => console.log(`[phone-capture] ${line}`) }))
       .catch((error) => console.error(`[phone-capture] companion wake not started: ${error.message}`));
   }
 }

@@ -248,8 +248,10 @@ a take on the phone page for the companion of episode N. No listener ran on the 
 service woke this seat" naming a file that holds the listener's wake. That prompt is the listener's wake:
 read the file whole and give the take the ordinary turn, re-arm included. The takes it carries are
 already marked heard. Where several Mia seats run in the episode, the wake goes to the one whose tmux
-session is named `*-mia-companion`, and to none when there is not exactly one
-(jgwill/miadi-orchestration-kit#193).
+session is named `*-mia-companion`, and to none when there is not exactly one. tide holds the wake while
+the person has text in the seat's input box or the seat is busy. If you answer the take in your own turn
+meanwhile, reply with its take id (`mia-listen.mjs reply <take>`): the service then withdraws the held
+wake, so it is not typed after your answer (jgwill/miadi-orchestration-kit#193).
 
 A take asking for work gets the smallest reversible act that the thread already
 authorized. Exploring an idea does not authorize acting on it. Consent to one act does not

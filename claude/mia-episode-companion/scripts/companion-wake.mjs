@@ -59,12 +59,28 @@ export function companionSeats(panes, root, folders) {
   return seats;
 }
 
+// A job's status and, while tide holds it, why ("composing": text waits unsent in the seat's input box;
+// "busy": the seat is in a turn).
 export function jobStatus(job, { tide = "tide" } = {}) {
   try {
-    return str(JSON.parse(execFileSync(tide, ["schedule", "show", job], { encoding: "utf8", timeout: 20_000, stdio: ["ignore", "pipe", "pipe"] })).status);
+    const shown = JSON.parse(execFileSync(tide, ["schedule", "show", job], { encoding: "utf8", timeout: 20_000, stdio: ["ignore", "pipe", "pipe"] }));
+    return { status: str(shown.status), reason: str(shown.reason) };
   } catch {
-    return "unknown";
+    return { status: "unknown", reason: "" };
   }
+}
+
+// Withdraw a wake tide has not typed. tide refuses a job it is typing or has typed.
+export function cancelJob(job, { tide = "tide" } = {}) {
+  execFileSync(tide, ["schedule", "cancel", job], { encoding: "utf8", timeout: 20_000, stdio: ["ignore", "pipe", "pipe"] });
+}
+
+// Every take and mark a wake carries has a reply on the phone page.
+export function wakeAnswered(wake, replies) {
+  const takes = new Set(replies.map((reply) => reply?.take).filter(Boolean));
+  const marks = new Set(replies.map((reply) => reply?.mark?.id).filter(Boolean));
+  const wanted = [...(wake?.takes ?? []).map((take) => takes.has(take)), ...(wake?.marks ?? []).map((mark) => marks.has(mark))];
+  return wanted.length > 0 && wanted.every(Boolean);
 }
 
 // The one line typed to the seat. The wake itself stays in its file and the seat reads it, as it reads a
@@ -136,7 +152,7 @@ export function companionSeen(folder, now = Date.now()) {
 // One pass. Returns one record per companion episode with a live seat: what was done, or why nothing.
 export async function wakeTick({
   root = process.env.MIADI_CHRONICLE_ROOT, panes, folders, schedule = scheduleWake, status = jobStatus,
-  compose = composeWake, at = () => new Date(), starting = () => false,
+  compose = composeWake, at = () => new Date(), starting = () => false, answered = () => false, cancel = cancelJob,
 } = {}) {
   if (!root) return [{ skipped: "no MIADI_CHRONICLE_ROOT" }];
   const listed = panes ?? tidePanes();
@@ -164,9 +180,25 @@ export async function wakeTick({
     if (!episode) continue;
     const handed = readWake(episode);
     if (handed?.state === "handed" && handed.job) {
-      const now = status(handed.job);
+      const got = status(handed.job);
+      const { status: now, reason = "" } = typeof got === "string" ? { status: got } : got;
       if (OPEN_JOB.has(now)) {
-        results.push({ folder, seat: seat.session, waiting: handed.job, status: now });
+        // The seat answered the take in its own turn while tide held the wake: typed now, it would be a
+        // second reply (Episode 587, take 261207124555, job dfebdbf4 cancelled by hand at 12:51).
+        if (answered(folder, handed)) {
+          try {
+            cancel(handed.job);
+            writeWake(episode, { ...handed, state: "closed:answered", closedAt: at().toISOString() });
+            results.push({ folder, seat: seat.session, cancelled: handed.job, why: "the seat answered it in its own turn before tide typed the wake" });
+          } catch (error) {
+            results.push({ folder, seat: seat.session, held: `answered, but job ${handed.job} could not be cancelled: ${String(error?.message || error).split("\n")[0]}` });
+          }
+          continue;
+        }
+        if (handed.jobStatus !== now || (handed.jobReason ?? "") !== reason) {
+          writeWake(episode, { ...handed, jobStatus: now, jobReason: reason, checkedAt: at().toISOString() });
+        }
+        results.push({ folder, seat: seat.session, waiting: handed.job, status: now, ...(reason ? { reason } : {}) });
         continue;
       }
       writeWake(episode, { ...handed, state: ["received", "submitted"].includes(now) ? now : `closed:${now}`, closedAt: at().toISOString() });
@@ -176,12 +208,23 @@ export async function wakeTick({
       results.push({ folder, seat: seat.session, nothing: reason });
       continue;
     }
+    // A wake written and not yet handed (tide had no live binding for the seat, say) whose takes the seat
+    // answered meanwhile is closed, never handed.
+    if (answered(folder, wake)) {
+      writeWake(episode, { ...wake, state: "closed:answered", closedAt: at().toISOString() });
+      results.push({ folder, seat: seat.session, nothing: "answered before it was handed: the wake is closed" });
+      continue;
+    }
     try {
       const job = schedule(seat, wakePrompt(wake, episode), { at: at() });
-      writeWake(episode, { ...wake, state: "handed", job, seat: seat.session, pane: seat.pane, sessionId: seat.sessionId, handedAt: at().toISOString() });
+      writeWake(episode, { ...wake, state: "handed", job, seat: seat.session, pane: seat.pane, sessionId: seat.sessionId, handedAt: at().toISOString(), heldReason: undefined, heldAt: undefined });
       results.push({ folder, seat: seat.session, handed: job, takes: wake.takes, marks: wake.marks, again: Boolean(again) });
     } catch (error) {
-      results.push({ folder, seat: seat.session, held: `not handed, kept for the next pass: ${String(error?.message || error).split("\n")[0]}` });
+      // tide's own words, not the command line: its --at changes every pass, and the journal logs a hold once.
+      const said = String(error?.stderr || "").trim().split("\n").filter(Boolean).pop() || String(error?.message || error).split("\n")[0];
+      // The page says why the take is not with the seat yet.
+      if (wake.heldReason !== said) writeWake(episode, { ...wake, heldReason: said, heldAt: at().toISOString(), seat: seat.session });
+      results.push({ folder, seat: seat.session, held: `not handed, kept for the next pass: ${said}` });
     }
   }
   return results;
@@ -202,7 +245,7 @@ export function wakeLogger(log) {
         said.set(key, why);
         continue;
       }
-      if (record.handed || said.has(key)) log(`[companion-wake] ${JSON.stringify(record)}`);
+      if (record.handed || record.cancelled || said.has(key)) log(`[companion-wake] ${JSON.stringify(record)}`);
       said.delete(key);
     }
     for (const key of [...said.keys()]) {

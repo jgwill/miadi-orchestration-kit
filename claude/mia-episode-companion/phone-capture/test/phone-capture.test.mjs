@@ -16,7 +16,7 @@ process.env.STATELOOM_BRIDGE_URL = "http://127.0.0.1:9";
 delete process.env.SMCRAFT_BRIDGE_URL;
 const EPISODE = "2026-09-20-episode-901-phone-fixture";
 
-async function bridge({ transcriber, voice = null, language = "fr", locate, links, publicBaseUrl = "https://gaia.example:8443" } = {}) {
+async function bridge({ transcriber, voice = null, language = "fr", locate, links, publicBaseUrl = "https://gaia.example:8443", cancelWake } = {}) {
   const base = mkdtempSync(join(tmpdir(), "phone-capture-"));
   const chronicleRoot = join(base, "chronicle");
   mkdirSync(join(chronicleRoot, EPISODE), { recursive: true });
@@ -35,7 +35,7 @@ async function bridge({ transcriber, voice = null, language = "fr", locate, link
   });
   const logged = [];
   const readGateLedger = join(base, "decisions", "read-gate.jsonl");
-  const app = createApp({ service, chronicleRoot, uploadsDir: join(base, "uploads"), repliesDir: join(base, "replies"), listenerDir: join(base, "listeners"), voice, defaultEpisode: EPISODE, locate, recoverEveryMs: 0, log: (line) => logged.push(line), decisionsLedger: join(base, "decisions", "mia-return.jsonl"), readGateLedger, nextActLedger: join(base, "decisions", "companion-next-act.jsonl"), links });
+  const app = createApp({ service, chronicleRoot, uploadsDir: join(base, "uploads"), repliesDir: join(base, "replies"), listenerDir: join(base, "listeners"), voice, defaultEpisode: EPISODE, locate, recoverEveryMs: 0, log: (line) => logged.push(line), decisionsLedger: join(base, "decisions", "mia-return.jsonl"), readGateLedger, nextActLedger: join(base, "decisions", "companion-next-act.jsonl"), links, ...(cancelWake ? { cancelWake } : {}) });
   const server = createServer(app);
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   const url = `http://127.0.0.1:${server.address().port}`;
@@ -1030,4 +1030,51 @@ test("withWalk adds the reply's walk to a card that opens the drawing its walk s
   assert.deepEqual(withWalk([file], "r-1", steps), [file]);
   const walked = { ...card, href: card.href + "&walk=r-0" };
   assert.deepEqual(withWalk([walked], "r-1", steps), [walked], "a card that names its walk keeps it");
+});
+
+test("a wake tide holds is not an answer: the page says the seat has not read it and why, until it is typed (Episode 587, take 261207124555)", async () => {
+  const cancelled = [];
+  const b = await bridge({ transcriber: stubTranscriber, cancelWake: async (job) => { cancelled.push(job); } });
+  try {
+    const listeners = join(b.base, "listeners");
+    mkdirSync(listeners, { recursive: true });
+    const wakeFile = join(listeners, `${EPISODE}.wake.json`);
+    const wake = (fields) => writeFileSync(wakeFile, JSON.stringify({ version: 1, file: "/s/w.txt", takes: ["261207124555"], marks: [], seat: "episode-901-mia-companion", job: "dfebdbf4ff824e479bda7a990370cf16", ...fields }));
+    // The wake's compose writes the answering beat at once; the seat has not read anything yet.
+    writeFileSync(join(listeners, `${EPISODE}.listening.json`), JSON.stringify({ state: "answering", takes: ["261207124555"], at: new Date().toISOString() }));
+    wake({ state: "handed", jobStatus: "pending", jobReason: "composing" });
+    const held = await (await fetch(`${b.url}/api/thread?episode=${EPISODE}`)).json();
+    const { start: _start, ...waking } = held.presence; // a seat started by an earlier test stays in this process
+    assert.deepEqual(waking, { state: "waking", takes: ["261207124555"], marks: [], session: "episode-901-mia-companion", why: "composing", seat: null, companion: null });
+    wake({ state: "submitted", jobStatus: "pending" });
+    const typed = await (await fetch(`${b.url}/api/thread?episode=${EPISODE}`)).json();
+    assert.equal(typed.presence.state, "answering", "typed to the seat: now she is answering");
+
+    // Answered in the seat's own turn while tide still holds the wake: the job is withdrawn.
+    wake({ state: "handed", jobStatus: "pending", jobReason: "busy" });
+    const other = await (await fetch(`${b.url}/api/replies`, { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ episode: EPISODE, take: "261207000000", text: "🧠: Another take." }) })).json();
+    assert.equal(other.success, true);
+    assert.deepEqual(cancelled, [], "a reply to another take leaves the wake");
+    const posted = await (await fetch(`${b.url}/api/replies`, { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ episode: EPISODE, take: "261207124555", text: "🧠: Heard, in my own turn." }) })).json();
+    assert.equal(posted.success, true);
+    assert.deepEqual(cancelled, ["dfebdbf4ff824e479bda7a990370cf16"]);
+    assert.equal(JSON.parse(readFileSync(wakeFile, "utf8")).state, "closed:answered");
+    assert.ok(b.logged.some((line) => /"cancelled":"dfebdbf4ff824e479bda7a990370cf16"/.test(line)));
+    const after = await (await fetch(`${b.url}/api/thread?episode=${EPISODE}`)).json();
+    assert.notEqual(after.presence.state, "waking");
+
+    // Written and never handed (no live binding): the page says so, not that she is answering.
+    wake({ state: "pending", job: null, takes: ["261207130423"], heldReason: "Error: Select one verified agent in episode-901-mia-companion: no matching live binding" });
+    const unbound = await (await fetch(`${b.url}/api/thread?episode=${EPISODE}`)).json();
+    assert.deepEqual([unbound.presence.state, unbound.presence.takes, unbound.presence.session, unbound.presence.why], ["waking", ["261207130423"], "episode-901-mia-companion", "unbound"]);
+    // The reply closes it, with nothing to cancel.
+    await fetch(`${b.url}/api/replies`, { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ episode: EPISODE, take: "261207130423", text: "🧠: Heard, before the wake was handed." }) });
+    assert.equal(JSON.parse(readFileSync(wakeFile, "utf8")).state, "closed:answered");
+    assert.equal(cancelled.length, 1, "no job to cancel");
+  } finally {
+    b.close();
+  }
 });

@@ -631,6 +631,16 @@
     return start;
   }
 
+  // Why tide holds a wake it was handed: what the seat is doing (tide's pane guard).
+  function heldBecause(why) {
+    return {
+      composing: "text is waiting unsent in the seat's input box",
+      busy: "the seat is in another turn",
+      "no pane": "the seat's pane is gone",
+      unbound: "tide sees no live session bound to the seat's pane, so it cannot hand the take over",
+    }[why] || why || "";
+  }
+
   function showListening(seen) {
     presence = seen || null;
     showAsk();
@@ -643,6 +653,12 @@
       answering: "Mia is answering" + (takes ? " take " + takes : "") + ".",
       answered: "Mia has answered. The session is getting ready to listen again.",
     }[seen.state] || "No session is listening on this episode. A take you record waits here until one starts.";
+    if (seen.state === "waking") {
+      var held = heldBecause(seen.why);
+      listening.textContent = "Mia's companion seat" + (seen.session ? " (" + seen.session + ")" : "") + " has not read "
+        + (takes ? "take " + takes : "your take") + " yet. It is typed to her when the seat is free"
+        + (held ? ": now " + held : "") + ".";
+    }
     if (seen.state === "away" && seen.start && seen.start.state === "starting") {
       listening.textContent = "Mia's seat is starting in this episode. She hears your take when it is ready.";
     } else if (companionWakes(seen)) {
@@ -654,6 +670,7 @@
   function waitingLabel(take) {
     var state = presence ? presence.state : "";
     if (state === "away" && companionWakes(presence)) return "Waking the companion seat… ";
+    if (state === "waking") return "Waiting for the companion seat to be free… ";
     if (state === "away") return "Waiting for a session to hear it… ";
     if (state === "answering" && (presence.takes || []).indexOf(take) !== -1) return "Mia is answering… ";
     return "Waiting for Mia… ";
@@ -1407,6 +1424,7 @@
           listening: " The session listening there will hear it.",
           answering: " Mia is answering an earlier take. She hears this one next.",
           answered: " The session there hears it as soon as it listens again.",
+          waking: " An earlier take waits for the companion seat to be free. This one reaches her after it.",
         }[seen.state] || (companionWakes(seen)
           ? " The episode's companion seat is woken for it, and her reply appears on this page."
           : " No session is listening yet. It waits here, and her reply appears on this page when a session answers it.")));
