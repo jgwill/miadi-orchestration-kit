@@ -635,3 +635,26 @@ test("where a seat runs or someone listens, the box is hidden and a take carries
   await settle(150);
   assert.doesNotMatch(h.calls.find((c) => c.url.startsWith("api/takes?")).url, /start=1/);
 });
+
+test("where the episode's companion seat runs with no listener, the page says a take wakes it and drops Ask Mia to listen", async () => {
+  const h = harness({
+    presence: () => ({ state: "away", seat: true, companion: { session: "episode-901-mia-companion", wakes: true }, start: null }),
+    takeAnswer: { success: true, take: "261207120501", english: "Heard.", listening: false,
+      presence: { state: "away", seat: true, companion: { session: "episode-901-mia-companion", wakes: true } } },
+  });
+  await settle(60);
+  assert.match(h.elements.listening.textContent, /companion seat \(episode-901-mia-companion\) is here with no listener running\. A take you record wakes it/);
+  assert.equal(h.elements.ask.hidden, true, "no Ask Mia to listen in the room");
+  assert.equal(h.elements.startSeatRow.hidden, true, "a seat runs, so nothing is started");
+  h.tap();
+  await settle(60);
+  h.tap();
+  await settle(150);
+  assert.match(h.elements.resultHead.appended.map((c) => c.text || c.textContent).join(" "), /companion seat is woken for it/);
+});
+
+test("Mia seats that leave no companion to wake keep the page's away notice and its Ask link", async () => {
+  const h = harness({ presence: () => ({ state: "away", seat: true, companion: { session: "", wakes: false, why: "2 Mia seats …" }, start: null }) });
+  await settle(60);
+  assert.match(h.elements.listening.textContent, /No session is listening on this episode/);
+});
