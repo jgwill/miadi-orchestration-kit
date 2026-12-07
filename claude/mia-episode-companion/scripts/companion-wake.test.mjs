@@ -226,3 +226,27 @@ test("a wake is answered when every take and mark it carries has a reply", () =>
   assert.equal(wakeAnswered({ takes: [], marks: [] }, [{ take: "1" }]), false, "an empty wake is not answered");
   assert.equal(wakeAnswered(wake, [{ take: null, text: "a typed message" }]), false);
 });
+
+test("a wake written but never handed is closed when the seat answers its takes meanwhile", async () => {
+  heldWake({ state: "pending", job: undefined });
+  const panes = [seat("episode-903-mia-companion", join(ROOT, HELD))];
+  const [record] = await wakeTick({ root: ROOT, panes, folders: new Set([HELD]),
+    compose: async () => ({ wake: readHeld(), again: true }), answered: () => true,
+    schedule: () => assert.fail("an answered wake is never handed") });
+  assert.match(record.nothing, /answered before it was handed/);
+  assert.equal(readHeld().state, "closed:answered");
+});
+
+test("a refused hand-off is logged with tide's own words, once", async () => {
+  heldWake({ state: "pending", job: undefined });
+  const panes = [seat("episode-903-mia-companion", join(ROOT, HELD))];
+  const refuse = () => { const error = new Error("Command failed: tide schedule add --at " + Date.now()); error.stderr = "Error: Select one verified agent in episode-903-mia-companion: no matching live binding\n"; throw error; };
+  const options = { root: ROOT, panes, folders: new Set([HELD]), compose: async () => ({ wake: readHeld(), again: true }), schedule: refuse };
+  const lines = [];
+  const record = wakeLogger((line) => lines.push(line));
+  record(await wakeTick(options));
+  await new Promise((done) => setTimeout(done, 5));
+  record(await wakeTick(options));
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /not handed, kept for the next pass: Error: Select one verified agent in episode-903-mia-companion: no matching live binding/);
+});

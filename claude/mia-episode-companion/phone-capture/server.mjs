@@ -753,7 +753,15 @@ export function createApp({
   // wake tide still holds would be a second reply. Withdrawn before the seat is free to receive it.
   async function settleWake(episode) {
     const wake = wakeOf(episode);
-    if (wake?.state !== "handed" || !wake.job || !answeredWake(episode, wake)) return;
+    if (!["handed", "pending"].includes(wake?.state) || !answeredWake(episode, wake)) return;
+    if (wake.state === "pending" || !wake.job) {
+      // Written and never handed: nothing to cancel, it is only closed.
+      const tmp = `${wakeFile(episode)}.${process.pid}.tmp`;
+      writeFileSync(tmp, `${JSON.stringify({ ...wake, state: "closed:answered", closedAt: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
+      renameSync(tmp, wakeFile(episode));
+      log(`[companion-wake] {"folder":${JSON.stringify(episode)},"closed":"answered before it was handed"}`);
+      return;
+    }
     try {
       await cancelWake(wake.job);
       const now = wakeOf(episode);
