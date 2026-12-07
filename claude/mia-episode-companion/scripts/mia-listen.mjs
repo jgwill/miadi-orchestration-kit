@@ -1334,7 +1334,9 @@ async function readStdin() {
 // 2026-10-12: "when you relate to something very important they would be joined on the
 // actual reply"). A file of a public episode that its room shows opens on the public Miadi domain,
 // so it can be shared (jgwill/miadi-orchestration-kit#188, Episode 587, take 261205123011). Any
-// other file of the episode opens in the chronicle room over the tailnet.
+// other file of the episode opens in the chronicle room over the tailnet. A drawing the episode's
+// board draws (diagrams/<name>.smdf|erdf|sqdf.json) opens on that board, full screen, where the
+// reply plays and the person answers on it, never as its JSON (jgwill/miadi-orchestration-kit#202).
 export function relatedCard(spec, episode, env = process.env, { audience = "" } = {}) {
   const at = spec.indexOf("=");
   if (at <= 0) throw new Error(`--related takes "<label>=<target>": ${spec}`);
@@ -1349,13 +1351,20 @@ export function relatedCard(spec, episode, env = process.env, { audience = "" } 
   const file = target.replace(/^\.?\//, "");
   if (file.split("/").includes("..") || !existsSync(join(episode.root, file))) throw new Error(`no such file in the episode: ${file}`);
   const kind = /\.(svg|png|webp|smdf\.json|erdf\.json|sqdf\.json|dmdf\.json)$/.test(file) ? "diagram" : "file";
-  const place = `${encodeURIComponent(episode.folder)}?file=${encodeURIComponent(file)}`;
+  const drawn = DRAWN_BY_THE_BOARD.exec(file);
+  const place = drawn
+    ? `${encodeURIComponent(episode.folder)}?diagram=${encodeURIComponent(drawn[1])}`
+    : `${encodeURIComponent(episode.folder)}?file=${encodeURIComponent(file)}`;
   const open = publicChronicleBase(env);
   if (audience === "public" && open && inTheRoom(file)) return { label, href: `${open}/${place}`, kind };
   const room = String(env.MIADI_URL_BASE_INTERNAL || env.MIADI_URL_BASE || "").replace(/\/$/, "");
   if (!room) throw new Error("set MIADI_URL_BASE_INTERNAL to link a file of the episode");
   return { label, href: `${room}/chronicle/${place}`, kind };
 }
+
+// What the episode page's board draws, and opens full screen from ?diagram= (jgwill/Miadi#1213):
+// a state machine, a data model or a scenario directly in diagrams/.
+const DRAWN_BY_THE_BOARD = /^diagrams\/([A-Za-z0-9][A-Za-z0-9._-]*\.(?:smdf|erdf|sqdf)\.json)$/;
 
 // The public chronicle the host names: MIADI_CHRONICLE_URL_BASE, else MIADI_PUBLIC_URL's /chronicle
 // (/opt/binscripts/etc/bash_env_common exports both). Empty unless it is https.

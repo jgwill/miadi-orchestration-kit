@@ -319,6 +319,25 @@ test("reply --related resolves a file of the episode, a review, an issue and a U
   assert.throws(() => relatedCard("no-label-separator", episode, env), /<label>=<target>/);
 });
 
+// jgwill/miadi-orchestration-kit#202: a drawing the board draws opens there, full screen.
+test("a card for a drawing opens it on the episode's board with ?diagram=; other diagram files keep ?file=", async () => {
+  const { relatedCard } = await import("./mia-listen.mjs");
+  const root = mkdtempSync(join(tmpdir(), "mia-diagram-card-"));
+  mkdirSync(join(root, "diagrams", "nested"), { recursive: true });
+  for (const f of ["gate.smdf.json", "data.erdf.json", "walk.sqdf.json", "gate.dmdf.json", "map.svg", "nested/deep.smdf.json"]) writeFileSync(join(root, "diagrams", f), "{}\n");
+  const episode = { root, folder: "2026-12-03-episode-587-fixture" };
+  const env = { MIADI_URL_BASE_INTERNAL: "https://miadi.tail.example", MIADI_CHRONICLE_URL_BASE: "https://miadi.example.org/chronicle" };
+  const base = "https://miadi.tail.example/chronicle/2026-12-03-episode-587-fixture";
+  assert.deepEqual(relatedCard("The gate=diagrams/gate.smdf.json", episode, env), { label: "The gate", kind: "diagram", href: `${base}?diagram=gate.smdf.json` });
+  assert.equal(relatedCard("Data=./diagrams/data.erdf.json", episode, env).href, `${base}?diagram=data.erdf.json`);
+  assert.equal(relatedCard("Walk=diagrams/walk.sqdf.json", episode, env).href, `${base}?diagram=walk.sqdf.json`);
+  assert.equal(relatedCard("Gate=diagrams/gate.smdf.json", episode, env, { audience: "public" }).href,
+    "https://miadi.example.org/chronicle/2026-12-03-episode-587-fixture?diagram=gate.smdf.json", "a public episode's drawing opens on the public domain");
+  assert.equal(relatedCard("Model=diagrams/gate.dmdf.json", episode, env).href, `${base}?file=diagrams%2Fgate.dmdf.json`, "the board does not draw a decision model");
+  assert.equal(relatedCard("Map=diagrams/map.svg", episode, env).href, `${base}?file=diagrams%2Fmap.svg`);
+  assert.equal(relatedCard("Deep=diagrams/nested/deep.smdf.json", episode, env).href, `${base}?file=diagrams%2Fnested%2Fdeep.smdf.json`, "the board draws diagrams/ itself, not its subfolders");
+});
+
 test("a reply's loop is read from the Jev ledger: its run, its flags, and whether the words changed after", async () => {
   const { loopOf } = await import("./mia-listen.mjs");
   const dir = mkdtempSync(join(tmpdir(), "mia-loop-"));

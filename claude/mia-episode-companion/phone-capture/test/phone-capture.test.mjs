@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CaptureService, ConcatSegmentJoiner, FileImportDriver, resolveConfig } from "@miadi/capture-service";
-import { cleanContext, cleanMark, cleanSteps, createApp, followSeat, listenerState, speakable, SpokenLanguageTranscriber, TrailingSilenceTranscriber, voiceParts } from "../server.mjs";
+import { cleanContext, cleanMark, cleanSteps, createApp, followSeat, listenerState, speakable, SpokenLanguageTranscriber, TrailingSilenceTranscriber, voiceParts, withWalk } from "../server.mjs";
 
 const LISTENER = fileURLToPath(new URL("../../scripts/mia-listen.mjs", import.meta.url));
 // Hermetic: the listener these tests run never reads the live stateloom hub.
@@ -1016,4 +1016,18 @@ esac
     process.env.PATH = path;
     if (stateBefore === undefined) delete process.env.MIADI_MIA_COMPANION_STATE_DIR; else process.env.MIADI_MIA_COMPANION_STATE_DIR = stateBefore;
   }
+});
+
+// jgwill/miadi-orchestration-kit#202: the card that opens a drawing walks the reply there.
+test("withWalk adds the reply's walk to a card that opens the drawing its walk starts on", () => {
+  const card = { label: "Gate", kind: "diagram", href: "https://miadi.tail.example/chronicle/ep?diagram=gate.smdf.json" };
+  const steps = [{ say: "Here.", doc: "/srv/ep/diagrams/gate.smdf.json" }];
+  assert.equal(withWalk([card], "r-1", steps)[0].href, "https://miadi.tail.example/chronicle/ep?diagram=gate.smdf.json&walk=r-1");
+  assert.equal(withWalk([card], "r-1", [{ say: "On the board as it is." }])[0].href, "https://miadi.tail.example/chronicle/ep?diagram=gate.smdf.json&walk=r-1", "a first step with no drawing lights the one shown");
+  assert.equal(withWalk([card], "r-1", [{ say: "Elsewhere.", doc: "/srv/ep/diagrams/other.smdf.json" }])[0].href, card.href, "a walk that starts on another drawing leaves the card");
+  assert.equal(withWalk([card], "r-1", [])[0].href, card.href, "no steps, no walk");
+  const file = { label: "Spec", kind: "file", href: "https://miadi.tail.example/chronicle/ep?file=spec.md" };
+  assert.deepEqual(withWalk([file], "r-1", steps), [file]);
+  const walked = { ...card, href: card.href + "&walk=r-0" };
+  assert.deepEqual(withWalk([walked], "r-1", steps), [walked], "a card that names its walk keeps it");
 });
