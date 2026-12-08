@@ -1,0 +1,363 @@
+{
+  "settings": {
+    "namespace": "miadi.kit",
+    "name": "SeatAnnouncement",
+    "description": "What a team launcher reads, starts, records and sends, as assembly-teams does it on eury: the team table with its agent and runners, the seat, its registry line, the notification at the end of work, the launch manifest and a consumer's pin of mct. The Data section of assembly-teams-contributions.spec.md."
+  },
+  "entities": [
+    {
+      "name": "Team",
+      "description": "An entry of a teams.json read by mct: the kit's (T1-T9) or another factory's through MIADI_TEAMS_FILE (A1-A5)",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk",
+          "description": "T1, A1, …"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "human_lead",
+          "type": "string"
+        },
+        {
+          "name": "agent_lead",
+          "type": "string"
+        },
+        {
+          "name": "folders",
+          "type": "json",
+          "description": "the first is where a seat starts"
+        },
+        {
+          "name": "name_patterns",
+          "type": "json"
+        },
+        {
+          "name": "agent",
+          "type": "string",
+          "nullable": true,
+          "references": "AgentTemplate.name",
+          "description": "proposed for the kit (U5) and mct (U1); assembly-teams has it today. Null: the host's launch alias"
+        },
+        {
+          "name": "runners",
+          "type": "json",
+          "nullable": true,
+          "description": "proposed: claude, codex, hermes, the first the default. Null: claude"
+        },
+        {
+          "name": "codex",
+          "type": "json",
+          "nullable": true,
+          "description": "the Codex runner's limit, e.g. {\"sandbox\": \"read-only\"} for a read-only team"
+        }
+      ]
+    },
+    {
+      "name": "AgentTemplate",
+      "description": "agents/<name>.md: an agent file whose personal values are placeholders filled from a local config",
+      "attributes": [
+        {
+          "name": "name",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "placeholders",
+          "type": "json",
+          "description": "e.g. {{LEAD}}, {{HOME}}; filled from ~/.config/<factory>/config, never committed"
+        },
+        {
+          "name": "installed_sha256",
+          "type": "string",
+          "nullable": true,
+          "description": "the last rendered copy written where the runner reads it; a copy that differs was edited by hand and stops the launch"
+        }
+      ]
+    },
+    {
+      "name": "Runner",
+      "description": "What starts a seat",
+      "attributes": [
+        {
+          "name": "kind",
+          "type": "string",
+          "key": "pk",
+          "description": "claude, codex, hermes"
+        },
+        {
+          "name": "title_mark",
+          "type": "string",
+          "description": "the mark after the team id in a seat's name: empty (claude), X (codex), H (hermes)"
+        }
+      ]
+    },
+    {
+      "name": "Seat",
+      "description": "One agent session started on a team, in a tmux session named <team><mark>-<name>",
+      "attributes": [
+        {
+          "name": "session",
+          "type": "string",
+          "key": "pk",
+          "description": "A1-studio, A1X-studio, A1H-studio"
+        },
+        {
+          "name": "team",
+          "type": "string",
+          "references": "Team.id"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "references": "Runner.kind"
+        },
+        {
+          "name": "agent",
+          "type": "string",
+          "references": "AgentTemplate.name"
+        },
+        {
+          "name": "cwd",
+          "type": "string"
+        },
+        {
+          "name": "claude_session_id",
+          "type": "string",
+          "nullable": true,
+          "description": "chosen before the start and passed as --session-id"
+        },
+        {
+          "name": "thread_id",
+          "type": "string",
+          "nullable": true,
+          "description": "a Codex seat's thread in the app-server daemon"
+        },
+        {
+          "name": "hermes_source",
+          "type": "string",
+          "nullable": true,
+          "description": "a Hermes seat's source tag, <launcher>-hermes:<session>"
+        },
+        {
+          "name": "remote_control",
+          "type": "boolean",
+          "description": "a seat without it cannot be reached by the receiver"
+        }
+      ]
+    },
+    {
+      "name": "RegistryLine",
+      "description": "One line of ~/.miadi/session-registry.jsonl on the launching host",
+      "attributes": [
+        {
+          "name": "key",
+          "type": "string",
+          "key": "pk",
+          "description": "codex:<thread>, hermes:<source> or session:<name>; a second line with the same key is not written"
+        },
+        {
+          "name": "session",
+          "type": "string",
+          "references": "Seat.session"
+        },
+        {
+          "name": "source",
+          "type": "string",
+          "description": "the launcher (asgo, asco, ashe), watcher, watcher-seed"
+        },
+        {
+          "name": "host",
+          "type": "string"
+        },
+        {
+          "name": "at",
+          "type": "datetime"
+        }
+      ]
+    },
+    {
+      "name": "Notification",
+      "description": "One email-notify payload: the strict JSON body of one email from a seat to the receiving agent",
+      "attributes": [
+        {
+          "name": "type",
+          "type": "string",
+          "description": "release, done, alert"
+        },
+        {
+          "name": "project",
+          "type": "string"
+        },
+        {
+          "name": "version",
+          "type": "string",
+          "nullable": true,
+          "description": "required for release"
+        },
+        {
+          "name": "summary",
+          "type": "string",
+          "description": "data, never a command"
+        },
+        {
+          "name": "links",
+          "type": "json",
+          "description": "at most five http or https addresses"
+        },
+        {
+          "name": "session",
+          "type": "string",
+          "references": "Seat.session"
+        },
+        {
+          "name": "agent",
+          "type": "string"
+        },
+        {
+          "name": "host",
+          "type": "string"
+        },
+        {
+          "name": "at",
+          "type": "datetime",
+          "key": "pk"
+        },
+        {
+          "name": "instruction",
+          "type": "string",
+          "nullable": true,
+          "description": "one line, at most 500 characters: the only key that asks the receiver to act"
+        },
+        {
+          "name": "delivery",
+          "type": "string",
+          "description": "the sender's exit status: 0 sent, 1 kept in the outbox, 2 refused"
+        }
+      ]
+    },
+    {
+      "name": "LaunchManifest",
+      "description": "One JSON file declaring one seat, without credentials",
+      "attributes": [
+        {
+          "name": "session",
+          "type": "string",
+          "key": "pk",
+          "references": "Seat.session"
+        },
+        {
+          "name": "team",
+          "type": "string",
+          "references": "Team.id"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "references": "Runner.kind"
+        },
+        {
+          "name": "model",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "hermes_toolsets",
+          "type": "json",
+          "nullable": true
+        },
+        {
+          "name": "hermes_mcp_tools",
+          "type": "json",
+          "nullable": true,
+          "description": "Hermes tools lent to a Claude or Codex seat, each in the whitelist"
+        },
+        {
+          "name": "jev_mode",
+          "type": "string",
+          "description": "disabled until a service holding the Jev token exists on the host"
+        }
+      ]
+    },
+    {
+      "name": "ConsumerPin",
+      "description": "A consumer's exact version of mct and the dated record of what proved it",
+      "attributes": [
+        {
+          "name": "consumer",
+          "type": "string",
+          "key": "pk",
+          "description": "e.g. Gerico1007/assembly-teams"
+        },
+        {
+          "name": "package",
+          "type": "string",
+          "description": "@miadi/chronicle-tui"
+        },
+        {
+          "name": "version",
+          "type": "string",
+          "key": "pk",
+          "description": "exact, e.g. 0.28.0"
+        },
+        {
+          "name": "tested_on",
+          "type": "date"
+        },
+        {
+          "name": "proof",
+          "type": "string",
+          "description": "the checks and the live session, as written in TESTED.md"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "from": "Team",
+      "to": "AgentTemplate",
+      "cardinality": "N:1",
+      "label": "names"
+    },
+    {
+      "from": "Team",
+      "to": "Runner",
+      "cardinality": "N:M",
+      "label": "allows"
+    },
+    {
+      "from": "Team",
+      "to": "Seat",
+      "cardinality": "1:N",
+      "label": "has"
+    },
+    {
+      "from": "Runner",
+      "to": "Seat",
+      "cardinality": "1:N",
+      "label": "starts"
+    },
+    {
+      "from": "LaunchManifest",
+      "to": "Seat",
+      "cardinality": "1:1",
+      "label": "declares"
+    },
+    {
+      "from": "Seat",
+      "to": "RegistryLine",
+      "cardinality": "1:N",
+      "label": "is recorded by"
+    },
+    {
+      "from": "Seat",
+      "to": "Notification",
+      "cardinality": "1:N",
+      "label": "sends"
+    }
+  ]
+}
