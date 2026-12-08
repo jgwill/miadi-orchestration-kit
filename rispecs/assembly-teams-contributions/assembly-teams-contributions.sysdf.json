@@ -1,0 +1,43 @@
+{
+  "settings": {
+    "namespace": "miadi.kit",
+    "name": "AssemblyTeamsContributions",
+    "description": "What the kit's teams receive from Gerico1007/assembly-teams: the team table with its agent and runners, the seat and its registry line, the notification, the launch manifest and the consumer's pin (ERD), and a seat announced and checked (sequence). Spec: assembly-teams-contributions.spec.md, jgwill/miadi-orchestration-kit#213.",
+    "notes": "Asked by William on 2026-12-08 on eury: reverse-engineer Jerry's launchers (asgo, asco, ashe) that relate to packages/chronicle-tui, and assemble their contributions to the factory and the kit's teams as RISE specs. Read from Gerico1007/assembly-teams main a63385b and the local branch 1-ashe-manifest-foundation at 6ce5fa3 (five commits only on eury). Checked against code, not READMEs, for the registry keys, the hand-edit guard, the watcher, email-notify's exit codes, the manifest's refusals and the whitelist. mct read at jgwill/Miadi packages/chronicle-tui 0.28.1: no agent or runner field in TeamDefinition. Open: pushing the local branch (Gerico1007); where the kit's agent templates live; team mode (ASTGO) held."
+  },
+  "members": [
+    {
+      "path": "seat-announcement.erdf.json"
+    },
+    {
+      "path": "a-seat-is-announced.sqdf.json"
+    }
+  ],
+  "actors": [
+    {
+      "name": "Lead",
+      "kind": "person",
+      "description": "The human lead of a team, steering from a phone or a chat"
+    },
+    {
+      "name": "Launcher",
+      "kind": "service",
+      "description": "asgo, asco or ashe in assembly-teams; mct new with U1 and U2"
+    },
+    {
+      "name": "Mct",
+      "kind": "service",
+      "description": "mct new, from @miadi/chronicle-tui"
+    },
+    {
+      "name": "SeatAgent",
+      "kind": "agent",
+      "description": "The team's agent running in the seat (claude --agent <agent>, a Codex thread, or a Hermes seat)"
+    },
+    {
+      "name": "Receiver",
+      "kind": "agent",
+      "description": "The agent that receives announcements and notifications and checks them before acting (Sugi on eury)"
+    }
+  ]
+}
