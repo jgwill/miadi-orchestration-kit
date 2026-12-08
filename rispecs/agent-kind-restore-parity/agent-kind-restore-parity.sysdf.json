@@ -1,0 +1,38 @@
+{
+  "settings": {
+    "namespace": "miadi.kit",
+    "name": "AgentKindRestoreParity",
+    "description": "What the kit gives Codex, hermes-agent and pi users so their sessions come back after a reboot: the binding line each plugin writes (ERD) and setting up a harness then coming back (sequence). Spec: agent-kind-restore-parity.spec.md, jgwill/miadi-orchestration-kit#210.",
+    "notes": "Started by William on 2026-12-08 in ceremony 07a125b4 of Episode 019 (miadi-chronicle://019): parity of claude/miadi-session-observability for codex, hermes-agent and pi, installed through packages/miadi/deb. Checked against code, not specs: the three plugins exist and write binding lines; the gaps were the after-a-reboot practice in the codex and pi skills, hermes missing from miadi-kit, and a miadi-tide README that said codex is skipped and that no package installs the Pi and Hermes hooks. Decided in jgwill/miadi-orchestration-kit#210: those three. tide's side is miadisabelle/mightyeagle#46 (drawn there as PaneAgentRestore and RestoreACodexPane). Open: first installation per harness stays a person's act (miadi-kit only updates); the codex plugin leaves argv and pid empty on resume and end lines; miadi-tide's version moves with the ironsilk release that carries #46."
+  },
+  "members": [
+    {
+      "path": "binding-line.erdf.json"
+    },
+    {
+      "path": "set-up-and-come-back.sqdf.json"
+    }
+  ],
+  "actors": [
+    {
+      "name": "Person",
+      "kind": "person",
+      "description": "A person on a Miadi host who works with hermes-agent (or Codex, or pi) in tmux"
+    },
+    {
+      "name": "Hermes",
+      "kind": "agent",
+      "description": "hermes-agent with the kit's miadi-session-observability plugin"
+    },
+    {
+      "name": "MiadiKit",
+      "kind": "service",
+      "description": "miadi-kit update (apt package miadi-kit)"
+    },
+    {
+      "name": "Tide",
+      "kind": "service",
+      "description": "tide agents list and tide agents restore (apt package miadi-tide)"
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "settings": {
+    "namespace": "miadi.kit",
+    "name": "SetUpAndComeBack",
+    "description": "A person installs the kit's observability plugin for hermes-agent, keeps it current with miadi-kit, checks before a reboot, and finds the conversation back after it. The Creative Advancement Scenario of agent-kind-restore-parity.spec.md."
+  },
+  "participants": [
+    {
+      "name": "Person",
+      "actor": "Person"
+    },
+    {
+      "name": "MiadiKit",
+      "actor": "MiadiKit"
+    },
+    {
+      "name": "Hermes",
+      "actor": "Hermes"
+    },
+    {
+      "name": "Ledger",
+      "service": "<sessiondata>/data/terminal_bindings.jsonl",
+      "holds": [
+        "BindingLine"
+      ]
+    },
+    {
+      "name": "Tide",
+      "actor": "Tide",
+      "holds": [
+        "ResumeRule"
+      ]
+    }
+  ],
+  "messages": [
+    {
+      "from": "Person",
+      "to": "Hermes",
+      "label": "install.py --home ~/.hermes --apply, then restart Hermes",
+      "description": "The plugin is linked into ~/.hermes/plugins from a kit checkout that stays on the host"
+    },
+    {
+      "from": "Person",
+      "to": "MiadiKit",
+      "label": "miadi-kit update"
+    },
+    {
+      "from": "MiadiKit",
+      "to": "Person",
+      "label": "hermes miadi-session-observability 0.1.1, read in place; checkout fast-forwarded",
+      "reply": true
+    },
+    {
+      "from": "Hermes",
+      "to": "Ledger",
+      "label": "session.start: agent hermes, session id, pid, argv, tmux pane",
+      "carries": "BindingLine"
+    },
+    {
+      "from": "Person",
+      "to": "Tide",
+      "label": "before a reboot: tide agents list"
+    },
+    {
+      "from": "Tide",
+      "to": "Person",
+      "label": "the pane: hermes, running, its session id",
+      "reply": true
+    },
+    {
+      "from": "Tide",
+      "to": "Ledger",
+      "label": "after the reboot: the pane's last line since the server started"
+    },
+    {
+      "from": "Tide",
+      "to": "Hermes",
+      "label": "hermes <kept flags> --resume <id>, typed in the restored pane"
+    },
+    {
+      "from": "Hermes",
+      "to": "Person",
+      "label": "the same conversation, in the same pane"
+    }
+  ]
+}
