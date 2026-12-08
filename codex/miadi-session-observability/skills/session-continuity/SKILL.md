@@ -45,3 +45,26 @@ rollout. For an unfinished exit, preserve the person's reason and the native res
 Pass `--child CHILD_ID` to that report to read a child's archived input and replies in
 order. A native `user` role can carry an assignment from its parent. Attribute a message
 to a person only when its provenance supports that reading.
+
+## After a reboot
+
+tide brings a Codex pane back from this plugin's binding line, agent `codex` in
+`<root>/data/terminal_bindings.jsonl`. The rule is `RESUME_RULES["codex"]` in tide's
+`launchers.py` (miadisabelle/mightyeagle#46, spec `rispecs/tide-runtime/agent-kind-parity/`).
+
+1. Before a reboot, `tide agents list` names the pane `codex` with its session id. A pane
+   missing from it will not come back.
+2. After tmux restores the panes, `tide agents restore` types `codex resume <flags> <id>` in
+   each pane whose Codex was running. The model, profile, sandbox, approval, config and
+   `--add-dir` flags are kept. The prompt, images, `--worktree`, `--cloud` and `--env` are
+   dropped, so no old prompt is sent and no new worktree or Cloud thread starts.
+3. An exited or lost session is not started: its command waits as a note on the pane, and
+   `tide agents resume` in that pane brings it back when the person chooses.
+4. `codex exec` and the other subcommands are never resumed. A line written at a resume or an
+   end can hold no command line: tide then types `codex resume <id>` without the first
+   launch's flags.
+5. A tide release before that rule skips every Codex pane. Resume by hand with
+   `codex resume <session id>` from the binding line.
+
+`tide agents restore --dry-run --force` prints the plan and writes nothing. Never test a
+restore against the shared tmux server.

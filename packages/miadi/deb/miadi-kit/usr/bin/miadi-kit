@@ -9,11 +9,12 @@ scripts/miadi-kit-plugins.sh for the same command.
     miadi-kit update --harness claude,codex   only these harnesses
 
 Harnesses: claude (Claude Code), codex (Codex), copilot (Copilot CLI), gemini (Gemini CLI),
-pi (Pi). One that is not on PATH is skipped.
+hermes (hermes-agent), pi (Pi). One that is not on PATH is skipped.
 
 A harness that keeps its own copy of a plugin is updated with its own command. A kit checkout
 that a harness reads in place (Codex's local marketplace, `gemini extensions link`,
-`pi install <path>`, `copilot --plugin-dir`, and MIADI_ORCHESTRATION_KIT_ROOT) is
+`pi install <path>`, a Hermes plugin symlinked into its profile's plugins/, `copilot --plugin-dir`,
+and MIADI_ORCHESTRATION_KIT_ROOT) is
 fast-forwarded to its upstream first. A checkout with commits of its own, or not on a branch
 with an upstream, is reported and left as it is. --check fetches, which moves only remote refs.
 
@@ -34,7 +35,7 @@ from pathlib import Path
 
 MARKET = "miadi-orchestration-kit"
 KIT_URL = re.compile(r"[:/]jgwill/miadi-orchestration-kit(?:\.git)?/?$")
-HARNESSES = ("claude", "codex", "copilot", "gemini", "pi")
+HARNESSES = ("claude", "codex", "copilot", "gemini", "hermes", "pi")
 TIMEOUT = 300
 COUNT = {"moved": 0, "held": 0, "failed": 0}
 
@@ -156,11 +157,16 @@ def checkout_of(path):
 
 
 def version_in(path):
-    """A manifest's version as a harness reading it in place will see it after the update."""
+    """A manifest's version as a harness reading it in place will see it after the update:
+    the `version` of a JSON manifest, or the top-level `version:` of a YAML one (Hermes)."""
     try:
         c = checkout_of(path)
         text = c.show(c.up, path) if c and c.forwards else None
-        return json.loads(text if text is not None else Path(path).read_text()).get("version", "?")
+        text = text if text is not None else Path(path).read_text()
+        if str(path).endswith((".yaml", ".yml")):
+            m = re.search(r"""^version:\s*["']?([^"'\s#]+)""", text, re.M)
+            return m.group(1) if m else "?"
+        return json.loads(text).get("version", "?")
     except (OSError, ValueError):
         return "?"
 
@@ -368,7 +374,28 @@ class Pi:
                                      f"Run: pi update --extension {src}")
 
 
-ADAPTERS = {"claude": Claude, "codex": Codex, "copilot": Copilot, "gemini": Gemini, "pi": Pi}
+class Hermes:
+    name = "hermes"
+
+    def discover(self):
+        # hermes-agent/<plugin>/scripts/install.py links the plugin into the profile's plugins/
+        # folder: Hermes reads the kit checkout in place. HERMES_HOME selects the profile.
+        folder = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes") / "plugins"
+        self.plugins = []
+        for entry in sorted(folder.iterdir()) if folder.is_dir() else []:
+            target = entry.resolve()
+            if (target / "plugin.yaml").is_file() and checkout_of(target):
+                self.plugins.append((entry.name, target))
+
+    def update(self, check):
+        if not self.plugins:
+            say(self.name, "-", "no kit plugin installed")
+            return
+        for name, target in self.plugins:
+            say(self.name, name, f"{version_in(target / 'plugin.yaml')}, read in place from {target}")
+
+
+ADAPTERS = {"claude": Claude, "codex": Codex, "copilot": Copilot, "gemini": Gemini, "hermes": Hermes, "pi": Pi}
 
 
 def update(check, wanted):

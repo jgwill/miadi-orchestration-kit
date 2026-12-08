@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Source this file to get `miadi-kit` from this checkout: one command that updates the
 # kit's plugins in every harness this account uses (Claude Code, Codex, Copilot CLI,
-# Gemini CLI, Pi). An apt host has the same command from the miadi-kit package.
+# Gemini CLI, hermes-agent, Pi). An apt host has the same command from the miadi-kit package.
 #
 #   source /workspace/repos/jgwill/miadi-orchestration-kit/scripts/miadi-kit-plugins.sh
 #   miadi-kit update                          # update every installed kit plugin

@@ -17,3 +17,21 @@ omission note. For a fork, the session-start journal entry can name its native p
 For a handoff, give the desired result, the last verified change, where to find it, and
 the next action. For an unfinished exit, include the person's reason in their own words.
 Use the session-fork skill when the person requests a continuation or branch.
+
+## After a reboot
+
+tide brings a Pi pane back from this package's binding line, agent `pi` in
+`<sessiondata>/data/terminal_bindings.jsonl`, or from a command line that names its session
+(`pi --session <id>`). The rule is `RESUME_RULES["pi"]` in tide's `launchers.py`.
+
+1. Before a reboot, `tide agents list` names the pane `pi` with its session id. A pane
+   missing from it will not come back.
+2. After tmux restores the panes, `tide agents restore` types `pi <flags> --session <id>` in
+   each pane whose Pi was running. The provider, model, thinking, tools, extensions, skills
+   and session folder are kept. The prompt, `--print`, `--continue`, `--name` and `--api-key`
+   are dropped: a later `/name` survives, and the key, redacted in the line, is never typed.
+3. An exited or lost session is not started: its command waits as a note on the pane, and
+   `tide agents resume` in that pane brings it back when the person chooses.
+
+`tide agents restore --dry-run --force` prints the plan and writes nothing. Never test a
+restore against the shared tmux server.

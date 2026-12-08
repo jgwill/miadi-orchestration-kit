@@ -16,6 +16,7 @@ skipped.
 | Codex | codex plugin add <id> when the kit's local marketplace holds a newer version |
 | Copilot CLI | copilot plugin update <name>, for a plugin installed from jgwill/miadi-orchestration-kit:<path> |
 | Gemini CLI | nothing: an extension added with gemini extensions link reads the checkout |
+| hermes-agent | nothing: a plugin linked by hermes-agent/<plugin>/scripts/install.py reads the checkout. Restart Hermes and its gateway to load it |
 | Pi | nothing: a package added with pi install <path> reads the checkout |
 
 A kit checkout that a harness reads in place, and the one MIADI_ORCHESTRATION_KIT_ROOT

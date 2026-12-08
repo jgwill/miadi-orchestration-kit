@@ -35,7 +35,7 @@ sudo apt update && sudo apt install miadi
 | `miadi-music-video` | score videos for an episode: ImageMagick and ffmpeg beside the two above (recommended by `miadi-music`) | 0.1.0 |
 | `miadi-film` | a film made with an episode: Kdenlive (editing), Ardour (sound design), ffmpeg, mediainfo, exiftool, sox, v4l-utils, and the `miadi-film` command; recommends `miadi-music`, OBS Studio, frei0r, mkvtoolnix | 0.1.0 |
 | `miadi-feedback` | for a maintainer's host: an issue opened with one of the kit's forms wakes a seat that ships a minor fix, answers a question, or brings the rest to a maintainer | 0.1.0 |
-| `miadi-kit` | `miadi-kit update`: each account updates the kit's plugins in every harness it uses (Claude Code, Codex, Copilot CLI, Gemini CLI, Pi) with one command. Not part of `miadi` | 0.1.0 |
+| `miadi-kit` | `miadi-kit update`: each account updates the kit's plugins in every harness it uses (Claude Code, Codex, Copilot CLI, Gemini CLI, hermes-agent since 0.1.1, Pi) with one command. Not part of `miadi` | 0.1.0 |
 
 Each package is a directory here holding its `DEBIAN/control` and the files it
 installs. The packages are MIT-licensed (`LICENSE`, as in jgwill/Miadi), and

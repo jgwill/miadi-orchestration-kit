@@ -65,22 +65,28 @@ What tide needs to bring an agent back
                rename, written by capture hooks. The agent is running when the line's
                pid still runs its program, exited after a session.end line, else lost.
                This is the only way to see a Claude that exited before the save, and
-               how Pi and Hermes are seen.
-  Pi, Hermes   a command line in the pane that names its session, `pi --session <id>`
-               or `hermes --resume <id>`, is seen without any hook.
+               how Codex, Pi and Hermes are seen.
+  Codex, Pi, Hermes
+               a command line in the pane that names its session, `codex resume <id>`,
+               `pi --session <id>` or `hermes --resume <id>`, is seen without any hook.
 
   <sessiondata> is the first of CLAUDE_SESSIONDATA_ROOT, MIADI_SESSION_DIR,
   MIADI_SESSIONDATA_ROOT and SESSION_DATA_ROOT that is set, else /src/_sessiondata.
 
-  Where the capture hooks come from:
-    Claude   the miadi-session-observability plugin of this kit:
-             claude plugin install miadi-session-observability@miadi-orchestration-kit
-    Pi       pi_hooks/event_capture.ts, listed under `extensions` in
-             ~/.pi/agent/settings.json
-    Hermes   hermes_hooks/session_start_hook.sh and session_end_hook.sh, listed under
-             `hooks:` in ~/.hermes/config.yaml
-  The Pi and Hermes hooks are in jgwill/binscripts, a private repository. No package
-  installs them. A Pi package is planned (jgwill/miadi-orchestration-kit#99).
+  Where the binding lines come from: the miadi-session-observability plugin of
+  jgwill/miadi-orchestration-kit, one for each harness. `miadi-kit update` keeps each
+  one current.
+    Claude   claude plugin install miadi-session-observability@miadi-orchestration-kit
+    Codex    codex plugin marketplace add jgwill/miadi-orchestration-kit
+             codex plugin add miadi-session-observability@miadi-orchestration-kit
+             then review its hooks in /hooks (the codex-setup skill walks it)
+    Pi       pi install <kit>/pi/miadi-session-observability
+    Hermes   python <kit>/hermes-agent/miadi-session-observability/scripts/install.py
+             --home ~/.hermes --apply, with the Python that runs Hermes (a dry run
+             without --apply), then restart Hermes and its gateway
+  <kit> is a kit checkout that stays on the host: Pi and Hermes read it in place.
+  The older hooks of jgwill/binscripts (pi_hooks, hermes_hooks) write the same lines;
+  each plugin's README says how to cut over without capturing twice.
 
   What the restore does with each agent:
     running   relaunched, a few seconds apart, oldest activity first, with `--resume
@@ -96,10 +102,16 @@ What tide needs to bring an agent back
              when the launcher exported it (the aliases in binscripts do). Otherwise
              tide infers one from your interactive aliases, then falls back to the
              command line.
+    codex    codex resume <id>, with the model, profile, sandbox, approval and config
+             flags it was started with. A line with no command line resumes with
+             codex resume <id> alone. codex exec and the other subcommands are never
+             resumed. From the tide release that carries miadisabelle/mightyeagle#46:
+             an earlier release skips Codex.
     pi       pi --session <id>
-    hermes   hermes --resume <id>
-    others   no resume rule, so a restore skips them (Codex is one).
-  A Pi or Hermes pane without its capture hooks, and not started with its session on
+    hermes   hermes --resume <id>, also when Hermes runs through its launcher stub
+             (python3 -I -c ..., hermes-agent 2026-12) from that same release
+    others   no resume rule, so a restore skips them (Gemini, Copilot).
+  A Codex, Pi or Hermes pane without its plugin, and not started with its session on
   the command line, comes back as an empty shell.
 
   Check before a reboot: `tide agents list` shows each pane's agent, its state and

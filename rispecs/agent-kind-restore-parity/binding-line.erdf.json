@@ -1,0 +1,148 @@
+{
+  "settings": {
+    "namespace": "miadi.kit",
+    "name": "BindingLine",
+    "description": "What each harness's miadi-session-observability plugin writes for tide's restore: one binding line per session start, rename, observation and end, in <sessiondata>/data/terminal_bindings.jsonl."
+  },
+  "entities": [
+    {
+      "name": "Harness",
+      "description": "An agent CLI a person works in: claude, codex, hermes, pi (gemini and copilot have no resume rule)",
+      "attributes": [
+        {
+          "name": "kind",
+          "type": "string",
+          "key": "pk",
+          "description": "claude, codex, hermes, pi: the value of a binding line's agent field"
+        }
+      ]
+    },
+    {
+      "name": "ObservabilityPlugin",
+      "description": "miadi-session-observability for one harness, in this kit: claude/, codex/, hermes-agent/, pi/",
+      "attributes": [
+        {
+          "name": "path",
+          "type": "string",
+          "key": "pk",
+          "description": "its folder in the kit, e.g. codex/miadi-session-observability"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "references": "Harness.kind"
+        },
+        {
+          "name": "install",
+          "type": "string",
+          "description": "how a person installs it: claude plugin install, codex plugin add, pi install <path>, hermes install.py --apply"
+        },
+        {
+          "name": "updated_by",
+          "type": "string",
+          "description": "miadi-kit update, by the harness's own command or by fast-forwarding the checkout read in place"
+        }
+      ]
+    },
+    {
+      "name": "BindingLine",
+      "description": "One line of terminal_bindings.jsonl",
+      "attributes": [
+        {
+          "name": "session_id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "at",
+          "type": "datetime",
+          "key": "pk"
+        },
+        {
+          "name": "agent",
+          "type": "string",
+          "references": "Harness.kind"
+        },
+        {
+          "name": "event",
+          "type": "string",
+          "description": "session.start, session.rename, session.observed, session.end"
+        },
+        {
+          "name": "pid",
+          "type": "integer",
+          "nullable": true,
+          "description": "the agent's process; tide checks it still runs the program. Empty on codex resume and end lines"
+        },
+        {
+          "name": "argv",
+          "type": "json",
+          "nullable": true,
+          "description": "the agent's command line, from which the resume rule keeps its flags. Empty on codex resume and end lines"
+        },
+        {
+          "name": "tmux",
+          "type": "json",
+          "references": "Pane",
+          "nullable": true,
+          "description": "{socket, session, window, pane, pane_id}; null means no verified pane, and tide cannot place the session"
+        }
+      ]
+    },
+    {
+      "name": "Pane",
+      "description": "A tmux pane, addressed session:window.pane on one server socket",
+      "attributes": [
+        {
+          "name": "address",
+          "type": "string",
+          "key": "pk",
+          "description": "socket + session:window.pane, never %N"
+        }
+      ]
+    },
+    {
+      "name": "ResumeRule",
+      "description": "tide's RESUME_RULES entry for a kind (launchers.py, jgwill/Miadi tide-runtime)",
+      "attributes": [
+        {
+          "name": "kind",
+          "type": "string",
+          "key": "pk",
+          "references": "Harness.kind"
+        },
+        {
+          "name": "command",
+          "type": "string",
+          "description": "codex resume <kept> <id>; hermes <kept> --resume <id>; pi <kept> --session <id>"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "from": "Harness",
+      "to": "ObservabilityPlugin",
+      "cardinality": "1:1",
+      "label": "is observed by"
+    },
+    {
+      "from": "ObservabilityPlugin",
+      "to": "BindingLine",
+      "cardinality": "1:N",
+      "label": "writes"
+    },
+    {
+      "from": "Pane",
+      "to": "BindingLine",
+      "cardinality": "1:N",
+      "label": "is named by (the last line since the server started counts)"
+    },
+    {
+      "from": "Harness",
+      "to": "ResumeRule",
+      "cardinality": "1:1",
+      "label": "is resumed by"
+    }
+  ]
+}
