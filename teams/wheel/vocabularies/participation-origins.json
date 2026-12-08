@@ -1,0 +1,25 @@
+{
+  "package": "@medicine-wheel/ontology-core",
+  "version": "0.28.0",
+  "vocabulary": "participation-origins",
+  "description": "How a session came to take part in a ceremony, stored on Participation.origin.",
+  "source": "PARTICIPATION_ORIGINS",
+  "entries": [
+    {
+      "name": "named",
+      "description": "The launch of the session named this ceremony."
+    },
+    {
+      "name": "default",
+      "description": "No ceremony was named, so the session joined its person's private default ceremony in that person's own circle."
+    },
+    {
+      "name": "moved",
+      "description": "The session was moved here from another participation, which `moved_from` names. That participation stays as it was."
+    },
+    {
+      "name": "routed",
+      "description": "A routing decision placed the session here. `routing_decision_id` names the decision when it has an id."
+    }
+  ]
+}

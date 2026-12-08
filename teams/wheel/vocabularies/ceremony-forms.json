@@ -1,0 +1,29 @@
+{
+  "package": "@medicine-wheel/ontology-core",
+  "version": "0.28.0",
+  "vocabulary": "ceremony-forms",
+  "description": "The forms of a ceremony, stored on CeremonyLog.type.",
+  "source": "CEREMONY_TYPES, CEREMONY_ICONS",
+  "entries": [
+    {
+      "name": "smudging",
+      "icon": "🌿"
+    },
+    {
+      "name": "talking_circle",
+      "icon": "🔴"
+    },
+    {
+      "name": "spirit_feeding",
+      "icon": "🕯️"
+    },
+    {
+      "name": "opening",
+      "icon": "🌅"
+    },
+    {
+      "name": "closing",
+      "icon": "🌙"
+    }
+  ]
+}

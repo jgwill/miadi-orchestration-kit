@@ -1,0 +1,25 @@
+{
+  "package": "@medicine-wheel/ontology-core",
+  "version": "0.28.0",
+  "vocabulary": "participation-roles",
+  "description": "What a session does in the ceremony it takes part in, stored on Participation.role.",
+  "source": "PARTICIPATION_ROLES",
+  "entries": [
+    {
+      "name": "worker",
+      "description": "Does the work the ceremony holds: writes, builds, tests, releases."
+    },
+    {
+      "name": "witness",
+      "description": "Watches the work and records what it did, without doing the work itself."
+    },
+    {
+      "name": "coordinator",
+      "description": "Dispatches the sessions of the ceremony, follows them and brings their results back to the circle."
+    },
+    {
+      "name": "companion",
+      "description": "Accompanies a person through the ceremony and answers to that person."
+    }
+  ]
+}
