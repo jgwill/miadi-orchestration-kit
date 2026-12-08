@@ -54,6 +54,30 @@ class TerminalIdentity(unittest.TestCase):
             (tui / 'cmdline').write_bytes(b'/bin/codex\0app-server\0')
             self.assertIsNone(identity.client(42, SID, proc, command))
 
+    def test_a_resumed_tui_is_its_session_until_its_title_names_a_thread(self):
+        # At a resume's SessionStart the title is not set yet: `codex resume <id>` names the session.
+        other = '22222222-2222-4222-8222-222222222222'
+        with tempfile.TemporaryDirectory() as directory:
+            proc = Path(directory)
+            tui = proc / '42'
+            tui.mkdir()
+            (tui / 'cmdline').write_bytes(f'/bin/codex\0-m\0gpt-5.5\0resume\0--sandbox\0workspace-write\0{SID}\0'.encode())
+            (tui / 'environ').write_bytes(b'TMUX=/tmp/tmux-test,99,0\0TMUX_PANE=%3\0')
+            (tui / 'status').write_text('PPid:\t41\n')
+            untitled = lambda _: '99\t41\twork\t0\t1\t%3\tcodex'
+            result = identity.client(42, SID, proc, untitled)
+            self.assertEqual(result['pid'], 42)
+            self.assertEqual(result['argv'], ['/bin/codex', '-m', 'gpt-5.5', 'resume', '--sandbox', 'workspace-write', SID])
+            self.assertEqual(result['tmux']['session'], 'work')
+            self.assertIsNone(identity.client(42, other, proc, untitled))
+            # The person switched threads inside the TUI: its title now names the other one.
+            switched = lambda _: f'99\t41\twork\t0\t1\t%3\tTask | {other}'
+            self.assertIsNone(identity.client(42, SID, proc, switched))
+            self.assertEqual(identity.client(42, other, proc, switched)['pid'], 42)
+            # A fresh TUI that only mentions the id elsewhere is not a resume of it.
+            (tui / 'cmdline').write_bytes(f'/bin/codex\0{SID}\0'.encode())
+            self.assertIsNone(identity.client(42, SID, proc, untitled))
+
     def test_config_preserves_preferences_and_is_idempotent(self):
         before = '# keep\n[tui]\nterminal_title = ["thread-name"] # keep too\n[notice]\nx = true\n'
         after = config.configure(before)
