@@ -1,0 +1,124 @@
+{
+  "settings": {
+    "namespace": "Miadi.Companion",
+    "name": "ATakeInTheCeremony",
+    "description": "The companion seat takes its place in the episode's ceremony at start, then one take and its reply are kept in that ceremony. Messages 1 to 4 are built (part 1). Messages 7, 9 and 11 are proposed (part 2). Spec: 03-companion-in-circle.spec.md."
+  },
+  "participants": [
+    {
+      "name": "Person",
+      "actor": "Person",
+      "description": "The person the companion answers to (MIADI_MIA_COMPANION_PERSON_NAME)."
+    },
+    {
+      "name": "Seat",
+      "actor": "Mia companion seat",
+      "holds": [
+        "AgentSession"
+      ],
+      "description": "The Claude Code session in tmux session *-mia-companion, in the episode folder, signing with MIADI_ACCOUNT_TOKEN."
+    },
+    {
+      "name": "PhoneCapture",
+      "service": "phone-capture on the episode host (127.0.0.1:8771)",
+      "holds": [
+        "Reply"
+      ]
+    },
+    {
+      "name": "EpisodeVessel",
+      "service": "the episode folder in the Chronicle checkout",
+      "holds": [
+        "Take",
+        "ExchangeRecord"
+      ]
+    },
+    {
+      "name": "Miadi",
+      "service": "Miadi doors ($MIADI_API_URL)"
+    },
+    {
+      "name": "Wheel",
+      "service": "medicine wheel (MIADI_CHRONICLE_MW_URL)",
+      "holds": [
+        "Ceremony",
+        "Participation",
+        "Turn"
+      ]
+    }
+  ],
+  "messages": [
+    {
+      "from": "Seat",
+      "to": "Miadi",
+      "label": "GET /api/chronicle/episodes/<n>/wheel",
+      "description": "SessionStart hook: companion-participation.mjs join --hook"
+    },
+    {
+      "from": "Miadi",
+      "to": "Seat",
+      "label": "the episode's root ceremony",
+      "carries": "Ceremony",
+      "reply": true
+    },
+    {
+      "from": "Seat",
+      "to": "Miadi",
+      "label": "POST /api/ceremony/<id>/participations, role companion",
+      "carries": "Participation",
+      "description": "Only when no participation of this session is there yet"
+    },
+    {
+      "from": "Miadi",
+      "to": "Wheel",
+      "label": "participations.create",
+      "carries": "Participation"
+    },
+    {
+      "from": "Person",
+      "to": "PhoneCapture",
+      "label": "records a take for the episode",
+      "carries": "Take"
+    },
+    {
+      "from": "PhoneCapture",
+      "to": "EpisodeVessel",
+      "label": "captures/<tlid>/capture.json",
+      "carries": "Take"
+    },
+    {
+      "from": "Seat",
+      "to": "EpisodeVessel",
+      "label": "take line in companion/p<n>.jsonl",
+      "carries": "ExchangeRecord",
+      "description": "Proposed (part 2): written when the listener wakes on the take"
+    },
+    {
+      "from": "Seat",
+      "to": "PhoneCapture",
+      "label": "mia-listen reply <tlid>",
+      "carries": "Reply"
+    },
+    {
+      "from": "Seat",
+      "to": "EpisodeVessel",
+      "label": "reply line in companion/p<n>.jsonl",
+      "carries": "ExchangeRecord",
+      "description": "Proposed (part 2): the same words, the same reply id"
+    },
+    {
+      "from": "PhoneCapture",
+      "to": "Person",
+      "label": "Hear Mia on the phone page and in the room",
+      "reply": true
+    },
+    {
+      "from": "Seat",
+      "to": "Miadi",
+      "label": "a turn in the ceremony, when Mia decides",
+      "carries": "Turn",
+      "optional": true,
+      "description": "Proposed W1: the turn names the participation"
+    }
+  ]
+}

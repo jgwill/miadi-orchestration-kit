@@ -50,6 +50,12 @@ reply: the seat re-arms at its first prompt. After a reboot that prompt comes fr
 `tide agents restore` (ironsilk 0.9.86 and later), which wakes every session that had a shell of
 its own running.
 
+A third SessionStart hook (`scripts/companion-participation.mjs join --hook`) seats the companion in its
+episode's ceremony. In an episode folder, the companion seat (tmux session `*-mia-companion`, or a
+ceremony named in `MIADI_MIA_COMPANION_CEREMONY`) writes its participation, role `companion`, in the
+episode's root ceremony, signed with `$MIADI_ACCOUNT_TOKEN`, once per Claude session, and is told its id.
+Other seats write nothing. Spec: `rispecs/companion-in-circle/` (jgwill/miadi-orchestration-kit#54).
+
 Or through `/plugin` from the `miadi-orchestration-kit` marketplace. Commands, the skill,
 the agent, and the SessionStart hook load at session start. Hooks do not hot-swap, so a
 plugin enabled mid-session starts phone-capture only from the next session.

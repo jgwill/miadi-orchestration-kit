@@ -1,0 +1,395 @@
+{
+  "settings": {
+    "namespace": "Miadi.Companion",
+    "name": "CompanionExchange",
+    "description": "What a companion seat and its person exchange, kept in the ceremony the seat takes part in. Existing records (Episode, Circle, Ceremony, Identity, AgentSession, Participation, Take, Reply, Mark, Turn) and the proposed ExchangeRecord. Spec: 03-companion-in-circle.spec.md."
+  },
+  "entities": [
+    {
+      "name": "Episode",
+      "description": "A Chronicle episode vessel: a folder with episode.yaml. Exists today.",
+      "attributes": [
+        {
+          "name": "folder",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "number",
+          "type": "int",
+          "key": "uk"
+        },
+        {
+          "name": "main_circle_id",
+          "type": "string",
+          "references": "Circle"
+        }
+      ]
+    },
+    {
+      "name": "Circle",
+      "description": "A talking circle on the wheel. Exists today.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "Ceremony",
+      "description": "A ceremony log. On disk: <episode>/ceremonies/<id>/notes.md. The root ceremony is the one the episode's circle door opened. Exists today.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "circle_id",
+          "type": "string",
+          "references": "Circle"
+        },
+        {
+          "name": "episode_path",
+          "type": "string",
+          "references": "Episode"
+        },
+        {
+          "name": "source",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "Identity",
+      "description": "A wheel node a session speaks as (Mia: node:human:1789710466321:95nnhl). Exists today.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "AgentSession",
+      "description": "A Claude Code session, as ontology-core's AgentSessionRef. Exists today.",
+      "attributes": [
+        {
+          "name": "session_id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "agent",
+          "type": "string"
+        },
+        {
+          "name": "host",
+          "type": "string"
+        },
+        {
+          "name": "cwd",
+          "type": "string"
+        },
+        {
+          "name": "tmux",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "resume_command",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "Participation",
+      "description": "A session taking part in a ceremony (medicine wheel 0.28.0). The companion seat writes one, role companion, at start. Append-only. Built 2026-12-08 (part 1).",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "ceremony_id",
+          "type": "uuid",
+          "references": "Ceremony"
+        },
+        {
+          "name": "session_id",
+          "type": "uuid",
+          "references": "AgentSession"
+        },
+        {
+          "name": "speaks_as",
+          "type": "string",
+          "references": "Identity"
+        },
+        {
+          "name": "role",
+          "type": "string"
+        },
+        {
+          "name": "origin",
+          "type": "string"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "joined_at",
+          "type": "datetime"
+        }
+      ]
+    },
+    {
+      "name": "ExchangeRecord",
+      "description": "Proposed (part 2). One line of <episode>/ceremonies/<ceremony>/companion/p<n>.jsonl: a take heard, a reply, a walk, a mark answered, or a retraction. Written by the seat whose participation names the file.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "ceremony_id",
+          "type": "uuid",
+          "references": "Ceremony"
+        },
+        {
+          "name": "participation_id",
+          "type": "string",
+          "references": "Participation"
+        },
+        {
+          "name": "kind",
+          "type": "string"
+        },
+        {
+          "name": "item_id",
+          "type": "string"
+        },
+        {
+          "name": "at",
+          "type": "datetime"
+        }
+      ]
+    },
+    {
+      "name": "Take",
+      "description": "A voice take: <episode>/captures/<tlid>/capture.json (miadi.episode-capture.v1). Stays where it is. Proposed: an optional ceremony block names the ceremony it was recorded for.",
+      "attributes": [
+        {
+          "name": "tlid",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "episode_path",
+          "type": "string",
+          "references": "Episode"
+        },
+        {
+          "name": "recorded_by",
+          "type": "string"
+        },
+        {
+          "name": "ceremony_id",
+          "type": "uuid",
+          "references": "Ceremony",
+          "nullable": true
+        }
+      ]
+    },
+    {
+      "name": "Reply",
+      "description": "Mia's answer, posted by mia-listen reply. Today kept only in phone-capture's state (replies/<episode>.jsonl). Proposed: its words also written as an ExchangeRecord. A walk is a reply with steps.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "take_tlid",
+          "type": "string",
+          "references": "Take",
+          "nullable": true
+        },
+        {
+          "name": "text",
+          "type": "string"
+        },
+        {
+          "name": "steps",
+          "type": "json",
+          "nullable": true
+        },
+        {
+          "name": "mark_id",
+          "type": "string",
+          "references": "Mark",
+          "nullable": true
+        }
+      ]
+    },
+    {
+      "name": "Mark",
+      "description": "A person's mark on a drawing, kept in the drawing's .marks.json sidecar. Stays where it is.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "drawing",
+          "type": "string"
+        },
+        {
+          "name": "text",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "Turn",
+      "description": "A narrative beat in the ceremony (a turn of the talking circle). Exists today. Proposed (W1): participation_id names the session that wrote it.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "ceremony_id",
+          "type": "uuid",
+          "references": "Ceremony",
+          "nullable": true
+        },
+        {
+          "name": "speaker",
+          "type": "string",
+          "references": "Identity"
+        },
+        {
+          "name": "participation_id",
+          "type": "string",
+          "references": "Participation",
+          "nullable": true
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "from": "Episode",
+      "to": "Ceremony",
+      "cardinality": "1:N",
+      "label": "holds"
+    },
+    {
+      "from": "Circle",
+      "to": "Ceremony",
+      "cardinality": "1:N",
+      "label": "opens"
+    },
+    {
+      "from": "Ceremony",
+      "to": "Participation",
+      "cardinality": "1:N",
+      "label": "seats"
+    },
+    {
+      "from": "AgentSession",
+      "to": "Participation",
+      "cardinality": "1:N",
+      "label": "takes part as"
+    },
+    {
+      "from": "Identity",
+      "to": "Participation",
+      "cardinality": "1:N",
+      "label": "is spoken as in"
+    },
+    {
+      "from": "Participation",
+      "to": "ExchangeRecord",
+      "cardinality": "1:N",
+      "label": "writes"
+    },
+    {
+      "from": "Ceremony",
+      "to": "ExchangeRecord",
+      "cardinality": "1:N",
+      "label": "keeps"
+    },
+    {
+      "from": "Episode",
+      "to": "Take",
+      "cardinality": "1:N",
+      "label": "captures"
+    },
+    {
+      "from": "Reply",
+      "to": "Take",
+      "cardinality": "N:1",
+      "label": "answers"
+    },
+    {
+      "from": "Reply",
+      "to": "Mark",
+      "cardinality": "N:1",
+      "label": "answers"
+    },
+    {
+      "from": "ExchangeRecord",
+      "to": "Take",
+      "cardinality": "N:1",
+      "label": "names"
+    },
+    {
+      "from": "ExchangeRecord",
+      "to": "Reply",
+      "cardinality": "N:1",
+      "label": "names"
+    },
+    {
+      "from": "ExchangeRecord",
+      "to": "Mark",
+      "cardinality": "N:1",
+      "label": "names"
+    },
+    {
+      "from": "Ceremony",
+      "to": "Turn",
+      "cardinality": "1:N",
+      "label": "holds"
+    },
+    {
+      "from": "Participation",
+      "to": "Turn",
+      "cardinality": "1:N",
+      "label": "writes (W1)"
+    },
+    {
+      "from": "Identity",
+      "to": "Turn",
+      "cardinality": "1:N",
+      "label": "speaks"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "settings": {
+    "namespace": "Miadi.Companion",
+    "name": "CompanionInCircle",
+    "description": "A companion seat takes part in a ceremony of its episode as companion, and what it and its person exchange is kept in that ceremony. Spec: 03-companion-in-circle.spec.md (jgwill/miadi-orchestration-kit#54, jgwill/Miadi#1197)."
+  },
+  "members": [
+    {
+      "path": "companion-exchange.erdf.json"
+    },
+    {
+      "path": "a-take-in-the-ceremony.sqdf.json"
+    }
+  ],
+  "actors": [
+    {
+      "name": "Person",
+      "kind": "person",
+      "description": "The person a companion answers to. The plugin names no one."
+    },
+    {
+      "name": "Mia companion seat",
+      "kind": "agent",
+      "description": "Mia in a Claude Code seat bound to one episode.",
+      "wheelNode": "node:human:1789710466321:95nnhl"
+    }
+  ]
+}
