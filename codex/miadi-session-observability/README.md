@@ -165,3 +165,5 @@ reinstallation, followed by a fresh session and hook review when definitions
 change.
 
 Version 0.1.7 was exercised with Codex CLI 0.172.0 against a local Responses fixture, including an attached image. After installing an updated version, review the changed plugin in `/hooks` and verify a fresh turn on that account.
+
+Version 0.1.8 adds the after-a-reboot practice to the `session-continuity` skill: what tide's codex rule types back in a pane (jgwill/miadi-orchestration-kit#210). No hook changed.

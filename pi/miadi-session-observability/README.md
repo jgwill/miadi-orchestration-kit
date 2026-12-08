@@ -1,6 +1,6 @@
 # Pi session observability — T1 → T8
 
-Local Pi package, version **0.1.3**, tracked by [#99](https://github.com/jgwill/miadi-orchestration-kit/issues/99).
+Local Pi package, version **0.1.4**, tracked by [#99](https://github.com/jgwill/miadi-orchestration-kit/issues/99).
 Canonical successor to `/opt/binscripts/hooks/pi_hooks/event_capture.ts`. Tested with Pi **1.5.0** and Node **24** on Linux. Capture uses Bash, Perl and jq. Guards and inventory use Python 3. Workspace scans use GNU find, head and timeout. Terminal identity uses tmux when available.
 No runtime npm dependencies, network calls, background processes, or timers inside the extension. No publishing or issue-creation hooks.
 
