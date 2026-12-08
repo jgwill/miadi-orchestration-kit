@@ -1,9 +1,9 @@
 # Agent kind restore parity — Specification
-<!-- Ref: jgwill/miadi-orchestration-kit#210 -->
+<!-- Ref: jgwill/miadi-orchestration-kit#210, jgwill/miadi-orchestration-kit#212 -->
 
 **System:** `agent-kind-restore-parity.sysdf.json`: `binding-line.erdf.json` (BindingLine) and `set-up-and-come-back.sqdf.json` (SetUpAndComeBack).
 **Capability:** `miadi-capability://jgwill/miadi-orchestration-kit/skill/session-continuity`.
-**Version:** 1.0, 2026-12-08.
+**Version:** 1.1, 2026-12-08: the codex binding line keeps its command line, and Hermes marks a reply in progress (jgwill/miadi-orchestration-kit#212).
 
 ## Core Creative Intent
 
@@ -30,9 +30,20 @@ A section in the codex and pi skills, in the shape the hermes skill already has:
 
 Names, for each kind, the plugin that writes its binding line and the command that installs it, and the command a restore types back. Codex's resume and the hermes launcher stub are dated to the tide release that carries miadisabelle/mightyeagle#46.
 
+### The codex binding line keeps its command line (codex 0.1.9)
+
+tide resumes a pane from its last line, so a line without argv resumes without the launch's flags.
+- **End:** the end hook runs detached, often after the TUI has gone. The line takes pid, argv and pane together from the last line of the same run (from its `session.start`) that saw the process. A run that never saw its process borrows nothing from an earlier run.
+- **Argv:** an argv read before the hook detached stands; `[]` there no longer hides the witnessed one.
+- **Resume:** Codex 0.174 runs hooks in its shared app-server, so the TUI is found by `terminal_identity.py` from its tmux pane. At a resume's SessionStart the title names no thread yet; a TUI whose command line is `codex … resume … <id>` is that session's until its title names a thread, and after the person switches threads only the title counts.
+
+### Hermes marks a reply in progress (hermes 0.1.2)
+
+At `pre_llm_call` of a terminal turn (`platform: cli`) the plugin writes the working marker the Claude and Codex plugins write, with `harness: hermes` and the request. `on_session_end`, which Hermes fires at the end of every turn, interrupted or not, `on_session_finalize` and `on_session_reset` remove it. A gateway turn writes none: it holds no pane. tide's side, which reads the marker and types the briefing into the resumed REPL, is miadisabelle/mightyeagle#52.
+
 ## Data
 
-`binding-line.erdf.json`: a Harness is observed by one ObservabilityPlugin, which writes BindingLines; a Pane is named by its last line since the tmux server started; a Harness is resumed by one ResumeRule. Nothing new is stored by this change.
+`binding-line.erdf.json`: a Harness is observed by one ObservabilityPlugin, which writes BindingLines; a Pane is named by its last line since the tmux server started; a Harness is resumed by one ResumeRule. An ObservabilityPlugin also writes WorkingMarkers, one per reply in progress, which tide reads after a cut.
 
 ## Creative Advancement Scenario
 
@@ -45,8 +56,11 @@ Names, for each kind, the plugin that writes its binding line and the command th
 ## Verification
 
 - `python3 packages/miadi/deb/miadi-kit/usr/bin/miadi-kit update --check --harness hermes` on eury: "no kit plugin installed" (the account's two Hermes plugins come from other repositories). With `HERMES_HOME` pointing at a profile whose `plugins/` links this kit's `hermes-agent/miadi-session-observability` and one non-kit plugin: one line, `0.1.1, read in place from …`, exit 0. `--harness nope` lists hermes among the known harnesses.
+- Codex 0.1.9: `bash codex/miadi-session-observability/tests/run.sh` exit 0. `tests/binding-end-argv.sh` fails 3 of 8 on the 0.1.8 hooks (pid, argv and pane lost after a line that did not see the process) and passes on 0.1.9. `tests/terminal-identity.test.py` holds the resumed TUI before and after its title names a thread.
+- Hermes 0.1.2: `python -m unittest discover -s hermes-agent/miadi-session-observability/tests`, 42 tests, the 4 new ones on the marker with `XDG_STATE_HOME` in the test's folder.
 
 ## Open
 
 - First installation is per harness and per account; no command does it for all of them.
-- The codex binding writer leaves `argv` and `pid` empty on resume and end lines.
+- Lines written before codex 0.1.9 keep their empty `argv`; only new lines carry it.
+- A Codex question asked from a code-mode script is recognised by the tool's name in the script's text, and neither form has been seen on a real rollout yet.

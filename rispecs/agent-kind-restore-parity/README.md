@@ -2,7 +2,7 @@
 
 A person who works with Codex, hermes-agent or pi on a Miadi host gets, from this kit, what a Claude Code user gets for coming back after a reboot: a plugin that binds the session to its pane, the practice to check it, an update command that keeps it current, and package docs that say what each kind needs.
 
-**Status:** proposed on `feat/agent-kind-restore-parity-261208`, 2026-12-08.
+**Status:** merged in jgwill/miadi-orchestration-kit#211, 2026-12-08. Version 1.1 proposed on `fix/codex-binding-argv-pid-261208` (jgwill/miadi-orchestration-kit#212).
 **Issue:** jgwill/miadi-orchestration-kit#210. tide's side: miadisabelle/mightyeagle#46 (`rise://miadisabelle/mightyeagle/rispecs/tide-runtime/agent-kind-parity/agent-kind-parity.spec.md`).
 **Episode:** miadi-chronicle://019, ceremony miadi-ceremony://07a125b4-ad86-449d-8a3f-7dd4ea8005de.
 **RISE:** 2.5.1.
