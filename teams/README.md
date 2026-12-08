@@ -11,6 +11,21 @@ Named 2026-09-28, the morning gaia rebooted, in the witness session `mino-260928
 - A team's section below is kept current by its agent lead.
 - `teams/teams.json` is the same list for machines: each team's sessions, folders and name patterns. The session-observability plugin reads it to put each session's team in its binding line (jgwill/miadi-orchestration-kit#56). Change both together.
 
+## Teams in the wheel's terms
+
+The kit depends on the medicine wheel as data, in one direction (jgwill/miadi-orchestration-kit#215, Episode 592).
+
+- `teams/wheel/vocabularies/` holds the vocabularies of `@medicine-wheel/ontology-core`, copied unchanged from its published package. `teams.json` pins their version in `wheel`.
+- Each team names `work_kinds`, the kinds of work it serves, and `roles`, the roles its seats take in a ceremony.
+- `node scripts/check-teams-wheel.mjs` says whether every name is in the pinned vocabularies, and `--latest` compares the pin with the registry. It lists the teams whose work the wheel has no kind for yet.
+
+The first reading, 2026-12-08, is open to the circle:
+- The teams that build code (T1, T2, T4, T8) serve `software_development`, the only kind 0.28.0 has.
+- Witness (T3), production context exploration (T5), production (T6), the operator desk (T7) and story (T9) name none yet. A kind for that work is added to the wheel through a circle, then named here.
+- T3's seats are `witness` and T7's are `coordinator`. The other teams' seats are `worker`. No team seats a `companion` yet.
+
+To move the pin, copy the four files from the new release's `dist/vocabularies/` (`npm pack @medicine-wheel/ontology-core@<version>`), set `wheel.version`, and run the check.
+
 ## T1 · Session continuity
 
 - **Level:** the machine.

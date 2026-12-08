@@ -1,0 +1,23 @@
+{
+  "package": "@medicine-wheel/ontology-core",
+  "version": "0.28.0",
+  "vocabulary": "work-kinds",
+  "description": "The kinds of work a ceremony holds, stored on CeremonyLog.work_kind. A kind is added by a person through a circle and released as a minor version.",
+  "source": "WORK_KINDS",
+  "entries": [
+    {
+      "name": "software_development",
+      "description": "Writing, testing, releasing and deploying software. Guillaume, 2026-12-08, Episode 592: \"right now it's probably easy to identify that we're doing some software development\".",
+      "forms": [
+        "opening",
+        "talking_circle",
+        "closing"
+      ],
+      "roles": [
+        "worker",
+        "witness",
+        "coordinator"
+      ]
+    }
+  ]
+}

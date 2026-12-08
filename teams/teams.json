@@ -1,6 +1,12 @@
 {
   "version": 1,
   "about": "Which team each session belongs to, for machines. teams/README.md is the text people read, and the two are kept in step. The session-observability plugin puts the team in every binding line (jgwill/miadi-orchestration-kit#56). Rules, in order: a declared team (MIADI_TEAM in the agent's environment, or the tmux session option @miadi-team), then sessions (the tmux session name or the agent session's name), then folders (the agent's folder or one below it, longest prefix wins), then name_patterns (regular expressions on the same two names). Otherwise the team is unassigned.",
+  "wheel": {
+    "package": "@medicine-wheel/ontology-core",
+    "version": "0.28.0",
+    "vocabularies": "teams/wheel/vocabularies",
+    "check": "node scripts/check-teams-wheel.mjs"
+  },
   "teams": [
     {
       "id": "T1",
@@ -29,6 +35,12 @@
       ],
       "name_patterns": [
         "^gaia-"
+      ],
+      "work_kinds": [
+        "software_development"
+      ],
+      "roles": [
+        "worker"
       ]
     },
     {
@@ -54,6 +66,12 @@
         "eda-broker",
         "episode-548",
         "^t2-"
+      ],
+      "work_kinds": [
+        "software_development"
+      ],
+      "roles": [
+        "worker"
       ]
     },
     {
@@ -73,6 +91,10 @@
       ],
       "name_patterns": [
         "^mino-"
+      ],
+      "work_kinds": [],
+      "roles": [
+        "witness"
       ]
     },
     {
@@ -97,6 +119,12 @@
         "^t4-",
         "asterion",
         "coaia-narrative"
+      ],
+      "work_kinds": [
+        "software_development"
+      ],
+      "roles": [
+        "worker"
       ]
     },
     {
@@ -113,7 +141,11 @@
       "folders": [
         "/srv/miadi/episodes/miadi-chronicle/_staging_for_new_episodes"
       ],
-      "name_patterns": []
+      "name_patterns": [],
+      "work_kinds": [],
+      "roles": [
+        "worker"
+      ]
     },
     {
       "id": "T6",
@@ -134,6 +166,10 @@
       ],
       "name_patterns": [
         "^t6-"
+      ],
+      "work_kinds": [],
+      "roles": [
+        "worker"
       ]
     },
     {
@@ -150,6 +186,10 @@
       ],
       "name_patterns": [
         "^desk-"
+      ],
+      "work_kinds": [],
+      "roles": [
+        "coordinator"
       ]
     },
     {
@@ -165,6 +205,12 @@
       "folders": [],
       "name_patterns": [
         "^t8-"
+      ],
+      "work_kinds": [
+        "software_development"
+      ],
+      "roles": [
+        "worker"
       ]
     },
     {
@@ -189,6 +235,10 @@
       "folders": [],
       "name_patterns": [
         "^t9-"
+      ],
+      "work_kinds": [],
+      "roles": [
+        "worker"
       ]
     }
   ]
