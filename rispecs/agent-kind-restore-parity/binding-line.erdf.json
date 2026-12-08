@@ -117,6 +117,40 @@
           "description": "codex resume <kept> <id>; hermes <kept> --resume <id>; pi <kept> --session <id>"
         }
       ]
+    },
+    {
+      "name": "WorkingMarker",
+      "description": "$XDG_STATE_HOME/miadi/working/<session_id>.json: written when a session takes a prompt, removed when the reply ends. One older than the tmux server names a session cut off mid-reply, which tide tells what it was doing. Claude and Codex (0.1.4) at each prompt, Hermes (0.1.2) at each terminal turn.",
+      "attributes": [
+        {
+          "name": "session_id",
+          "type": "string",
+          "key": "pk",
+          "description": "the file's name; the same id as the session's binding lines"
+        },
+        {
+          "name": "harness",
+          "type": "string",
+          "nullable": true,
+          "description": "codex or hermes; absent on Claude's, which tide reads as claude"
+        },
+        {
+          "name": "started_at",
+          "type": "datetime",
+          "description": "UTC; older than the tmux server's start means the reply was cut"
+        },
+        {
+          "name": "prompt",
+          "type": "string",
+          "description": "the request, whitespace collapsed, at most 600 characters, secrets redacted; quoted back in the briefing"
+        },
+        {
+          "name": "transcript_path",
+          "type": "string",
+          "nullable": true,
+          "description": "Claude's transcript or Codex's rollout, which tide reads for where the turn stood; empty for Hermes"
+        }
+      ]
     }
   ],
   "relationships": [
@@ -143,6 +177,12 @@
       "to": "ResumeRule",
       "cardinality": "1:1",
       "label": "is resumed by"
+    },
+    {
+      "from": "ObservabilityPlugin",
+      "to": "WorkingMarker",
+      "cardinality": "1:N",
+      "label": "marks a reply in progress"
     }
   ]
 }

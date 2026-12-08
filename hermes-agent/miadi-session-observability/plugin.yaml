@@ -1,5 +1,5 @@
 name: miadi-session-observability
-version: 0.1.1
+version: 0.1.2
 description: Local, redacted Miadi session capture and terminal continuity for Hermes.
 author: Miadi
 requires_hermes: ">=0.23.0"

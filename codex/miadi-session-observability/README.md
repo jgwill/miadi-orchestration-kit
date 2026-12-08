@@ -167,3 +167,5 @@ change.
 Version 0.1.7 was exercised with Codex CLI 0.172.0 against a local Responses fixture, including an attached image. After installing an updated version, review the changed plugin in `/hooks` and verify a fresh turn on that account.
 
 Version 0.1.8 adds the after-a-reboot practice to the `session-continuity` skill: what tide's codex rule types back in a pane (jgwill/miadi-orchestration-kit#210). No hook changed.
+
+Version 0.1.9 keeps the command line on binding lines tide resumes from (jgwill/miadi-orchestration-kit#212). A `session.end` line written after the TUI left takes pid, argv and pane from the last line of the same run that saw the process: before, it kept the pid and pane and wrote `argv: []`, as on 16 end lines on eury. A TUI started as `codex resume <id>` is found by that command line while its title names no thread yet, so a resume's `session.start` line has them too. `tests/binding-end-argv.sh` and `tests/terminal-identity.test.py` hold both cases.

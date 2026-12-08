@@ -34,6 +34,15 @@ def identifies(title, sid):
     return ids == {sid}
 
 
+def resumes(argv, title, sid):
+    """A TUI started as `codex … resume … <sid>` is that session's terminal until its title names a
+    thread. At a resume's SessionStart the title is not set yet; once it names another thread
+    (the person switched threads inside the TUI), only the title counts."""
+    if UUID.search(title) or SHORT_ID.search(title) or 'resume' not in argv[1:]:
+        return False
+    return any(word.lower() == sid.lower() for word in argv[argv.index('resume', 1) + 1:])
+
+
 def run(args):
     return subprocess.run(args, capture_output=True, text=True, timeout=2, check=True).stdout.strip()
 
@@ -52,7 +61,7 @@ def client(pid, sid, proc=Path('/proc'), command=run):
     sock, server, _ = address.split(',', 2)
     fields = command(['tmux', '-S', sock, 'display-message', '-p', '-t', pane,
                       '#{pid}\t#{pane_pid}\t#{session_name}\t#{window_index}\t#{pane_index}\t#{pane_id}\t#{pane_title}']).split('\t', 6)
-    if len(fields) != 7 or fields[0] != server or not identifies(fields[6], sid):
+    if len(fields) != 7 or fields[0] != server or not (identifies(fields[6], sid) or resumes(argv, fields[6], sid)):
         return None
     parent = pid
     for _ in range(32):

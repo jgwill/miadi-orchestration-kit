@@ -248,9 +248,11 @@ codex_write_terminal_binding() {
     _TB_IDENTITY_JSON=$(python3 "$_CODEX_HOOKS_ROOT/codex_hooks/terminal_identity.py" "$session_id" 2>/dev/null)
     if [ "$event" = session.end ] && [ "$(jq -r '.pid // empty' <<< "${_TB_IDENTITY_JSON:-null}")" = "" ]; then
         # The TUI may already have disconnected before its detached end hook.
-        # Preserve the last witnessed terminal for closure, never for a live lookup.
-        _TB_IDENTITY_JSON=$(tail -n 1 "$CODEX_SESSIONDATA_ROOT/$session_id/_terminal_binding.jsonl" 2>/dev/null \
-            | jq -c '{pid, argv, tmux}' 2>/dev/null)
+        # Preserve the last witnessed terminal for closure, never for a live lookup: the last line
+        # of this run (from its session.start) that saw the process, with that line's argv.
+        _TB_IDENTITY_JSON=$(jq -sc '(map(.event == "session.start") | rindex(true) // 0) as $run
+            | ((.[$run:] | map(select(.pid != null)) | last) // last) | {pid, argv, tmux}' \
+            "$CODEX_SESSIONDATA_ROOT/$session_id/_terminal_binding.jsonl" 2>/dev/null)
     fi
 
     local agent_pid tmux_json name_json argv_json="[]" line
@@ -265,10 +267,18 @@ codex_write_terminal_binding() {
             "$state" 2>/dev/null)
         [ -n "$name_json" ] || name_json="null"
     fi
-    if [ -n "${_TB_ARGV_JSON:-}" ]; then
-        argv_json="$_TB_ARGV_JSON"
-    else
+    # An end job carries the argv read before it detached; [] there means the process was not
+    # found then. The process may be gone by now, so the witnessed identity's argv stands in
+    # for the same pid.
+    argv_json="${_TB_ARGV_JSON:-}"
+    if [ -z "$argv_json" ] || [ "$argv_json" = "[]" ]; then
         argv_json=$(_tb_argv_json "$agent_pid")
+    fi
+    if [ "$argv_json" = "[]" ] && [ -n "$agent_pid" ]; then
+        argv_json=$(jq -c --arg pid "$agent_pid" \
+            'if (.pid | tostring) == $pid and ((.argv // []) | type) == "array" then .argv else [] end' \
+            <<< "${_TB_IDENTITY_JSON:-null}" 2>/dev/null)
+        [ -n "$argv_json" ] || argv_json="[]"
     fi
     local team_json episode_json cwd
     cwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)

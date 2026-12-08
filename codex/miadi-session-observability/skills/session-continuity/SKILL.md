@@ -60,10 +60,15 @@ tide brings a Codex pane back from this plugin's binding line, agent `codex` in
    dropped, so no old prompt is sent and no new worktree or Cloud thread starts.
 3. An exited or lost session is not started: its command waits as a note on the pane, and
    `tide agents resume` in that pane brings it back when the person chooses.
-4. `codex exec` and the other subcommands are never resumed. A line written at a resume or an
-   end can hold no command line: tide then types `codex resume <id>` without the first
-   launch's flags.
-5. A tide release before that rule skips every Codex pane. Resume by hand with
+4. `codex exec` and the other subcommands are never resumed. Since 0.1.9 an end line keeps the
+   command line of the last line of its run that saw the process, and a TUI started as
+   `codex resume <id>` is found at its SessionStart, before its title names the thread. A line
+   written by an earlier version can hold no command line: tide then types `codex resume <id>`
+   without the first launch's flags.
+5. A session cut off mid-reply (its working marker outlived the tmux server) is told what it was
+   doing: tide adds the line after the session id, `codex resume <flags> <id> '<line>'`, from a
+   tide release with miadisabelle/mightyeagle#52. The next restore drops it again.
+6. A tide release before that rule skips every Codex pane. Resume by hand with
    `codex resume <session id>` from the binding line.
 
 `tide agents restore --dry-run --force` prints the plan and writes nothing. Never test a

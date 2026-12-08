@@ -58,3 +58,10 @@ starting missing sessions, and changing team assignments require the person's sc
 Never test by ending the shared tmux server. Use a private server with an explicit
 socket and an isolated save folder. Consult the Claude continuity practice for the
 host's tmux-save, tmux-server-watch and tide recovery procedures.
+
+A session cut off mid-reply leaves its working marker (plugin 0.1.2,
+`~/.local/state/miadi/working/<sid>.json`, `harness: hermes`). From a tide release with
+miadisabelle/mightyeagle#52 the restore resumes it, waits for the REPL's empty `❯` box
+below the line that started it, and types and sends what it was doing. Hermes takes no
+first prompt on its command line. When no box shows within 90 seconds the line is not
+typed and the marker stays: the restore log says `briefing not typed`.

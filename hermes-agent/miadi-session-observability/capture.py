@@ -42,6 +42,20 @@ def resolve_root(environ=None):
     return Path("/src/_sessiondata") if Path("/src").is_dir() else Path.home() / "_sessiondata"
 
 
+def working_dir(environ=None):
+    """Where the Claude and Codex plugins mark a session working on a prompt; tide reads it."""
+    env = os.environ if environ is None else environ
+    return Path(env.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "miadi" / "working"
+
+
+def _prompt_text(message):
+    if isinstance(message, str):
+        return message
+    if isinstance(message, list):  # a multimodal message: its text parts
+        return " ".join(str(part.get("text") or "") for part in message if isinstance(part, dict))
+    return ""
+
+
 def safe_directory(path):
     if path.is_symlink():
         raise ValueError("capture subdirectory must not be a symlink")
@@ -179,6 +193,10 @@ class Capture:
                     previous = read_json(state_path)
                     if previous:
                         atomic_write(state_path, self.dump({**previous, "event": "session.end"}))
+            if hook == "pre_llm_call" and kwargs.get("platform") == "cli":
+                self.work_started(sid, kwargs, payload)
+            elif hook in ("on_session_end", "on_session_finalize", "on_session_reset"):
+                self.work_finished(sid)
             if hook == "post_llm_call":
                 history = kwargs.get("conversation_history")
                 if isinstance(history, list):
@@ -187,6 +205,22 @@ class Capture:
                     "session_id": sid, "turn_id": kwargs.get("turn_id"),
                     "at": payload["captured_at"], "response": kwargs.get("assistant_response"),
                 }))
+
+    def work_started(self, sid, kwargs, payload):
+        """The marker the Claude and Codex plugins write when a session takes a prompt: one that
+        outlives the tmux server names a session cut off mid-reply, and tide's restore tells it
+        what it was doing. A terminal turn only; a gateway's turns are no pane's to restore.
+        on_session_end, which Hermes fires at the end of every turn, interrupted or not, removes it."""
+        folder = working_dir()
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        prompt = " ".join(_prompt_text(kwargs.get("user_message")).split())[:600]
+        marker = {"session_id": sid, "started_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                  "cwd": payload["cwd"], "transcript_path": "", "harness": "hermes",
+                  "agent_pid": os.getpid(), "turn_id": kwargs.get("turn_id"), "prompt": prompt}
+        atomic_write(folder / f"{sid}.json", self.dump(marker))
+
+    def work_finished(self, sid):
+        (working_dir() / f"{sid}.json").unlink(missing_ok=True)
 
     def bind(self, directory, hook, payload, require_tmux=False):
         state_path = directory / ".observability-binding.json"
