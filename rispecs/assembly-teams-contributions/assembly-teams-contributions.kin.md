@@ -44,6 +44,6 @@
 | merging this packet | the kit's maintainers |
 | adding `agent` and `runner` to the kit's `teams.json` (U5) | the kit's maintainers, with each team's agent lead for its own entry |
 | changes to mct (U1 to U4) | jgwill/Miadi's maintainers of `packages/chronicle-tui` |
-| pushing `1-ashe-manifest-foundation`, merging Gerico1007/assembly-teams#2, and what the Assembly offers upstream | Gerico1007 |
+| merging `1-ashe-manifest-foundation` and Gerico1007/assembly-teams#2, and what the Assembly offers upstream | Gerico1007 |
 | ASTGO's design | Gerico1007's brief, and the kit's maintainers for any part built here |
 | where the Jev token lives on a host | the person who holds Jev for that host |

@@ -142,6 +142,6 @@ One steering session, a supervisor seat, several seats working on one goal in pa
 
 ## Open
 
-- Five commits of assembly-teams are only on eury. Parts 4 (Hermes) and 7 cite them.
+- Five commits of assembly-teams are on the branch `1-ashe-manifest-foundation`, pushed on 2026-12-08 and not merged. Parts 4 (Hermes) and 7 cite them.
 - Whether the kit's agent templates (part 2) live in `teams/agents/` or in each team's plugin is the kit's maintainers' choice.
 - Joining the registry line and the binding line on the session id (part 3) is a reader's join. Neither file changes.

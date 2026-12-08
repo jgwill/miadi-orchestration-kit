@@ -4,7 +4,7 @@ A second factory, the G.Music Assembly, runs its five teams (A1–A5) on the kit
 
 **Status:** proposed on `feat/assembly-teams-contributions-261208`, 2026-12-08. Nothing here is built in the kit yet.
 **Issue:** jgwill/miadi-orchestration-kit#213. Context in jgwill/Miadi#1133.
-**Source:** `Gerico1007/assembly-teams`, public `main` at `a63385b`. The Hermes seat, the launch manifest and the install step are on the local branch `1-ashe-manifest-foundation` at `6ce5fa3` on eury and are not yet on GitHub.
+**Source:** `Gerico1007/assembly-teams`, public `main` at `a63385b`. The Hermes seat, the launch manifest and the install step are on the branch `1-ashe-manifest-foundation` at `6ce5fa3`, pushed to GitHub on 2026-12-08 and not merged into `main`.
 **RISE:** 2.5.1.
 
 ## Files, in reading order

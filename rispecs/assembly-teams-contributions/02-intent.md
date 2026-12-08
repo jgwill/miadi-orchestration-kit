@@ -17,7 +17,7 @@ What will exist:
 - assembly-teams runs A1–A5 on eury from its own `teams.json`, read by mct through `MIADI_TEAMS_FILE`. It adds an `agent` per team, Codex and Hermes seats, a registry, a watcher, `email-notify` and a launch manifest. It pins mct at 0.28.0.
 - T8's section in `teams/README.md` asks each team to state what it needs and what it hands back, as a service states its contract. It is a stub.
 - T3's section proposes an inventory agent that reads each session and records its meaning. Sugi already does part of this for Assembly seats.
-- Five of the commits read are only on eury (see `01-reverse-engineer.md`).
+- Five of the commits read are on the branch `1-ashe-manifest-foundation`, pushed on 2026-12-08 and not merged (see `01-reverse-engineer.md`).
 
 ## Structural tension
 
@@ -35,7 +35,7 @@ A second factory already runs on the kit's team schema and on mct, and it has bu
 ## What stays out
 
 - **assembly-teams stays Gerico1007's repository.** Nothing here moves its code into the kit. Each contribution is a pattern the kit or mct builds in its own code, or a reference to what runs on eury.
-- **Pushing the local branch** of assembly-teams is Gerico1007's act. Until it is pushed, F6 and the Hermes part of C1 cite code that only eury holds. C7 cites a brief outside the repository.
+- **Merging `1-ashe-manifest-foundation`** into assembly-teams' `main` is Gerico1007's act. Until then, F6 and the Hermes part of C1 cite a branch, not `main`. C7 cites a brief outside the repository.
 - **ASTGO** is not specified here beyond its outline. Its design is Gerico1007's brief. This packet only states that the kit has neighbouring work (`swarm-conductor`, `dispatch-discipline`) and that one build serves both factories.
 - **French help text** stays the Assembly's choice. The kit takes only the pattern: help printed from the team's own text.
 - **The receiving agent's own rules** (what Sugi does with an `instruction`) belong to the maintainer's host. The kit takes only the sender's schema and the rule that the receiver checks before acting.

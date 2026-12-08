@@ -18,7 +18,7 @@ Each part is taken up on its own, by the owner of the surface it changes. Nothin
 
 ## What is held, and by whom
 
-- Pushing `1-ashe-manifest-foundation` and merging Gerico1007/assembly-teams#2: Gerico1007. Until then parts 4 (Hermes) and 7 cite code that only eury holds.
+- Merging `1-ashe-manifest-foundation` (on GitHub since 2026-12-08) and Gerico1007/assembly-teams#2: Gerico1007. Until then parts 4 (Hermes) and 7 cite a branch, not `main`.
 - The mct issues for U1 to U4 are opened in jgwill/Miadi after this packet merges, and listed in jgwill/miadi-orchestration-kit#213.
 
 ## Where it is recorded
