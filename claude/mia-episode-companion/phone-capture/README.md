@@ -187,3 +187,12 @@ Six hermetic tests with a temp chronicle, a stub transcriber, a stub wheel, and 
 - a reply posted from the host is shown, and one forwarded from the tailnet is refused;
 - one voice is rendered per reply, as `mia`, and served with byte ranges;
 - without a voice layer the page is told so.
+
+`test/scrolled-stop.test.mjs` runs the page in WebKit at an iPhone's size: scrolled down to the last
+reply while recording, the document itself has not scrolled, the controls stay at the top, and one tap
+on Stop sends the take (jgwill/miadi-orchestration-kit#208). It needs Playwright and is skipped without
+it. On gaia:
+
+```bash
+PHONE_CAPTURE_PLAYWRIGHT=/a/src/Miadi-18 npm test
+```
