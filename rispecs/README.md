@@ -42,6 +42,7 @@ Open the folder's `README.md` first. A folder holding a single file is read from
 | [`mia-episode-companion/`](./mia-episode-companion/SPEC.md) | The episode-bound Claude Code companion hears a checked take and returns an edited reply | #168 |
 | [`miadi-edge-case-collector/`](./miadi-edge-case-collector/) | The edge case collector: accountable collection of use and edge cases, with credit (`STCGOAL.md`, not yet specified) | — |
 | [`miadi-storyweaver-orchestration-kit/`](./miadi-storyweaver-orchestration-kit/) | A Copilot-first storytelling orchestration kit: agents, skills, review gates, story artefacts | #9 |
+| [`miette-teachings/`](./miette-teachings/SPEC.md) | A plugin through which a person's agent lists Miette's teachings, reads one, asks for one in the person's words and follows the ones in progress, PRs included (proposed 2026-11-29) | — |
 | [`model-routing-orchestration/`](./model-routing-orchestration/) | OpenClaw model-routing study: model tiers, routing policy, fallback behaviour | #15 |
 | [`openclaw-runtime-patterns/`](./openclaw-runtime-patterns/) | OpenClaw runtime abstraction, durable workflows, CLAW/gaia topology, model-swap survival, session isolation | #15 |
 | [`orchestration-plugin-recommender/`](./orchestration-plugin-recommender/) | A helper that asks an LLM which Copilot plugin directories to load for a work context | — |
