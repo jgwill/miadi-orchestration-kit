@@ -9,9 +9,15 @@
 <style>
   :root { --bg:#0b1512; --panel:#12211c; --line:#2a4a3e; --ink:#e8f1ec; --muted:#9fb3a9; --mint:#7fe0b4; --live:#ff8a7a; --gold:#e8c46a; }
   * { box-sizing: border-box; }
-  body { margin:0; min-height:100vh; background:var(--bg); color:var(--ink); font:16px/1.45 -apple-system, system-ui, sans-serif;
+  /* The page scrolls inside body, never the document. When the document scrolled, iPhone Safari shrank its
+     toolbar, and a tap on Stop at the top did nothing until the person scrolled back up (2026-12-07, take
+     261207195859). With the document still, the toolbar stays and Stop takes the first tap (#208). */
+  html { height:100%; overflow:hidden; overscroll-behavior:none; }
+  body { margin:0; height:100%; overflow-y:auto; overscroll-behavior-y:contain; -webkit-overflow-scrolling:touch;
+         background:var(--bg); color:var(--ink); font:16px/1.45 -apple-system, system-ui, sans-serif; }
+  /* The margins sit on main, not on body: the controls stick to the top of body's scroll area. */
+  main { max-width: 552px; margin: 0 auto; display:flex; flex-direction:column; gap:16px;
          padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
-  main { max-width: 520px; margin: 0 auto; display:flex; flex-direction:column; gap:16px; }
   h1 { font-size: 1.15rem; margin: 4px 0 0; }
   label { display:block; color:var(--gold); font-size:.8rem; font-weight:700; margin-bottom:6px; }
   .listening { margin-top:8px; font-size:.82rem; color:var(--muted); }
@@ -23,8 +29,10 @@
   #filter { width:100%; min-height:44px; margin-bottom:8px; padding:8px 10px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font-size:.95rem; }
   select { width:100%; min-height:44px; padding:8px 10px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font-size:.95rem; }
   /* Record and her controls stay at the top while the words scroll under them (the person, 2026-09-29). */
-  .dock { position:sticky; top:0; z-index:5; display:flex; flex-direction:column; gap:10px;
-          margin:0 -16px; padding:10px 16px 12px; background:var(--bg); border-bottom:1px solid var(--line); }
+  /* Stuck, they stay below the status bar, whose strip the shadow fills with the page's colour. */
+  .dock { position:sticky; top:env(safe-area-inset-top, 0px); z-index:5; display:flex; flex-direction:column; gap:10px;
+          margin:0 -16px; padding:10px 16px 12px; background:var(--bg); border-bottom:1px solid var(--line);
+          box-shadow:0 calc(-1 * env(safe-area-inset-top, 0px)) 0 var(--bg); }
   .dock .reply-actions { margin-top:0; }
   .dock audio { margin-top:0; }
   .dock [hidden] { display:none; }
@@ -707,7 +715,8 @@
       if (!first || !first.getBoundingClientRect) return;
       var dock = button.parentNode && button.parentNode.getBoundingClientRect ? button.parentNode.getBoundingClientRect().bottom : 0;
       var top = first.getBoundingClientRect().top;
-      if (top < dock || top > window.innerHeight) window.scrollBy({ top: top - dock - 8, behavior: "smooth" });
+      // body is what scrolls (see the style): the document stays still.
+      if (top < dock || top > window.innerHeight) document.body.scrollBy({ top: top - dock - 8, behavior: "smooth" });
     } catch (_) {}
   }
 
