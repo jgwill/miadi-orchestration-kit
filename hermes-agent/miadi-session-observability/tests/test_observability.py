@@ -37,7 +37,9 @@ class CaptureTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix="observability-test-")
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        self.env = patch.dict(os.environ, {"HERMES_SESSION_ID": "fallback"}, clear=True)
+        # The working marker goes under XDG_STATE_HOME: never this account's own, which tide reads.
+        self.env = patch.dict(os.environ, {"HERMES_SESSION_ID": "fallback",
+                                           "XDG_STATE_HOME": str(Path(self.tmp.name) / "state")}, clear=True)
         self.env.start()
         self.addCleanup(self.env.stop)
         process_patch = patch.object(binding, "agent_process", return_value=(4321, ["hermes"]))
@@ -261,11 +263,60 @@ class RedactionTests(unittest.TestCase):
         self.assertIn("nesting limit", json.dumps(self.cleaner.clean(value)))
 
 
+class WorkingMarkerTests(unittest.TestCase):
+    """A terminal turn leaves the marker tide reads when it is cut off (jgwill/miadi-orchestration-kit#212)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="working-test-")
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        self.env = patch.dict(os.environ, {"XDG_STATE_HOME": str(root / "state")}, clear=True)
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        process_patch = patch.object(binding, "agent_process", return_value=(4321, ["hermes"]))
+        process_patch.start()
+        self.addCleanup(process_patch.stop)
+        self.cap = capture.Capture(root / "capture")
+        self.cap.check_root()
+        self.marker = root / "state" / "miadi" / "working" / "s1.json"
+
+    def turn(self, hook, platform="cli", **kwargs):
+        self.cap.callback(hook)(session_id="s1", platform=platform, **kwargs)
+
+    def test_a_terminal_turn_is_marked_until_it_ends(self):
+        self.turn("pre_llm_call", user_message="  fix the\n restore   please ", cwd="/work")
+        data = json.loads(self.marker.read_text())
+        self.assertEqual(data["harness"], "hermes")
+        self.assertEqual(data["prompt"], "fix the restore please")
+        self.assertEqual(data["cwd"], "/work")
+        self.assertRegex(data["started_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        self.assertEqual(oct(self.marker.stat().st_mode & 0o777), "0o600")
+        self.turn("on_session_end", completed=True, interrupted=False)
+        self.assertFalse(self.marker.exists())
+
+    def test_a_turn_the_person_interrupts_ends_it_and_so_does_the_exit(self):
+        self.turn("pre_llm_call", user_message="long job")
+        self.turn("on_session_end", completed=False, interrupted=True)
+        self.assertFalse(self.marker.exists())
+        self.turn("pre_llm_call", user_message="again")
+        self.turn("on_session_finalize")
+        self.assertFalse(self.marker.exists())
+
+    def test_a_gateway_turn_is_no_pane_to_restore(self):
+        self.turn("pre_llm_call", platform="telegram", user_message="hello")
+        self.assertFalse(self.marker.exists())
+
+    def test_a_multimodal_message_keeps_its_text(self):
+        self.turn("pre_llm_call", user_message=[{"type": "text", "text": "look at"}, {"type": "image_url"},
+                                                {"type": "text", "text": "this"}])
+        self.assertEqual(json.loads(self.marker.read_text())["prompt"], "look at this")
+
+
 class BindingTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="binding-test-")
         self.addCleanup(self.tmp.cleanup)
-        self.env = patch.dict(os.environ, {}, clear=True)
+        self.env = patch.dict(os.environ, {"XDG_STATE_HOME": str(Path(self.tmp.name) / "state")}, clear=True)
         self.env.start()
         self.addCleanup(self.env.stop)
 

@@ -65,6 +65,14 @@ Rollback: privately restore the backup to the same config and remove the plugin
 symlink, then restart Hermes. Do not print config or backup contents; they can
 contain secrets. Re-running apply with no changes is idempotent and makes no backup.
 
+Since 0.1.2 a terminal turn (`platform: cli`) writes the working marker the Claude and
+Codex plugins write, `$XDG_STATE_HOME/miadi/working/<sid>.json` with `harness: hermes`,
+at `pre_llm_call`, and `on_session_end` (every turn's end, interrupted or not),
+`on_session_finalize` and `on_session_reset` remove it. A marker that outlives the
+tmux server names a session cut off mid-reply, and tide types it what it was doing
+once its resumed REPL shows its input box (miadisabelle/mightyeagle#52,
+jgwill/miadi-orchestration-kit#212). A gateway's turns write none.
+
 ## Capture contract
 
 `<root>` is the first nonempty environment variable in this order:
