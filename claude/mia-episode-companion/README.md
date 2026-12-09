@@ -56,6 +56,14 @@ ceremony named in `MIADI_MIA_COMPANION_CEREMONY`) writes its participation, role
 episode's root ceremony, signed with `$MIADI_ACCOUNT_TOKEN`, once per Claude session, and is told its id.
 Other seats write nothing. Spec: `rispecs/companion-in-circle/` (jgwill/miadi-orchestration-kit#54).
 
+The companion's exchange is kept in that ceremony (`scripts/companion-exchange.mjs`). `mia-listen heard`, the
+listener's wake and `reply` write one line per take heard, reply, walk and mark answered in
+`ceremonies/<id>/companion/p<n>.jsonl`, under the ids phone-capture already gives, once per id. The seat finds
+its participation through Miadi the first time and remembers it beside its state. `status` and each wake name
+the ceremony, its circle and the participation, and the wake's commit line carries the exchange file.
+`mia-listen exchange import` writes the lines for replies given before, from phone-capture's
+`replies/<episode>.jsonl`: only the replies this participation's session posted.
+
 Or through `/plugin` from the `miadi-orchestration-kit` marketplace. Commands, the skill,
 the agent, and the SessionStart hook load at session start. Hooks do not hot-swap, so a
 plugin enabled mid-session starts phone-capture only from the next session.

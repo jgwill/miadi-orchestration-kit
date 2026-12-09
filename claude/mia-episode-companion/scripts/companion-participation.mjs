@@ -10,6 +10,7 @@ import { realpathSync } from "node:fs";
 import { hostname } from "node:os";
 import { fileURLToPath } from "node:url";
 
+import { rememberParticipation } from "./companion-exchange.mjs";
 import { findEpisode } from "./mia-listen.mjs";
 
 const USAGE = `usage: companion-participation.mjs <command>
@@ -68,7 +69,7 @@ export function participationBody({ sessionId, episode, tmux = {}, origin, at = 
   return body;
 }
 
-async function call(base, path, token, { method = "GET", body, fetchImpl = fetch, timeoutMs = 8000 } = {}) {
+export async function call(base, path, token, { method = "GET", body, fetchImpl = fetch, timeoutMs = 8000 } = {}) {
   const res = await fetchImpl(`${base}${path}`, {
     method,
     headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
@@ -149,6 +150,21 @@ async function main(argv) {
   const ceremony = flag(args, "--ceremony") || str(process.env.MIADI_MIA_COMPANION_CEREMONY);
   const sessionId = flag(args, "--session") || str(input.session_id) || str(process.env.CLAUDE_CODE_SESSION_ID);
   const result = await join({ episode, sessionId, tmux, ceremony, joinedAt: flag(args, "--joined-at"), dryRun: command === "show" || args.includes("--dry-run") });
+  // mia-listen writes the seat's exchange under this participation (spec D3): remembered here, so the first
+  // reply does not ask Miadi again. Only for the session that runs this hook, never for one recorded by hand.
+  if (["written", "present"].includes(result.state) && result.participation?.id && !flag(args, "--session")) {
+    try {
+      rememberParticipation(episode, {
+        session_id: sessionId,
+        participation_id: result.participation.id,
+        ceremony_id: result.ceremony.id,
+        ...(result.ceremony.circle_id ? { circle_id: result.ceremony.circle_id } : {}),
+        origin: result.participation.origin ?? (result.ceremony.by === "launch" ? "named" : "routed"),
+        by: result.ceremony.by,
+        resolved_at: new Date().toISOString(),
+      });
+    } catch { /* a state dir that refuses means the first reply asks Miadi */ }
+  }
   if (hook) {
     const line = contextLine(result, episode);
     if (line) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: line } }));
