@@ -9,6 +9,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SCRIPT = fileURLToPath(new URL("./mia-listen.mjs", import.meta.url));
+// Hermetic: no child ever reaches a real Miadi when it looks for its participation (spec D2, D3).
+process.env.MIADI_API_URL = "http://127.0.0.1:9";
+delete process.env.MIADI_MIA_COMPANION_CEREMONY;
 // The person's name is the host's (MIADI_MIA_COMPANION_PERSON_NAME), never the plugin's.
 // Every test below runs as a host that set it; children inherit it.
 process.env.MIADI_MIA_COMPANION_PERSON_NAME = "Ada";
@@ -1057,4 +1060,100 @@ test("wake leaves an episode alone while its listener runs or its seat is answer
   assert.match(run(fx, ["wake", "--no-fetch"]).stdout, /answering/);
   writeFileSync(beat, JSON.stringify({ state: "listening", pid: 999999999, at: new Date().toISOString() }));
   assert.equal(run(fx, ["wake", "--no-fetch"]).code, 0, "a heartbeat from a process that died is not a listener");
+});
+
+// ---------- the exchange in the ceremony (spec companion-in-circle, part 2) ----------
+
+const CEREMONY = "33333333-3333-4333-8333-333333333333";
+function seatInCeremony(fx, session = "sid-companion") {
+  mkdirSync(fx.state, { recursive: true });
+  writeFileSync(join(fx.state, `${FOLDER}.participation.json`), JSON.stringify({
+    session_id: session, participation_id: `${CEREMONY}/p2`, ceremony_id: CEREMONY, circle_id: "circle:900:root", origin: "routed", by: "circle-door", resolved_at: "2026-01-01T00:00:00.000Z",
+  }));
+  return join(fx.episodeRoot, "ceremonies", CEREMONY, "companion", "p2.jsonl");
+}
+const exchangeLines = (file) => (existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : []);
+
+test("heard, reply and await keep the companion's lines in its ceremony; status and the wake name the ceremony", async () => {
+  const fx = fixture();
+  const file = seatInCeremony(fx);
+  const seat = { CLAUDE_CODE_SESSION_ID: "sid-companion" };
+
+  const heard = run(fx, ["heard", "260101000001", "--no-fetch"], seat);
+  assert.equal(heard.code, 0, heard.stderr);
+  assert.match(heard.stdout, new RegExp(`kept in the exchange ceremonies/${CEREMONY}/companion/p2\\.jsonl: take:260101000001`));
+  assert.deepEqual(exchangeLines(file).map((l) => [l.kind, l.item_id, l.via]), [["take", "260101000001", "heard"]]);
+
+  const capture = await stubCapture();
+  const posted = await replyMark(fx, ["260101000001"], "Ada, I heard it.\n", { ...seat, MIADI_PHONE_CAPTURE_PORT: String(capture.port) });
+  assert.equal(posted.status, 0, posted.stderr);
+  assert.match(posted.stdout, /kept in the exchange .*: reply:stub-1/);
+  const [, reply] = exchangeLines(file);
+  assert.equal(reply.id, `${CEREMONY}/reply:stub-1`, "the reply's line carries the id phone-capture gave it");
+  assert.equal(reply.answers, "260101000001");
+  assert.equal(reply.text, "Ada, I heard it.");
+  assert.equal(reply.participation_id, `${CEREMONY}/p2`);
+  assert.equal(exchangeLines(file).length, 2, "the take's line is not written twice");
+
+  // Another seat replying in the same episode (a mission lane) writes nothing and says nothing about it.
+  const lane = await replyMark(fx, [], "A lane report.\n", { CLAUDE_CODE_SESSION_ID: "sid-lane", MIADI_PHONE_CAPTURE_PORT: String(capture.port) });
+  capture.server.close();
+  assert.equal(lane.status, 0, lane.stderr);
+  assert.doesNotMatch(lane.stdout, /exchange/);
+  assert.equal(exchangeLines(file).length, 2);
+
+  const status = run(fx, ["status", "--no-fetch"], seat);
+  assert.match(status.stdout, new RegExp(`\\nceremony ${CEREMONY} \\(Episode 900's root ceremony, circle circle:900:root\\) · participation ${CEREMONY}/p2 · exchange ceremonies/${CEREMONY}/companion/p2\\.jsonl \\(2 lines\\)`));
+  const fromShell = run(fx, ["status", "--no-fetch"], { CLAUDE_CODE_SESSION_ID: "" });
+  assert.match(fromShell.stdout, /ceremony: this process holds none \(no Claude session id in this process\); the episode's companion seat on this host, session sid-companion: ceremony 3333/);
+
+  writeTake(fx.episodeRoot, "260101000002", "A new take at the threshold.\n");
+  const woke = run(fx, ["await", "--no-fetch", "--timeout", "30", "--interval", "5"], seat);
+  assert.equal(woke.code, 0, woke.stderr);
+  assert.match(woke.stdout, new RegExp(`Ceremony: this seat takes part in ceremony ${CEREMONY} .* participation ${CEREMONY}/p2`));
+  assert.match(woke.stdout, /Turns and diary entries from this seat go to that ceremony/);
+  assert.match(woke.stdout, new RegExp(`add -- captures/260101000002/capture\\.json captures/260101000002/transcription_260101000002_EN\\.txt ceremonies/${CEREMONY}/companion/p2\\.jsonl &&`), "the exchange is committed by name with the take's records");
+  assert.match(woke.stdout, /delivers the return \(below\), then runs the commit above/);
+  assert.deepEqual(exchangeLines(file).map((l) => [l.kind, l.item_id, l.via]).at(-1), ["take", "260101000002", "listener"]);
+});
+
+test("exchange import writes the seat's earlier replies and heard takes once, and leaves out other sessions' replies", () => {
+  const fx = fixture();
+  const file = seatInCeremony(fx);
+  writeFileSync(join(fx.state, `${FOLDER}.json`), JSON.stringify({ version: 1, episode: FOLDER, createdAt: "2026-01-01T00:00:00.000Z", baseline: [], delivered: [`260101000001:${sha("An earlier take.\n")}`], marksHeard: [] }));
+  const replies = join(fx.base, "replies.jsonl");
+  writeFileSync(replies, [
+    { id: "cccccccc-0000-4000-8000-000000000001", episode: FOLDER, take: "260101000001", text: "Heard.", origin: { occupantId: "sid-companion" }, at: "2026-01-01T00:05:00.000Z" },
+    { id: "cccccccc-0000-4000-8000-000000000002", episode: FOLDER, take: null, text: "Lane.", origin: { occupantId: "sid-lane", session: "t8-lane" }, at: "2026-01-01T00:06:00.000Z" },
+  ].map((r) => JSON.stringify(r)).join("\n") + "\n");
+  const dry = run(fx, ["exchange", "import", "--replies", replies, "--dry-run"], { CLAUDE_CODE_SESSION_ID: "" });
+  assert.equal(dry.code, 0, dry.stderr);
+  assert.match(dry.stdout, /2 lines to write/);
+  assert.equal(existsSync(file), false, "a dry run keeps nothing");
+  const first = run(fx, ["exchange", "import", "--replies", replies], { CLAUDE_CODE_SESSION_ID: "" });
+  assert.equal(first.code, 0, first.stderr);
+  assert.match(first.stdout, /remembered for the episode's companion seat on this host/);
+  assert.match(first.stdout, /2 lines written, 0 already there/);
+  assert.match(first.stdout, /left out, posted by other sessions: cccccccc-0000-4000-8000-000000000002 \(t8-lane\)/);
+  assert.deepEqual(exchangeLines(file).map((l) => l.id.split("/").pop()), ["take:260101000001", "reply:cccccccc-0000-4000-8000-000000000001"]);
+  const second = run(fx, ["exchange", "import", "--replies", replies], { CLAUDE_CODE_SESSION_ID: "" });
+  assert.match(second.stdout, /0 lines written, 2 already there/);
+  assert.equal(exchangeLines(file).length, 2);
+});
+
+test("reply --mark keeps the mark, with the walk that answered it, in the companion's exchange", async () => {
+  const fx = fixture();
+  const file = seatInCeremony(fx);
+  drawing(fx.episodeRoot);
+  writeMarks(fx.episodeRoot, "walk.smdf.json", [personMark()]);
+  const { server, port } = await stubCapture();
+  const answered = await replyMark(fx, ["--mark", "m-1"], "It is the witness's state.\n", { CLAUDE_CODE_SESSION_ID: "sid-companion", MIADI_PHONE_CAPTURE_PORT: String(port), PATH: join(process.execPath, "..") });
+  server.close();
+  assert.equal(answered.status, 0, answered.stderr);
+  assert.match(answered.stdout, /kept in the exchange .*: mark:m-1, walk:stub-1/);
+  const [mark, walk] = exchangeLines(file);
+  assert.deepEqual([mark.kind, mark.item_id, mark.drawing, mark.words, mark.answered_by], ["mark", "m-1", "diagrams/walk.smdf.json", personMark().text, `${CEREMONY}/walk:stub-1`]);
+  assert.equal(mark.at, personMark().at, "a mark is placed at the time the person made it");
+  assert.equal(walk.steps[0].doc, "diagrams/walk.smdf.json");
+  assert.deepEqual(walk.mark, { id: "m-1", doc: "diagrams/walk.smdf.json" });
 });

@@ -349,18 +349,35 @@ reached it as `[Image #N]` only.
 
 ## The talking circle
 
-Episode 339 has a talking circle on gaia's Miadi (`http://127.0.0.1:3335`): the
-"Development companion circle", ceremony `2e72f4cd-794f-49ff-83c7-fcfcde805568`, with
-The person, Mia and Miette seated. What is written there reaches the wheel and then Honcho,
-so the circle is what gets remembered. The conversation stays in the episode. Mia decides
-what goes to the circle, so the person does not have to manage it (the person, 2026-09-21):
+The seat takes part in a ceremony of the episode it is bound to (spec
+`rispecs/companion-in-circle/`, D1 and D6): the one its launch names
+(`MIADI_MIA_COMPANION_CEREMONY`), else the episode's root ceremony, the one the episode's circle
+door opened, on gaia's Miadi (`http://127.0.0.1:3335`). The SessionStart hook writes the seat's
+participation there, role `companion`, and tells the seat its id. `mia-listen status` prints
+the ceremony, its circle, the participation and the exchange file, and each wake names them.
+What is written in that ceremony reaches the wheel and then Honcho, so the circle is what gets
+remembered. Mia decides what goes there, so the person does not have to manage it (the person,
+2026-09-21):
 
 - a decision, a correction, or a turning point is a turn: `POST
-  /api/ceremony/<id>/turns` with `{title, said}`, signed with her own token;
+  /api/ceremony/<id>/turns` with `{title, said}`, signed with her own token, where `<id>` is
+  the ceremony `mia-listen status` names;
 - something one of them came to know is a diary entry: `POST /api/ceremony/<id>/diary`
   with `{entryType, content}`, typed as observation, hypothesis, learning, reflection,
   and so on;
 - Miette speaks in her own turns, with her own token.
+
+Episode 339's "Development companion circle" (ceremony `2e72f4cd-794f-49ff-83c7-fcfcde805568`)
+stays the room for the relationship itself: how the person and Mia work together, not an
+episode's work. A seat with no ceremony (`mia-listen status` says why) posts no turn. When the
+conversation asks for a circle and the episode has none, open it through `chronicle-episode`
+S15, then seat the person and Miette.
+
+The conversation itself is kept in that ceremony: `mia-listen` writes one line per take heard,
+reply, walk and mark answered in `ceremonies/<id>/companion/p<n>.jsonl`, under the ids the phone
+page already uses (spec D3). Commit that file by name with the take's textual files: the wake's
+commit line carries it. Replies given before the exchange existed are written once with
+`mia-listen exchange import`.
 
 When something goes to the circle, say so in the return in one short clause. When the person
 says he wrote in the circle, read it with `GET /api/ceremony/<id>`.

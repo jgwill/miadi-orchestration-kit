@@ -1,0 +1,163 @@
+// node --test claude/mia-episode-companion/scripts/companion-exchange.test.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const base = mkdtempSync(join(tmpdir(), "companion-exchange-"));
+process.env.MIADI_MIA_COMPANION_STATE_DIR = join(base, "state");
+
+const {
+  cachedParticipation, exchangePath, importExchange, keepRecords, markRecord, parseParticipation, readExchange, replyRecord,
+  seatParticipation, takeRecord, MAX_STEPS,
+} = await import("./companion-exchange.mjs");
+const { findEpisode, scanWorktree } = await import("./mia-listen.mjs");
+
+const FOLDER = "2026-01-01-episode-901-two-ceremonies";
+const root = join(base, FOLDER);
+mkdirSync(root, { recursive: true });
+writeFileSync(join(root, "episode.yaml"), "episode: 901\n");
+const episode = findEpisode(root);
+
+// Two ceremonies in the vessel: the episode's root one, and one of another circle (Episode 339's room).
+const ROOT = "11111111-1111-4111-8111-111111111111";
+const OTHER = "22222222-2222-4222-8222-222222222222";
+for (const id of [ROOT, OTHER]) {
+  mkdirSync(join(root, "ceremonies", id), { recursive: true });
+  writeFileSync(join(root, "ceremonies", id, "notes.md"), `# ${id}\n`);
+}
+const wheel = {
+  main: { circle_id: "circle:1:root" },
+  ceremonies: [
+    { id: OTHER, circle_id: "circle:339:relationship", timestamp: "2025-12-01T10:00:00Z", source: "miadi:/api/circles/circle:339:relationship/ceremonies" },
+    { id: ROOT, circle_id: "circle:1:root", timestamp: "2026-01-01T11:00:00Z", source: `miadi:/api/chronicle/episodes/${FOLDER}/circle` },
+  ],
+};
+const SESSION = "sid-companion";
+const held = {
+  [ROOT]: [
+    { id: `${ROOT}/p1`, role: "witness", session: { session_id: "sid-witness" } },
+    { id: `${ROOT}/p2`, role: "companion", origin: "routed", session: { session_id: SESSION } },
+  ],
+  [OTHER]: [{ id: `${OTHER}/p1`, role: "companion", origin: "named", session: { session_id: SESSION } }],
+};
+function stubMiadi() {
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    const { pathname } = new URL(url);
+    calls.push({ pathname, auth: init.headers?.authorization });
+    const answer = (status, json) => ({ ok: status < 400, status, json: async () => json });
+    if (pathname === "/api/chronicle/episodes/901/wheel") return answer(200, wheel);
+    const m = pathname.match(/^\/api\/ceremony\/([^/]+)\/participations$/);
+    if (m) return answer(200, { participations: held[m[1]] ?? [] });
+    return answer(404, { error: "not found" });
+  };
+  return { fetchImpl, calls };
+}
+const seatEnv = { CLAUDE_CODE_SESSION_ID: SESSION, MIADI_ACCOUNT_TOKEN: "seat-token", MIADI_API_URL: "http://miadi.test" };
+const companionTmux = { session: "episode-901-mia-companion" };
+
+const sha = (text) => createHash("sha256").update(text).digest("hex");
+function writeTake(takeId, english, storedAt) {
+  const dir = join(root, "captures", takeId);
+  mkdirSync(dir, { recursive: true });
+  const name = `transcription_${takeId}_EN.txt`;
+  writeFileSync(join(dir, name), english);
+  writeFileSync(join(dir, "capture.json"), JSON.stringify({
+    schema: "miadi.episode-capture.v1",
+    episode: { path: FOLDER },
+    source: { filename: `${takeId}.m4a` },
+    storedAt,
+    transcription: { timestamp: storedAt, outputs: [{ language: "en", filename: name, relativePath: `captures/${takeId}/${name}`, bytes: Buffer.byteLength(english), sha256: sha(english) }] },
+  }));
+}
+writeTake("260101000001", "The first take.\n", "2026-01-01T12:00:00.000Z");
+writeTake("260101000002", "The second take.\n", "2026-01-01T13:00:00.000Z");
+writeFileSync(join(root, "captures", "260101000002", "canvas.json"), JSON.stringify({ doc: join(root, "diagrams", "a.smdf.json"), kind: "smdf", focus: "state:A" }));
+
+test("a vessel with two ceremonies: the seat writes under its participation in its episode's root ceremony, remembered once", async () => {
+  const miadi = stubMiadi();
+  const found = await seatParticipation(episode, { env: seatEnv, fetchImpl: miadi.fetchImpl, tmux: companionTmux });
+  assert.equal(found.from, "miadi");
+  assert.equal(found.participation.participation_id, `${ROOT}/p2`, "its own session's companion participation, not the witness's, not Episode 339's ceremony");
+  assert.equal(found.participation.circle_id, "circle:1:root");
+  assert.ok(miadi.calls.every((c) => c.auth === "Bearer seat-token"));
+  assert.equal(cachedParticipation(episode).participation_id, `${ROOT}/p2`);
+  const again = await seatParticipation(episode, { env: seatEnv, fetchImpl: miadi.fetchImpl, tmux: companionTmux });
+  assert.equal(again.from, "cache");
+  assert.equal(miadi.calls.length, 2, "the second lookup reads what the first remembered");
+
+  // A ceremony named at launch wins over the remembered root one.
+  const named = await seatParticipation(episode, { env: { ...seatEnv, MIADI_MIA_COMPANION_CEREMONY: OTHER }, fetchImpl: miadi.fetchImpl, tmux: { session: "helper" } });
+  assert.equal(named.participation.participation_id, `${OTHER}/p1`);
+  assert.equal(named.participation.by, "launch");
+});
+
+test("a helper seat, or a process with no Claude session, holds no participation and asks nobody", async () => {
+  const miadi = stubMiadi();
+  const helper = await seatParticipation(episode, { env: { ...seatEnv, CLAUDE_CODE_SESSION_ID: "sid-helper" }, fetchImpl: miadi.fetchImpl, tmux: { session: "t8-mission-2601010000" } });
+  assert.ok(helper.none && helper.quiet);
+  const nobody = await seatParticipation(episode, { env: { MIADI_ACCOUNT_TOKEN: "seat-token" }, fetchImpl: miadi.fetchImpl, tmux: companionTmux });
+  assert.ok(nobody.none && nobody.quiet);
+  assert.equal(miadi.calls.length, 0);
+  const stranger = await seatParticipation(episode, { env: { ...seatEnv, CLAUDE_CODE_SESSION_ID: "sid-stranger" }, fetchImpl: miadi.fetchImpl, tmux: companionTmux });
+  assert.match(stranger.none, /holds no companion participation in ceremony 11111111/);
+  assert.equal(stranger.quiet, undefined, "a companion seat that cannot write says so");
+});
+
+test("a reply lands in the participation's file with the reply's id, a walk keeps its steps inline, and nothing is written twice", () => {
+  const p = { participation_id: `${ROOT}/p2`, session_id: SESSION };
+  assert.equal(exchangePath(p.participation_id), `ceremonies/${ROOT}/companion/p2.jsonl`);
+  assert.equal(parseParticipation("../p1"), null);
+  const [take] = scanWorktree(root, FOLDER).filter((t) => t.takeId === "260101000002");
+  const takeLine = takeRecord(root, take, p, { via: "heard" });
+  assert.equal(takeLine.id, `${ROOT}/take:260101000002`);
+  assert.equal(takeLine.at, "2026-01-01T13:00:00.000Z");
+  assert.deepEqual(takeLine.transcript, { path: "captures/260101000002/transcription_260101000002_EN.txt", sha256: take.english.sha256, language: "en" });
+  assert.deepEqual(takeLine.canvas, { doc: "diagrams/a.smdf.json", kind: "smdf", focus: "state:A" });
+  assert.equal(takeLine.text, undefined, "a take line names the take; it never restates the person's words");
+
+  const steps = Array.from({ length: 30 }, (_, i) => ({ say: `step ${i}`, doc: join(root, "diagrams", "a.smdf.json") }));
+  const walk = replyRecord(root, { id: "aaaaaaaa-0000-4000-8000-000000000001", take: "260101000002", text: "", steps, origin: { occupantId: SESSION } }, p, { via: "reply" });
+  assert.equal(walk.kind, "walk");
+  assert.equal(walk.id, `${ROOT}/walk:aaaaaaaa-0000-4000-8000-000000000001`);
+  assert.equal(walk.steps.length, MAX_STEPS);
+  assert.equal(walk.steps[0].doc, "diagrams/a.smdf.json");
+  assert.match(walk.text, /^step 0\n\nstep 1/);
+  const mark = markRecord(root, { id: "m-1", doc: join(root, "diagrams", "a.smdf.json"), text: "Why here?", author: { id: "ada", name: "Ada", role: "person" }, at: "2026-01-01T13:30:00Z" }, walk.id, p, { via: "reply" });
+  assert.equal(mark.drawing, "diagrams/a.smdf.json");
+  assert.equal(mark.answered_by, walk.id);
+
+  const first = keepRecords(root, p.participation_id, [takeLine, mark, walk]);
+  assert.equal(first.written.length, 3);
+  const second = keepRecords(root, p.participation_id, [takeLine, walk]);
+  assert.deepEqual(second.written, []);
+  assert.equal(readExchange(join(root, first.path)).length, 3);
+  assert.equal(existsSync(join(root, "ceremonies", OTHER, "companion")), false, "the other ceremony's folder is untouched");
+});
+
+test("import writes this session's replies and the takes heard, ordered by time, once; other sessions' replies are named and left out", () => {
+  const p = { participation_id: `${ROOT}/p3`, session_id: SESSION };
+  const replies = [
+    { id: "bbbbbbbb-0000-4000-8000-000000000002", episode: FOLDER, take: "260101000001", text: "Heard you.", origin: { occupantId: SESSION }, at: "2026-01-01T12:05:00.000Z" },
+    { id: "bbbbbbbb-0000-4000-8000-000000000003", episode: FOLDER, take: null, text: "A lane report.", origin: { occupantId: "sid-lane", session: "t8-lane" }, at: "2026-01-01T12:30:00.000Z" },
+    { id: "bbbbbbbb-0000-4000-8000-000000000004", episode: FOLDER, take: null, text: "Ready.", origin: { occupantId: SESSION }, at: "2026-01-01T11:00:00.000Z" },
+  ];
+  const takes = scanWorktree(root, FOLDER);
+  const first = importExchange(episode, p, { replies, takes, heard: ["260101000002", "260101009999"] });
+  assert.equal(first.replies, 2);
+  assert.equal(first.takes, 2);
+  assert.deepEqual(first.missing, ["260101009999"]);
+  assert.deepEqual(first.others.map((o) => o.id), ["bbbbbbbb-0000-4000-8000-000000000003"]);
+  const lines = readExchange(join(root, first.path));
+  assert.deepEqual(lines.map((l) => l.id.split("/").pop()), [
+    "reply:bbbbbbbb-0000-4000-8000-000000000004", "take:260101000001", "reply:bbbbbbbb-0000-4000-8000-000000000002", "take:260101000002",
+  ]);
+  assert.ok(lines.every((l) => l.via === "import" && l.participation_id === p.participation_id && l.schema === "miadi.companion-exchange.v1"));
+  const second = importExchange(episode, p, { replies, takes, heard: ["260101000002"] });
+  assert.equal(second.written.length, 0);
+  assert.equal(second.present.length, 4);
+  assert.equal(readFileSync(join(root, first.path), "utf8").trim().split("\n").length, 4);
+});

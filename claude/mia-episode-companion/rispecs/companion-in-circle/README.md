@@ -14,4 +14,4 @@ Issues: jgwill/miadi-orchestration-kit#54, jgwill/Miadi#1197. Asked by Guillaume
 | `04-export.md` | E | the parts in build order, by repository, with the gate that proves each |
 | `STATUS.md` | ↺ | what is built and what is not yet |
 
-Status: part 1 built (the seat's participation at start). Parts 2 to 5 specified.
+Status: parts 1 and 2 built (the seat's participation at start, and its exchange kept in the ceremony). Parts 3 to 5 specified.
