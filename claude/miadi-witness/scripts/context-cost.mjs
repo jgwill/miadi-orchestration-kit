@@ -51,11 +51,15 @@ export function measure(lines, { since = null, jumps = 5 } = {}) {
     });
   }
   const ctx = (c) => c.input + c.write + c.read;
-  const window = since ? calls.filter((c) => c.at > since) : calls;
+  // Times are compared as instants: a --since with an offset (13:17-05:00) and a transcript in UTC (18:17Z)
+  // name the same moment (jgwill/miadi-orchestration-kit#225).
+  const from = since ? Date.parse(since) : null;
+  if (since && Number.isNaN(from)) throw new Error(`--since is not a time: ${since}`);
+  const window = from === null ? calls : calls.filter((c) => Date.parse(c.at) > from);
   const sum = (k) => window.reduce((a, c) => a + c[k], 0);
   const steps = [];
-  for (let i = 0; i + 1 < calls.length; i++) {
-    steps.push({ at: calls[i].at, added: ctx(calls[i + 1]) - ctx(calls[i]), after_tools: calls[i].tools });
+  for (let i = 0; i + 1 < window.length; i++) {
+    steps.push({ at: window[i].at, added: ctx(window[i + 1]) - ctx(window[i]), after_tools: window[i].tools });
   }
   steps.sort((a, b) => b.added - a.added);
   return {
@@ -64,7 +68,7 @@ export function measure(lines, { since = null, jumps = 5 } = {}) {
     cache_write: sum("write"),
     cache_read: sum("read"),
     output: sum("output"),
-    last_context: calls.length ? ctx(calls[calls.length - 1]) : 0,
+    last_context: window.length ? ctx(window[window.length - 1]) : 0,
     largest_jumps: steps.slice(0, jumps),
   };
 }
