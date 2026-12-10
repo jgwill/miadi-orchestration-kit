@@ -1,0 +1,630 @@
+{
+  "settings": {
+    "namespace": "miadi.kit",
+    "name": "Facilitation",
+    "description": "The entities of the facilitated ceremony observed on eury on 2026-12-09/10: a seat launched and announced, the facilitator's side chat cast with a persona, notices, seat events and their projections, the gadget's session card, conversations and their episode. Spec: SPEC.md."
+  },
+  "entities": [
+    {
+      "name": "Person",
+      "description": "Who directs or decides: Jerry (Gérico) directs by voice, William (Guillaume) designs and decides the chronicle",
+      "attributes": [
+        {
+          "name": "name",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "role",
+          "type": "string",
+          "description": "director, designer, decider"
+        }
+      ]
+    },
+    {
+      "name": "Team",
+      "description": "An Assembly team, A1 to A5, from the personal teams.json",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk",
+          "description": "A1..A5"
+        },
+        {
+          "name": "agent",
+          "type": "string",
+          "description": "jamai, salix, aureon, nyro, synth"
+        },
+        {
+          "name": "folder",
+          "type": "string"
+        },
+        {
+          "name": "glyph",
+          "type": "string",
+          "description": "the team agent's glyph"
+        }
+      ]
+    },
+    {
+      "name": "Seat",
+      "description": "One running agent session started by asgo, asco or ashe. Its session name is its key everywhere (invariant 1)",
+      "attributes": [
+        {
+          "name": "session",
+          "type": "string",
+          "key": "pk",
+          "description": "tmux name, e.g. A4-studio-film-room-261209"
+        },
+        {
+          "name": "team",
+          "type": "string",
+          "references": "Team.id"
+        },
+        {
+          "name": "tool",
+          "type": "string",
+          "description": "claude, codex, hermes"
+        },
+        {
+          "name": "claude_session_id",
+          "type": "string"
+        },
+        {
+          "name": "thread_id",
+          "type": "string"
+        },
+        {
+          "name": "host",
+          "type": "string"
+        },
+        {
+          "name": "state",
+          "type": "string",
+          "description": "the seat machine's state"
+        }
+      ]
+    },
+    {
+      "name": "RegistryLine",
+      "description": "The seat's announcement: one line of ~/.miadi/session-registry.jsonl, mailed by asgo-notify",
+      "attributes": [
+        {
+          "name": "session",
+          "type": "string",
+          "key": "pk",
+          "references": "Seat.session"
+        },
+        {
+          "name": "started_at",
+          "type": "datetime"
+        },
+        {
+          "name": "launched_by",
+          "type": "string"
+        },
+        {
+          "name": "remote_name",
+          "type": "string",
+          "description": "empty on every Claude line today (B5)"
+        },
+        {
+          "name": "source",
+          "type": "string",
+          "description": "asgo, asco, watcher"
+        },
+        {
+          "name": "episode",
+          "type": "string",
+          "description": "proposed, nullable"
+        },
+        {
+          "name": "conversation",
+          "type": "string",
+          "description": "proposed, nullable"
+        }
+      ]
+    },
+    {
+      "name": "Facilitator",
+      "description": "The agent who holds the circle and answers for the whole: Sugi, on Muse",
+      "attributes": [
+        {
+          "name": "name",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "platform",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "PersonaDefinition",
+      "description": "What casts a speaker in a side chat or a Polyphonic Survey: voice, embodiment, personality. Placeholder name until Iggy's side names the term (H1)",
+      "attributes": [
+        {
+          "name": "agent",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "agent_file",
+          "type": "string",
+          "description": "agents/<agent>.md"
+        },
+        {
+          "name": "voice",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "SideChat",
+      "description": "The facilitator's thread for one seat, titled <glyph> <session>, cast with the seat's persona",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk",
+          "description": "Muse chat id, chosen by Muse today (C8)"
+        },
+        {
+          "name": "seat",
+          "type": "string",
+          "references": "Seat.session"
+        },
+        {
+          "name": "persona",
+          "type": "string",
+          "references": "PersonaDefinition.agent"
+        },
+        {
+          "name": "facilitator",
+          "type": "string",
+          "references": "Facilitator.name"
+        },
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "opened_at",
+          "type": "datetime"
+        }
+      ]
+    },
+    {
+      "name": "Notice",
+      "description": "A seat's bounded message to its facilitator: the email-notify payload",
+      "attributes": [
+        {
+          "name": "message_id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "description": "done, release, alert"
+        },
+        {
+          "name": "project",
+          "type": "string"
+        },
+        {
+          "name": "summary",
+          "type": "string"
+        },
+        {
+          "name": "session",
+          "type": "string",
+          "references": "Seat.session"
+        },
+        {
+          "name": "at",
+          "type": "datetime"
+        },
+        {
+          "name": "instruction",
+          "type": "string"
+        },
+        {
+          "name": "episode",
+          "type": "string",
+          "description": "proposed eleventh key, nullable"
+        }
+      ]
+    },
+    {
+      "name": "Ceremony",
+      "description": "A Chronicle ceremony on a circle: talking_circle, opening, smudging, spirit_feeding; closing is the record of its close",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "type",
+          "type": "string"
+        },
+        {
+          "name": "circle_id",
+          "type": "string"
+        },
+        {
+          "name": "episode_path",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "SeatInCeremony",
+      "description": "The description of a relation a session has with a ceremony (Guillaume, PR #175). Written by the facilitator when a seat works inside a circle she holds",
+      "attributes": [
+        {
+          "name": "ceremony",
+          "type": "string",
+          "key": "pk",
+          "references": "Ceremony.id"
+        },
+        {
+          "name": "seat",
+          "type": "string",
+          "key": "pk",
+          "references": "Seat.session"
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "description": "in the words of whoever gives it"
+        },
+        {
+          "name": "given_by",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "Conversation",
+      "description": "One time William and Jerry speak, on a computer or not. Opened by whoever hears it first",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk",
+          "description": "UUID"
+        },
+        {
+          "name": "at",
+          "type": "datetime"
+        },
+        {
+          "name": "opened_by",
+          "type": "string"
+        },
+        {
+          "name": "ceremony",
+          "type": "string",
+          "references": "Ceremony.id",
+          "description": "when held in one"
+        },
+        {
+          "name": "episode",
+          "type": "string",
+          "references": "Episode.folder"
+        }
+      ]
+    },
+    {
+      "name": "Episode",
+      "description": "The vessel a moment belongs to. Key: its folder name. Nickname: series and number",
+      "attributes": [
+        {
+          "name": "folder",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "series",
+          "type": "string"
+        },
+        {
+          "name": "number",
+          "type": "integer"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "description": "staged, reserved, minted"
+        }
+      ]
+    },
+    {
+      "name": "MediaChange",
+      "description": "The change a person asked for on a media, with Sugi's lifecycle",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk",
+          "description": "e.g. presentations-r6"
+        },
+        {
+          "name": "state",
+          "type": "string",
+          "description": "the media-change machine's state"
+        },
+        {
+          "name": "requested_by",
+          "type": "string",
+          "references": "Person.name"
+        },
+        {
+          "name": "conversation",
+          "type": "string",
+          "references": "Conversation.id"
+        },
+        {
+          "name": "playback_url",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "SeatEvent",
+      "description": "One transition, written once by whoever saw it, in ~/.miadi/seat-events.jsonl",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "at",
+          "type": "datetime"
+        },
+        {
+          "name": "type",
+          "type": "string"
+        },
+        {
+          "name": "seat",
+          "type": "string",
+          "references": "Seat.session"
+        },
+        {
+          "name": "by",
+          "type": "string",
+          "description": "seat, watcher, facilitator, person"
+        },
+        {
+          "name": "from",
+          "type": "string"
+        },
+        {
+          "name": "to",
+          "type": "string"
+        },
+        {
+          "name": "change",
+          "type": "string",
+          "references": "MediaChange.id"
+        },
+        {
+          "name": "conversation",
+          "type": "string",
+          "references": "Conversation.id"
+        },
+        {
+          "name": "episode",
+          "type": "string"
+        },
+        {
+          "name": "summary",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "StatusLabel",
+      "description": "The glanceable line per seat, a pure function of the events",
+      "attributes": [
+        {
+          "name": "change",
+          "type": "string",
+          "key": "pk",
+          "references": "MediaChange.id"
+        },
+        {
+          "name": "updated",
+          "type": "datetime"
+        }
+      ]
+    },
+    {
+      "name": "Gadget",
+      "description": "The device in the person's hand: Tilia, Muse gadget node homelink-d4da6c",
+      "attributes": [
+        {
+          "name": "node",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "transport",
+          "type": "string",
+          "description": "USB adb reverse today; gadget Linux, LAN later"
+        }
+      ]
+    },
+    {
+      "name": "SessionCard",
+      "description": "One seat as the gadget shows it, born on side_chat.opened, with Open, Attach, Facilitate, Notify",
+      "attributes": [
+        {
+          "name": "seat",
+          "type": "string",
+          "key": "pk",
+          "references": "Seat.session"
+        },
+        {
+          "name": "side_chat",
+          "type": "string",
+          "references": "SideChat.id"
+        },
+        {
+          "name": "status",
+          "type": "string"
+        },
+        {
+          "name": "last_notice",
+          "type": "string",
+          "references": "Notice.message_id"
+        },
+        {
+          "name": "gadget",
+          "type": "string",
+          "references": "Gadget.node"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "from": "Team",
+      "to": "Seat",
+      "cardinality": "1:N",
+      "label": "staffs"
+    },
+    {
+      "from": "Seat",
+      "to": "RegistryLine",
+      "cardinality": "1:1",
+      "label": "is announced by"
+    },
+    {
+      "from": "Facilitator",
+      "to": "SideChat",
+      "cardinality": "1:N",
+      "label": "opens"
+    },
+    {
+      "from": "Seat",
+      "to": "SideChat",
+      "cardinality": "1:N",
+      "label": "is facilitated in"
+    },
+    {
+      "from": "PersonaDefinition",
+      "to": "SideChat",
+      "cardinality": "1:N",
+      "label": "casts the speaker of"
+    },
+    {
+      "from": "Team",
+      "to": "PersonaDefinition",
+      "cardinality": "1:1",
+      "label": "speaks as"
+    },
+    {
+      "from": "Seat",
+      "to": "Notice",
+      "cardinality": "1:N",
+      "label": "sends"
+    },
+    {
+      "from": "Facilitator",
+      "to": "Notice",
+      "cardinality": "1:N",
+      "label": "receives"
+    },
+    {
+      "from": "Seat",
+      "to": "SeatInCeremony",
+      "cardinality": "1:N",
+      "label": "takes part through"
+    },
+    {
+      "from": "Ceremony",
+      "to": "SeatInCeremony",
+      "cardinality": "1:N",
+      "label": "holds"
+    },
+    {
+      "from": "Ceremony",
+      "to": "Conversation",
+      "cardinality": "1:N",
+      "label": "holds"
+    },
+    {
+      "from": "Person",
+      "to": "Conversation",
+      "cardinality": "N:M",
+      "label": "speak in"
+    },
+    {
+      "from": "Episode",
+      "to": "Conversation",
+      "cardinality": "1:N",
+      "label": "gathers"
+    },
+    {
+      "from": "Conversation",
+      "to": "MediaChange",
+      "cardinality": "1:N",
+      "label": "asks for"
+    },
+    {
+      "from": "Seat",
+      "to": "MediaChange",
+      "cardinality": "N:M",
+      "label": "works on"
+    },
+    {
+      "from": "Seat",
+      "to": "SeatEvent",
+      "cardinality": "1:N",
+      "label": "emits or is observed in"
+    },
+    {
+      "from": "MediaChange",
+      "to": "SeatEvent",
+      "cardinality": "1:N",
+      "label": "moves by"
+    },
+    {
+      "from": "Conversation",
+      "to": "SeatEvent",
+      "cardinality": "1:N",
+      "label": "labels"
+    },
+    {
+      "from": "SeatEvent",
+      "to": "StatusLabel",
+      "cardinality": "N:1",
+      "label": "is projected on"
+    },
+    {
+      "from": "SeatEvent",
+      "to": "SessionCard",
+      "cardinality": "N:1",
+      "label": "is projected on"
+    },
+    {
+      "from": "Gadget",
+      "to": "SessionCard",
+      "cardinality": "1:N",
+      "label": "shows"
+    },
+    {
+      "from": "SideChat",
+      "to": "SessionCard",
+      "cardinality": "1:1",
+      "label": "gives birth to"
+    }
+  ]
+}

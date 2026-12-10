@@ -1,0 +1,54 @@
+{
+  "settings": {
+    "namespace": "miadi.kit",
+    "name": "OrpheusFacilitationCeremony",
+    "description": "The facilitated ceremony of 2026-12-09/10 on eury, reverse-engineered: asgo launch and announcement, Sugi's side chat cast with a persona, email-notify, seat events and the status label, the session card on Tilia, conversations and their episode. Spec: SPEC.md. Issue and PR in jgwill/miadi-orchestration-kit.",
+    "notes": "Drawn by the A4 seat A4-orpheus-ceremony-spec-261210 (Nyro, iel) on 2026-12-10 from code and records on eury, at William's request relayed by Sugi. Proposed, not decided. Held: H1 persona term (Iggy's side), H2 side chat key (Sugi, Jerry), H3 ceremony types that start seats (William), H4 payload keys (Jerry), H5 who mints 259 (Guillaume), H6 the series (Jerry, William). The four-seat night of 2026-12-09 left no ceremony record: SeatInCeremony is the record that would hold it."
+  },
+  "members": [
+    {
+      "path": "facilitation.erdf.json"
+    },
+    {
+      "path": "seat-lifecycle.smdf.json"
+    },
+    {
+      "path": "media-change.smdf.json"
+    },
+    {
+      "path": "a-seat-is-born-and-facilitated.sqdf.json"
+    }
+  ],
+  "actors": [
+    {
+      "name": "Jerry",
+      "kind": "person",
+      "description": "Gérico, directs by voice, holds Tilia"
+    },
+    {
+      "name": "William",
+      "kind": "person",
+      "description": "Guillaume, designs the factory and decides the chronicle"
+    },
+    {
+      "name": "Sugi",
+      "kind": "agent",
+      "description": "Gérico's agent on Muse, the facilitator"
+    },
+    {
+      "name": "Seat",
+      "kind": "agent",
+      "description": "a team seat started by asgo: Nyro (A4), JamAI (A1), Salix (A2), Aureon (A3), Synth (A5)"
+    },
+    {
+      "name": "Asgo",
+      "kind": "service",
+      "description": "asgo, mct new and asgo-notify on eury"
+    },
+    {
+      "name": "Tilia",
+      "kind": "service",
+      "description": "the gadget page on Tilia, fed by eury's film-remote server"
+    }
+  ]
+}
