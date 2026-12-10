@@ -8,6 +8,7 @@ Five documents, written to smcraft rispec 85 and byte-identical to the ones draw
 | `open-question.dmdf.json` | 0.1.0 | who settles an open question | 15 |
 | `who-does-the-job.dmdf.json` | 0.1.0 | who does a job: a running session, this seat, a delegate, or the person | dry runs only |
 | `read-gate.dmdf.json` | see the file | read a file, a section of it, or nothing. Its code is in `claude/miadi-witness/` | in `read-gate.jsonl` |
+| `../scripts/mail-read-gate.mjs` | 0.1.1 | whether the companion opens a mail, and which part of it it reads. Envelope rules, then the read gate's questions on the envelope and on each part (own text, quoted mail, each attachment) | in `mail-read-gate.jsonl` |
 | `when-to-compact.dmdf.json` | 0.1.0 | whether a seat compacts now, writes its state first, finishes its step, or goes on | none |
 
 The plugin's scripts do not call them yet (jgwill/miadi-orchestration-kit#187, jgwill/miadi-orchestration-kit#189).
