@@ -30,6 +30,20 @@ test("--since keeps the later calls only", () => {
   assert.equal(measure(lines, { since: "2026-12-10T17:30:00Z" }).calls, 1);
 });
 
+test("--since with an offset names the same instant as UTC, and jumps stay inside the window (#225)", () => {
+  const lines = [
+    line("a", "2026-12-10T16:00:00Z", { input_tokens: 1, cache_read_input_tokens: 100, output_tokens: 1 }),
+    line("b", "2026-12-10T16:30:00Z", { input_tokens: 1, cache_read_input_tokens: 50000, output_tokens: 1 }),
+    line("c", "2026-12-10T18:20:00Z", { input_tokens: 1, cache_read_input_tokens: 50100, output_tokens: 1 }),
+    line("d", "2026-12-10T18:25:00Z", { input_tokens: 1, cache_read_input_tokens: 50400, output_tokens: 1 }),
+  ];
+  const m = measure(lines, { since: "2026-12-10T13:17:41-05:00", jumps: 5 });
+  assert.equal(m.calls, 2);
+  assert.equal(m.largest_jumps.length, 1);
+  assert.equal(m.largest_jumps[0].added, 300);
+  assert.throws(() => measure(lines, { since: "yesterday-ish" }));
+});
+
 test("price and avoided use dollars per million", () => {
   assert.equal(price({ input: 0, cache_write: 1e6, cache_read: 1e6, output: 0 }), 4.2);
   // 10,000 tokens kept out, 32 later calls: written once at $4/M, re-read 32 times at $0.20/M
