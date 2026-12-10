@@ -4,7 +4,7 @@
     "name": "WhenToCompact",
     "description": "Whether an agent seat compacts its conversation now, writes its state first, finishes the step it is in, or goes on.",
     "notes": "Draft drawn on 2026-12-05 in Episode 587 (miadi-chronicle://587) to smcraft rispec 85, at Guillaume's request in take 261205121545. It follows Level 7 of Episode 564's Jev study (jev-study-261026.md, should-compact.ts): the engine judges whether the work moved on, and code reads the context count against the bars, which never go to the engine. Not run on any session yet. The bars are starting lines.",
-    "version": "0.1.0"
+    "version": "0.1.1"
   },
   "binding": {
     "model": "jev-1.14.0",
@@ -25,6 +25,7 @@
     },
     {
       "name": "context_used_pct",
+      "type": "number",
       "description": "The share of the context window in use, from 0 to 100, read by code. It is never sent to the engine."
     }
   ],
