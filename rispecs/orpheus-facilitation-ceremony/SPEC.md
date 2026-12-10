@@ -21,7 +21,7 @@ Observed on eury on 2026-12-09 and 2026-12-10, each line sourced in [`01-reverse
 | `Seat` | one running agent session: tmux name, tool, ids, host | `mct new` | 03, 04 |
 | `RegistryLine` | the seat's announcement record (`asgo-notify` payload) | `~/.miadi/session-registry.jsonl` | 03 |
 | `Facilitator` | the agent that holds the circle (Sugi) | Muse | 03 |
-| `PersonaDefinition` | what casts a speaker: voice, embodiment, personality. **Placeholder name**: Iggy's side names the term | not recorded | 03 |
+| `PersonaDefinition` | what casts a speaker: voice, embodiment, personality. **Placeholder name**: Iggy's side names the term, in Episode 593 (miadi-chronicle://593) | not recorded | 03 |
 | `SideChat` | the facilitator's thread for one seat, cast with the seat's persona | Muse side chat, title `<glyph> <session>` | 03, 05 |
 | `Notice` | a seat's message to the facilitator (`email-notify` payload) | `~/.miadi/email-notify.jsonl` | 03 |
 | `Ceremony` | a Chronicle ceremony on a circle, one of the types below | the wheel, through the app | SPEC |
@@ -87,7 +87,7 @@ Drawn in [`a-seat-is-born-and-facilitated.sqdf.json`](./a-seat-is-born-and-facil
 
 | code | question | who settles it |
 |---|---|---|
-| H1 | The term for a persona definition (placeholder `PersonaDefinition`) | Iggy's side, for Guillaume |
+| H1 | The term for a persona definition (placeholder `PersonaDefinition`). It belongs to Episode 593 (miadi-chronicle://593), the Polyphonic Survey and the protocol that makes it (Mia, 2026-12-10) | Iggy's side, for Guillaume, in Episode 593 |
 | H2 | Can a side chat Sugi opens be keyed by an id the payload carries, so a seat or Tilia posts into it with `send-user-msg --session-id`? Today Muse chooses it (C8) | Sugi with Jerry |
 | H3 | Which ceremony types start seats, and in which program (F4) | William |
 | H4 | `episode` and `side_chat` keys in the assembly-teams payloads (03) | Jerry, owner of assembly-teams |
