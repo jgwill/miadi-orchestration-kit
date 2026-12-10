@@ -1,5 +1,5 @@
 [Unit]
-Description=tmux server: tmux-continuum restores the last save, then tide brings the agents back
+Description=tmux server: restores the last save, then tide brings the agents back
 Documentation=file:///usr/share/doc/miadi-terminal/README
 After=tide-runtime.service
 # A person's `systemctl --user stop` stops the watch too (its PartOf), and `start` brings it back.
@@ -17,6 +17,9 @@ ExecStartPre=/bin/sh -c 'for i in $(seq 120); do systemctl --user show-environme
 # The tmux on PATH, /usr/local/bin first: a client of another version cannot attach.
 # Session 0 starts the server; tmux-resurrect removes it after it restores from scratch.
 ExecStart=/usr/bin/env tmux new-session -d -c %h
+# Restore the last save once the server runs. continuum's restore is off: it skips whenever another
+# `tmux` process runs in the second it counts them (2026-12-10, jgwill/gaia#101).
+ExecStartPost=/bin/bash /usr/share/miadi-terminal/session-continuity/restore-at-start.sh
 # A clean shutdown saves first. A crash does not, so tmux-save.timer's saves remain the floor.
 ExecStop=/usr/bin/env tmux run-shell "%h/.tmux/plugins/tmux-resurrect/scripts/save.sh quiet"
 ExecStop=/usr/bin/env tmux kill-server

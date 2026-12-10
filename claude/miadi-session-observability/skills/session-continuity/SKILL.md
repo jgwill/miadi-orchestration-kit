@@ -55,8 +55,10 @@ session name changes with `/rename`, and every change is a `session.rename` line
 ## What happens at a restore
 
 1. `tmux-server.service` starts the tmux server at boot, once the desktop login has imported its
-   environment, after pointing a dangling `last` at the newest save. tmux-continuum restores the
-   last save: panes in their folders, with their visible screens.
+   environment, after pointing a dangling `last` at the newest save. Then it runs
+   `tmux-restore-at-start.sh` (apt: `restore-at-start.sh`), which restores the last save once per
+   server start: panes in their folders, with their visible screens. Its log is
+   `~/.miadi/navigator/restore/server-start.log`. continuum's own restore is off (jgwill/gaia#101).
 2. The `post-restore-all` hook (`tmux-restore-agents.sh`) starts `tide agents restore`.
 3. tide reads its last snapshot with panes from before this tmux server started. First come the
    sessions a person steered last (Returning Tide, jgwill/Miadi#1183): at most 6 of the running
@@ -222,6 +224,15 @@ its `run-shell` jobs get `TMUX` for that server, so they stay on it.
   private server that loaded `~/.tmux.conf` restored sessions into itself. Start the main server
   through `env`, and give a private server `-f /dev/null`. A leftover client counts too: more than
   one and continuum skips the real restore.
+
+- continuum's restore was skipped by any `tmux` command running in the second it counted
+  (2026-12-10, jgwill/gaia#101). The tide daemon started 0.6 s before the server and queried tmux in
+  that second: no hook log, no `agents-<server start>` file, one empty session, 59 agents down for
+  3 h 40 min. Nothing said so. `tmux-server.service` now restores through `tmux-restore-at-start.sh`,
+  which counts nothing, and `@continuum-restore` is `off`. When a boot shows one session and no
+  `hook-*.log` from that boot, read `server-start.log`, point `last` at the save that matches tide's
+  last snapshot, run resurrect's `restore.sh` through `tmux run-shell -b`, then
+  `tide agents restore --force` (the hook refuses a server older than 30 minutes).
 
 Earned 2026-10-03 (jgwill/gaia#90):
 

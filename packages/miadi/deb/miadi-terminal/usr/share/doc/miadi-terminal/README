@@ -52,8 +52,9 @@ Integrations, each enabled per user (`miadi-terminal enable tmux`, …):
               /usr/share/miadi-terminal/session-continuity/session-continuity.conf,
               and enables two user units from /usr/lib/systemd/user:
               tmux-server.service starts the tmux server at boot (with linger)
-              once the desktop login's environment is there, so continuum
-              restores the last save and tide (miadi-tide) relaunches the
+              once the desktop login's environment is there, restores the
+              last save into it (restore-at-start.sh; continuum's own restore
+              is off, jgwill/gaia#101), and tide (miadi-tide) relaunches the
               agents it saw running, each with its session. Which agents tide
               sees, and the capture hooks that Pi and Hermes need and no package
               installs, are in /usr/share/doc/miadi-tide/README ("What tide

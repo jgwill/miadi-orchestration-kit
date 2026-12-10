@@ -25,10 +25,10 @@
 #     ending the server, and each start resumes whatever may be doing it. It says so once in
 #     server-watch.log. Removing server-watch.starts lets it start again.
 #
-# tmux-continuum skips its restore when it counts more than one other process whose command begins
-# with `tmux`, so the clients the old server left behind are ended first. The server is started as
-# `tmux`, through env, so a private server that loads the plugins counts it and restores nothing
-# into itself.
+# The clients the old server left behind are ended first. tmux-continuum skipped its restore when
+# it counted them, and its restore is now off: tmux-restore-at-start.sh restores the new server
+# (jgwill/gaia#101). The server is started as `tmux`, through env, so a private server that loads
+# continuum counts it and restores nothing into itself.
 #
 # tmux-server.service is used when it is inactive. While it is active on processes that outlived
 # the server, `start` does nothing and `restart` would kill them, so the same command gets a unit of
@@ -189,4 +189,12 @@ if [ "$result" -ne 0 ]; then
     say "starting the server failed, exit $result"
     exit 1
 fi
+# tmux-server.service restores the save itself (ExecStartPost). A server started by systemd-run does
+# not, and continuum's restore is off (jgwill/gaia#101): restore it here. A second call answers that
+# the restore of this server start has already started.
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+for restore_at_start in "$here/tmux-restore-at-start.sh" "$here/restore-at-start.sh"; do
+    [ -f "$restore_at_start" ] && break
+done
+[ -f "$restore_at_start" ] && bash "$restore_at_start" "$socket"
 exit 0
