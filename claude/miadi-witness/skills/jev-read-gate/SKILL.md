@@ -8,7 +8,10 @@ description: >
   beside the number, and a read made against a verdict is recorded as a ruling. Use when a
   mission names more files than the seat should open (a survey of a week's episodes, a staging
   folder, an inquiry shelf, the PDE's files_needed list), when "which of these should I read"
-  is the question, or when a person says the context is being cluttered. Triggers on
+  is the question, when a person says the context is being cluttered, and at the start of every
+  mission in Jerry's circle (context building, Episode 564), with the cost receipt from
+  scripts/context-cost.mjs in the report. Triggers on "context building", "token cost", "what did
+  that cost", "how much did we save",
   "read gate", "should I read", "which files matter", "don't read a hundred files",
   "send it to Jev first".
 ---
@@ -107,6 +110,34 @@ $0.042 per million, about $0.03 at jev-ai.pro's dearest pack. A 15k-token file c
 same as a 2k one to judge, so the saving is in the seat's context, not in Jev's bill: ten files
 read by their sections came to about 500 lines where the candidates held 1,100 and the study
 behind them 702 more.
+
+## Context building, and the receipt every seat owes (added 2026-12-10, Episode 259)
+
+Guillaume, 2026-12-10: every agent of Jerry's circle builds its context this way from now on, and
+reports what it cost, because "we are working on making artificial intelligence sustainable". The
+practice is Episode 564's context building (miadi-chronicle://564), made executable in Episode 587
+(miadi-chronicle://587). It applies to every seat that has a shell: Claude Code, Codex, Hermes. A seat
+without the plugin calls the script by its path in a kit checkout.
+
+1. Before reading, run the protocol above: mission, candidates by listing, the gate, read by verdict.
+2. A large skill or reference is a candidate too. For one fact in it (a price, a flag), `grep` its
+   files. Do not load the whole skill. Measured on 2026-12-10: loading the `claude-api` skill for one
+   price added 45,481 tokens to a seat's context, the largest jump of its session. The gate had kept
+   about 10,000 tokens out for 35,878 Jev tokens, about $0.0015.
+3. Put a receipt in the report of the work. It has two lines:
+   - what Jev was paid: the gate's last line (`… tokens paid · ≈$…`), and the ledger path;
+   - what the seat paid, from its own transcript:
+     ```bash
+     S=${CLAUDE_PLUGIN_ROOT:-/workspace/repos/jgwill/miadi-orchestration-kit/claude/miadi-witness}/scripts/context-cost.mjs
+     node "$S" <claude session id | transcript.jsonl> [--since <ISO time of the gate run>] --jumps 3
+     ```
+     It prints calls, cache writes and reads, output, the context the last call carried, a floor in
+     dollars at Opus 5.5 list prices, and the largest jumps of context with the tool that caused each.
+     It reads Claude Code transcripts. A Hermes or Codex seat reports its provider's usage line for
+     the session instead, and says which.
+4. The saving is computed, never guessed: tokens kept out × (one cache write + one cache read for
+   each later call). `avoided()` in `context-cost.mjs` does it. On 2026-12-10, 10,000 tokens kept out
+   over 32 later calls came to about $0.10, about seventy times what Jev was paid.
 
 ## What the gate does not do
 
