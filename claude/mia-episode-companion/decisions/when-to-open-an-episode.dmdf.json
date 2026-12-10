@@ -1,0 +1,282 @@
+{
+  "settings": {
+    "namespace": "miadi.factory",
+    "name": "WhenToOpenAnEpisode",
+    "description": "Whether a body of work asked of a seat goes into an episode that already holds its purpose, a staged episode that is minted for it, a new episode the seat opens with its talking circle, a staging folder, or no episode.",
+    "notes": "Written 2026-12-10 on eury by the Mia seat eury-t3-mia-2612101200, at Guillaume's word: \"build yourself a decision model to decide when to create an episode for doing something specific ... a reusable model where an agent is capable of creating an episode on its own with something to evaluate, and therefore also help the model ... understand how he's going to build up the whole chapter to reach completion\". Its first case is the work he gave that day: capability mapping of JamAI and the factory, the ontology's universe vocabulary, memory namespaces per user, one Android application, prompt management in llmops, and the Orpheus episode companion. The bars are starting lines and no ruling has moved them.",
+    "version": "0.1.0"
+  },
+  "binding": {
+    "model": "jev-1.14.0",
+    "credentials": "JEV_AI_API_KEY"
+  },
+  "inputs": [
+    {
+      "name": "request",
+      "description": "What the person asked, in his words where possible, and the result he wants to exist."
+    },
+    {
+      "name": "candidates",
+      "description": "The episodes and staged episodes that could hold it: number or staging folder, title, goal, status (minted, staged, closed) and the ceremonies or circles each has."
+    },
+    {
+      "name": "situation",
+      "description": "The sessions running on it, who takes part (people and agents), what the person already delegated, and what exists only in scrollback."
+    }
+  ],
+  "knowledge": [
+    {
+      "name": "ChronicleEpisode",
+      "kind": "source",
+      "ref": "$MIADI_ORCHESTRATION_KIT_ROOT/skills/chronicle-episode/SKILL.md",
+      "description": "The vessel: the five-stage gate, the door that numbers and mints, receipt redemption, and S15 that opens an episode's circle."
+    },
+    {
+      "name": "SunwiseLaw",
+      "kind": "authority",
+      "ref": "/etc/claude-code/CLAUDE.md",
+      "description": "EAST before WEST: a staged act is not consented; a word-owner's act stays theirs; consent is not transitive."
+    },
+    {
+      "name": "PersonsWord",
+      "kind": "authority",
+      "ref": "the request",
+      "description": "What the person delegated in so many words. Minting an episode was Guillaume's act until he gives the judgment to a model or a seat."
+    }
+  ],
+  "groups": [
+    {
+      "name": "work",
+      "questions": [
+        "held_already",
+        "staged_fits",
+        "needs_circle",
+        "outcome_named",
+        "outlives_sitting",
+        "creation_delegated"
+      ],
+      "description": "One request per body of work. The six questions see the same three inputs, and each is answered without the others."
+    }
+  ],
+  "decisions": [
+    {
+      "name": "held_already",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does a minted episode in `candidates` already have the goal that `request` serves, so the work would be a chapter of it?",
+        "criteria": {
+          "true": "A minted episode's goal already covers this work.",
+          "false": "No minted episode's goal covers it."
+        }
+      },
+      "requires": [
+        "request",
+        "candidates",
+        "situation"
+      ],
+      "knowledge": [
+        "ChronicleEpisode"
+      ]
+    },
+    {
+      "name": "staged_fits",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does a staged, not yet minted episode in `candidates` have the purpose `request` serves?",
+        "criteria": {
+          "true": "A staged episode was prepared for this purpose.",
+          "false": "No staged episode fits."
+        }
+      },
+      "requires": [
+        "request",
+        "candidates",
+        "situation"
+      ],
+      "knowledge": [
+        "ChronicleEpisode"
+      ]
+    },
+    {
+      "name": "needs_circle",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "According to `situation` and `request`, does the work involve several people or agents across several sessions, who need a talking circle to exchange and follow it?",
+        "criteria": {
+          "true": "Several participants across sessions must follow and exchange on it.",
+          "false": "One seat with one person can carry it."
+        }
+      },
+      "requires": [
+        "request",
+        "candidates",
+        "situation"
+      ]
+    },
+    {
+      "name": "outcome_named",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does `request` name a result that will exist when the work is done (a package, a specification, an application, a recorded playback), such that chapters can be laid toward it?",
+        "criteria": {
+          "true": "A result that will exist is named.",
+          "false": "No result is named, only an activity or a problem."
+        }
+      },
+      "requires": [
+        "request",
+        "candidates",
+        "situation"
+      ]
+    },
+    {
+      "name": "outlives_sitting",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Will the work in `request` take more than one sitting or one session, so its facts must be kept somewhere other than a conversation?",
+        "criteria": {
+          "true": "It outlives one sitting.",
+          "false": "It ends in this sitting."
+        }
+      },
+      "requires": [
+        "request",
+        "candidates",
+        "situation"
+      ]
+    },
+    {
+      "name": "creation_delegated",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "In `request` or `situation`, has the person given the seat or a model the judgment to create an episode, rather than keeping the mint as his own act?",
+        "criteria": {
+          "true": "The person delegated the creation.",
+          "false": "Creating the episode stays the person's act."
+        }
+      },
+      "requires": [
+        "request",
+        "candidates",
+        "situation"
+      ],
+      "authority": [
+        "PersonsWord",
+        "SunwiseLaw"
+      ]
+    },
+    {
+      "name": "where_it_lives",
+      "logic": {
+        "kind": "table",
+        "hit": "first",
+        "rules": [
+          {
+            "when": "a minted episode already holds its goal",
+            "if": "held_already.yes >= yes_at",
+            "then": "chapter_of_existing"
+          },
+          {
+            "when": "a staged episode fits and the person delegated the creation",
+            "if": "staged_fits.yes >= yes_at and creation_delegated.yes >= yes_at",
+            "then": "mint_staged"
+          },
+          {
+            "when": "a staged episode fits and the mint is the person's",
+            "if": "staged_fits.yes >= yes_at",
+            "then": "propose_mint_staged"
+          },
+          {
+            "when": "it needs a circle, names its result, outlives the sitting, and the person delegated the creation",
+            "if": "needs_circle.yes >= yes_at and outcome_named.yes >= yes_at and outlives_sitting.yes >= yes_at and creation_delegated.yes >= yes_at",
+            "then": "open_new_with_circle"
+          },
+          {
+            "when": "it names its result and outlives the sitting, but the person keeps the creation",
+            "if": "outcome_named.yes >= yes_at and outlives_sitting.yes >= yes_at",
+            "then": "stage_and_propose"
+          },
+          {
+            "when": "otherwise",
+            "if": "otherwise",
+            "then": "no_episode"
+          }
+        ],
+        "failure": {
+          "then": "stage_and_propose",
+          "description": "Without an answer, the seat writes a staging folder and names the decision for the person."
+        }
+      },
+      "requires": [
+        "held_already",
+        "staged_fits",
+        "needs_circle",
+        "outcome_named",
+        "outlives_sitting",
+        "creation_delegated"
+      ],
+      "knowledge": [
+        "ChronicleEpisode"
+      ],
+      "authority": [
+        "SunwiseLaw"
+      ],
+      "outcomes": [
+        "chapter_of_existing",
+        "mint_staged",
+        "propose_mint_staged",
+        "open_new_with_circle",
+        "stage_and_propose",
+        "no_episode"
+      ]
+    },
+    {
+      "name": "ruling",
+      "logic": {
+        "kind": "person",
+        "who": "the person, by his word on where the work lives",
+        "description": "Written beside the decision it answers. The latest one is in force."
+      },
+      "requires": [
+        "where_it_lives"
+      ],
+      "authority": [
+        "PersonsWord"
+      ],
+      "outcomes": [
+        "chapter_of_existing",
+        "mint_staged",
+        "propose_mint_staged",
+        "open_new_with_circle",
+        "stage_and_propose",
+        "no_episode"
+      ]
+    }
+  ],
+  "bars": [
+    {
+      "name": "yes_at",
+      "value": 0.7,
+      "calibrated_from": 0,
+      "description": "A noul at or above it counts as yes. A starting line until twenty rulings exist."
+    },
+    {
+      "name": "no_at",
+      "value": 0.3,
+      "calibrated_from": 0,
+      "description": "A noul at or below it counts as no."
+    }
+  ],
+  "rulings": {
+    "ledger": "~/.miadi/decisions/when-to-open-an-episode.jsonl",
+    "key": "decision_id",
+    "bar_after": 20,
+    "decision": "ruling"
+  }
+}
