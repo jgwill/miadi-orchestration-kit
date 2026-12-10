@@ -42,7 +42,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isCompanionSeat, tmuxSeat } from "./companion-participation.mjs";
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.1.1";
 const SCRIPT = fileURLToPath(import.meta.url);
 export const MODEL_DOC = resolve(dirname(SCRIPT), "..", "decisions", "when-to-compact.dmdf.json");
 export const AUTO_BUFFER = 33_000;
@@ -315,22 +315,48 @@ export function inputRegion(pane) {
   if (rules.length < 2) return "";
   return lines.slice(rules.at(-2) + 1, rules.at(-1)).map((l) => l.replace(/^\s*❯?\s?/, "").trim()).filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
 }
-export async function typeCompact({ pane, argument, guard, tmux, sleep, maxWaitMs = 120_000, stepMs = 1000 }) {
+// A /compact this gate typed and never sent starts with these words. Measured on gaia, 2026-12-10 at 23:26Z, on
+// episode-587-mia-companion, the gate's first live run: the box read empty 400 ms after the last chunk, Enter was not
+// pressed, and the command stayed in the box until Guillaume saw it there. So the typer now waits for the box to show
+// what it typed, and a command of its own left in the box is sent as it stands, not typed again.
+export const GATE_COMMAND = "/compact Keep open threads, unanswered takes, running tasks.";
+const norm = (s) => str(s).replace(/\s+/g, " ").trim();
+// Claude Code shows "esc to interrupt" under the box while a turn runs.
+export const busyPane = (pane) => /esc to interrupt/i.test(str(pane).split("\n").slice(-4).join("\n"));
+async function pressAndReadBack({ pane, tmux, sleep }) {
+  tmux(["send-keys", "-t", pane, "Enter"]);
+  for (let i = 0; i < 20; i++) {
+    await sleep(750);
+    if (/Compacting conversation|Compacted \(/.test(tmux(["capture-pane", "-p", "-t", pane]))) return true;
+  }
+  return false;
+}
+export async function typeCompact({ pane, argument, guard, tmux, sleep, maxWaitMs = 120_000, stepMs = 1000, settleMs = 8000, settleStepMs = 250 }) {
   const text = "/compact " + argument;
-  let waited = 0, code = guard(pane);
+  const capture = () => tmux(["capture-pane", "-p", "-t", pane]);
+  let waited = 0;
+  // Ours, left in the box by an earlier run: wait while the seat works, then send it.
+  if (norm(inputRegion(capture())).startsWith(GATE_COMMAND)) {
+    while (busyPane(capture()) && waited < maxWaitMs) { await sleep(stepMs); waited += stepMs; }
+    if (busyPane(capture())) return { typed: false, why: "a staged /compact of the gate's, and the seat stayed busy", waited_ms: waited };
+    const seen = await pressAndReadBack({ pane, tmux, sleep });
+    return { typed: true, seen, staged: true, waited_ms: waited };
+  }
+  let code = guard(pane);
   while (code === 2 && waited < maxWaitMs) { await sleep(stepMs); waited += stepMs; code = guard(pane); }
   if (code !== 0) return { typed: false, why: { 1: "someone is composing in the pane", 2: "the seat stayed busy", 3: "no pane" }[code] ?? "guard exit " + code, waited_ms: waited };
   // "--" ends tmux's options: a chunk can start with "-" (the note's name holds "compact-gate-").
   for (let i = 0; i < text.length; i += CHUNK) { tmux(["send-keys", "-t", pane, "-l", "--", text.slice(i, i + CHUNK)]); await sleep(80); }
-  await sleep(400);
-  const box = inputRegion(tmux(["capture-pane", "-p", "-t", pane]));
-  if (box.replace(/\s+/g, " ") !== text.replace(/\s+/g, " ")) return { typed: false, why: "the input box does not hold exactly the command, Enter not pressed", box: clip(box, 200), waited_ms: waited };
-  tmux(["send-keys", "-t", pane, "Enter"]);
-  for (let i = 0; i < 20; i++) {
-    await sleep(750);
-    if (/Compacting conversation|Compacted \(/.test(tmux(["capture-pane", "-p", "-t", pane]))) return { typed: true, seen: true, waited_ms: waited };
+  // The box can take a moment to show what was typed: read it until it matches, for settleMs at most.
+  let box = "";
+  for (let t = 0; t <= settleMs; t += settleStepMs) {
+    await sleep(t === 0 ? 400 : settleStepMs);
+    box = inputRegion(capture());
+    if (norm(box) === norm(text)) break;
   }
-  return { typed: true, seen: false, waited_ms: waited };
+  if (norm(box) !== norm(text)) return { typed: false, why: "the input box does not hold exactly the command, Enter not pressed", box: clip(box, 200), waited_ms: waited };
+  const seen = await pressAndReadBack({ pane, tmux, sleep });
+  return { typed: true, seen, waited_ms: waited };
 }
 function startTyper(env, sid, pane, argument) {
   const child = spawn(process.execPath, [SCRIPT, "type", "--session", sid, "--pane", pane, "--argument", argument], { detached: true, stdio: "ignore", env });

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { bars, compactArgument, inputRegion, measure, MODEL_DOC, onSessionStart, onStop, paneReadout, texts, typeCompact, loadState, CHUNK } from "./compact-gate.mjs";
+import { bars, compactArgument, inputRegion, measure, MODEL_DOC, onSessionStart, onStop, paneReadout, texts, typeCompact, loadState, CHUNK, GATE_COMMAND } from "./compact-gate.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./compact-gate.mjs", import.meta.url));
 const base = mkdtempSync(join(tmpdir(), "compact-gate-"));
@@ -155,7 +155,8 @@ test("the typer never types while someone composes", async () => {
   const f = fakePane({ guardCodes: [1] });
   const r = await typeCompact({ pane: "%1", argument: "Keep threads.", ...f });
   assert.equal(r.typed, false);
-  assert.equal(f.calls.length, 0);
+  // It reads the box first (a staged command of its own is sent); it sends no key.
+  assert.equal(f.calls.filter((c) => c[0] === "send-keys").length, 0);
 });
 
 test("the typer waits while the seat is busy, types in small chunks, checks the box, presses Enter, reads back", async () => {
@@ -170,6 +171,47 @@ test("the typer waits while the seat is busy, types in small chunks, checks the 
 
 test("the typer does not press Enter when the box holds something else", async () => {
   const f = fakePane({ echo: false });
+  const r = await typeCompact({ pane: "%1", argument: "Keep threads.", ...f });
+  assert.equal(r.typed, false);
+  assert.equal(f.calls.filter((c) => c[3] === "Enter").length, 0);
+});
+
+// A pane whose box shows what was typed only after a few reads, as Claude Code did on gaia on 2026-12-10.
+function laggingPane({ lag = 3, initialBox = "", busyReads = 0 } = {}) {
+  const calls = [];
+  let box = initialBox, shown = initialBox, reads = 0, sinceType = Infinity;
+  const tmux = (args) => {
+    calls.push(args);
+    if (args[0] === "send-keys" && args[3] === "-l") { box += args[5]; sinceType = 0; return ""; }
+    if (args[0] === "send-keys" && args[3] === "Enter") { box = ""; shown = ""; return ""; }
+    if (args[0] === "capture-pane") {
+      reads++;
+      if (sinceType !== Infinity && ++sinceType > lag) shown = box;
+      const busy = reads <= busyReads ? "  ⏵⏵ bypass permissions on · esc to interrupt" : "  ⏵⏵ bypass permissions on";
+      return ["─".repeat(30), "❯ " + shown, "─".repeat(30), busy, calls.some((c) => c[3] === "Enter") ? "Compacting conversation…" : ""].join("\n");
+    }
+    return "";
+  };
+  return { guard: () => (box ? 1 : 0), tmux, calls, sleep: async () => {} };
+}
+
+test("the typer waits for the box to show what it typed before it presses Enter", async () => {
+  const f = laggingPane({ lag: 3 });
+  const r = await typeCompact({ pane: "%1", argument: "Keep open threads, unanswered takes, running tasks. Note x.md is given back after.", ...f });
+  assert.deepEqual({ typed: r.typed, seen: r.seen }, { typed: true, seen: true });
+  assert.equal(f.calls.filter((c) => c[3] === "Enter").length, 1);
+});
+
+test("a /compact the gate left in the box is sent as it stands, after the seat's turn, not typed again", async () => {
+  const f = laggingPane({ initialBox: GATE_COMMAND + " Note 84d6f01c-2612102326.md is given back after.", busyReads: 3 });
+  const r = await typeCompact({ pane: "%1", argument: "Keep open threads, unanswered takes, running tasks. Note y.md is given back after.", ...f });
+  assert.deepEqual({ typed: r.typed, staged: r.staged, seen: r.seen }, { typed: true, staged: true, seen: true });
+  assert.equal(f.calls.filter((c) => c[3] === "-l").length, 0);
+  assert.equal(f.calls.filter((c) => c[3] === "Enter").length, 1);
+});
+
+test("a person's text in the box is never sent", async () => {
+  const f = laggingPane({ initialBox: "/compact keep only the survey thread" });
   const r = await typeCompact({ pane: "%1", argument: "Keep threads.", ...f });
   assert.equal(r.typed, false);
   assert.equal(f.calls.filter((c) => c[3] === "Enter").length, 0);
