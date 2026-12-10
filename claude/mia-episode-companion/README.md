@@ -112,6 +112,38 @@ MIA
 node --test scripts/jev-check.test.mjs      # no call leaves the host
 ```
 
+## Compacting at a boundary
+
+`scripts/compact-gate.mjs` runs the when-to-compact decision (`decisions/when-to-compact.dmdf.json`) in the
+companion seat (tmux session `*-mia-companion`, or a ceremony named at launch). `MIADI_COMPACT_GATE=on` runs it
+in any seat, `=off` in none. Guillaume asked for it in Episode 587 (take 261210143146): Claude Code's own
+compaction flattens the whole conversation, so the seat compacts at a boundary and is given back what it wrote
+about its work (jgwill/miadi-orchestration-kit#187).
+
+1. A Stop hook measures how full the context is against the point where Claude Code compacts on its own.
+   It reads, in order: the pane's "N% until auto-compact", `CLAUDE_CODE_AUTO_COMPACT_WINDOW` minus 33,000, the
+   size of the last automatic compaction in the transcript, a 400,000 window. Below the model's `may_at` bar it
+   ends there, with no engine call.
+2. Above it, it runs `smcx decide` on three texts read from the transcript: the person's last request, the
+   work before it, and the last turn. `context_used_pct` goes to the model's tables, never to the engine. The
+   run is one line in `~/.miadi/decisions/when-to-compact.jsonl`. What leaves the host is those three texts,
+   with keys and tokens masked.
+3. On `write_state_then_compact` the hook answers `{"decision":"block"}`, and the seat writes its continuity
+   note before it stops: the threads open and where each stands, the takes not answered, the background tasks
+   and the command that restarts each, what is held for whom. It blocks once, never when `stop_hook_active`.
+4. On `compact_now`, or once the note is written, a detached typer waits until `pane-write-guard.sh` answers
+   clear, types `/compact <argument naming the note>` in 12-character chunks, checks the input box holds exactly
+   that, presses Enter and reads the pane back for "Compacting conversation". It never types while someone
+   composes.
+5. A SessionStart hook (matcher `compact`) gives the compacted seat its note and the facts the gate read
+   (decision id, the person's last request, background tasks), once.
+
+Notes and state: `~/.local/state/miadi-mia-companion/compact-gate/` (`MIADI_MIA_COMPANION_STATE_DIR`). Each act:
+`~/.miadi/decisions/when-to-compact.acts.jsonl`. `node scripts/compact-gate.mjs context --transcript <jsonl>
+[--pane %N]` prints the measure. A PreCompact hook cannot add instructions to the compaction on Claude Code
+2.1.341 (its `hookSpecificOutput` is refused), so the note is named in the `/compact` argument and given back
+after.
+
 ## Recording from the iPhone at the desk
 
 `phone-capture/` is a small service carried by this plugin. It lets Safari on the iPhone
@@ -183,6 +215,7 @@ The skill `mia-correspondence` is Mia's turn for a mail, used first when Ava wri
 
 ```bash
 node --test claude/mia-episode-companion/scripts/mia-listen.test.mjs
+node --test claude/mia-episode-companion/scripts/compact-gate.test.mjs
 ```
 
 This builds a bare origin, a gaia clone, and an ilex clone. It proves five things: the
