@@ -219,6 +219,13 @@ failed, the reason was dropped, and nothing tried again.
   after 1, 5 and 15 minutes. The page shows the reason and a **Retry transcription** button,
   `POST /api/takes/<take>/transcribe`, which runs transcribe and assign for that take.
   `mia-listen status` names the reason for a take waiting without words.
+- **Leaving the page and coming back** (take 261210220958): each slice of the recording is kept in
+  the phone's own storage (IndexedDB) until gaia stores the take. Back on the page, a line says
+  whether it is still recording and what gaia holds, or that iOS stopped the recorder. A page
+  reloaded or closed while recording sends what the phone kept when it opens again, after
+  `GET /api/takes/part?rec=` says what gaia holds. A Stop & send that cannot reach gaia goes again
+  by itself after 5, 15, 30, 60 and 120 s, and at once when the phone is back online or the page
+  is back in front. A page that cannot reach gaia when it opens tries again every 10 s.
 
 Under each reply (0.4.0, same day): a 👍 and a 👎 the person can press, kept with the reply,
 and cards for what the reply names, passed with `mia-listen.mjs reply --related

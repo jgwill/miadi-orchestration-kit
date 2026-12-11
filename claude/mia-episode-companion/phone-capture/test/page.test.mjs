@@ -37,7 +37,10 @@ function element(id) {
 }
 
 function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake = false, replyDelay = 0, replyAnytime = 0, extraReplies = () => [], pollEvery = 0, thread = () => [], takeAnswer = { success: true, take: "260922090000", english: "Heard.", listening: true }, takeStatus = 200, neverStop = false, presence = () => ({ state: "listening" }), links = { success: true, loom: "", room: "" },
-  parts = null, streaming = false, partTimeout = 0, transcribe = () => ({ success: true, english: "Heard." }) } = {}) {
+  parts = null, streaming = false, partTimeout = 0, transcribe = () => ({ success: true, english: "Heard." }),
+  takeFailures = 0, resend = 0, episodesFailures = 0, reload = 0 } = {}) {
+  let takesLeft = takeFailures, episodesLeft = episodesFailures;
+  const docHandlers = {}, winHandlers = {};
   const started = Date.now();
   const recorderPosts = [];
   const ids = ["episode", "filter", "matches", "listening", "record", "timer", "status", "result", "resultHead", "transcript",
@@ -72,6 +75,7 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
   const fetchStub = async (url, options) => {
     calls.push({ url, options, at: Date.now() });
     if (url.startsWith("api/episodes")) {
+      if (episodesLeft-- > 0) throw new Error("Load failed");
       return { json: async () => ({ success: true, defaultEpisode: EPISODE, episodes: episodeList }) };
     }
     if (url.startsWith("api/replies")) {
@@ -109,6 +113,7 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
       return { json: async () => ({ success: true, bytes: offset + (options.body?.size ?? 0) }) };
     }
     if (url.startsWith("api/takes")) {
+      if (takesLeft-- > 0) throw new Error("Load failed");
       if (takeStatus !== 200) throw new Error("network down");
       return { status: takeStatus, json: async () => takeAnswer };
     }
@@ -118,14 +123,14 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
   const context = {
     document: {
       getElementById: (id) => elements[id],
-      addEventListener() {},
+      addEventListener(name, fn) { (docHandlers[name] ||= []).push(fn); },
       visibilityState: "visible",
       body: { appendChild() {}, },
       createElement: () => element("created"),
       createTextNode: (text) => ({ text }),
       execCommand() {},
     },
-    window: { addEventListener() {}, innerHeight: 800, scrollBy() {} },
+    window: { addEventListener(name, fn) { (winHandlers[name] ||= []).push(fn); }, innerHeight: 800, scrollBy() {} },
     navigator: {
       mediaDevices: { getUserMedia: () => new Promise((done) => setTimeout(() => done({ getTracks: () => [{ stop() { stoppedTracks.count += 1; } }] }), micDelay)) },
       clipboard: { writeText: async () => {} },
@@ -137,12 +142,17 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
     // Unreferenced, so the page's own 10s reply poll cannot hold the test process open.
     setInterval: (fn, ms) => { const handle = setInterval(fn, ms === 10000 && pollEvery ? pollEvery : ms); handle.unref?.(); return handle; },
     clearInterval: (handle) => clearInterval(handle),
-    setTimeout: (fn, ms) => { const handle = setTimeout(fn, ms === 15000 && partTimeout ? partTimeout : ms); handle.unref?.(); return handle; },
+    setTimeout: (fn, ms) => {
+      const wait = ms === 5000 && resend ? resend : ms === 10000 && reload ? reload : ms === 15000 && partTimeout ? partTimeout : ms;
+      const handle = setTimeout(fn, wait); handle.unref?.(); return handle;
+    },
     location: { search },
   };
   const run = new Function(...Object.keys(context), SCRIPT);
   run(...Object.values(context));
-  return { elements, made, stoppedTracks, calls, diagnostics, recorderPosts, tap: () => elements.record.fire("click") };
+  const fire = (handlers) => (name) => Promise.all((handlers[name] || []).map((fn) => fn({})));
+  return { elements, made, stoppedTracks, calls, diagnostics, recorderPosts, tap: () => elements.record.fire("click"),
+    document: context.document, fireDocument: fire(docHandlers), fireWindow: fire(winHandlers) };
 }
 
 const settle = (ms = 30) => new Promise((done) => setTimeout(done, ms));
@@ -825,4 +835,77 @@ test("a take gaia recovered says its end may be missing, and which take holds th
   assert.equal(notes.length, 2);
   assert.ok(notes.some((note) => /^gaia stored this take from the parts it had received\. Nothing reached it after .*, so its end may be missing\. The whole recording is take 261210220649\.$/.test(note)));
   assert.ok(notes.includes("This is the whole recording; take 261210215324 held only its start."));
+});
+
+
+// Episode 587, take 261210220958: Guillaume came back to the page, pressed Stop & send, the page could
+// not reach gaia, and nothing tried to reach it again.
+test("a send that could not reach gaia goes again by itself, and at once when the phone is back online", async () => {
+  const h = harness({ takeFailures: 2, resend: 40 });
+  const sends = () => h.calls.filter((c) => c.url.startsWith("api/takes?")).length;
+  await settle();
+  await h.tap();
+  await settle();
+  await h.tap();
+  await settle();
+  assert.equal(sends(), 1);
+  assert.equal(h.elements.record.textContent, "Send again");
+  assert.match(h.elements.status.textContent, /kept on this phone and sent again by itself in 5 s, or tap Send again\./);
+  await settle(80);
+  assert.equal(sends(), 2, "the first try again goes by itself");
+  assert.match(h.elements.status.textContent, /sent again by itself in 15 s/);
+  await h.fireWindow("online");
+  await settle();
+  assert.equal(sends(), 3, "back online, it goes at once");
+  assert.equal(h.elements.record.textContent, "Record");
+  await settle(60);
+  assert.equal(sends(), 3, "a stored take is not sent again");
+});
+
+test("back on the page while recording, it says the recording goes on and what gaia holds of it", async () => {
+  const h = harness({ streaming: true });
+  await settle();
+  await h.tap();
+  await settle(60);
+  h.document.visibilityState = "hidden";
+  await h.fireDocument("visibilitychange");
+  await settle(20);
+  h.document.visibilityState = "visible";
+  await h.fireDocument("visibilitychange");
+  await settle(40);
+  assert.match(h.elements.link.textContent, /^Back on the page after \d+ s: still recording \(0:0\d\)\. gaia holds .+ of the .+ this phone has kept\.$/);
+  assert.equal(h.elements.link.className, "link ok");
+  assert.equal(h.elements.link.hidden, false);
+  assert.deepEqual(h.diagnostics.map((d) => d.kind).filter((kind) => kind.startsWith("page-")), ["page-hidden", "page-visible"]);
+});
+
+test("back on the page after iOS stopped the recorder, it says so, and Stop & send sends what was captured", async () => {
+  const h = harness({ streaming: true });
+  await settle();
+  await h.tap();
+  await settle(60);
+  h.document.visibilityState = "hidden";
+  await h.fireDocument("visibilitychange");
+  clearInterval(h.made[0].feed);
+  h.made[0].state = "inactive";
+  h.document.visibilityState = "visible";
+  await h.fireDocument("visibilitychange");
+  await settle(40);
+  assert.match(h.elements.link.textContent, /the recorder stopped while the page was away\. What it captured is kept on this phone: tap Stop & send\./);
+  assert.equal(h.elements.link.className, "link", "said in red");
+  assert.ok(h.diagnostics.some((d) => d.kind === "back-recorder-stopped"));
+  await h.tap();
+  await settle(60);
+  assert.equal(h.calls.filter((c) => c.url.startsWith("api/takes?")).length, 1);
+  assert.equal(h.elements.record.textContent, "Record");
+});
+
+test("a page that cannot reach gaia when it opens says so and tries again by itself", async () => {
+  const h = harness({ episodesFailures: 1, reload: 30 });
+  await settle(10);
+  assert.match(h.elements.status.textContent, /^Could not reach gaia: Load failed Trying again in 10 s\.$/);
+  await settle(80);
+  assert.equal(h.calls.filter((c) => c.url.startsWith("api/episodes")).length, 2);
+  assert.equal(h.elements.record.textContent, "Record");
+  assert.equal(h.elements.record.disabled, false);
 });

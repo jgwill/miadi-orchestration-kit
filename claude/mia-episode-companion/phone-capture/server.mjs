@@ -1496,6 +1496,18 @@ export function createApp({
         sendJson(res, out.conflict ? 409 : 200, out);
         return;
       }
+      // GET /api/takes/part?rec= — what gaia holds of a recording, for a page that kept it on the
+      // phone after it closed or reloaded: open (parts still arriving), stored, recovered, or none.
+      if (req.method === "GET" && url.pathname === "/api/takes/part") {
+        const rec = recordingId(url);
+        if (!rec) throw new Refusal(400, "name the recording (rec)");
+        const meta = readPartMeta(rec);
+        sendJson(res, 200, {
+          success: true, rec, state: meta?.state ?? "none", bytes: meta?.bytes ?? 0, take: meta?.take ?? null,
+          updatedAt: meta?.updatedAt ?? null, ...(meta?.recoveredTake ? { recovered: meta.recoveredTake } : {}),
+        });
+        return;
+      }
       if (req.method === "POST" && url.pathname === "/api/takes/diagnostic") {
         sendJson(res, 200, await recordDiagnostic(req));
         return;

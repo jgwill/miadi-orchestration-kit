@@ -552,6 +552,30 @@ test("a recording the phone never finishes becomes a take, and sending it later 
   }
 });
 
+// Episode 587, take 261210220958: a page that closed or reloaded while recording asks gaia what it
+// holds before it sends what the phone kept.
+test("gaia says what it holds of a recording: none, then open with its bytes, then stored with its take", async () => {
+  const b = await bridge({ transcriber: stubTranscriber });
+  try {
+    const rec = "rec-test-0009";
+    const held = async () => (await fetch(`${b.url}/api/takes/part?episode=${EPISODE}&rec=${rec}`)).json();
+    assert.deepEqual(await held(), { success: true, rec, state: "none", bytes: 0, take: null, updatedAt: null });
+    await part(b, rec, 0, Buffer.from("not really aac, "));
+    const open = await held();
+    assert.equal(open.state, "open");
+    assert.equal(open.bytes, 16);
+    const stored = await (await fetch(`${b.url}/api/takes?episode=${EPISODE}&rec=${rec}`, {
+      method: "POST", headers: { "content-type": "audio/mp4" }, body: Buffer.from("not really aac, but it was said"),
+    })).json();
+    const after = await held();
+    assert.equal(after.state, "stored");
+    assert.equal(after.take, stored.take);
+    assert.equal((await fetch(`${b.url}/api/takes/part?rec=no`)).status, 400);
+  } finally {
+    b.close();
+  }
+});
+
 test("a take sent whole closes its parts, so nothing is recovered from them later", async () => {
   const b = await bridge({ transcriber: stubTranscriber });
   try {
