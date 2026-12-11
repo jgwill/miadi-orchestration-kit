@@ -42,7 +42,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isCompanionSeat, tmuxSeat } from "./companion-participation.mjs";
 
-export const VERSION = "0.1.1";
+export const VERSION = "0.1.2";
 const SCRIPT = fileURLToPath(import.meta.url);
 export const MODEL_DOC = resolve(dirname(SCRIPT), "..", "decisions", "when-to-compact.dmdf.json");
 export const AUTO_BUFFER = 33_000;
@@ -377,9 +377,16 @@ export function onStop(input, deps = {}) {
   const pane = str(env.TMUX_PANE);
   const typer = deps.startTyper ?? ((a) => startTyper(env, sid, pane, a));
 
-  // A Stop that follows a block: ours, when a note was asked, or another hook's. Never block again.
+  // A Stop that follows a block: ours, when a note was asked, or keep-posted's. Never block again.
   if (input.stop_hook_active) {
     const p = state.pending;
+    // compact_now held back while the seat posted a keep-posted note (turn-end.mjs): its typer starts now.
+    if (p && p.outcome === "compact_now" && p.typer_deferred && !p.typer_started) {
+      if (pane) { p.typer_started = new Date().toISOString(); typer(compactArgument(p.note)); act(env, { session_id: sid, decision_id: p.decision_id, act: "deferred-typer-started", note: p.note }); }
+      else { act(env, { session_id: sid, decision_id: p.decision_id, act: "no-pane-not-typed" }); delete state.pending; }
+      saveState(state, env);
+      return {};
+    }
     if (p && p.outcome === "write_state_then_compact" && !p.typer_started) {
       let written = false;
       // File times are coarse (a few ms on Linux): a note written in the same instant as the ask can read as older.
@@ -416,7 +423,10 @@ export function onStop(input, deps = {}) {
       saveState(state, env);
       return { decision: "block", reason: noteInstructions({ note, decision, pct: m.pct, input }) };
     }
-    if (pane) { state.pending.typer_started = new Date().toISOString(); typer(compactArgument(note)); }
+    // deps.deferTyper: turn-end.mjs is handing the seat a keep-posted note to post in this same stop. Typing
+    // /compact now would race the seat resuming, so the typer starts at the Stop after the note.
+    if (pane && deps.deferTyper) { state.pending.typer_deferred = true; act(env, { session_id: sid, decision_id: decision.id, act: "typer-deferred-for-keep-posted" }); }
+    else if (pane) { state.pending.typer_started = new Date().toISOString(); typer(compactArgument(note)); }
     else act(env, { session_id: sid, decision_id: decision.id, act: "no-pane-not-typed" });
   }
   saveState(state, env);

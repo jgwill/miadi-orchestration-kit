@@ -120,7 +120,7 @@ in any seat, `=off` in none. Guillaume asked for it in Episode 587 (take 2612101
 compaction flattens the whole conversation, so the seat compacts at a boundary and is given back what it wrote
 about its work (jgwill/miadi-orchestration-kit#187).
 
-1. A Stop hook measures how full the context is against the point where Claude Code compacts on its own.
+1. A Stop hook (`scripts/turn-end.mjs`, shared with keep-posted below) measures how full the context is against the point where Claude Code compacts on its own.
    It reads, in order: the pane's "N% until auto-compact", `CLAUDE_CODE_AUTO_COMPACT_WINDOW` minus 33,000, the
    size of the last automatic compaction in the transcript, a 400,000 window. Below the model's `may_at` bar it
    ends there, with no engine call.
@@ -143,6 +143,37 @@ Notes and state: `~/.local/state/miadi-mia-companion/compact-gate/` (`MIADI_MIA_
 [--pane %N]` prints the measure. A PreCompact hook cannot add instructions to the compaction on Claude Code
 2.1.341 (its `hookSpecificOutput` is refused), so the note is named in the `/compact` argument and given back
 after.
+
+## Keeping the person posted
+
+`scripts/keep-posted.mjs` runs the keep-posted decision (`decisions/keep-posted.dmdf.json`). Guillaume asked for it in
+Episode 587 (take 261210184957): the seat goes silent for minutes and then sends one long reply, and he wants short
+notes that mark the steps on the way, decided cheaply and in relation to what was already said. A note is not a
+status report, and the final reply still carries everything. `MIADI_KEEP_POSTED=off` (or `0`) turns it off,
+`=on` runs the turn's end in any seat.
+
+1. **When a take arrives**, the listener splits it into at most four readings by code (the engine answers only
+   noul, choice and score, so it cannot list them). The model runs once per reading, with the seat's last replies
+   from its exchange line. The wake prints, after the next-act line, whether to post a note now, each reading, and
+   the note each justifies: `answer_now`, `acknowledge`, or `hold`. A note is `reply` with no take id.
+2. **At the end of each turn** of the companion seat, while a take it heard is unanswered on its exchange line, the
+   model runs once on the take, with the seat's last message, the minutes since its last reply or note, and the
+   notes since the take. On `progress`, `answer_now` or `acknowledge` the Stop hook blocks once, and the seat
+   reads an advisory that starts "Not from <the person>". It never blocks twice in a row.
+3. **Code first.** Each run first goes through the model with no answers: rules 1 and 2 read only numbers (a reply
+   or note less than `quiet_minutes` ago, `max_notes` notes since the take). When they settle it, the run is
+   written to the ledger as the runner returned it and no engine is asked. Otherwise the engine answers four
+   questions. What leaves the host is the reading, the take, the last replies and the seat's last message, with
+   keys and tokens masked. The ledger keeps the texts as hashes.
+4. **One Stop hook for two models.** `scripts/turn-end.mjs` runs keep-posted, then the compact gate. When both ask
+   for something, the seat gets one block: the note to the person first, then the continuity note. When the note
+   is advised and the gate answers `compact_now`, the typer waits for the next Stop, so `/compact` is never typed
+   while the seat resumes to post the note.
+
+Runs: `~/.miadi/decisions/keep-posted.jsonl` (`MIADI_KEEP_POSTED_LEDGER`), with rulings beside them in the form
+the wake shows. Acts (advised, posted or not): `~/.miadi/decisions/keep-posted.acts.jsonl`. The takes heard and
+the outcome of each reading: `~/.local/state/miadi-mia-companion/keep-posted/<episode>.json`, which keeps a gist
+of each reading, never the take.
 
 ## Recording from the iPhone at the desk
 
@@ -216,6 +247,7 @@ The skill `mia-correspondence` is Mia's turn for a mail, used first when Ava wri
 ```bash
 node --test claude/mia-episode-companion/scripts/mia-listen.test.mjs
 node --test claude/mia-episode-companion/scripts/compact-gate.test.mjs
+node --test claude/mia-episode-companion/scripts/keep-posted.test.mjs
 ```
 
 This builds a bare origin, a gaia clone, and an ilex clone. It proves five things: the

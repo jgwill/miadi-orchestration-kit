@@ -8,6 +8,8 @@ import { join } from "node:path";
 
 const base = mkdtempSync(join(tmpdir(), "companion-exchange-"));
 process.env.MIADI_MIA_COMPANION_STATE_DIR = join(base, "state");
+// The listeners these tests start wake on fixture takes: the keep-posted model stays off for them.
+process.env.MIADI_KEEP_POSTED = "0";
 
 const {
   cachedParticipation, exchangePath, importExchange, keepRecords, markRecord, parseParticipation, readExchange, replyRecord,

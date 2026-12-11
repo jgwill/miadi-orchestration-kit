@@ -111,6 +111,7 @@ existed. Spend beyond it only when the take asks for work, and say that you are 
 **Decisions this seat runs.** Each model is in this plugin's `decisions/` (its README says how to run it with `smcx`), and each run is a line of `~/.miadi/decisions/<model>.jsonl`. Episode 587's review (`reviews/new-companion-readiness-261206.md`) found that a seat ran only the first of these unless it remembered the rest.
 
 - **companion-next-act**: the listener runs it on every take.
+- **keep-posted**: the listener runs it on each reading of a take (a `Keep-posted (…)` block in the wake), and the Stop hook at the end of each turn while a take is unanswered (an advisory that starts "Not from <the person>"). Post the note it advises with `reply` and no take id, one note for several readings when they land together. When you do otherwise, add a ruling beside the run, in the form the wake shows.
 - **The read gate**, before reading a file whose relevance to the take is uncertain: `node "$MIADI_ORCHESTRATION_KIT_ROOT/claude/miadi-witness/scripts/read-gate.mjs" --mission-file <what the turn is for> <file|dir|glob>...`, then read only what it says to read. It runs by its path, because this seat does not load the miadi-witness plugin.
 - **who-does-the-job**, before giving work to a subagent, a helper session or a running seat.
 - **open-question**, on a point the take leaves open, to know who settles it.
