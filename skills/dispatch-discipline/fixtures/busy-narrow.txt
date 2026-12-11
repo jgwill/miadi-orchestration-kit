@@ -1,0 +1,8 @@
+❯ Run the Bash command: sleep 10. Then reply ok.
+
+✽ Cerebrating… (running UserPromptSubmit hooks… 3/4 · 3s)
+
+─────────────────────────────────────────────────────────
+❯ 
+─────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc …

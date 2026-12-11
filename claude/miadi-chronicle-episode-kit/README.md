@@ -11,6 +11,7 @@ jgwill/miadi-orchestration-kit#64 (MCP).
 .mcp.json                                                       (inquiry-weave, miadi-voice, medicine-wheel-miadi-chronicle)
 skills/chronicle-episode -> ../../../skills/chronicle-episode   (symlink, not a copy)
 skills/screenwalk-names -> ../../../skills/screenwalk-names
+skills/miadi-chronicle-to-twine -> ../../../skills/miadi-chronicle-to-twine            (and five more, below)
 hooks/hooks.json
 hooks/guard-mkdir-in-chronicle.sh
 hooks/selftest.sh
@@ -22,6 +23,14 @@ commands/episode-status.md
 
 The canonical `chronicle-episode` and `screenwalk-names` skills live in the kit's root `skills/`
 directory. This plugin links both with relative symlinks. The client plugin shares `screenwalk-names`.
+
+This plugin is for a server agent, an agent with an account on a host that holds the chronicle
+checkout. Since 0.3.81 it also links six skills only a server agent can use, copied from
+`/etc/claude-code/skills` on 2026-12-11 (jgwill/miadi-orchestration-kit#236):
+`miadi-chronicle-to-twine`, `miadi-chronicle-twine-style-signature`, `miadi-stack-map`,
+`eury-qmd-inquiry`, `dispatch-discipline` and `pde-vessel-ceremony`. The copies in
+`/etc/claude-code` stay until jgwill/etc-claude-code#28 removes them. A host that has both shows
+each skill twice, once bare and once as `miadi-chronicle-episode-kit:<name>`.
 
 `claude plugin validate` reports this as a warning and says why, verbatim (measured on
 Claude Code 2.1.261, 2026-09-04):

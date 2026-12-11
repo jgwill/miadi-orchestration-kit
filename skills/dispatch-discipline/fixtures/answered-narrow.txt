@@ -1,0 +1,8 @@
+● ok
+
+✻ Cooked for 18s · done 7:36 PM · 1 shell still running
+
+─────────────────────────────────────────────────────────
+❯ 
+─────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on · 1 shell · ← 1 agent · ↓ to ma…
