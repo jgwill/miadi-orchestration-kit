@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "miadi-factory": {
+      "type": "http",
+      "url": "${MIADI_CONNECTOR_URL:-https://mcp.sanctuaireagentique.com/mcp}"
+    }
+  }
+}

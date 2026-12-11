@@ -10,6 +10,7 @@ jgwill/miadi-orchestration-kit#64 (MCP).
 .claude-plugin/plugin.json
 .mcp.json                                                       (inquiry-weave, miadi-voice, medicine-wheel-miadi-chronicle)
 skills/chronicle-episode -> ../../../skills/chronicle-episode   (symlink, not a copy)
+skills/screenwalk-names -> ../../../skills/screenwalk-names
 hooks/hooks.json
 hooks/guard-mkdir-in-chronicle.sh
 hooks/selftest.sh
@@ -17,11 +18,10 @@ commands/mint-episode.md
 commands/episode-status.md
 ```
 
-## One skill, linked — not three, not copied
+## Shared skills
 
-The skill body lives once, at the kit root: `$MIADI_ORCHESTRATION_KIT_ROOT/skills/chronicle-episode`.
-Every harness reads that one directory. This plugin reaches it through a **relative** symlink,
-so the link survives a clone to any path on any host.
+The canonical `chronicle-episode` and `screenwalk-names` skills live in the kit's root `skills/`
+directory. This plugin links both with relative symlinks. The client plugin shares `screenwalk-names`.
 
 `claude plugin validate` reports this as a warning and says why, verbatim (measured on
 Claude Code 2.1.261, 2026-09-04):
@@ -30,9 +30,9 @@ Claude Code 2.1.261, 2026-09-04):
 > symlinks. **A session loading this plugin does follow them**, so validate the real paths
 > separately.
 
-So the runtime follows it and the validator does not. Two consequences:
+Claude Code follows the links when loading a checkout with `--plugin-dir`. Marketplace installation materializes the shared skills inside the plugin cache. The validator skips the links in a checkout:
 
-- Validate the skill body separately: `claude plugin validate "$MIADI_ORCHESTRATION_KIT_ROOT/skills"`.
+- Validate the skill bodies separately: `claude plugin validate "$MIADI_ORCHESTRATION_KIT_ROOT/skills"`.
 - Do **not** put `--strict` on this plugin in CI without accepting that warning — `--strict`
   turns it into a failure (measured: exit 1).
 
