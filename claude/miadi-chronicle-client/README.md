@@ -15,7 +15,7 @@ If you already added the marketplace, run `claude plugin marketplace update miad
 
 Start a session and open `/mcp`. Select `miadi-factory` under `miadi-chronicle-client`, choose Authenticate, and sign in to Miadi in the browser. The connector uses OAuth with dynamic client registration and PKCE. OAuth requires no environment credential. The server defaults to `https://mcp.sanctuaireagentique.com/mcp`. Set `MIADI_CONNECTOR_URL` before starting Claude Code to use another factory connector.
 
-For a headless seat, set `MIADI_PERSON_TOKEN` in the launch environment to that seat's own Miadi person token. In a private kit checkout, use this configuration in the client plugin's `.mcp.json` and load it with `--plugin-dir` as above. Keep the literal variable reference in the configuration and the credential value in the environment.
+For a headless seat, set `MIADI_ACCOUNT_TOKEN` in the launch environment to that seat's own Miadi token. Never put a token there that answers another person. In a private kit checkout, use this configuration in the client plugin's `.mcp.json` and load it with `--plugin-dir` as above. Keep the literal variable reference in the configuration and the credential value in the environment.
 
 ```json
 {
@@ -23,7 +23,7 @@ For a headless seat, set `MIADI_PERSON_TOKEN` in the launch environment to that 
     "miadi-factory": {
       "type": "http",
       "url": "${MIADI_CONNECTOR_URL:-https://mcp.sanctuaireagentique.com/mcp}",
-      "headers": { "Authorization": "Bearer ${MIADI_PERSON_TOKEN}" }
+      "headers": { "Authorization": "Bearer ${MIADI_ACCOUNT_TOKEN}" }
     }
   }
 }

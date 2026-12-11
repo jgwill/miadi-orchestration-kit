@@ -57,7 +57,7 @@ claude/miadi-chronicle-client/
 ```
 
 - Sign-in is the connector's OAuth (dynamic client registration and PKCE), so the person's machine keeps no token in an environment variable. The `${VAR:-default}` form is the one the episode kit's `.mcp.json` already uses.
-- An agent without a browser, such as a headless seat, can send its own person token instead. The README gives that form with `"headers": { "Authorization": "Bearer ${MIADI_PERSON_TOKEN}" }`.
+- An agent without a browser, such as a headless seat, can send its own person token instead. The README gives that form with `"headers": { "Authorization": "Bearer ${MIADI_ACCOUNT_TOKEN}" }`.
 - The connector applies the caller's tier and grants (F7). The plugin adds no permission.
 
 No hook, no `mkepisode`, no `git`, no host path. A client agent's writes are the connector's records and requests, and the factory's doors under its own token.
