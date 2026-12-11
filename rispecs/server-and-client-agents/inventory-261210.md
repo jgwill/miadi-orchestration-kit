@@ -125,9 +125,9 @@ None.
 - `tide-store-prune.timer`
 - `workspace-maintenance-nightly.timer`
 
-### On the wheel, not running (13)
+### On the wheel, not among the user units read (13)
 
-All of them, registered on 2026-08-16:
+Registered on 2026-08-16. Corrected 2026-12-11 by the A2 pass (jgwill/miadi-orchestration-kit#237): the 11 `tailnet-peer@` forwarders are system units and run, `docker-compose:tailnet-gw` runs under docker, and `pixel-recorder-eury` is a process of gmusic's. None of them is a user unit of `mia`, which is all this reading covered.
 
 - `tailnet-peer@ilex-fw.service`
 - `tailnet-peer@ilex-mw.service`
@@ -146,5 +146,5 @@ All of them, registered on 2026-08-16:
 ## What this says
 
 - The wheel's picture of gaia stopped in early October. The factory's own services added since (the connector, the witness service, mail events, phone capture, receptions, the Pi Network hub, the Kherix units, the eury apps served from gaia) and every timer except one are absent.
-- The wheel's picture of eury is the August tailnet-peer layer, which no longer runs. The factory that runs there now (`miadi-server`, tide, hermes, the QMD MCP) is absent.
+- The wheel's picture of eury is the August tailnet-peer layer. Its forwarders still run as system units (corrected above). The factory that runs there now (`miadi-server`, tide, hermes, the QMD MCP) is absent.
 - Of the tenants, only `mia` is recorded on each host. The accounts of Ava, Tushell, Nyro and the people are not.

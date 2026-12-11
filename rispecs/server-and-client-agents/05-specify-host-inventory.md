@@ -1,6 +1,6 @@
 # 05 Specify: each host's inventory on the wheel
 
-The measured state is in `inventory-261210.md`. In short: on gaia 44 of 58 running units are absent from the wheel, and on eury none of the 9 running units is registered while the 13 registered ones stopped (F9).
+The measured state is in `inventory-261210.md`. In short: on gaia 44 of 58 running units are absent from the wheel, and on eury none of the 9 running user units is registered, while 11 of the 13 registered ones are system forwarders that run (F9, corrected 2026-12-11).
 
 ## Who keeps it
 
@@ -37,7 +37,7 @@ Ground: Guillaume, take 261210215324: a server agent has "a responsibility to ma
 | code | what | by | waits on |
 |---|---|---|---|
 | A1 | gaia, tenant `mia`: register the 44 undeclared units, note the 7 unrealized names, re-register the stateloom canvas and hub as the units they now are, update the host's OS and kernel | Mia | this plan's review |
-| A2 | eury, tenant `mia`: register the 9 undeclared units, note the 13 unrealized ones, update the host | Mia's seat on eury | A1, to use the same steps |
+| A2 | eury, tenant `mia`: register the 9 undeclared units, re-read the 13 registered ones (11 are system units that run), update the host | Mia's seat on eury | A1, to use the same steps |
 | A3 | gaia, tenants `ava` and `tushell` | Ava's and Tushell's seats, or Mia with Guillaume's word | A1 |
 | A4 | eury, the tenants other than `mia` | Nyro, with Jerry's word | Nyro's definition (03, D8) |
 | A5 | ilex: measure it, then note the second host node (`infra:host:ilex-android`) and tenant node (`infra:tenant:ilex:u0_a194`) as duplicates of the first | Mia | Guillaume's word on deleting them |

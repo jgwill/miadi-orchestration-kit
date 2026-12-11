@@ -25,7 +25,7 @@ From 01:
 - The factory already records the fact that separates the kinds (F1), and nothing names it. The records and the hosts disagree for Mia, Ava and Nyro (F2). Three agents run in Mia's account without being either kind cleanly (F3). Kinship is recorded for four agents and missing for four (F4). A client agent holds the admin role (F5).
 - The episode kit is already half a client: its episode writes go through the factory's API, and its hook, command, voice and wheel need the host (F6). The connector a client plugin would carry exists and is live (F7).
 - `/etc/claude-code` carries six skills that only a server agent can use, and one empty leftover folder (F8).
-- The wheel's inventory stopped in October on gaia and in August on eury (F9), while the tools to keep it exist (F10).
+- The wheel's inventory was last written in October on gaia and in August on eury (F9), while the tools to keep it exist (F10).
 - Codex on gaia does not answer a one-word prompt (F11). Episode 589's scout form exists and its claims needed checking (F12).
 
 ## Structural tension
