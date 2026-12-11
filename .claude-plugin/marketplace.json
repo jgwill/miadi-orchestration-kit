@@ -12,6 +12,12 @@
       "version": "0.3.79"
     },
     {
+      "name": "miadi-chronicle-client",
+      "source": "./claude/miadi-chronicle-client",
+      "description": "Works Miadi Chronicle episodes through the factory connector. Read episode evidence and text, submit requests, and name screenwalks.",
+      "version": "0.1.0"
+    },
+    {
       "name": "mia-episode-companion",
       "source": "./claude/mia-episode-companion",
       "description": "Mia, a development companion, in a Claude Code seat: wakes the session when a phone voice take lands in the episode, and answers through draft, a developmental-editor agent, revision, and a Jev check. The person's name comes from MIADI_MIA_COMPANION_PERSON_NAME.",

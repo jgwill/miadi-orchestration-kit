@@ -27,14 +27,7 @@ The stamp is the minute the person named when they pressed record, as `yymmddHHM
 
 Something always follows the stamp, and it relates the recording to the tmux session it shows. A bare `screenwalk-<stamp>` is the record's id and folder, so never give it as the name.
 
-The script builds it from the session and checks it:
-
-```bash
-S=$MIADI_ORCHESTRATION_KIT_ROOT/claude/miadi-chronicle-episode-kit/skills/screenwalk-names/scripts/screenwalk-name.mjs
-node $S --tmux <recorded session> [--stamp yymmddHHMM] [--part 1] [--topic "words as script"]
-node $S --stamp 2611071342 --tail film-apt-fork1-t5        # keeps a start the person gave
-node $S --check "<safe title>" --title "<title>"           # run this before giving the names
-```
+Use the stamp and recorded session name supplied with the recording. If neither supplies the stamp, ask when the person pressed record.
 
 - **The relation:** the words of the tmux session's name, with its time stamps removed. Shorten it to the words that tell the session apart, and keep the start the person gave if they gave one.
 - **The topic:** optional words after it for search. Name the work and not the people.
@@ -57,7 +50,7 @@ Real ones:
 - `screenwalk-261015 | From Research to Action: Epistemic Handoff, Deep Diver & MiadiRun`
 - `screenwalk-2611071342 | Writing with the Voice: A Fork Keeps the Words and Proposes a Film Room`
 
-`--check` counts the characters. YouTube stops at 100.
+Count the characters before giving the names. YouTube stops at 100.
 
 ## Description
 
@@ -81,21 +74,36 @@ The title and description name no host, path or permission.
 
 These rules also live as a versioned prompt a model is called with: `miadi-prompt:ceremony/episode-video-describe` (label `production`, version 3 since 2026-11-14, pointing to the LangFuse skill `episode-video-describe` version 2), in `@miadi/llmops/episode-video` 0.5.1 (jgwill/Miadi#1016). Its consent rule follows `rispecs/episode-video-consent-checks/` in jgwill/Miadi: a person mentioned only in a source behind the video is recorded by role and never flagged or held, and the agent runs the Check record itself. It covers every episode video, not only screenwalks. A video overview or a podcast takes the safe title `ep<episode>-<stamp>-<slug>` and the title `ep<episode>-<stamp> | Human Title`. Besides the three names, it asks for the video's relations, follow-up inquiries for what the source does not explain, a prompt to reuse elsewhere, and the checks.
 
-```bash
-npx @miadi/llmops episode-video                        # the template, and which version answered
-npx @miadi/llmops episode-video --render values.json   # the prompt, filled with the video's values
-```
-
 The first video named with it: Episode 575's `video-names-convergence.md`. When the prompt and this skill disagree, the prompt's newest version wins, and this skill is corrected.
 
 ## Keep it
 
-Commit it in the episode the recording belongs to:
+Give the person the three names first, labelled, ready to paste. The closing's spoken form and the note for observing agents are in `screenwalk-presence` (miadi-witness), for a seat that takes part in the recording.
+
+On a client seat, record the names through the factory's Screenwalk Registry when the caller holds `screenwalk_steward`. Read back the registration and report its `miadi-screenwalk://<id>` address. If the grant is missing, give the person the three names to paste.
+
+## On a server seat
+
+The optional naming helper builds and checks the names:
+
+```bash
+S="$MIADI_ORCHESTRATION_KIT_ROOT/skills/screenwalk-names/scripts/screenwalk-name.mjs"
+node "$S" --tmux <recorded session> [--stamp yymmddHHMM] [--part 1] [--topic "words as script"]
+node "$S" --stamp 2611071342 --tail film-apt-fork1-t5
+node "$S" --check "<safe title>" --title "<title>"
+```
+
+To read or render the episode-video prompt:
+
+```bash
+npx @miadi/llmops episode-video
+npx @miadi/llmops episode-video --render values.json
+```
+
+Commit the record in the episode the recording belongs to:
 
 - `captures/screenwalk-<stamp>/closing.md`, holding the title, the safe title, the description and a note for observing agents.
 - `captures/screenwalk-<stamp>/screenwalk.json`, with `screenwalk`, `reference`, `stamp`, `episode`, `video: { title, safe_title }` and `closings`. The episode room's Screenwalks card reads only that folder.
-
-Give the person the three names first, labelled, ready to paste. The closing's spoken form and the note for observing agents are in `screenwalk-presence` (miadi-witness), for a seat that takes part in the recording.
 
 ## More samples
 

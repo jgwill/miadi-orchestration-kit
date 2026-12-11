@@ -1,0 +1,9 @@
+{
+  "name": "miadi-chronicle-client",
+  "description": "Works Miadi Chronicle episodes through the factory connector. Read episode evidence and text, submit requests, and name screenwalks.",
+  "version": "0.1.0",
+  "author": {
+    "name": "jgwill"
+  },
+  "homepage": "https://github.com/jgwill/miadi-orchestration-kit/tree/main/claude/miadi-chronicle-client"
+}
