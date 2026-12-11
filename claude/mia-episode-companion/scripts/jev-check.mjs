@@ -2,13 +2,16 @@
 // jev-check — before a return reaches the person, ask Jev the questions in jev/questions.json
 // about it, and print each answer with its flag. Step 5 of the mia-episode-companion turn.
 //
-//   node jev-check.mjs check --episode <dir> --take <id> [--take <id>] --draft <file|->
+//   node jev-check.mjs check --episode <dir> --take <id> [--take <id>]... --draft <file|->
 //        [--fact "<what this turn did>"]... [--evidence <file>] [--model <m>] [--dry] [--out <file>]
 //   node jev-check.mjs models          # the key's service and models; no inference, no charge
 //
 // What leaves the host: the person's take (its validated English text), the draft, the facts,
 // and the typed questions. Nothing else. The key is read by lane-check's decider from the
 // environment or one literal line of ~/.env, and it is never printed. `--dry` sends nothing.
+//
+// With two or more takes (sent in a row, Episode 587, take 261210221644), questions.json's per_take adds one
+// question per take, answers_take_<id>: does the return answer that take?
 //
 // A flag never blocks delivery, and neither does a check that could not run: the exit code is
 // 0 whenever answers came back, flags or not, and 1 only when the check did not run.
@@ -75,6 +78,18 @@ export function loadQuestions(file, env = process.env) {
   return JSON.parse(readFileSync(file, "utf8").replaceAll("{{person}}", JSON.stringify(name).slice(1, -1)));
 }
 
+// One question per take, from questions.json's per_take, when there are two or more takes. The one-take case is
+// asks_answered's.
+export function perTakeQuestions(set, takes) {
+  const t = set.per_take;
+  if (!t || takes.length < 2) return {};
+  const fill = (s) => (id) => String(s).replaceAll("{{take}}", id);
+  return Object.fromEntries(takes.map(({ id }) => [`answers_take_${id}`, {
+    ...t, take: id, instructions: fill(t.instructions)(id),
+    criteria: Object.fromEntries(Object.entries(t.criteria ?? {}).map(([k, v]) => [k, fill(v)(id)])),
+  }]));
+}
+
 export function wireQuestions(questions) {
   return Object.fromEntries(Object.entries(questions).map(([id, q]) => [id, { type: q.type, instructions: q.instructions, criteria: q.criteria }]));
 }
@@ -100,7 +115,8 @@ async function check(args) {
   if (!args.episode) throw new Error("check needs --episode <dir>");
   if (!args.take.length) throw new Error("check needs --take <id>");
   const set = loadQuestions(args.questions);
-  const takes = args.take.map((id) => ({ id, text: readTake(args.episode, id) }));
+  const takes = [...new Set(args.take)].map((id) => ({ id, text: readTake(args.episode, id) }));
+  const questions = { ...set.questions, ...perTakeQuestions(set, takes) };
   const draft = readDraft(args.draft);
   const evidence = [
     ...(args.evidence ? readFileSync(args.evidence, "utf8").split("\n") : []),
@@ -109,12 +125,12 @@ async function check(args) {
   const state = buildState({ takes, draft, evidence });
   const model = args.model || set.model;
   const decider = await loadDecider();
-  const request = decider.buildRequest(state, wireQuestions(set.questions), model);
+  const request = decider.buildRequest(state, wireQuestions(questions), model);
   const result = args.dry ? await decider.decideDry(request) : await decider.decideJev(request);
 
-  const answers = Object.entries(set.questions).map(([id, q]) => {
+  const answers = Object.entries(questions).map(([id, q]) => {
     const reading = decider.readAnswer(result.answers?.[id]);
-    return { id, class: q.class, type: q.type, value: reading.value, p: reading.p, p_measures: reading.p_measures, probabilities: reading.probabilities ?? null, flag: isFlagged(q, reading.value) };
+    return { id, class: q.class, type: q.type, ...(q.take ? { take: q.take } : {}), value: reading.value, p: reading.p, p_measures: reading.p_measures, probabilities: reading.probabilities ?? null, flag: isFlagged(q, reading.value) };
   });
   const record = {
     id: randomUUID(),
@@ -126,7 +142,7 @@ async function check(args) {
     run_id: result.billing?.run_id ?? null,
     sent: Boolean(result.sent),
     episode: resolve(args.episode),
-    takes: args.take,
+    takes: takes.map((t) => t.id),
     draft: state.draft,
     draft_sha256: createHash("sha256").update(state.draft).digest("hex"),
     evidence,
@@ -142,7 +158,7 @@ function print(record) {
   for (const a of record.answers) {
     const mark = a.flag ? "FLAG" : a.flag === false ? " ok " : "  ? ";
     const p = a.p == null ? "  -  " : a.p.toFixed(2);
-    console.log(`${mark}  ${a.id.padEnd(22)} ${String(a.value).padEnd(8)} p=${p}`);
+    console.log(`${mark}  ${a.id.padEnd(26)} ${String(a.value).padEnd(8)} p=${p}`);
   }
   const flags = record.answers.filter((a) => a.flag).map((a) => a.id);
   console.log(`jev-check · ${record.decider} · sent ${record.sent} · ~${record.estimated_input_tokens} input tokens${record.run_id ? ` · run ${record.run_id}` : ""}`);

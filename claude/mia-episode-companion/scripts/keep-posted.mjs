@@ -28,7 +28,7 @@ import { fileURLToPath } from "node:url";
 import { isCompanionSeat, tmuxSeat } from "./companion-participation.mjs";
 import { mask } from "./compact-gate.mjs";
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.2.0";
 const SCRIPT = fileURLToPath(import.meta.url);
 export const MODEL_DOC = resolve(dirname(SCRIPT), "..", "decisions", "keep-posted.dmdf.json");
 export const LISTEN = resolve(dirname(SCRIPT), "mia-listen.mjs");
@@ -37,6 +37,9 @@ export const MIN_READING_WORDS = 25;
 export const OPEN_HOURS = 6;
 export const NO_REPLY = 9999;
 export const WAKE_WORK = "The seat has not started on this take: the listener runs this model as the take arrives.";
+// Defaults for the burst bars, used only when the document has none (decisions/keep-posted.dmdf.json says why).
+export const BURST_GAP_MINUTES = 5;
+export const BURST_MIN = 2;
 const NOTE_OUTCOMES = ["answer_now", "acknowledge", "progress"];
 const str = (v) => (typeof v === "string" ? v : "");
 const clip = (s, n) => (s.length <= n ? s : s.slice(0, n) + " [...]");
@@ -147,6 +150,42 @@ export function exchangeFacts(lines, { takeId = null, takeAt = null, now = new D
   return { minutes_since_reply: minutes, notes_since_take: notes, answered, said: said.length ? said.join("\n") : "Nothing said yet on this exchange line.", last_reply_at: last?.at ?? null };
 }
 
+// ---------- a burst ----------
+
+// Guillaume, 2026-12-10 (Episode 587, take 261210221644): when he sends takes one after another, each read
+// alone justified no note, and he needs one acknowledgement that names each take and what was heard. A burst is
+// the chain of takes, ending at the newest, each recorded within burst_gap_minutes of the one after it. When
+// burst_min of them are unanswered, the run reads the burst as one reading, and rule 3 of 0.2.0 settles it by code.
+export function burstBars(doc = MODEL_DOC) {
+  try {
+    const bars = JSON.parse(readFileSync(doc, "utf8")).bars ?? [];
+    const value = (name, fallback) => { const bar = bars.find((b) => b.name === name); return Number.isFinite(bar?.value) ? bar.value : fallback; };
+    return { gap: value("burst_gap_minutes", BURST_GAP_MINUTES), min: value("burst_min", BURST_MIN) };
+  } catch {
+    return { gap: BURST_GAP_MINUTES, min: BURST_MIN };
+  }
+}
+// A take id is when the take was stored, yyMMddHHmmss on the host's clock: enough to measure the time between two takes.
+export function takeTime(id) {
+  const m = String(id).match(/^(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/);
+  return m ? Date.UTC(2000 + Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6])) : NaN;
+}
+const clockOf = (id) => { const m = String(id).match(/^\d{6}(\d{2})(\d{2})(\d{2})$/); return m ? m[1] + ":" + m[2] + ":" + m[3] : "?"; };
+export const answeredIn = (lines) => new Set(lines.filter((l) => (l?.kind === "reply" || l?.kind === "walk") && l.answers).map((l) => l.answers));
+export function burstOf(ids, { answered = new Set(), gap = BURST_GAP_MINUTES } = {}) {
+  const sorted = [...new Set(ids)].filter((id) => Number.isFinite(takeTime(id))).sort((a, b) => takeTime(a) - takeTime(b));
+  if (!sorted.length) return { takes: [], unanswered: [] };
+  const takes = [sorted.at(-1)];
+  for (let i = sorted.length - 2; i >= 0 && takeTime(takes[0]) - takeTime(sorted[i]) <= gap * 60_000; i--) takes.unshift(sorted[i]);
+  return { takes, unanswered: takes.filter((id) => !answered.has(id)) };
+}
+// The burst as one reading: each take with its id, when it was recorded, whether it is answered, and its words.
+export function burstReading(burst, answered, texts) {
+  return burst.takes.map((id) => "take " + id + " (recorded " + clockOf(id) + ", " + (answered.has(id) ? "answered" : "not answered yet") + "): " + (clip(oneLine(texts[id]), 600) || "its text is not on this host")).join("\n");
+}
+const burstTake = (burst, texts) => burst.takes.map((id) => "[take " + id + "]\n" + (str(texts[id]).trim() || "-")).join("\n\n");
+const burstNames = (ids) => ids.length < 2 ? ids.join("") : ids.slice(0, -1).join(", ") + " and " + ids.at(-1);
+
 // ---------- the run ----------
 
 function onPath(name, env) {
@@ -187,13 +226,14 @@ function appendLine(path, line) {
   appendFileSync(path, (before && !before.endsWith("\n") ? "\n" : "") + JSON.stringify(line) + "\n");
 }
 
-// One run of the model, in two passes. values: moment, readings_count, minutes_since_reply, notes_since_take.
+// One run of the model, in two passes. values: moment, readings_count, minutes_since_reply, notes_since_take, burst_takes (1 when absent).
 // texts: reading, take, said, work. Each pass resolves { outcome, id, rule, by: "code" | "engine" | "answers",
 // ledger }, or { outcome: null, why }.
 function prepare({ values, texts, subject, by, doc }) {
   const dir = mkdtempSync(join(tmpdir(), "keep-posted-"));
   const files = ["reading", "take", "said", "work"].map((k) => { const f = join(dir, k + ".txt"); writeFileSync(f, str(texts?.[k]).trim() || "-", { mode: 0o600 }); return k + "=@" + f; });
-  const numbers = ["moment", "readings_count", "minutes_since_reply", "notes_since_take"].map((k) => k + "=" + values[k]);
+  const v = { burst_takes: 1, ...values };
+  const numbers = ["moment", "readings_count", "minutes_since_reply", "notes_since_take", "burst_takes"].map((k) => k + "=" + v[k]);
   return { dir, common: ["--doc", doc, "decide", ...files, ...numbers, "--subject", subject, "--by", by || "keep-posted " + hostname(), "--json"] };
 }
 const lastLine = (s) => str(s).split("\n").filter(Boolean).at(-1);
@@ -289,6 +329,22 @@ export function wakeLines({ take, readings, runs, episodeRoot, env = process.env
   return lines;
 }
 
+// The wake's lines for a burst: one acknowledgement naming each take and what was heard in it.
+export function burstLines({ burst, answered, texts, run, episodeRoot, env = process.env, version = modelVersion(), gap = BURST_GAP_MINUTES }) {
+  const head = "Keep-posted (keep-posted " + version + ")";
+  if (!run.outcome) return [head + ": not run (" + (run.why ?? "no answer") + ").", ""];
+  const how = run.outcome + " (" + (run.id ?? "no id") + (run.rule ? ", rule " + run.rule : "") + (run.by === "code" ? ", by code" : "") + ")";
+  const n = burst.takes.length;
+  if (!NOTE_OUTCOMES.includes(run.outcome)) return [head + ": no note now for the " + n + " takes that came in a row → " + how + ".", ""];
+  const lines = [head + ": post one acknowledgement now. " + n + " takes came in a row, each within " + gap + " minutes of the one before, and " + burst.unanswered.length + " " + (burst.unanswered.length === 1 ? "is" : "are") + " unanswered → " + how + ". Name each take and what you heard in it. The full reply still carries everything."];
+  for (const id of burst.takes) lines.push("  take " + id + " (" + clockOf(id) + ", " + (answered.has(id) ? "answered" : "not answered yet") + '): "' + gist(texts[id] || "its text is not on this host", 14) + '"');
+  lines.push('  e.g. "Heard your ' + n + " takes: " + burst.takes.map((id) => clockOf(id).slice(0, 5) + ", <what you heard>").join("; ") + '. I am starting on them, and the full reply follows."');
+  lines.push("  A note carries no take id: node \"" + LISTEN + "\" reply --episode \"" + episodeRoot + "\" <<'MIA' … MIA");
+  lines.push("  When you do otherwise, " + RULING(tildeOf(ledgerPath(env), env)));
+  lines.push("");
+  return lines;
+}
+
 // At the wake. The code pass runs once per take: its rules read only numbers, the same for every reading. When it
 // does not settle, one engine run per reading starts at once, so the runs go on while the listener runs the
 // next-act model. Resolves { [takeId]: lines } for the wake, and keeps the takes and their outcomes in the
@@ -297,12 +353,34 @@ export function keepPostedAtWake({ episode, takes, exchange = null, sessionId = 
   try {
     if (!takes?.length || keepPostedOff(env) || !existsSync(doc)) return Promise.resolve({});
     const code = passes.code ?? codePass, engine = passes.engine ?? enginePass;
-    const facts = exchangeFacts(readJsonl(exchange), { now: now() });
+    const said = readJsonl(exchange);
+    const facts = exchangeFacts(said, { now: now() });
     const number = episode?.number ?? (str(episode?.folder).match(/(?:^|-)episode-0*(\d+)(?:-|$)/)?.[1] ?? null);
     const ep = number ? " · episode " + number : "";
+    // A burst: the takes of this wake and the takes heard before it that came in a row with them. With burst_min of
+    // them unanswered, one run reads them together, and the takes of this wake it covers are not read alone.
+    const prior = loadRecord(env, episode.folder);
+    const bars = burstBars(doc);
+    const answered = answeredIn(said);
+    const burst = burstOf([...Object.keys(prior?.takes ?? {}), ...takes.map((t) => t.takeId)], { answered, gap: bars.gap });
+    const covered = takes.filter((t) => burst.takes.includes(t.takeId) && str(t?.english?.text).trim());
+    let together = null;
+    if (burst.unanswered.length >= bars.min && covered.length) {
+      const textOf = (id) => {
+        const inWake = takes.find((t) => t.takeId === id);
+        if (inWake) return str(inWake.english?.text).trim();
+        try { return prior?.takes?.[id]?.transcript ? readFileSync(join(episode.root, prior.takes[id].transcript), "utf8").trim() : ""; } catch { return ""; }
+      };
+      const texts = Object.fromEntries(burst.takes.map((id) => [id, textOf(id)]));
+      const values = { moment: "take", readings_count: burst.takes.length, minutes_since_reply: facts.minutes_since_reply, notes_since_take: 0, burst_takes: burst.unanswered.length };
+      const first = code({ values, texts: { reading: burstReading(burst, answered, texts), take: burstTake(burst, texts), said: facts.said, work: WAKE_WORK }, subject: "burst of " + burst.takes.length + " takes " + burst.takes.join(" ") + ep, by, env, doc });
+      // A later model may not settle a burst by code: then each take is read alone, as before.
+      if (first.settled || first.why) together = { burst, texts, run: first, ids: new Set(covered.map((t) => t.takeId)) };
+    }
     const jobs = takes.map((take) => {
       const text = str(take?.english?.text).trim();
       if (!text) return Promise.resolve(null);
+      if (together?.ids.has(take.takeId)) return Promise.resolve({ take, readings: [text], runs: [together.run], burst: together });
       const readings = readingsOf(text);
       const values = { moment: "take", readings_count: readings.length, minutes_since_reply: facts.minutes_since_reply, notes_since_take: 0 };
       const first = code({ values, texts: { reading: readings.join("\n\n"), take: text, said: facts.said, work: WAKE_WORK }, subject: "take " + take.takeId + " · its " + readings.length + " reading" + (readings.length > 1 ? "s" : "") + ep, by, env, doc });
@@ -318,14 +396,22 @@ export function keepPostedAtWake({ episode, takes, exchange = null, sessionId = 
       Object.assign(record, { folder: episode.folder, episode_root: episode.root, exchange: exchange ?? record.exchange ?? null, session_id: sessionId || record.session_id || null, updated_at: now().toISOString() });
       record.takes ??= {};
       const out = {};
-      for (const { take, readings, runs } of done) {
+      const last = together ? done.filter((d) => d.burst).at(-1)?.take.takeId : null;
+      for (const { take, readings, runs, burst: b } of done) {
         record.takes[take.takeId] = {
           heard_at: now().toISOString(),
           transcript: take.english?.relativePath ?? null,
-          readings: runs.map((r, i) => ({ gist: gist(readings[i], 10), outcome: r.outcome ?? null, decision_id: r.id ?? null, rule: r.rule ?? null, by: r.by ?? null, ...(r.why ? { why: r.why } : {}) })),
+          readings: runs.map((r, i) => ({ gist: gist(readings[i], 10), outcome: r.outcome ?? null, decision_id: r.id ?? null, rule: r.rule ?? null, by: r.by ?? null, ...(r.why ? { why: r.why } : {}), ...(b ? { burst: b.burst.takes } : {}) })),
         };
-        out[take.takeId] = wakeLines({ take, readings, runs, episodeRoot: episode.root, env, version: modelVersion(doc) });
-        act(env, { moment: "take", take: take.takeId, episode: episode.folder, readings: runs.map((r) => ({ id: r.id ?? null, outcome: r.outcome ?? null, by: r.by ?? null })) });
+        if (!b) {
+          out[take.takeId] = wakeLines({ take, readings, runs, episodeRoot: episode.root, env, version: modelVersion(doc) });
+          act(env, { moment: "take", take: take.takeId, episode: episode.folder, readings: runs.map((r) => ({ id: r.id ?? null, outcome: r.outcome ?? null, by: r.by ?? null })) });
+        } else if (take.takeId === last) {
+          out[take.takeId] = burstLines({ ...b, answered, episodeRoot: episode.root, env, version: modelVersion(doc), gap: bars.gap });
+          act(env, { moment: "take", take: take.takeId, burst: b.burst.takes, episode: episode.folder, readings: [{ id: b.run.id ?? null, outcome: b.run.outcome ?? null, by: b.run.by ?? null }] });
+        } else {
+          out[take.takeId] = ["Keep-posted (keep-posted " + modelVersion(doc) + "): take " + take.takeId + " is one of the " + b.burst.takes.length + " takes that came in a row, read together after take " + last + ".", ""];
+        }
       }
       const ids = Object.keys(record.takes).sort((a, b) => Date.parse(record.takes[a].heard_at) - Date.parse(record.takes[b].heard_at));
       for (const id of ids.slice(0, Math.max(0, ids.length - 12))) delete record.takes[id];
@@ -349,11 +435,13 @@ export function openTake(record, lines, now = new Date()) {
   return open.length ? { id: open[0][0], ...open[0][1] } : null;
 }
 
-export function advisoryText({ env = process.env, run, outcome, take, facts, episodeRoot, version = modelVersion() }) {
+export function advisoryText({ env = process.env, run, outcome, take, facts, episodeRoot, version = modelVersion(), burst = null }) {
   const what = {
     progress: "say in one or two sentences what your last step settled or found, as a step on the way to the reply.",
     answer_now: "answer, in one or two sentences, the reading that can be answered now.",
-    acknowledge: "say that you heard the take and what you are doing on it.",
+    acknowledge: burst?.length > 1
+      ? "say that you heard takes " + burstNames(burst) + ", which came in a row, and in a line each what you heard in it."
+      : "say that you heard the take and what you are doing on it.",
   }[outcome];
   const minutes = facts.minutes_since_reply >= NO_REPLY ? "no reply or note on the exchange line yet" : facts.minutes_since_reply + " minutes since your last reply or note";
   return [
@@ -403,11 +491,22 @@ export async function onStop(input, deps = {}) {
   const reading = readings.length
     ? readings.map((r, i) => (i + 1) + ". " + r + " (when the take arrived: " + (open.readings?.[i]?.outcome ?? "not decided") + ")").join("\n")
     : (open.readings ?? []).map((r, i) => (i + 1) + ". " + r.gist + " (when the take arrived: " + (r.outcome ?? "not decided") + ")").join("\n") || "-";
+  // The open take in a burst with burst_min unanswered: the run reads the burst first, and the note names each take.
+  const bars = burstBars(deps.doc ?? MODEL_DOC);
+  const answered = answeredIn(lines);
+  const burst = burstOf(Object.keys(record.takes ?? {}), { answered, gap: bars.gap });
+  const inBurst = burst.takes.includes(open.id) && burst.unanswered.length >= bars.min;
+  const texts = {};
+  if (inBurst) for (const id of burst.takes) { try { texts[id] = id === open.id ? takeText : readFileSync(join(record.episode_root, record.takes[id].transcript), "utf8").trim(); } catch { texts[id] = ""; } }
   const s = seat();
   const run = await (deps.decide ?? decide)({
-    values: { moment: "turn_end", readings_count: readings.length || (open.readings ?? []).length || 1, minutes_since_reply: facts.minutes_since_reply, notes_since_take: facts.notes_since_take },
-    texts: { reading, take: takeText || "-", said: facts.said, work: mask(clipEnd(str(input.last_assistant_message).trim(), 3000)) || "-" },
-    subject: "turn end · take " + open.id + (record.folder ? " · " + record.folder.replace(/^.*?(episode-\d+).*$/, "$1") : ""),
+    values: { moment: "turn_end", readings_count: readings.length || (open.readings ?? []).length || 1, minutes_since_reply: facts.minutes_since_reply, notes_since_take: facts.notes_since_take, burst_takes: inBurst ? burst.unanswered.length : 1 },
+    texts: {
+      reading: inBurst ? burstReading(burst, answered, texts) + "\n\nThe open take, " + open.id + ":\n" + reading : reading,
+      take: inBurst ? burstTake(burst, texts) : takeText || "-",
+      said: facts.said, work: mask(clipEnd(str(input.last_assistant_message).trim(), 3000)) || "-",
+    },
+    subject: "turn end · take " + open.id + (inBurst ? " · burst of " + burst.takes.length : "") + (record.folder ? " · " + record.folder.replace(/^.*?(episode-\d+).*$/, "$1") : ""),
     by: seatBy(env, s), env,
   });
   const outcome = run.outcome ?? "hold";
@@ -416,5 +515,5 @@ export async function onStop(input, deps = {}) {
   if (!NOTE_OUTCOMES.includes(outcome)) { saveRecord(env, record); return { outcome, run }; }
   record.pending = { decision_id: run.id ?? null, take: open.id, outcome, advised_at: now.toISOString() };
   saveRecord(env, record);
-  return { advisory: advisoryText({ env, run, outcome, take: open.id, facts, episodeRoot: record.episode_root }), outcome, run };
+  return { advisory: advisoryText({ env, run, outcome, take: open.id, facts, episodeRoot: record.episode_root, burst: inBurst ? burst.unanswered : null }), outcome, run };
 }
