@@ -6,7 +6,7 @@ From take 261210215324: "you are at the server level so you run, you're at the r
 
 He named three consequences: the permissions recommended to each kind of agent in the factory, the medicine wheel's records (the agent as an entity, the agent–human relation, and the infrastructure inventory of gaia and eury, which he believes is outdated), and a lighter `/etc/claude-code`.
 
-From take 261210221322: "we end up at the end of the night with two type of plugins for the episode", "a clean /etc/claude-code, the main system instruction CLAUDE.md is way lighter", the server agent's skills "should be on the orchestration kit plugin for an agent of your type", and Codex used with "Jev and this intelligence when you construct its context", so that tomorrow Mia "can delegate a mission to that agent and he's going to do much of the part of the work and report to you".
+From take 261210221322, which Mia's addendum (`261210-mia-addendum-agent-kinds-plan.md`) sets down as three points: "we end up at the end of the night with two type of plugins for the episode", "a clean /etc/claude-code, the main system instruction CLAUDE.md is way lighter", the server agent's skills "should be on the orchestration kit plugin for an agent of your type", and Codex used with "Jev and this intelligence when you construct its context", so that tomorrow Mia "can delegate a mission to that agent and he's going to do much of the part of the work and report to you".
 
 ## Desired outcome
 

@@ -26,7 +26,7 @@ Evidence types: `measured` (a command or a door answered, at the time given), `r
 | F13 Iggy's observation form and order | mail 396, `261210-iggy-types-d-agents.md` in Episode 594's working directory | mail | high |
 | F14 FQ3, FN6, RW3 | jgwill/Miadi `rispecs/community/09-agents-of-a-person.rispec.md` | repo-path | high |
 | What Guillaume asked | takes 261210215324, 261210220649, 261210221322, Episode 587 `captures/` | transcript | high; the first take stops mid-sentence |
-| Mia's addendum on scope | `261210-mia-addendum-agent-kinds-plan.md.tmp.140118.0500486f2546` in Episode 594's working directory (left as a temporary file by the 22:30 restart) | repo-path | high |
+| Mia's addendum on scope: the two plugins with Episode 594 holding the record, the Codex brief built with Jev, a clean `/etc/claude-code` | `261210-mia-addendum-agent-kinds-plan.md` in Episode 594's working directory, written from take 261210221322 (read first as a temporary file of the same text, then in its final place) | repo-path | high |
 | D1 to D22 | this packet | synthesis | proposals, nobody has decided them |
 
 ## What was not measured

@@ -36,11 +36,12 @@ The acts that change records, not code: A1 to A6 (05), the record corrections of
 ## Tomorrow, 2026-12-11, in order
 
 1. Mia reviews P1 and merges it or asks for changes.
-2. Mia runs D20: Codex answers, or the delegation goes to a Claude seat.
-3. Mia writes to Iggy where the episode's work stands, as Guillaume asked in take 261210221322, naming her mail 396 in this packet (03 D8, D9).
-4. Mia opens and updates I1 to I9.
-5. Mia builds P2's brief as in 06 and launches the Codex seat. While it works, Mia does P3 and A1.
-6. Next days: P4 once P3 is installed on both hosts, P5, A2 to A6 as each word arrives, and Nyro and Sugi when Jerry defines them.
+2. Once P1 is merged, Episode 594 holds this packet as a RISE specification, `rise://jgwill/miadi-orchestration-kit/rispecs/server-and-client-agents`, through the episode's rispec holding (`episode_hold_rispec`, which Mia holds), so the episode carries the whole record as the addendum asks.
+3. Mia runs D20: Codex answers, or the delegation goes to a Claude seat.
+4. Mia writes to Iggy where the episode's work stands, as Guillaume asked in take 261210221322, naming her mail 396 in this packet (03 D8, D9).
+5. Mia opens and updates I1 to I9.
+6. Mia builds P2's brief as in 06 and launches the Codex seat. While it works, Mia does P3 and A1.
+7. Next days: P4 once P3 is installed on both hosts, P5, A2 to A6 as each word arrives, and Nyro and Sugi when Jerry defines them.
 
 ## Questions held, each with a recommendation
 
