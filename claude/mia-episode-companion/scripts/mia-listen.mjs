@@ -837,16 +837,23 @@ export function wakeContext(episodeRoot, ownCeremony = "") {
 
 // Whether the take's textual records are committed in this checkout, and if not, the
 // one command that commits them by name and pushes (integrating once on a refusal).
-export function commitLine(episode, take, exchange = "") {
+export function commitLine(episode, take, exchange = "", starts = []) {
   // The exchange file (spec D3) is committed by name with the take's textual records. It exists once the
   // take's line is written, and the reply adds its line before the commit runs.
   const kept = exchange && existsSync(join(episode.root, exchange)) ? [exchange] : [];
   if (take.source !== "worktree") return [`Committed: yes, on ${take.source}.`, ...exchangeCommitLines(episode, take, kept)].join("\n");
-  const takeDir = join(episode.root, "captures", take.takeId);
-  const textual = readdirSync(takeDir)
-    .filter((name) => name === "capture.json" || name === "transcription.json" || name === "purpose.json" || /^transcription_.*\.txt$/.test(name))
-    .sort()
-    .map((name) => `captures/${take.takeId}/${name}`);
+  // A take's own textual records, then those of the starts it carries (Q1, Episode 587): one commit
+  // stores the recording and the take that held only its start.
+  const textual = [take.takeId, ...starts].flatMap((id) => {
+    try {
+      return readdirSync(join(episode.root, "captures", id))
+        .filter((name) => name === "capture.json" || name === "transcription.json" || name === "purpose.json" || /^transcription_.*\.txt$/.test(name))
+        .sort()
+        .map((name) => `captures/${id}/${name}`);
+    } catch {
+      return [];
+    }
+  });
   const R = `git -C "${episode.root}"`;
   let tracked = false;
   try {
@@ -869,7 +876,7 @@ export function commitLine(episode, take, exchange = "") {
   const label = episode.number ? `Episode ${episode.number}` : episode.folder;
   return [
     `Committed: no. Commit its textual records${kept.length ? " and the exchange" : ""} by name, never the audio${kept.length ? ", after the reply" : ""}:`,
-    `  ${R} add -- ${[...textual, ...kept].join(" ")} && ${R} commit -q -m "Store ${take.takeId} in ${label}" && { ${R} push -q || { ${R} pull -q --no-rebase --no-edit && ${R} push -q; }; }`,
+    `  ${R} add -- ${[...textual, ...kept].join(" ")} && ${R} commit -q -m "Store ${[take.takeId, ...starts].join(" and ")} in ${label}" && { ${R} push -q || { ${R} pull -q --no-rebase --no-edit && ${R} push -q; }; }`,
   ].join("\n");
 }
 
@@ -904,6 +911,34 @@ export function recoveryLines(episode, take) {
   } catch {
     return [];
   }
+}
+
+// Q1 (Episode 587, answered by Mia in lanes/phone-retry/PROGRESS.md, 2026-12-11): a take that held only
+// the start of a recording whose whole take is validated is not repeated. It is listed in one line in
+// the wake that carries it, heard with that wake, and its records are committed once. Alone, it wakes
+// nobody: it rides with the next wake. A start whose whole has not arrived wakes Mia as any take does.
+export function wholeTakeOf(episode, take, validated) {
+  if (take.source !== "worktree") return "";
+  try {
+    const seen = JSON.parse(readFileSync(join(episode.root, "captures", take.takeId, "recovery.json"), "utf8"));
+    const whole = String(seen.supersededBy ?? "");
+    return /^\d{12}$/.test(whole) && whole !== take.takeId && validated.has(whole) ? whole : "";
+  } catch {
+    return "";
+  }
+}
+
+// What is ready, split into the takes to answer and the starts whose whole take is validated.
+export function foldStarts(episode, ready, validatedTakes) {
+  const validated = new Set(validatedTakes.map((take) => take.takeId));
+  const answer = [];
+  const folded = [];
+  for (const take of ready) {
+    const whole = wholeTakeOf(episode, take, validated);
+    if (whole) folded.push({ take, whole });
+    else answer.push(take);
+  }
+  return { answer, folded };
 }
 
 function purposeLines(episode, take) {
@@ -1125,7 +1160,7 @@ function sessionsSituation(episode, origin, panes) {
 }
 
 // A wake carries the takes, the marks, or both: one turn answers everything that arrived.
-export function formatWake(episode, takes, { rearm = true, canvas = [], marks = [], nextAct = {}, keepPosted = {}, participation = null } = {}) {
+export function formatWake(episode, takes, { rearm = true, canvas = [], marks = [], nextAct = {}, keepPosted = {}, participation = null, folded = [] } = {}) {
   const lines = [];
   const own = participation?.participation;
   const exchange = own ? exchangePath(own.participation_id) : "";
@@ -1143,12 +1178,21 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
       "English translation, exact validated contents:",
       take.english.text.trim(),
       "",
-      commitLine(episode, take, exchange),
+      commitLine(episode, take, exchange, folded.filter((start) => start.whole === take.takeId).map((start) => start.take.takeId)),
       "",
       ...(nextAct[take.takeId] ?? []),
       ...(keepPosted[take.takeId] ?? []),
     );
   }
+  for (const { take, whole } of folded) {
+    lines.push(`take ${take.takeId}: the start of take ${whole}, not repeated.`);
+    // Its whole take was heard before: its records are committed here, once.
+    if (!takes.some((carried) => carried.takeId === whole)) {
+      const own = commitLine(episode, take);
+      if (own.startsWith("Committed: no.")) lines.push(own);
+    }
+  }
+  if (folded.length) lines.push("");
   if (marks.length) lines.push(`NEW MARK${marks.length > 1 ? "S" : ""} FROM ${personName().toUpperCase()} · ${episodeLabel(episode)}`, "");
   for (const mark of marks) lines.push(...markLines(mark), "");
 
@@ -1335,19 +1379,23 @@ export async function composeWake(episode, { settleMs = STABILITY_POLL_MS, wait 
   try {
     marks = unheardMarks(state, scanMarks(episode.root));
   } catch { /* marks never stop a wake */ }
-  if (!ready.length && !marks.length) return { reason: "nothing unheard" };
+  const { answer, folded } = foldStarts(episode, ready, scan.takes);
+  if (!answer.length && !marks.length) {
+    return { reason: folded.length ? `only the start of a take already validated (${folded.map((start) => start.take.takeId).join(", ")}): it rides with the next wake` : "nothing unheard" };
+  }
 
-  // Nothing is marked heard here (markWakeHeard): the keys say what tide's typing makes heard.
-  const takes = [...new Set(ready.map((take) => take.takeId))];
-  const canvas = await canvasContext(process.env, { skip: marks.map((mark) => mark.id), episode: episode.root, marksOnly: !ready.length });
+  // Nothing is marked heard here (markWakeHeard): the keys say what tide's typing makes heard. A start it
+  // folds is among the keys, so it is heard with the wake.
+  const takes = [...new Set(answer.map((take) => take.takeId))];
+  const canvas = await canvasContext(process.env, { skip: marks.map((mark) => mark.id), episode: episode.root, marksOnly: !answer.length });
   const remembered = cachedParticipation(episode);
-  const keeping = startKeepPosted(episode, ready, remembered ? { participation: remembered } : null);
-  const nextAct = Object.fromEntries(ready.map((take) => [take.takeId, nextActLines(episode, take, canvas)]));
+  const keeping = startKeepPosted(episode, answer, remembered ? { participation: remembered } : null);
+  const nextAct = Object.fromEntries(answer.map((take) => [take.takeId, nextActLines(episode, take, canvas)]));
   const keepPosted = await keeping;
   const text = [
     `(No listener ran on this episode when this arrived: the capture service hands you the wake the listener would have given.)`,
     "",
-    formatWake(episode, ready, { marks, canvas, nextAct, keepPosted, participation: remembered ? { participation: remembered, from: "cache" } : null }),
+    formatWake(episode, answer, { marks, canvas, nextAct, keepPosted, folded, participation: remembered ? { participation: remembered, from: "cache" } : null }),
   ].join("\n");
   const dir = join(stateDir(), "wakes");
   mkdirSync(dir, { recursive: true });
@@ -1413,7 +1461,10 @@ function printStatus(episode, state, scan, created, marks, seat = null) {
     `takes validated: ${scan.takes.length} · baseline ${state.baseline.length} · heard by this seat ${state.delivered.length}`,
     `last heard: ${lastDelivered ?? "none"}`,
     `listening now: ${presenceLine(listenerOf(episode))}`,
-    `unheard: ${pending.length ? pending.map((take) => `${take.takeId} (${take.source})`).join(", ") : "none"}`,
+    `unheard: ${pending.length ? pending.map((take) => {
+      const whole = wholeTakeOf(episode, take, new Set(scan.takes.map((valid) => valid.takeId)));
+      return `${take.takeId} (${take.source}${whole ? `; the start of take ${whole}, rides with the next wake` : ""})`;
+    }).join(", ") : "none"}`,
     ...wakeStatusLines(readWake(episode)),
     ...scan.blockers.map((result) => `waiting: ${result.takeId}@${result.source}: ${result.blocker}`),
     ...scan.warnings.map((warning) => `warning: ${warning}`),
@@ -2079,10 +2130,12 @@ async function main() {
     }
     // A mark that arrives while a take is settling waits for it one short poll, so a take
     // and a mark arriving together make one wake.
-    const holdMarks = marks.length && !ready.length && unsettled && !heldForTake;
+    // A start whose whole take is validated wakes nobody by itself: it rides with the next wake (Q1).
+    const { answer, folded } = foldStarts(episode, ready, scan.takes);
+    const holdMarks = marks.length && !answer.length && unsettled && !heldForTake;
     if (holdMarks) heldForTake = true;
 
-    if (ready.length || (marks.length && !holdMarks)) {
+    if (answer.length || (marks.length && !holdMarks)) {
       state.delivered = [...new Set([...state.delivered, ...ready.map((take) => take.key)])];
       state.marksHeard = [...new Set([...heardMarks(state), ...marks.map((mark) => mark.key)])];
       saveState(episode, state);
@@ -2095,22 +2148,22 @@ async function main() {
       } catch { /* the wake is the listener's, whatever the capture service holds */ }
       writeBeat(episode, {
         state: "answering",
-        takes: [...new Set(ready.map((take) => take.takeId))],
+        takes: [...new Set(answer.map((take) => take.takeId))],
         ...(marks.length ? { marks: [...new Set(marks.map((mark) => mark.id))] } : {}),
         since: listeningSince,
       });
-      const canvas = await canvasContext(process.env, { skip: marks.map((mark) => mark.id), episode: episode.root, marksOnly: !ready.length });
+      const canvas = await canvasContext(process.env, { skip: marks.map((mark) => mark.id), episode: episode.root, marksOnly: !answer.length });
       // The seat's participation names its exchange line, which keep-posted reads for what was already said.
       const participation = await seatParticipation(episode);
-      const keeping = startKeepPosted(episode, ready, participation);
-      const nextAct = Object.fromEntries(ready.map((take) => [take.takeId, nextActLines(episode, take, canvas)]));
+      const keeping = startKeepPosted(episode, answer, participation);
+      const nextAct = Object.fromEntries(answer.map((take) => [take.takeId, nextActLines(episode, take, canvas)]));
       // The seat heard these takes: their lines go into its exchange before the wake names it (spec D3).
-      if (ready.length) {
-        const keptLine = await keepInExchange(episode, (p) => takeLines(episode, ready.map((take) => take.takeId), p, "listener", scan), { seat: participation });
+      if (answer.length) {
+        const keptLine = await keepInExchange(episode, (p) => takeLines(episode, answer.map((take) => take.takeId), p, "listener", scan), { seat: participation });
         if (keptLine) console.error(keptLine);
       }
       const keepPosted = await keeping;
-      console.log(formatWake(episode, ready, { marks, canvas, nextAct, keepPosted, participation }));
+      console.log(formatWake(episode, answer, { marks, canvas, nextAct, keepPosted, participation, folded }));
       return 0;
     }
     if (Date.now() >= deadline) {
