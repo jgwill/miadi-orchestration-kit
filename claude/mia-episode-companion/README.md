@@ -204,6 +204,22 @@ of a few minutes when Safari's recorder failed at Stop, and the page said nothin
   never a second one.
 - **A reply that arrives while another plays** waits for it to end, then plays.
 
+A take is not left without its words, and a recording does not lose its end in silence (0.6.31,
+Episode 587, take 261210220649). On 2026-12-10 gaia's network dropped at 02:50:20Z while the
+person kept recording; gaia recovered the first 419 s of about ten minutes, its transcription
+failed, the reason was dropped, and nothing tried again.
+- **While recording**, a part that fails or gets no answer in 15 s puts a red line under the
+  status at once: since when gaia has received nothing, and that the phone keeps the whole
+  recording. Parts resend from what gaia holds. When gaia answers again the line turns green.
+- **When gaia recovered the start and the phone goes on**, the next part reopens the recording
+  and the phone sends it from its start. The whole recording becomes its own take, and each of
+  the two takes names the other in `recovery.json`, read by the page and by `mia-listen`'s wake.
+- **A take stored without its transcript** keeps why in `captures/<take>/transcript-error.json`
+  and in the service log, on every path, the recovery path included. gaia tries again by itself
+  after 1, 5 and 15 minutes. The page shows the reason and a **Retry transcription** button,
+  `POST /api/takes/<take>/transcribe`, which runs transcribe and assign for that take.
+  `mia-listen status` names the reason for a take waiting without words.
+
 Under each reply (0.4.0, same day): a 👍 and a 👎 the person can press, kept with the reply,
 and cards for what the reply names, passed with `mia-listen.mjs reply --related
 "<label>=<target>"` (a file of the episode opens in the chronicle room).

@@ -36,12 +36,13 @@ function element(id) {
   };
 }
 
-function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake = false, replyDelay = 0, replyAnytime = 0, extraReplies = () => [], pollEvery = 0, thread = () => [], takeAnswer = { success: true, take: "260922090000", english: "Heard.", listening: true }, takeStatus = 200, neverStop = false, presence = () => ({ state: "listening" }), links = { success: true, loom: "", room: "" } } = {}) {
+function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake = false, replyDelay = 0, replyAnytime = 0, extraReplies = () => [], pollEvery = 0, thread = () => [], takeAnswer = { success: true, take: "260922090000", english: "Heard.", listening: true }, takeStatus = 200, neverStop = false, presence = () => ({ state: "listening" }), links = { success: true, loom: "", room: "" },
+  parts = null, streaming = false, partTimeout = 0, transcribe = () => ({ success: true, english: "Heard." }) } = {}) {
   const started = Date.now();
   const recorderPosts = [];
   const ids = ["episode", "filter", "matches", "listening", "record", "timer", "status", "result", "resultHead", "transcript",
     "replyControls", "replyNotice", "thread", "replyAudio", "hearReply", "copyReply", "replyStatus", "autoplay", "ask", "links",
-    "startSeatRow", "startSeat"];
+    "startSeatRow", "startSeat", "link"];
   const elements = Object.fromEntries(ids.map((id) => [id, element(id)]));
   const made = [];
   const stoppedTracks = { count: 0 };
@@ -57,8 +58,11 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
     start() {
       this.state = "recording";
       setTimeout(() => this.ondataavailable?.({ data: { size: 1024 } }), 1);
+      // A recorder that keeps capturing, so there is always more to send.
+      if (streaming) { this.feed = setInterval(() => this.ondataavailable?.({ data: { size: 1024 } }), 10); this.feed.unref?.(); }
     }
     stop() {
+      clearInterval(this.feed);
       this.state = "inactive";
       if (!neverStop) setTimeout(() => this.onstop?.(), 1);
     }
@@ -95,6 +99,11 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
       diagnostics.push(JSON.parse(options.body));
       return { json: async () => ({ success: true }) };
     }
+    if (url.startsWith("api/takes/part") && parts) return parts(url, options);
+    if (/^api\/takes\/\d{12}\/transcribe$/.test(url)) {
+      const answer = transcribe(JSON.parse(options.body));
+      return { status: answer.success ? 200 : 502, json: async () => answer };
+    }
     if (url.startsWith("api/takes/part")) {
       const offset = Number(new URL(url, "http://page").searchParams.get("offset"));
       return { json: async () => ({ success: true, bytes: offset + (options.body?.size ?? 0) }) };
@@ -128,7 +137,7 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
     // Unreferenced, so the page's own 10s reply poll cannot hold the test process open.
     setInterval: (fn, ms) => { const handle = setInterval(fn, ms === 10000 && pollEvery ? pollEvery : ms); handle.unref?.(); return handle; },
     clearInterval: (handle) => clearInterval(handle),
-    setTimeout: (fn, ms) => { const handle = setTimeout(fn, ms); handle.unref?.(); return handle; },
+    setTimeout: (fn, ms) => { const handle = setTimeout(fn, ms === 15000 && partTimeout ? partTimeout : ms); handle.unref?.(); return handle; },
     location: { search },
   };
   const run = new Function(...Object.keys(context), SCRIPT);
@@ -671,4 +680,149 @@ test("a wake tide could not hand over says so", async () => {
   const h = harness({ presence: () => ({ state: "waking", takes: ["261207130423"], marks: [], session: "episode-901-mia-companion", why: "unbound", seat: true, start: null }) });
   await settle(60);
   assert.match(h.elements.listening.textContent, /has not read take 261207130423 yet\. .*tide sees no live session bound to the seat's pane/);
+});
+
+
+// ---------- gaia stops receiving, and a take without its words (Episode 587, 2026-12-10) ----------
+// gaia's network dropped at 02:50:20Z while Guillaume kept talking. Every part failed without a word on
+// the page, and the take gaia recovered lost its end. Then it had no transcript, and nothing said why.
+
+const offsetOf = (url) => Number(new URL(url, "http://page").searchParams.get("offset"));
+const heldAnswer = (url, options) => ({ json: async () => ({ success: true, bytes: offsetOf(url) + (options.body?.size ?? 0) }) });
+const findAll = (root, test) => {
+  const found = [];
+  const walk = (node) => { (node.appended || []).forEach((child) => { if (test(child)) found.push(child); walk(child); }); };
+  walk(root);
+  return found;
+};
+
+test("when gaia stops receiving, the page says so at once, resends from what gaia holds, and says when gaia receives again", async () => {
+  let down = false;
+  const tries = [];
+  const h = harness({
+    pollEvery: 25, streaming: true,
+    parts: async (url, options) => {
+      tries.push({ offset: offsetOf(url), down });
+      if (down) throw new Error("Load failed");
+      return heldAnswer(url, options);
+    },
+  });
+  await settle(10);
+  h.tap();
+  await settle(120);
+  assert.equal(h.elements.link.hidden, true, "nothing to say while gaia receives");
+
+  down = true;
+  await settle(100);
+  assert.equal(h.elements.link.hidden, false, "the page says it at once, on screen");
+  assert.equal(h.elements.link.className, "link");
+  assert.match(h.elements.link.textContent, /^gaia has received nothing since 0:00 \(\d+ s, Load failed\)\. Keep talking: this phone keeps the whole recording and sends what gaia missed as soon as gaia answers\.$/);
+  assert.equal(h.diagnostics.filter((d) => d.kind === "parts-stalled").length, 1, "gaia is told once per silence");
+  const missed = tries.filter((t) => t.down);
+  assert.ok(missed.length >= 2, "the page keeps trying");
+  assert.ok(missed.every((t) => t.offset === missed[0].offset), "each try starts where gaia's copy ends");
+
+  down = false;
+  await settle(100);
+  assert.equal(tries.find((t, i) => i > tries.indexOf(missed.at(-1)) && !t.down).offset, missed[0].offset, "what gaia missed goes first");
+  assert.equal(h.elements.link.className, "link ok");
+  assert.match(h.elements.link.textContent, /^gaia is receiving again: it holds .+ of this recording\.$/);
+  assert.ok(h.diagnostics.some((d) => d.kind === "parts-resumed" && d.quietSeconds >= 0));
+
+  h.tap();
+  await settle(80);
+  assert.equal(h.elements.link.hidden, true, "a stored take clears it");
+});
+
+test("a part that gets no answer is given up after its time, says so, and the parts after it still go", async () => {
+  let hang = false;
+  const tries = [];
+  const h = harness({
+    pollEvery: 25, streaming: true, partTimeout: 40,
+    parts: (url, options) => {
+      tries.push(offsetOf(url));
+      if (!hang) return Promise.resolve(heldAnswer(url, options));
+      // Like a request lost with the network: it waits until the page gives it up.
+      return new Promise((_, fail) => options.signal.addEventListener("abort", () => fail(Object.assign(new Error("aborted"), { name: "AbortError" }))));
+    },
+  });
+  await settle(10);
+  h.tap();
+  await settle(100);
+  hang = true;
+  const before = tries.length;
+  await settle(250);
+  assert.match(h.elements.link.textContent, /^gaia has received nothing since .+ \(\d+ s, no answer in 15 s\)/);
+  assert.ok(tries.length - before >= 2, "a hung part no longer holds back every part after it");
+  h.tap();
+  await settle(60);
+});
+
+test("when gaia stored the start of a recording that goes on, the page sends it again from its start and says why", async () => {
+  const tries = [];
+  const h = harness({
+    pollEvery: 25, streaming: true,
+    parts: async (url, options) => {
+      tries.push(offsetOf(url));
+      if (tries.length === 2) return { status: 409, json: async () => ({ success: false, conflict: true, reopened: true, rec: "x", bytes: 0, recovered: "261210215324" }) };
+      return heldAnswer(url, options);
+    },
+  });
+  await settle(10);
+  h.tap();
+  await settle(150);
+  assert.ok(tries[1] > 0);
+  assert.equal(tries[2], 0, "the next part starts at the recording's start");
+  assert.match(h.elements.link.textContent, /stored the start of this recording as take 261210215324\. This phone is sending the whole recording again, so the take gaia keeps has its end\./);
+  h.tap();
+  await settle(60);
+});
+
+test("a take without its words shows why and when gaia tries again, and Retry transcription brings them", async () => {
+  const at = new Date().toISOString();
+  let words = "";
+  let asked = 0;
+  const h = harness({
+    thread: () => [{ kind: "take", take: "261210215324", at, text: words,
+      ...(words ? {} : { transcriptError: { error: "Groq answered 503", attempts: 1 + asked, at, nextAt: new Date(Date.now() + 60_000).toISOString() } }) }],
+    transcribe: () => {
+      asked += 1;
+      if (asked === 1) return { success: false, error: "Groq answered 503" };
+      words = "The end of what I said.";
+      return { success: true, take: "261210215324", english: words };
+    },
+  });
+  await settle(80);
+  const rows = () => findAll(h.elements.thread, (node) => node.className === "retry");
+  assert.equal(rows().length, 1, "the take offers Retry transcription");
+  let [why, again] = rows()[0].appended;
+  assert.match(why.textContent, /^Transcription failed: Groq answered 503 · gaia tries again at /);
+  assert.equal(again.textContent, "Retry transcription");
+
+  await again.fire("click");
+  await settle(40);
+  const sent = h.calls.filter((c) => c.url === "api/takes/261210215324/transcribe");
+  assert.equal(sent.length, 1);
+  assert.deepEqual(JSON.parse(sent[0].options.body), { episode: EPISODE });
+  assert.equal(why.textContent, "Transcription failed again: Groq answered 503");
+  assert.equal(again.disabled, false, "it can be tried again");
+
+  await again.fire("click");
+  await settle(80);
+  assert.equal(rows().length, 0, "the words replace the retry");
+  const texts = findAll(h.elements.thread, (node) => node.className === "text").map((node) => node.textContent);
+  assert.deepEqual(texts, ["The end of what I said."]);
+});
+
+test("a take gaia recovered says its end may be missing, and which take holds the whole recording", async () => {
+  const at = new Date().toISOString();
+  const h = harness({ thread: () => [
+    { kind: "take", take: "261210215324", at, text: "The start.", recovered: { lastPartAt: at, bytes: 9813531, supersededBy: "261210220649", supersedes: null } },
+    { kind: "take", take: "261210220649", at, text: "The start, and the end.", recovered: { lastPartAt: "", bytes: 0, supersededBy: null, supersedes: "261210215324" } },
+  ] });
+  await settle(80);
+  const notes = findAll(h.elements.thread, (node) => node.className === "note").map((node) => node.textContent);
+  assert.equal(notes.length, 2);
+  assert.ok(notes.some((note) => /^gaia stored this take from the parts it had received\. Nothing reached it after .*, so its end may be missing\. The whole recording is take 261210220649\.$/.test(note)));
+  assert.ok(notes.includes("This is the whole recording; take 261210215324 held only its start."));
 });

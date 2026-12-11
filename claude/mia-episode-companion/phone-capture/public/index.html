@@ -43,6 +43,9 @@
   .timer { font: 700 2rem ui-monospace, monospace; text-align:center; color:var(--mint); min-height: 2.4rem; }
   .status { color:var(--muted); font-size:.9rem; min-height:1.3rem; }
   .status.error { color:var(--live); }
+  /* What gaia has received while recording: red when nothing arrives, green when it arrives again. */
+  .link { border:1px solid var(--live); border-radius:12px; padding:9px 11px; font-size:.9rem; font-weight:700; color:var(--ink); background:#2b1513; }
+  .link.ok { border-color:#477b65; background:#16261f; font-weight:600; }
   .result { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px; }
   .result[hidden] { display:none; }
   .result strong { color:var(--mint); }
@@ -112,6 +115,9 @@
   .entry.mark .mark-links { display:flex; flex-wrap:wrap; gap:0 18px; font-size:.82rem; }
   .entry .answers { display:flex; align-items:flex-start; gap:5px; margin-top:6px; font-size:.8rem; color:var(--muted); }
   .entry .answers svg { margin-top:2px; }
+  .entry .retry { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:8px; font-size:.82rem; color:var(--live); }
+  .entry .retry button { flex:none; }
+  .entry .note { margin-top:6px; font-size:.8rem; color:var(--gold); }
 </style>
 </head>
 <body>
@@ -131,6 +137,7 @@
     <button id="record" class="record" type="button" disabled>Record</button>
     <div id="timer" class="timer" aria-live="off"></div>
     <div id="status" class="status" role="status" aria-live="polite"></div>
+    <div id="link" class="link" role="alert" hidden></div>
     <div id="replyControls" hidden>
       <div class="reply-actions">
         <button id="hearReply" class="primary" type="button">Hear Mia</button>
@@ -157,6 +164,7 @@
   var button = document.getElementById("record");
   var timer = document.getElementById("timer");
   var status = document.getElementById("status");
+  var link = document.getElementById("link");
   var result = document.getElementById("result");
   var resultHead = document.getElementById("resultHead");
   var transcript = document.getElementById("transcript");
@@ -699,6 +707,8 @@
       var there = answer.presence ? answer.presence.state + ":" + answer.presence.seat + ":" + (answer.presence.start ? answer.presence.start.state : "") : "";
       var key = episode + "|" + there + "|" + items.map(function (item) {
         return (item.id || item.take) + ":" + (item.text || "").length + (unheard[item.id] ? "u" : "") + (item.feedback || "")
+          + (item.transcriptError ? ":e" + item.transcriptError.attempts + (item.transcriptError.nextAt || "") : "")
+          + (item.recovered ? ":r" + (item.recovered.supersededBy || "") + (item.recovered.supersedes || "") : "")
           + (item.kind === "mark" ? ":" + item.status + ":" + (item.replies || []).length : "");
       }).join(",");
       if (key === threadKey) return;
@@ -832,10 +842,67 @@
         });
         entry.appendChild(cards);
       }
+      if (!mia && !item.text) entry.appendChild(transcriptRow(item));
+      if (!mia && item.recovered) entry.appendChild(recoveryNote(item.recovered));
       if (!mia && waitingTakes[item.take] && nobodyThere(presence)) entry.appendChild(startButton(item.take));
       thread.appendChild(entry);
     });
     thread.hidden = items.length === 0;
+  }
+
+  // A take stored without its words: why, when gaia tries again, and a retry the person can tap
+  // (Guillaume, Episode 587, take 261210220649), so he never has to come to a terminal for it.
+  function transcriptRow(item) {
+    var row = document.createElement("div");
+    row.className = "retry";
+    var why = document.createElement("span");
+    var failed = item.transcriptError;
+    why.textContent = failed
+      ? "Transcription failed: " + failed.error + (failed.nextAt ? " · gaia tries again at " + when(failed.nextAt) : "")
+      : "";
+    var again = document.createElement("button");
+    again.type = "button";
+    again.textContent = "Retry transcription";
+    again.addEventListener("click", function () { retryTranscript(item.take, again, why); });
+    row.appendChild(why);
+    row.appendChild(again);
+    return row;
+  }
+
+  async function retryTranscript(take, again, why) {
+    var episode = select.value;
+    again.disabled = true;
+    again.textContent = "Transcribing…";
+    why.textContent = "";
+    try {
+      var response = await fetch("api/takes/" + take + "/transcribe", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ episode: episode }),
+      });
+      var answer = await response.json();
+      if (!answer.success) throw new Error(answer.error || ("HTTP " + response.status));
+      threadKey = "";
+      loadThread();
+      // Her reply to it plays when it comes, as after a take sent with its words.
+      if (!busy()) waitForReply(episode, take);
+    } catch (error) {
+      again.disabled = false;
+      again.textContent = "Retry transcription";
+      why.textContent = "Transcription failed again: " + error.message;
+    }
+  }
+
+  // A take gaia stored from the parts it had received, when the phone stopped reaching it.
+  function recoveryNote(seen) {
+    var note = document.createElement("div");
+    note.className = "note";
+    var words = [];
+    if (seen.lastPartAt) words.push("gaia stored this take from the parts it had received. Nothing reached it after " + when(seen.lastPartAt) + ", so its end may be missing.");
+    if (seen.supersededBy) words.push("The whole recording is take " + seen.supersededBy + ".");
+    if (seen.supersedes) words.push("This is the whole recording; take " + seen.supersedes + " held only its start.");
+    note.textContent = words.join(" ");
+    return note;
   }
 
   // The page tells gaia while the microphone is open, so a seat that posts a reply learns
@@ -1127,6 +1194,7 @@
   function clock() {
     var s = Math.floor((Date.now() - startedAt) / 1000);
     timer.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+    if (linkLost && state === "recording") showLost();
   }
 
   // Every episode is listed, so the filter is what makes a long list usable on a phone.
@@ -1268,6 +1336,10 @@
     chunks = [];
     recId = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
     sentBytes = 0;
+    partBusy = false;
+    lastAckAt = Date.now();
+    linkLost = null;
+    showLink("");
     (media.getAudioTracks ? media.getAudioTracks() : []).forEach(function (track) {
       if (!track.addEventListener) return;
       track.addEventListener("ended", function () { diagnose("track-ended", { seconds: elapsed() }); });
@@ -1370,19 +1442,69 @@
     if (whole.size <= sentBytes) return;
     partBusy = true;
     var rec = recId;
+    // A part that gets no answer is given up, so the next one goes: a request lost with the network
+    // can wait many minutes, and every part after it used to wait behind it.
+    var controller = typeof AbortController === "function" ? new AbortController() : null;
+    var guard = setTimeout(function () { if (controller) controller.abort(); }, PART_TIMEOUT_MS);
     try {
       var response = await fetch("api/takes/part?episode=" + encodeURIComponent(select.value) + "&rec=" + rec + "&offset=" + sentBytes, {
         method: "POST",
         headers: { "content-type": (whole.type || "audio/mp4").split(";")[0] },
         body: whole.slice(sentBytes),
+        signal: controller ? controller.signal : undefined,
       });
       var answer = await response.json();
-      if (rec === recId && typeof answer.bytes === "number") sentBytes = answer.bytes;
-    } catch (_) {
+      if (rec !== recId) return;
       // The next part carries these bytes too: offset only moves when gaia says so.
+      if (typeof answer.bytes !== "number") throw new Error(answer.error || ("HTTP " + response.status));
+      sentBytes = answer.bytes;
+      gaiaHeard();
+      if (answer.reopened) {
+        showLink("While no part reached gaia, it stored the start of this recording as take " + answer.recovered
+          + ". This phone is sending the whole recording again, so the take gaia keeps has its end.", false);
+      }
+    } catch (error) {
+      if (rec === recId) gaiaMissed(error && error.name === "AbortError" ? "no answer in " + PART_TIMEOUT_MS / 1000 + " s" : (error && error.message) || "no answer");
     } finally {
+      clearTimeout(guard);
       partBusy = false;
     }
+  }
+
+  // What gaia has received, said on screen while recording. Episode 587, 2026-12-10: gaia's network
+  // dropped at 02:50:20Z while Guillaume kept talking, every part failed without a word on the page,
+  // and the take gaia stored lost its last minutes in silence.
+  var lastAckAt = 0, linkLost = null, linkClear = null;
+  var PART_TIMEOUT_MS = 15000;
+  function showLink(text, lost) {
+    if (linkClear) { clearTimeout(linkClear); linkClear = null; }
+    link.textContent = text || "";
+    link.className = "link" + (lost ? "" : " ok");
+    link.hidden = !text;
+  }
+  function showLost() {
+    var heardUpTo = Math.max(0, Math.floor((linkLost.since - startedAt) / 1000));
+    var quiet = Math.max(0, Math.floor((Date.now() - linkLost.since) / 1000));
+    showLink("gaia has received nothing since " + mmss(heardUpTo) + " (" + quiet + " s, " + linkLost.reason + "). Keep talking: this phone keeps the whole recording and sends what gaia missed as soon as gaia answers.", true);
+  }
+  function gaiaMissed(reason) {
+    if (state !== "recording") return;
+    if (!linkLost) {
+      linkLost = { since: lastAckAt, reason: reason };
+      diagnose("parts-stalled", { seconds: elapsed(), held: sentBytes, reason: reason });
+    } else {
+      linkLost.reason = reason;
+    }
+    showLost();
+  }
+  function gaiaHeard() {
+    lastAckAt = Date.now();
+    if (!linkLost) return;
+    var quiet = Math.floor((lastAckAt - linkLost.since) / 1000);
+    linkLost = null;
+    diagnose("parts-resumed", { seconds: elapsed(), held: sentBytes, quietSeconds: quiet });
+    showLink("gaia is receiving again: it holds " + kb(sentBytes) + " of this recording.", false);
+    linkClear = setTimeout(function () { showLink(""); }, 8000);
   }
 
   // What the page saw when recording went wrong goes to gaia's log with the recording.
@@ -1421,6 +1543,8 @@
       pending = null;
       recId = "";
       sentBytes = 0;
+      linkLost = null;
+      showLink("");
       resultHead.textContent = "";
       var strong = document.createElement("strong");
       strong.textContent = "Take " + answer.take + " is in the episode.";
@@ -1428,7 +1552,9 @@
       var seen = answer.presence || { state: answer.listening ? "listening" : "away" };
       showListening(seen);
       resultHead.appendChild(document.createTextNode(answer.transcriptError
-        ? " Transcription failed, so no session will wake yet: " + answer.transcriptError
+        ? " Transcription failed, so no session will wake yet: " + String(answer.transcriptError).replace(/\.$/, "") + "."
+          + (answer.transcriptRetryAt ? " gaia tries again at " + when(answer.transcriptRetryAt) + "." : "")
+          + " Retry transcription is on the take below."
         : {
           listening: " The session listening there will hear it.",
           answering: " Mia is answering an earlier take. She hears this one next.",
@@ -1437,6 +1563,9 @@
         }[seen.state] || (companionWakes(seen)
           ? " The episode's companion seat is woken for it, and her reply appears on this page."
           : " No session is listening yet. It waits here, and her reply appears on this page when a session answers it.")));
+      if (answer.supersedes) {
+        resultHead.appendChild(document.createTextNode(" It holds the whole recording; take " + answer.supersedes + " held only the start gaia had received."));
+      }
       if (answer.companion) {
         resultHead.appendChild(document.createTextNode(companionLine(answer.companion)));
         startSeat.checked = false;
@@ -1455,6 +1584,8 @@
       if (answer.transcriptError) releaseAudioHold(); else waitForReply(episode, answer.take);
     } catch (error) {
       pending = blob;
+      linkLost = null;
+      showLink("");
       releaseAudioHold();
       setState("retry");
       diagnose("send-failed", { message: error.message, bytes: blob.size, held: sentBytes });
@@ -1473,7 +1604,8 @@
   // iOS drops a screen lock when the page goes to the back; take it again on return.
   document.addEventListener("visibilitychange", function () {
     if (state === "recording") diagnose("page-" + document.visibilityState, { seconds: elapsed(), held: sentBytes });
-    if (document.visibilityState === "visible" && state === "recording") holdScreen();
+    // Back in front, the page asks gaia at once: what failed while it was hidden shows now.
+    if (document.visibilityState === "visible" && state === "recording") { holdScreen(); sendPart(); }
   });
   window.addEventListener("pagehide", function () { tickOff(); releaseMic(); if (heartbeat) recorderOff(); });
 
