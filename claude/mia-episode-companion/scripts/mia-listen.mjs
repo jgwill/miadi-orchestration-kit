@@ -27,6 +27,7 @@ import {
   cachedParticipation, exchangePath, importExchange, keepRecords, markRecord, participationById, participationLine, phoneCaptureReplies,
   readExchange, readReplies, replyRecord, seatParticipation, takeRecord,
 } from "./companion-exchange.mjs";
+import { keepPostedAtWake } from "./keep-posted.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
 const JEV_CHECK = resolve(SCRIPT, "..", "jev-check.mjs");
@@ -1019,6 +1020,17 @@ export function nextActLines(episode, take, canvas = [], env = process.env, { or
   }
 }
 
+// The keep-posted model (decisions/keep-posted.dmdf.json, scripts/keep-posted.mjs), Episode 587, take 261210184957:
+// whether the seat posts a short note now, per reading of the take. Started before the next-act run, so its
+// engine runs go on while next-act runs. It never blocks a wake: one line when it cannot run, nothing with
+// MIADI_KEEP_POSTED=off. It reads the seat's exchange line for what was already said.
+export function startKeepPosted(episode, takes, participation, env = process.env) {
+  const own = participation?.participation ?? null;
+  let exchange = null;
+  try { if (own?.participation_id) exchange = join(episode.root, exchangePath(own.participation_id)); } catch { /* no exchange line */ }
+  return keepPostedAtWake({ episode, takes, exchange, sessionId: own?.session_id || str(env.CLAUDE_CODE_SESSION_ID), by: seatName(currentOrigin(env)), env });
+}
+
 // The episode's number, from the episode or its folder name (…-episode-587-…).
 export function episodeNumber(episode) {
   if (Number.isInteger(episode?.number) && episode.number > 0) return episode.number;
@@ -1081,7 +1093,7 @@ function sessionsSituation(episode, origin, panes) {
 }
 
 // A wake carries the takes, the marks, or both: one turn answers everything that arrived.
-export function formatWake(episode, takes, { rearm = true, canvas = [], marks = [], nextAct = {}, participation = null } = {}) {
+export function formatWake(episode, takes, { rearm = true, canvas = [], marks = [], nextAct = {}, keepPosted = {}, participation = null } = {}) {
   const lines = [];
   const own = participation?.participation;
   const exchange = own ? exchangePath(own.participation_id) : "";
@@ -1101,6 +1113,7 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
       commitLine(episode, take, exchange),
       "",
       ...(nextAct[take.takeId] ?? []),
+      ...(keepPosted[take.takeId] ?? []),
     );
   }
   if (marks.length) lines.push(`NEW MARK${marks.length > 1 ? "S" : ""} FROM ${personName().toUpperCase()} · ${episodeLabel(episode)}`, "");
@@ -1294,12 +1307,14 @@ export async function composeWake(episode, { settleMs = STABILITY_POLL_MS, wait 
   // Nothing is marked heard here (markWakeHeard): the keys say what tide's typing makes heard.
   const takes = [...new Set(ready.map((take) => take.takeId))];
   const canvas = await canvasContext(process.env, { skip: marks.map((mark) => mark.id), episode: episode.root, marksOnly: !ready.length });
-  const nextAct = Object.fromEntries(ready.map((take) => [take.takeId, nextActLines(episode, take, canvas)]));
   const remembered = cachedParticipation(episode);
+  const keeping = startKeepPosted(episode, ready, remembered ? { participation: remembered } : null);
+  const nextAct = Object.fromEntries(ready.map((take) => [take.takeId, nextActLines(episode, take, canvas)]));
+  const keepPosted = await keeping;
   const text = [
     `(No listener ran on this episode when this arrived: the capture service hands you the wake the listener would have given.)`,
     "",
-    formatWake(episode, ready, { marks, canvas, nextAct, participation: remembered ? { participation: remembered, from: "cache" } : null }),
+    formatWake(episode, ready, { marks, canvas, nextAct, keepPosted, participation: remembered ? { participation: remembered, from: "cache" } : null }),
   ].join("\n");
   const dir = join(stateDir(), "wakes");
   mkdirSync(dir, { recursive: true });
@@ -2052,14 +2067,17 @@ async function main() {
         since: listeningSince,
       });
       const canvas = await canvasContext(process.env, { skip: marks.map((mark) => mark.id), episode: episode.root, marksOnly: !ready.length });
+      // The seat's participation names its exchange line, which keep-posted reads for what was already said.
+      const participation = await seatParticipation(episode);
+      const keeping = startKeepPosted(episode, ready, participation);
       const nextAct = Object.fromEntries(ready.map((take) => [take.takeId, nextActLines(episode, take, canvas)]));
       // The seat heard these takes: their lines go into its exchange before the wake names it (spec D3).
-      const participation = await seatParticipation(episode);
       if (ready.length) {
         const keptLine = await keepInExchange(episode, (p) => takeLines(episode, ready.map((take) => take.takeId), p, "listener", scan), { seat: participation });
         if (keptLine) console.error(keptLine);
       }
-      console.log(formatWake(episode, ready, { marks, canvas, nextAct, participation }));
+      const keepPosted = await keeping;
+      console.log(formatWake(episode, ready, { marks, canvas, nextAct, keepPosted, participation }));
       return 0;
     }
     if (Date.now() >= deadline) {

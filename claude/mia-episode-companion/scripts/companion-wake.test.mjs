@@ -7,6 +7,8 @@ import { join } from "node:path";
 
 const base = mkdtempSync(join(tmpdir(), "companion-wake-"));
 process.env.MIADI_MIA_COMPANION_STATE_DIR = join(base, "state");
+// Wakes composed here are of fixture takes: the keep-posted model stays off for them.
+process.env.MIADI_KEEP_POSTED = "0";
 const { companionFolders, companionSeats, companionSeen, wakeAnswered, wakeLogger, wakePrompt, wakeTarget, wakeTick } = await import("./companion-wake.mjs");
 
 const ROOT = join(base, "chronicle");

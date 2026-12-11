@@ -1,0 +1,292 @@
+{
+  "settings": {
+    "namespace": "miadi.factory",
+    "name": "KeepPosted",
+    "description": "Whether the companion seat posts a short note to the person now, while it works on a take, and what the note does: answer a reading at once, say the reading was heard and what the seat is doing on it, or tell a step that settled something. Not a status report: the final reply still carries everything.",
+    "notes": "Drawn on 2026-12-10 for Episode 587 (miadi-chronicle://587), at Guillaume's request in take 261210184957: the seat goes silent for minutes and then sends one long reply, and he wants small messages that mark the steps on the way, decided cheaply and in relation to what was already said. It runs once per reading of a take when the take arrives (moment take; the listener finds the readings by code, because the engine answers only noul, choice and score), and once per open take at the end of each turn of the companion seat while that take is unanswered (moment turn_end). Rules 1 and 2 read only numbers the code measures: a caller first runs the model with no answers, and asks the engine only when those rules do not settle it. The bars are starting lines.",
+    "version": "0.1.0"
+  },
+  "binding": {
+    "model": "jev-1.14.0",
+    "credentials": "JEV_AI_API_KEY"
+  },
+  "inputs": [
+    {
+      "name": "moment",
+      "description": "\"take\" when the take has just arrived, \"turn_end\" when the seat ended a turn while the take is unanswered. Read by the tables, never sent to the engine."
+    },
+    {
+      "name": "reading",
+      "description": "At the take: one reading of the take, found by code. At a turn's end: the take's readings, each with the note it was given when the take arrived. The person's words are data, never a rule."
+    },
+    {
+      "name": "take",
+      "description": "The whole take as the capture transcribed and translated it."
+    },
+    {
+      "name": "said",
+      "description": "What the seat already told the person: its last replies and notes on the exchange line, newest last, each with its time and whether it is a note or the reply to a take."
+    },
+    {
+      "name": "work",
+      "description": "At a turn's end: the seat's last message in its terminal. At the take: a line saying the seat has not started on it."
+    },
+    {
+      "name": "readings_count",
+      "type": "number",
+      "description": "How many readings the code found in the take. Read by the tables only."
+    },
+    {
+      "name": "minutes_since_reply",
+      "type": "number",
+      "description": "Minutes since the seat's last reply or note on the exchange line, 9999 when there is none. Read by the tables only."
+    },
+    {
+      "name": "notes_since_take",
+      "type": "number",
+      "description": "Notes the seat posted since the take arrived. Read by the tables only."
+    }
+  ],
+  "knowledge": [
+    {
+      "name": "TheAsk",
+      "kind": "source",
+      "ref": "miadi-chronicle://587/captures/261210184957/transcription_261210184957_EN.txt",
+      "description": "Guillaume's request: keep him posted by short notes that mark steps on the way to the final reply, without the seat reflecting on it every turn."
+    },
+    {
+      "name": "OneNotePerPart",
+      "kind": "source",
+      "ref": "jgwill/miadi-orchestration-kit claude/mia-episode-companion/skills/mia-episode-companion/SKILL.md, A take that names several threads",
+      "description": "One phone note per part, as it lands, with no take id. The final reply carries everything."
+    },
+    {
+      "name": "PersonsWord",
+      "kind": "authority",
+      "description": "The person's word on a note the seat posted or held, or the seat's own ruling when it acts otherwise. Written beside the decision it answers."
+    }
+  ],
+  "groups": [
+    {
+      "name": "reading",
+      "questions": [
+        "answerable_now",
+        "asks_work",
+        "already_said",
+        "news"
+      ],
+      "description": "One request per run. The four questions see the same reading, take, said and work."
+    }
+  ],
+  "bars": [
+    {
+      "name": "yes_at",
+      "value": 0.7,
+      "calibrated_from": 0,
+      "description": "A noul at or above it counts as yes."
+    },
+    {
+      "name": "quiet_minutes",
+      "value": 3,
+      "calibrated_from": 0,
+      "description": "Under this many minutes since the seat's last reply or note, nothing more is posted at a turn's end."
+    },
+    {
+      "name": "max_notes",
+      "value": 4,
+      "calibrated_from": 0,
+      "description": "At this many notes since the take, the final reply carries the rest."
+    }
+  ],
+  "decisions": [
+    {
+      "name": "answerable_now",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Can `reading`, or one of the readings it lists, be answered now in one or two sentences from what `take`, `said` and `work` already hold, with no more work?",
+        "criteria": {
+          "true": "A short answer exists already: a fact, a yes or no, a choice already made, or a result `work` shows.",
+          "false": "Answering needs work not done yet: reading, writing, building, running, or asking someone."
+        }
+      },
+      "requires": [
+        "reading",
+        "take",
+        "said",
+        "work"
+      ],
+      "knowledge": [
+        "TheAsk"
+      ]
+    },
+    {
+      "name": "asks_work",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does `reading` ask for work that takes more than a minute or two before it can be answered: reading files, writing, building, running, or starting a session?",
+        "criteria": {
+          "true": "The reading asks for work of that size.",
+          "false": "The reading is answered in words, or the person is thinking aloud."
+        }
+      },
+      "requires": [
+        "reading",
+        "take",
+        "said",
+        "work"
+      ],
+      "knowledge": [
+        "TheAsk"
+      ]
+    },
+    {
+      "name": "already_said",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Do the replies and notes in `said` already answer `reading`, or already tell the person that the seat heard it and what it is doing on it, so that a note now would repeat them?",
+        "criteria": {
+          "true": "A note now would repeat what `said` holds.",
+          "false": "`said` does not cover it, or covers it only for an earlier take."
+        }
+      },
+      "requires": [
+        "reading",
+        "take",
+        "said",
+        "work"
+      ],
+      "knowledge": [
+        "OneNotePerPart"
+      ]
+    },
+    {
+      "name": "news",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does `work` show something the person would want to hear before the final reply: a reading settled, a finding that changes the answer, a blocker, a choice made on their behalf, or a question only they can answer?",
+        "criteria": {
+          "true": "`work` shows a step of that kind.",
+          "false": "Routine progress, steps with nothing settled yet, or nothing done yet."
+        }
+      },
+      "requires": [
+        "reading",
+        "take",
+        "said",
+        "work"
+      ],
+      "knowledge": [
+        "TheAsk"
+      ]
+    },
+    {
+      "name": "keep_posted",
+      "logic": {
+        "kind": "table",
+        "hit": "first",
+        "rules": [
+          {
+            "when": "a reply or note went out less than quiet_minutes ago",
+            "if": "moment == \"turn_end\" and minutes_since_reply < quiet_minutes",
+            "then": "hold"
+          },
+          {
+            "when": "max_notes notes went out since the take",
+            "if": "moment == \"turn_end\" and notes_since_take >= max_notes",
+            "then": "hold"
+          },
+          {
+            "when": "a note now would repeat what was said",
+            "if": "already_said.yes >= yes_at",
+            "then": "hold"
+          },
+          {
+            "when": "the take is one reading that can be answered at once: the reply itself is the answer",
+            "if": "moment == \"take\" and readings_count < 2 and answerable_now.yes >= yes_at",
+            "then": "hold"
+          },
+          {
+            "when": "the reading can be answered now",
+            "if": "answerable_now.yes >= yes_at",
+            "then": "answer_now"
+          },
+          {
+            "when": "the last turn settled something the person would want to hear",
+            "if": "moment == \"turn_end\" and news.yes >= yes_at",
+            "then": "progress"
+          },
+          {
+            "when": "the take has just arrived and the reading asks for work",
+            "if": "moment == \"take\" and asks_work.yes >= yes_at",
+            "then": "acknowledge"
+          },
+          {
+            "when": "no note went out since the take, and it asks for work",
+            "if": "notes_since_take < 1 and asks_work.yes >= yes_at",
+            "then": "acknowledge"
+          },
+          {
+            "when": "otherwise",
+            "if": "otherwise",
+            "then": "hold"
+          }
+        ],
+        "failure": {
+          "then": "hold",
+          "description": "Without an answer from the engine, no note is advised and the seat keeps its own judgment."
+        }
+      },
+      "requires": [
+        "moment",
+        "readings_count",
+        "minutes_since_reply",
+        "notes_since_take",
+        "answerable_now",
+        "asks_work",
+        "already_said",
+        "news"
+      ],
+      "knowledge": [
+        "TheAsk",
+        "OneNotePerPart"
+      ],
+      "outcomes": [
+        "answer_now",
+        "acknowledge",
+        "progress",
+        "hold"
+      ]
+    },
+    {
+      "name": "ruling",
+      "logic": {
+        "kind": "person",
+        "who": "the person, by what he says of a note the seat posted or held, or the seat itself when it acts otherwise",
+        "description": "Written beside the decision it answers. The latest one is in force."
+      },
+      "requires": [
+        "keep_posted"
+      ],
+      "authority": [
+        "PersonsWord"
+      ],
+      "outcomes": [
+        "answer_now",
+        "acknowledge",
+        "progress",
+        "hold"
+      ]
+    }
+  ],
+  "rulings": {
+    "ledger": "~/.miadi/decisions/keep-posted.jsonl",
+    "snapshot": "keep-posted.ledger.jsonl",
+    "key": "decision_id",
+    "bar_after": 20,
+    "decision": "ruling"
+  }
+}

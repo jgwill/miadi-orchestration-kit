@@ -16,6 +16,8 @@ delete process.env.MIADI_MIA_COMPANION_CEREMONY;
 // Every test below runs as a host that set it; children inherit it.
 process.env.MIADI_MIA_COMPANION_PERSON_NAME = "Ada";
 process.env.MIADI_MIA_DECIDE = "0";
+// The keep-posted model too: these takes are fixtures, and no run of theirs reaches the engine or the ledger.
+process.env.MIADI_KEEP_POSTED = "0";
 
 test("the person's name comes from MIADI_MIA_COMPANION_PERSON_NAME, and is \"the person\" when unset", async () => {
   const { personName } = await import("./mia-listen.mjs");
