@@ -242,7 +242,12 @@ export function keepRecords(episodeRoot, participationId, records, { dryRun = fa
   }
   if (fresh.length && !dryRun) {
     mkdirSync(join(file, ".."), { recursive: true });
-    appendFileSync(file, fresh.map((record) => `${JSON.stringify(record)}\n`).join(""));
+    // A file that does not end with a newline (a reboot left Episode 587's exchange ending in 295 null bytes,
+    // 2026-12-11) gets one before the first record, so a damaged tail costs only its own line. Appended onto it,
+    // note e744026b was lost with it, and keep-posted counted no note since take 261210221644.
+    const before = existsSync(file) ? readFileSync(file) : null;
+    const lineBreak = before?.length && before[before.length - 1] !== 0x0a ? "\n" : "";
+    appendFileSync(file, lineBreak + fresh.map((record) => `${JSON.stringify(record)}\n`).join(""));
   }
   return { path, written: fresh.map((record) => record.id), present };
 }
