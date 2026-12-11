@@ -43,6 +43,9 @@
   .timer { font: 700 2rem ui-monospace, monospace; text-align:center; color:var(--mint); min-height: 2.4rem; }
   .status { color:var(--muted); font-size:.9rem; min-height:1.3rem; }
   .status.error { color:var(--live); }
+  /* What gaia has received while recording: red when nothing arrives, green when it arrives again. */
+  .link { border:1px solid var(--live); border-radius:12px; padding:9px 11px; font-size:.9rem; font-weight:700; color:var(--ink); background:#2b1513; }
+  .link.ok { border-color:#477b65; background:#16261f; font-weight:600; }
   .result { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px; }
   .result[hidden] { display:none; }
   .result strong { color:var(--mint); }
@@ -112,6 +115,9 @@
   .entry.mark .mark-links { display:flex; flex-wrap:wrap; gap:0 18px; font-size:.82rem; }
   .entry .answers { display:flex; align-items:flex-start; gap:5px; margin-top:6px; font-size:.8rem; color:var(--muted); }
   .entry .answers svg { margin-top:2px; }
+  .entry .retry { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:8px; font-size:.82rem; color:var(--live); }
+  .entry .retry button { flex:none; }
+  .entry .note { margin-top:6px; font-size:.8rem; color:var(--gold); }
 </style>
 </head>
 <body>
@@ -131,6 +137,7 @@
     <button id="record" class="record" type="button" disabled>Record</button>
     <div id="timer" class="timer" aria-live="off"></div>
     <div id="status" class="status" role="status" aria-live="polite"></div>
+    <div id="link" class="link" role="alert" hidden></div>
     <div id="replyControls" hidden>
       <div class="reply-actions">
         <button id="hearReply" class="primary" type="button">Hear Mia</button>
@@ -157,6 +164,7 @@
   var button = document.getElementById("record");
   var timer = document.getElementById("timer");
   var status = document.getElementById("status");
+  var link = document.getElementById("link");
   var result = document.getElementById("result");
   var resultHead = document.getElementById("resultHead");
   var transcript = document.getElementById("transcript");
@@ -699,6 +707,8 @@
       var there = answer.presence ? answer.presence.state + ":" + answer.presence.seat + ":" + (answer.presence.start ? answer.presence.start.state : "") : "";
       var key = episode + "|" + there + "|" + items.map(function (item) {
         return (item.id || item.take) + ":" + (item.text || "").length + (unheard[item.id] ? "u" : "") + (item.feedback || "")
+          + (item.transcriptError ? ":e" + item.transcriptError.attempts + (item.transcriptError.nextAt || "") : "")
+          + (item.recovered ? ":r" + (item.recovered.supersededBy || "") + (item.recovered.supersedes || "") : "")
           + (item.kind === "mark" ? ":" + item.status + ":" + (item.replies || []).length : "");
       }).join(",");
       if (key === threadKey) return;
@@ -832,10 +842,67 @@
         });
         entry.appendChild(cards);
       }
+      if (!mia && !item.text) entry.appendChild(transcriptRow(item));
+      if (!mia && item.recovered) entry.appendChild(recoveryNote(item.recovered));
       if (!mia && waitingTakes[item.take] && nobodyThere(presence)) entry.appendChild(startButton(item.take));
       thread.appendChild(entry);
     });
     thread.hidden = items.length === 0;
+  }
+
+  // A take stored without its words: why, when gaia tries again, and a retry the person can tap
+  // (Guillaume, Episode 587, take 261210220649), so he never has to come to a terminal for it.
+  function transcriptRow(item) {
+    var row = document.createElement("div");
+    row.className = "retry";
+    var why = document.createElement("span");
+    var failed = item.transcriptError;
+    why.textContent = failed
+      ? "Transcription failed: " + failed.error + (failed.nextAt ? " · gaia tries again at " + when(failed.nextAt) : "")
+      : "";
+    var again = document.createElement("button");
+    again.type = "button";
+    again.textContent = "Retry transcription";
+    again.addEventListener("click", function () { retryTranscript(item.take, again, why); });
+    row.appendChild(why);
+    row.appendChild(again);
+    return row;
+  }
+
+  async function retryTranscript(take, again, why) {
+    var episode = select.value;
+    again.disabled = true;
+    again.textContent = "Transcribing…";
+    why.textContent = "";
+    try {
+      var response = await fetch("api/takes/" + take + "/transcribe", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ episode: episode }),
+      });
+      var answer = await response.json();
+      if (!answer.success) throw new Error(answer.error || ("HTTP " + response.status));
+      threadKey = "";
+      loadThread();
+      // Her reply to it plays when it comes, as after a take sent with its words.
+      if (!busy()) waitForReply(episode, take);
+    } catch (error) {
+      again.disabled = false;
+      again.textContent = "Retry transcription";
+      why.textContent = "Transcription failed again: " + error.message;
+    }
+  }
+
+  // A take gaia stored from the parts it had received, when the phone stopped reaching it.
+  function recoveryNote(seen) {
+    var note = document.createElement("div");
+    note.className = "note";
+    var words = [];
+    if (seen.lastPartAt) words.push("gaia stored this take from the parts it had received. Nothing reached it after " + when(seen.lastPartAt) + ", so its end may be missing.");
+    if (seen.supersededBy) words.push("The whole recording is take " + seen.supersededBy + ".");
+    if (seen.supersedes) words.push("This is the whole recording; take " + seen.supersedes + " held only its start.");
+    note.textContent = words.join(" ");
+    return note;
   }
 
   // The page tells gaia while the microphone is open, so a seat that posts a reply learns
@@ -1127,6 +1194,7 @@
   function clock() {
     var s = Math.floor((Date.now() - startedAt) / 1000);
     timer.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+    if (linkLost && state === "recording") showLost();
   }
 
   // Every episode is listed, so the filter is what makes a long list usable on a phone.
@@ -1214,9 +1282,11 @@
       if (!resumeWait()) loadLatestReply();
       loadThread();
       loadLinks();
+      resumeKept().catch(function () {});
     } catch (error) {
       select.innerHTML = "<option value=''>Episodes unavailable</option>";
-      say("Could not reach gaia: " + error.message, true);
+      say("Could not reach gaia: " + error.message + " Trying again in 10 s.", true);
+      setTimeout(function () { if (state === "loading") loadEpisodes(); }, 10000);
     }
   }
 
@@ -1268,6 +1338,13 @@
     chunks = [];
     recId = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
     sentBytes = 0;
+    partBusy = false;
+    lastAckAt = Date.now();
+    linkLost = null;
+    showLink("");
+    resendTry = 0;
+    clearResend();
+    var rec = recId;
     (media.getAudioTracks ? media.getAudioTracks() : []).forEach(function (track) {
       if (!track.addEventListener) return;
       track.addEventListener("ended", function () { diagnose("track-ended", { seconds: elapsed() }); });
@@ -1282,7 +1359,10 @@
       say("This browser refused to record: " + error.message, true);
       return;
     }
-    recorder.ondataavailable = function (event) { if (event.data && event.data.size) chunks.push(event.data); };
+    // Every slice is also kept in this page's storage until gaia has the take, so a page iOS reloads
+    // or closes while recording still holds what it captured (Episode 587, take 261210220958).
+    recorder.ondataavailable = function (event) { if (event.data && event.data.size) { chunks.push(event.data); keep.chunk(rec, chunks.length - 1, event.data); } };
+    keep.begin({ rec: rec, episode: select.value, mime: recorder.mimeType || pickType(), startedAt: new Date().toISOString() });
     // The recorder failing is not the recording failing: every second it captured is in
     // chunks, and most of it is already on gaia. Keep it, say why, and offer Send.
     recorder.onerror = function (event) {
@@ -1348,6 +1428,7 @@
     releaseScreen();
     if (!blob || blob.size === 0) {
       diagnose("empty-at-stop", { seconds: seconds, held: sentBytes });
+      keep.drop(recId);
       timer.textContent = "";
       setState("idle");
       say(sentBytes
@@ -1370,19 +1451,69 @@
     if (whole.size <= sentBytes) return;
     partBusy = true;
     var rec = recId;
+    // A part that gets no answer is given up, so the next one goes: a request lost with the network
+    // can wait many minutes, and every part after it used to wait behind it.
+    var controller = typeof AbortController === "function" ? new AbortController() : null;
+    var guard = setTimeout(function () { if (controller) controller.abort(); }, PART_TIMEOUT_MS);
     try {
       var response = await fetch("api/takes/part?episode=" + encodeURIComponent(select.value) + "&rec=" + rec + "&offset=" + sentBytes, {
         method: "POST",
         headers: { "content-type": (whole.type || "audio/mp4").split(";")[0] },
         body: whole.slice(sentBytes),
+        signal: controller ? controller.signal : undefined,
       });
       var answer = await response.json();
-      if (rec === recId && typeof answer.bytes === "number") sentBytes = answer.bytes;
-    } catch (_) {
+      if (rec !== recId) return;
       // The next part carries these bytes too: offset only moves when gaia says so.
+      if (typeof answer.bytes !== "number") throw new Error(answer.error || ("HTTP " + response.status));
+      sentBytes = answer.bytes;
+      gaiaHeard();
+      if (answer.reopened) {
+        showLink("While no part reached gaia, it stored the start of this recording as take " + answer.recovered
+          + ". This phone is sending the whole recording again, so the take gaia keeps has its end.", false);
+      }
+    } catch (error) {
+      if (rec === recId) gaiaMissed(error && error.name === "AbortError" ? "no answer in " + PART_TIMEOUT_MS / 1000 + " s" : (error && error.message) || "no answer");
     } finally {
+      clearTimeout(guard);
       partBusy = false;
     }
+  }
+
+  // What gaia has received, said on screen while recording. Episode 587, 2026-12-10: gaia's network
+  // dropped at 02:50:20Z while Guillaume kept talking, every part failed without a word on the page,
+  // and the take gaia stored lost its last minutes in silence.
+  var lastAckAt = 0, linkLost = null, linkClear = null;
+  var PART_TIMEOUT_MS = 15000;
+  function showLink(text, lost) {
+    if (linkClear) { clearTimeout(linkClear); linkClear = null; }
+    link.textContent = text || "";
+    link.className = "link" + (lost ? "" : " ok");
+    link.hidden = !text;
+  }
+  function showLost() {
+    var heardUpTo = Math.max(0, Math.floor((linkLost.since - startedAt) / 1000));
+    var quiet = Math.max(0, Math.floor((Date.now() - linkLost.since) / 1000));
+    showLink("gaia has received nothing since " + mmss(heardUpTo) + " (" + quiet + " s, " + linkLost.reason + "). Keep talking: this phone keeps the whole recording and sends what gaia missed as soon as gaia answers.", true);
+  }
+  function gaiaMissed(reason) {
+    if (state !== "recording") return;
+    if (!linkLost) {
+      linkLost = { since: lastAckAt, reason: reason };
+      diagnose("parts-stalled", { seconds: elapsed(), held: sentBytes, reason: reason });
+    } else {
+      linkLost.reason = reason;
+    }
+    showLost();
+  }
+  function gaiaHeard() {
+    lastAckAt = Date.now();
+    if (!linkLost) return;
+    var quiet = Math.floor((lastAckAt - linkLost.since) / 1000);
+    linkLost = null;
+    diagnose("parts-resumed", { seconds: elapsed(), held: sentBytes, quietSeconds: quiet });
+    showLink("gaia is receiving again: it holds " + kb(sentBytes) + " of this recording.", false);
+    linkClear = setTimeout(function () { showLink(""); }, 8000);
   }
 
   // What the page saw when recording went wrong goes to gaia's log with the recording.
@@ -1404,9 +1535,13 @@
 
   // A recording whose upload failed is kept, so a dropped connection never loses what
   // the person said. The button becomes Send again.
-  async function send(blob) {
+  async function send(blob, toEpisode) {
     setState("sending");
-    var episode = select.value;
+    clearResend();
+    var episode = toEpisode || pendingEpisode || select.value;
+    var rec = recId;
+    var wasKept = resumed;
+    resumed = false;
     remember("episode", episode);
     say("Sending " + (blob.size / 1024 / 1024).toFixed(1) + " MB, then transcribing and storing on gaia…");
     try {
@@ -1417,18 +1552,30 @@
         body: blob,
       });
       var answer = await response.json();
-      if (!answer.success) throw new Error(answer.error || ("HTTP " + response.status));
+      if (!answer.success) {
+        var refusal = new Error(answer.error || ("HTTP " + response.status));
+        refusal.refused = response.status > 0 && response.status < 500; // gaia answered no: trying again changes nothing
+        throw refusal;
+      }
       pending = null;
+      pendingEpisode = "";
+      resendTry = 0;
+      if (rec) keep.drop(rec);
       recId = "";
       sentBytes = 0;
+      linkLost = null;
+      showLink("");
       resultHead.textContent = "";
       var strong = document.createElement("strong");
-      strong.textContent = "Take " + answer.take + " is in the episode.";
+      strong.textContent = "Take " + answer.take + (answer.already ? " was already in the episode." : " is in the episode.");
       resultHead.appendChild(strong);
+      if (wasKept) resultHead.appendChild(document.createTextNode(" It is the recording this phone kept when the page closed or reloaded."));
       var seen = answer.presence || { state: answer.listening ? "listening" : "away" };
       showListening(seen);
       resultHead.appendChild(document.createTextNode(answer.transcriptError
-        ? " Transcription failed, so no session will wake yet: " + answer.transcriptError
+        ? " Transcription failed, so no session will wake yet: " + String(answer.transcriptError).replace(/\.$/, "") + "."
+          + (answer.transcriptRetryAt ? " gaia tries again at " + when(answer.transcriptRetryAt) + "." : "")
+          + " Retry transcription is on the take below."
         : {
           listening: " The session listening there will hear it.",
           answering: " Mia is answering an earlier take. She hears this one next.",
@@ -1437,6 +1584,9 @@
         }[seen.state] || (companionWakes(seen)
           ? " The episode's companion seat is woken for it, and her reply appears on this page."
           : " No session is listening yet. It waits here, and her reply appears on this page when a session answers it.")));
+      if (answer.supersedes) {
+        resultHead.appendChild(document.createTextNode(" It holds the whole recording; take " + answer.supersedes + " held only the start gaia had received."));
+      }
       if (answer.companion) {
         resultHead.appendChild(document.createTextNode(companionLine(answer.companion)));
         startSeat.checked = false;
@@ -1454,13 +1604,168 @@
       // reply should still play by itself when it comes.
       if (answer.transcriptError) releaseAudioHold(); else waitForReply(episode, answer.take);
     } catch (error) {
-      pending = blob;
+      linkLost = null;
+      showLink("");
       releaseAudioHold();
+      diagnose("send-failed", { message: error.message, bytes: blob.size, held: sentBytes, refused: !!error.refused });
+      // A kept recording gaia refuses (its episode is gone) stays on this phone and does not hold the page.
+      if (error.refused && wasKept) {
+        pending = null;
+        recId = "";
+        setState("idle");
+        say("A recording this phone kept could not be stored: " + error.message + " It stays on this phone.", true);
+        return;
+      }
+      pending = blob;
+      pendingEpisode = episode;
       setState("retry");
-      diagnose("send-failed", { message: error.message, bytes: blob.size, held: sentBytes });
-      say("Not stored: " + error.message + " Your recording is kept — tap Send again."
-        + (sentBytes ? " gaia also holds " + kb(sentBytes) + " of it, and stores that by itself if you leave the page." : ""), true);
+      var again = !error.refused && resendTry < RESEND_MS.length;
+      say("Not stored: " + error.message + " Your recording is kept on this phone"
+        + (again ? " and sent again by itself in " + RESEND_MS[resendTry] / 1000 + " s, or tap Send again." : " — tap Send again.")
+        + (sentBytes ? " gaia also holds " + kb(sentBytes) + " of it." : ""), true);
+      if (again) scheduleResend();
     }
+  }
+
+  // A send that could not reach gaia is tried again by itself, after 5, 15, 30, 60 and 120 s, and at
+  // once when the phone is back online or the page comes back to the front. Take 261210220958: Stop
+  // and send could not reach gaia, and nothing tried to reach it again.
+  var RESEND_MS = [5000, 15000, 30000, 60000, 120000];
+  var resendTry = 0, resendTimer = null, pendingEpisode = "", resumed = false, hiddenAt = 0;
+  function clearResend() { if (resendTimer) clearTimeout(resendTimer); resendTimer = null; }
+  function scheduleResend() {
+    clearResend();
+    resendTimer = setTimeout(function () { resendTimer = null; if (state === "retry" && pending) send(pending); }, RESEND_MS[resendTry]);
+    resendTry += 1;
+  }
+  function resendNow() {
+    if (state === "retry" && pending && resendTimer) { clearResend(); send(pending); }
+  }
+
+  // Back on the page while recording, it says what state the recording is in once it has asked gaia.
+  // Take 261210220958: he left the page for about 15 s, came back, and nothing said whether it still
+  // recorded or still reached gaia.
+  function capturedBytes() { return chunks.reduce(function (n, chunk) { return n + (chunk.size || 0); }, 0); }
+  function backOnPage() {
+    var away = hiddenAt ? Math.max(0, Math.round((Date.now() - hiddenAt) / 1000)) : 0;
+    return sendPart().then(function () {
+      if (state !== "recording") return;
+      var tracks = stream && stream.getAudioTracks ? stream.getAudioTracks() : [];
+      var stopped = (recorder && recorder.state === "inactive") || tracks.some(function (track) { return track.readyState === "ended"; });
+      if (stopped) {
+        diagnose("back-recorder-stopped", { seconds: elapsed(), held: sentBytes, away: away });
+        showLink("Back on the page after " + away + " s: the recorder stopped while the page was away. What it captured is kept on this phone: tap Stop & send.", true);
+        return;
+      }
+      if (linkLost) return; // the red line already says what gaia lacks
+      showLink("Back on the page after " + away + " s: still recording (" + mmss(elapsed()) + "). gaia holds " + kb(sentBytes) + " of the " + kb(capturedBytes()) + " this phone has kept.", false);
+      linkClear = setTimeout(function () { showLink(""); }, 8000);
+    });
+  }
+
+  // What this phone recorded, kept in the page's own storage (IndexedDB) until gaia has stored the
+  // take. Without storage the page records as before, holding the recording in memory only.
+  var keep = (function () {
+    var opening = null;
+    function db() {
+      if (!opening) {
+        opening = new Promise(function (done, fail) {
+          if (typeof indexedDB === "undefined" || !indexedDB) { fail(new Error("no storage")); return; }
+          var request = indexedDB.open("phone-capture", 1);
+          request.onupgradeneeded = function () {
+            request.result.createObjectStore("recordings", { keyPath: "rec" });
+            request.result.createObjectStore("chunks", { autoIncrement: true });
+          };
+          request.onsuccess = function () { done(request.result); };
+          request.onerror = function () { fail(request.error); };
+        });
+      }
+      return opening;
+    }
+    function run(store, mode, work) {
+      return db().then(function (base) {
+        return new Promise(function (done, fail) {
+          var tx = base.transaction(store, mode);
+          var asked = work(tx.objectStore(store));
+          tx.oncomplete = function () { done(asked ? asked.result : undefined); };
+          tx.onerror = function () { fail(tx.error); };
+          tx.onabort = function () { fail(tx.error); };
+        });
+      });
+    }
+    // Writes go one after another, so slices keep their order and a drop comes after the last slice.
+    // A slice is stored as its bytes: WebKit can refuse to store a Blob itself.
+    var quiet = function () {};
+    var chain = Promise.resolve();
+    function queued(work) { chain = chain.then(work).catch(quiet); return chain; }
+    return {
+      begin: function (record) { return queued(function () { return run("recordings", "readwrite", function (s) { return s.put(record); }); }); },
+      chunk: function (rec, seq, blob) {
+        return queued(function () {
+          return blob.arrayBuffer().then(function (data) {
+            return run("chunks", "readwrite", function (s) { return s.add({ rec: rec, seq: seq, data: data }); });
+          });
+        });
+      },
+      all: function () {
+        return chain.then(function () {
+          return Promise.all([
+            run("recordings", "readonly", function (s) { return s.getAll(); }),
+            run("chunks", "readonly", function (s) { return s.getAll(); }),
+          ]);
+        }).then(function (got) {
+          return (got[0] || []).map(function (record) {
+            var mine = (got[1] || []).filter(function (c) { return c.rec === record.rec; });
+            mine.sort(function (a, b) { return a.seq - b.seq; });
+            return { record: record, blobs: mine.map(function (c) { return c.data; }) };
+          });
+        }).catch(function () { return []; });
+      },
+      drop: function (rec) {
+        if (!rec) return Promise.resolve();
+        return queued(function () { return Promise.all([
+          run("recordings", "readwrite", function (s) { s.delete(rec); }),
+          run("chunks", "readwrite", function (s) {
+            var keys = s.getAllKeys();
+            var values = s.getAll();
+            values.onsuccess = function () {
+              values.result.forEach(function (c, at) { if (c.rec === rec) s.delete(keys.result[at]); });
+            };
+          }),
+        ]); });
+      },
+    };
+  })();
+
+  // A recording this page did not finish is sent from what this phone kept: iOS reloaded or closed
+  // the page while it recorded, or its send failed and the page was closed before it went through.
+  async function resumeKept() {
+    if (state !== "idle") return;
+    var kept = (await keep.all())
+      .filter(function (k) { return k.record && k.record.rec && k.record.rec !== recId; })
+      .sort(function (a, b) { return String(a.record.startedAt).localeCompare(String(b.record.startedAt)); });
+    var item = kept[0];
+    if (!item || state !== "idle") return;
+    var rec = item.record.rec;
+    if (!item.blobs.length) { await keep.drop(rec); return resumeKept(); }
+    var blob = new Blob(item.blobs, { type: item.record.mime || "audio/mp4" });
+    var held = null;
+    try {
+      held = await (await fetch("api/takes/part?episode=" + encodeURIComponent(item.record.episode) + "&rec=" + rec)).json();
+    } catch (_) {}
+    // gaia already has it whole: the page sent its stop before it closed.
+    if (held && (held.state === "stored" || (held.state === "recovered" && held.bytes >= blob.size))) {
+      await keep.drop(rec);
+      return resumeKept();
+    }
+    if (state !== "idle") return;
+    recId = rec;
+    sentBytes = held && typeof held.bytes === "number" ? held.bytes : 0;
+    resumed = true;
+    if (!select.value) showEpisodes(item.record.episode);
+    showLink("This page closed or reloaded during your recording of " + when(item.record.startedAt) + ". This phone kept " + kb(blob.size)
+      + " of it" + (sentBytes ? " and gaia holds " + kb(sentBytes) : "") + ": sending it now.", false);
+    send(blob, item.record.episode);
   }
 
   button.addEventListener("click", function () {
@@ -1473,7 +1778,14 @@
   // iOS drops a screen lock when the page goes to the back; take it again on return.
   document.addEventListener("visibilitychange", function () {
     if (state === "recording") diagnose("page-" + document.visibilityState, { seconds: elapsed(), held: sentBytes });
-    if (document.visibilityState === "visible" && state === "recording") holdScreen();
+    if (document.visibilityState !== "visible") { hiddenAt = Date.now(); return; }
+    // Back in front, the page asks gaia at once and says what state the recording is in.
+    if (state === "recording") { holdScreen(); backOnPage(); } else resendNow();
+  });
+  window.addEventListener("online", function () {
+    if (state === "recording") sendPart();
+    else if (state === "loading") loadEpisodes();
+    else resendNow();
   });
   window.addEventListener("pagehide", function () { tickOff(); releaseMic(); if (heartbeat) recorderOff(); });
 

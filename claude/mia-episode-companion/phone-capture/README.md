@@ -167,8 +167,20 @@ row names the episode with "open the room" and "open the drawings". When nobody 
 
 - **Only `audio/mp4` and `wav`.** The Chronicle gitignores `.m4a` and `.wav`. It does not
   ignore `.webm`, so a Chrome recording is refused rather than risking raw audio in history.
-- **A failed transcription still stores the take**, and the page says why. The listener
-  holds such a bundle as waiting until a transcript exists.
+- **A failed transcription still stores the take**, and says why: in the service log and in
+  `captures/<take>/transcript-error.json` (reason, try, when gaia tries again), which the page and
+  `mia-listen status` read. gaia tries again after 1, 5 and 15 minutes; the page's **Retry
+  transcription** posts `/api/takes/<take>/transcribe {episode}` (transcribe, then assign). The
+  listener holds such a bundle as waiting until a transcript exists.
+- **gaia not receiving is said at once.** A part that fails, or gets no answer in 15 s, shows a
+  red line while recording; parts resend from what gaia holds. A recording gaia recovered while
+  the phone went on is reopened by the phone's next part and sent again from its start; the whole
+  take and the partial one name each other in `recovery.json`.
+- **Leaving the page loses nothing.** The page keeps each slice in the phone's IndexedDB until
+  gaia stores the take, says on return whether it still records, sends a recording kept by a
+  reloaded or closed page when it opens again (`GET /api/takes/part?rec=` says what gaia holds),
+  and sends a Stop & send that failed again by itself (5, 15, 30, 60, 120 s) and when the phone
+  is back online.
 - **Who recorded** is the `Tailscale-User-Login` header that `tailscale serve` adds. It is
   kept as `recorded_by` in the take's context.
 - **No git.** The bundle lands uncommitted in gaia's checkout. Mia commits its textual

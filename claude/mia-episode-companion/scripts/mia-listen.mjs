@@ -155,8 +155,21 @@ export function scanWorktree(episodeRoot, episodeFolder) {
       } catch (error) {
         return { ...blocked(takeId, `capture.json is unreadable: ${message(error)}`), source: "worktree" };
       }
-      return { ...validateBundle({ takeId, episodeFolder, captureBytes, readOutput }), source: "worktree" };
+      return { ...withTranscriptFailure(validateBundle({ takeId, episodeFolder, captureBytes, readOutput }), takeRoot), source: "worktree" };
     });
+}
+
+// Why a take has no words yet, as phone-capture keeps it beside the take (transcript-error.json),
+// so the listener's status says it rather than only that no output is declared (Episode 587).
+export function withTranscriptFailure(result, takeRoot) {
+  if (result.ok || result.blocker !== "capture declares no transcription outputs") return result;
+  try {
+    const kept = JSON.parse(readFileSync(join(takeRoot, "transcript-error.json"), "utf8"));
+    const next = typeof kept.nextAt === "string" && kept.nextAt ? `gaia tries again at ${kept.nextAt}` : "gaia does not try again by itself";
+    return { ...result, blocker: `no transcript: ${String(kept.error ?? "").slice(0, 300)} (try ${kept.attempts ?? 1}; ${next}; the phone page has Retry transcription)` };
+  } catch {
+    return result;
+  }
 }
 
 function git(cwd, args, { encoding = "utf8", timeout = 60_000 } = {}) {
@@ -874,6 +887,25 @@ function exchangeCommitLines(episode, take, kept) {
 // A take recorded from the trading chart for a labelled example (jgwill/jgtsrc#190)
 // carries purpose.json. It belongs to that example, so the seat records it and does not
 // answer it on the phone page.
+// A take gaia recovered from its parts when the phone stopped reaching it may lack its end (Episode
+// 587, take 261210215324), and a whole recording sent later repeats it. Mia is told both.
+export function recoveryLines(episode, take) {
+  if (take.source !== "worktree") return [];
+  try {
+    const seen = JSON.parse(readFileSync(join(episode.root, "captures", take.takeId, "recovery.json"), "utf8"));
+    const id = (value) => (/^\d{12}$/.test(String(value ?? "")) ? String(value) : "");
+    const lines = [];
+    if (seen.lastPartAt) {
+      lines.push(`  recovered: gaia stored this take from the parts it had received. No part reached it after ${seen.lastPartAt}, so its end may be missing.`);
+    }
+    if (id(seen.supersededBy)) lines.push(`  the whole recording is take ${id(seen.supersededBy)}: answer that one.`);
+    if (id(seen.supersedes)) lines.push(`  this is the whole recording; take ${id(seen.supersedes)} held only its start.`);
+    return lines.length ? [...lines, ""] : [];
+  } catch {
+    return [];
+  }
+}
+
 function purposeLines(episode, take) {
   if (take.source !== "worktree") return [];
   try {
@@ -1106,6 +1138,7 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
       `  audio (custody only, never read): ${take.sourceFilename || "unknown"}`,
       "",
       ...purposeLines(episode, take),
+      ...recoveryLines(episode, take),
       ...spokenAtLines(episode, take),
       "English translation, exact validated contents:",
       take.english.text.trim(),

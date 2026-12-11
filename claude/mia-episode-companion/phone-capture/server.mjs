@@ -14,7 +14,7 @@
 import { execFile, execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
-  appendFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync,
+  appendFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync,
 } from "node:fs";
 import { copyFile, rm } from "node:fs/promises";
 import { promisify } from "node:util";
@@ -57,6 +57,16 @@ const PART_STALE_MS = 3 * 60 * 1000;
 const RECOVER_EVERY_MS = 60 * 1000;
 const MAX_DIAGNOSTIC_CHARS = 4000;
 const execFileAsync = promisify(execFile);
+
+// A take stored without its transcript is tried again by gaia, with a pause before each try, and the
+// person can ask for it on the page. Episode 587, take 261210220649: take 261210215324 was recovered
+// from its parts without words, nothing said why, and nothing tried again until Mia ran it by hand.
+// The reason is kept beside the take, where the page and the listener read it.
+const TRANSCRIPT_RETRY_MS = [60_000, 5 * 60_000, 15 * 60_000];
+const TRANSCRIPT_ERROR = "transcript-error.json";
+// A take gaia recovered from parts says so, with when the last part reached it, so a missing end is
+// never silent. When the phone later sends the whole recording, each of the two takes names the other.
+const RECOVERED = "recovery.json";
 
 async function readBody(req, limit) {
   const pieces = [];
@@ -240,6 +250,26 @@ function listTakes(dir) {
       try { at = JSON.parse(readFileSync(join(folder, "capture.json"), "utf8")).storedAt || ""; } catch {}
       let text = "";
       try { text = readFileSync(join(folder, `transcription_${take}_EN.txt`), "utf8").trim(); } catch {}
+      // Why a take has no words yet, and when gaia tries again.
+      let transcriptError = null;
+      if (!text) {
+        try {
+          const kept = JSON.parse(readFileSync(join(folder, TRANSCRIPT_ERROR), "utf8"));
+          transcriptError = {
+            error: String(kept.error ?? "").slice(0, 500), at: String(kept.at ?? ""),
+            attempts: Number.isInteger(kept.attempts) ? kept.attempts : 1, nextAt: typeof kept.nextAt === "string" ? kept.nextAt : null,
+          };
+        } catch {}
+      }
+      let recovered = null;
+      try {
+        const seen = JSON.parse(readFileSync(join(folder, RECOVERED), "utf8"));
+        recovered = {
+          lastPartAt: String(seen.lastPartAt ?? ""), bytes: Number(seen.bytes) || 0,
+          supersededBy: TAKE_ID.test(String(seen.supersededBy ?? "")) ? seen.supersededBy : null,
+          supersedes: TAKE_ID.test(String(seen.supersedes ?? "")) ? seen.supersedes : null,
+        };
+      } catch {}
       let canvas = null;
       try {
         const seen = JSON.parse(readFileSync(join(folder, "canvas.json"), "utf8"));
@@ -253,7 +283,10 @@ function listTakes(dir) {
           };
         }
       } catch {}
-      return { kind: "take", take, at: at || statSync(folder).mtime.toISOString(), text, ...(canvas ? { canvas } : {}) };
+      return {
+        kind: "take", take, at: at || statSync(folder).mtime.toISOString(), text, ...(canvas ? { canvas } : {}),
+        ...(transcriptError ? { transcriptError } : {}), ...(recovered ? { recovered } : {}),
+      };
     });
 }
 
@@ -725,7 +758,7 @@ export function createApp({
   service, chronicleRoot, uploadsDir, repliesDir, listenerDir, voice = null, defaultEpisode = "",
   locate = () => null, log = () => {}, partStaleMs = PART_STALE_MS, recoverEveryMs = RECOVER_EVERY_MS, decisionsLedger = "",
   readGateLedger = "", nextActLedger = "",
-  links = {},
+  links = {}, transcriptRetryMs = TRANSCRIPT_RETRY_MS,
   cancelWake = (job) => execFileAsync("tide", ["schedule", "cancel", job], { timeout: 20_000 }),
 }) {
   const linkBases = { loom: linkBase(links.loom), room: linkBase(links.room) };
@@ -1072,7 +1105,7 @@ export function createApp({
 
   // The take pipeline for audio already on disk: import, finalize, transcribe, assign.
   // Runs inside serial(): the capture service holds a single recorder.
-  async function storeFile({ path, bytes, episode, purpose = "", recordedBy, canvas = null }) {
+  async function storeFile({ path, bytes, episode, purpose = "", recordedBy, canvas = null, by = "upload" }) {
     await service.start({
       import_path: path,
       episode_path: episode,
@@ -1103,6 +1136,13 @@ export function createApp({
       if (purpose) writeFileSync(join(takeDir, "purpose.json"), `${JSON.stringify({ purpose, at: new Date().toISOString() })}\n`);
       if (canvas) writeFileSync(join(takeDir, "canvas.json"), `${JSON.stringify(canvas, null, 2)}\n`);
     }
+    // Kept beside the take and in the log, on every path that stores one (the recovery path used to drop it).
+    const failure = transcriptError
+      ? keepTranscriptFailure({
+        episode, take: stopped.tlid, error: transcriptError, by, attempts: 1, tries: 0,
+        nextAt: transcriptRetryMs.length ? Date.now() + transcriptRetryMs[0] : null,
+      })
+      : null;
     const presence = presenceOf(episode);
     return {
       success: true,
@@ -1117,8 +1157,111 @@ export function createApp({
       english,
       ...(purpose ? { purpose } : {}),
       ...(canvas ? { canvas: true } : {}),
-      ...(transcriptError ? { transcriptError } : {}),
+      ...(transcriptError ? { transcriptError, transcriptRetryAt: failure.nextAt } : {}),
     };
+  }
+
+  // ---------- a take stored without its transcript ----------
+  // gaia's own tries wait in uploads/take-<take>.retry.json: {episode, take, tries, nextAt}.
+  const retryPath = (take) => join(uploadsDir, `take-${take}.retry.json`);
+  function readJsonFile(path) {
+    try { return JSON.parse(readFileSync(path, "utf8")); } catch (_) { return null; }
+  }
+
+  function takeFolder(episode, take) {
+    if (!TAKE_ID.test(String(take ?? ""))) throw new Refusal(400, "a take id is 12 digits");
+    const folder = join(episodeDir(chronicleRoot, episode), "captures", take);
+    if (!existsSync(join(folder, "capture.json"))) throw new Refusal(404, `no take ${take} in ${episode}`);
+    return folder;
+  }
+
+  // The take library names a take's audio by its id; the bundle says which container it is.
+  function takeFilename(folder, take) {
+    const capture = readJsonFile(join(folder, "capture.json"));
+    const name = String(capture?.audio?.filename ?? capture?.source?.filename ?? "");
+    if (name !== `${take}.m4a` && name !== `${take}.wav`) throw new Refusal(422, `take ${take} names no audio this service stored`);
+    return name;
+  }
+
+  function keepTranscriptFailure({ episode, take, error, by, attempts, tries = 0, nextAt = null }) {
+    const record = {
+      take, error: String(error).slice(0, 2000), at: new Date().toISOString(), by, attempts,
+      nextAt: nextAt ? new Date(nextAt).toISOString() : null,
+    };
+    try {
+      writeFileSync(join(episodeDir(chronicleRoot, episode), "captures", take, TRANSCRIPT_ERROR), `${JSON.stringify(record, null, 2)}\n`);
+    } catch (failure) {
+      log(`take ${take}: why its transcription failed could not be kept beside it: ${failure.message}`);
+    }
+    try {
+      if (nextAt) {
+        mkdirSync(uploadsDir, { recursive: true });
+        writeFileSync(retryPath(take), `${JSON.stringify({ episode, take, tries, nextAt: record.nextAt })}\n`, { mode: 0o600 });
+      } else {
+        rmSync(retryPath(take), { force: true });
+      }
+    } catch (_) { /* the take and its reason are kept; only gaia's own next try is lost */ }
+    log(`take ${take}: transcription failed (try ${attempts}, ${by}): ${record.error}${record.nextAt ? `; gaia tries again at ${record.nextAt}` : "; gaia does not try again by itself"}`);
+    return { error: record.error, at: record.at, attempts, nextAt: record.nextAt };
+  }
+
+  // Transcribe a stored take and bind its words to the episode, as Mia did by hand for take
+  // 261210215324 at 03:02:35Z. by: "person" (the page's Retry transcription) or "gaia" (its own try).
+  async function retryTranscript({ episode, take, by }) {
+    const folder = takeFolder(episode, take);
+    const filename = takeFilename(folder, take);
+    return serial(async () => {
+      const kept = readJsonFile(join(folder, TRANSCRIPT_ERROR));
+      const waiting = readJsonFile(retryPath(take));
+      const attempts = (Number.isInteger(kept?.attempts) ? kept.attempts : 0) + 1;
+      try {
+        const transcribed = await service.transcribe({ filename });
+        await service.assign({ filename, episode_path: episode });
+        rmSync(join(folder, TRANSCRIPT_ERROR), { force: true });
+        rmSync(retryPath(take), { force: true });
+        log(`take ${take}: transcribed on try ${attempts} (${by})${transcribed.cached ? ", from words already there" : ""}`);
+        const english = transcribed.transcription?.english || transcribed.transcription?.translation || "";
+        return { success: true, episode, take, english, presence: presenceOf(episode) };
+      } catch (error) {
+        const why = error instanceof Error ? error.message : String(error);
+        const tries = (Number.isInteger(waiting?.tries) ? waiting.tries : 0) + (by === "gaia" ? 1 : 0);
+        // A take the library no longer holds will not transcribe on a later try either.
+        const gone = Number(error?.status) === 404 || error?.name === "TakeNotFoundError";
+        let nextAt = null;
+        if (!gone && by === "gaia" && tries < transcriptRetryMs.length) nextAt = Date.now() + transcriptRetryMs[tries];
+        if (!gone && by !== "gaia" && waiting?.nextAt) nextAt = Date.parse(waiting.nextAt) || null;
+        const transcriptError = keepTranscriptFailure({ episode, take, error: why, by, attempts, tries, nextAt });
+        return { success: false, episode, take, error: why, transcriptError };
+      }
+    });
+  }
+
+  // gaia's own tries, each when its pause is over. Runs beside recoverParts.
+  async function retryTranscripts({ now = Date.now() } = {}) {
+    let names = [];
+    try { names = readdirSync(uploadsDir).filter((name) => /^take-\d{12}\.retry\.json$/.test(name)); } catch (_) { return []; }
+    const tried = [];
+    for (const name of names) {
+      const waiting = readJsonFile(join(uploadsDir, name));
+      if (!waiting || !(Date.parse(waiting.nextAt) <= now)) continue;
+      try {
+        tried.push(await retryTranscript({ episode: waiting.episode, take: waiting.take, by: "gaia" }));
+      } catch (error) {
+        rmSync(join(uploadsDir, name), { force: true });
+        log(`take ${waiting.take}: gaia stops trying to transcribe it: ${error instanceof Error ? error.message : error}`);
+      }
+    }
+    return tried;
+  }
+
+  // What a take says about its recovery, merged into its recovery.json.
+  function noteRecovery(episode, take, fields) {
+    try {
+      const path = join(episodeDir(chronicleRoot, episode), "captures", take, RECOVERED);
+      writeFileSync(path, `${JSON.stringify({ ...(readJsonFile(path) ?? {}), ...fields }, null, 2)}\n`);
+    } catch (error) {
+      log(`take ${take}: ${RECOVERED} not written: ${error instanceof Error ? error.message : error}`);
+    }
   }
 
   // A recording's parts and its record live beside the uploads, named by the page's id.
@@ -1174,6 +1317,18 @@ export function createApp({
       recordedBy: String(req.headers["tailscale-user-login"] ?? "") || undefined,
       state: "open", bytes: 0, startedAt: now, diagnostics: [],
     };
+    // gaia stored what it held as a take while no part reached it, and the phone kept recording. Episode
+    // 587, recording mxidsuon-ypbqsbfb: gaia's network dropped at 02:50:20Z and came back ten minutes
+    // later; the take kept 419 s of about ten minutes. The recording opens again and the phone sends it
+    // from its start, so the take stored from it has its end and names the partial one.
+    if (meta.state === "recovered" && meta.take && offset + body.length > meta.bytes) {
+      writePartMeta({ ...meta, state: "open", bytes: 0, recoveredTake: meta.take, take: undefined, closedAt: undefined, reopenedAt: now, updatedAt: now });
+      log(`recording ${rec}: the phone holds more than the ${meta.bytes} bytes stored as take ${meta.take}; opened again, from its start`);
+      return {
+        success: false, conflict: true, reopened: true, rec, bytes: 0, recovered: meta.take,
+        error: `gaia stored the first ${meta.bytes} bytes as take ${meta.take} while no part reached it; send the recording again from its start`,
+      };
+    }
     if (meta.state !== "open") return { success: true, rec, state: meta.state, take: meta.take, bytes: meta.bytes };
     if (offset > meta.bytes) return { success: false, conflict: true, rec, bytes: meta.bytes, error: `gaia holds ${meta.bytes} bytes of this recording` };
     const fresh = body.subarray(Math.min(body.length, meta.bytes - offset));
@@ -1214,9 +1369,13 @@ export function createApp({
         let file = "";
         try {
           file = await playable(partPath(rec), fresh.extension);
-          const stored = await storeFile({ path: file, bytes: fresh.bytes, episode: fresh.episode, purpose: fresh.purpose, recordedBy: fresh.recordedBy, canvas: fresh.canvas ?? null });
-          await closePart(rec, { state: "recovered", take: stored.take });
-          log(`recording ${rec}: recovered ${fresh.bytes} bytes as take ${stored.take} in ${fresh.episode}`);
+          const stored = await storeFile({ path: file, bytes: fresh.bytes, episode: fresh.episode, purpose: fresh.purpose, recordedBy: fresh.recordedBy, canvas: fresh.canvas ?? null, by: "recovery" });
+          const lastPartAt = fresh.updatedAt ?? fresh.startedAt;
+          const supersedes = fresh.recoveredTake;
+          noteRecovery(fresh.episode, stored.take, { rec, bytes: fresh.bytes, lastPartAt, recoveredAt: new Date().toISOString(), ...(supersedes ? { supersedes } : {}) });
+          if (supersedes) noteRecovery(fresh.episode, supersedes, { supersededBy: stored.take });
+          await closePart(rec, { state: "recovered", take: stored.take, ...(supersedes ? { supersedes } : {}) });
+          log(`recording ${rec}: recovered ${fresh.bytes} bytes as take ${stored.take} in ${fresh.episode}; no part reached gaia after ${lastPartAt}${supersedes ? `; it holds more than take ${supersedes}` : ""}`);
           return stored;
         } catch (error) {
           const why = error instanceof Error ? error.message : String(error);
@@ -1231,9 +1390,10 @@ export function createApp({
     }
     return recovered;
   }
+  const sweep = () => recoverParts().catch(() => {}).then(() => retryTranscripts().catch(() => {}));
   if (recoverEveryMs > 0) {
-    setTimeout(() => recoverParts().catch(() => {}), 5_000).unref?.();
-    setInterval(() => recoverParts().catch(() => {}), recoverEveryMs).unref?.();
+    setTimeout(sweep, 5_000).unref?.();
+    setInterval(sweep, recoverEveryMs).unref?.();
   }
 
   async function storeTake(req, url) {
@@ -1254,10 +1414,20 @@ export function createApp({
       const answer = await serial(async () => {
         // Sent again after gaia already stored its parts: answer with that take, never a second one.
         const earlier = rec ? readPartMeta(rec) : null;
-        if (earlier && earlier.state !== "open" && earlier.take) return doneAnswer(earlier);
+        // Unless gaia recovered only the start: the phone sends more than gaia held, and that is the
+        // end the recovered take is missing. It is stored too, and the partial take names it.
+        const longer = earlier?.state === "recovered" && upload.bytes > (earlier.bytes ?? 0);
+        if (earlier && earlier.state !== "open" && earlier.take && !longer) return doneAnswer(earlier);
         const canvas = given ?? earlier?.canvas ?? null;
         const answer = await storeFile({ path: upload.path, bytes: upload.bytes, episode, purpose, recordedBy, canvas });
-        if (rec) await closePart(rec, { state: "stored", take: answer.take });
+        const partial = longer ? earlier.take : earlier?.recoveredTake;
+        if (partial) {
+          noteRecovery(earlier.episode || episode, partial, { supersededBy: answer.take });
+          noteRecovery(episode, answer.take, { rec, bytes: upload.bytes, supersedes: partial });
+          answer.supersedes = partial;
+          log(`recording ${rec}: the whole recording, ${upload.bytes} bytes, is take ${answer.take}; take ${partial} held the first ${earlier.bytes || "?"} bytes gaia received`);
+        }
+        if (rec) await closePart(rec, { state: "stored", take: answer.take, ...(partial ? { supersedes: partial } : {}) });
         return answer;
       });
       // "Start my companion seat when I finish my recording": once the transcript is ready. A take
@@ -1326,8 +1496,28 @@ export function createApp({
         sendJson(res, out.conflict ? 409 : 200, out);
         return;
       }
+      // GET /api/takes/part?rec= — what gaia holds of a recording, for a page that kept it on the
+      // phone after it closed or reloaded: open (parts still arriving), stored, recovered, or none.
+      if (req.method === "GET" && url.pathname === "/api/takes/part") {
+        const rec = recordingId(url);
+        if (!rec) throw new Refusal(400, "name the recording (rec)");
+        const meta = readPartMeta(rec);
+        sendJson(res, 200, {
+          success: true, rec, state: meta?.state ?? "none", bytes: meta?.bytes ?? 0, take: meta?.take ?? null,
+          updatedAt: meta?.updatedAt ?? null, ...(meta?.recoveredTake ? { recovered: meta.recoveredTake } : {}),
+        });
+        return;
+      }
       if (req.method === "POST" && url.pathname === "/api/takes/diagnostic") {
         sendJson(res, 200, await recordDiagnostic(req));
+        return;
+      }
+      // POST /api/takes/<take>/transcribe {episode} — the page's Retry transcription.
+      const transcribeRoute = url.pathname.match(/^\/api\/takes\/(\d{12})\/transcribe$/);
+      if (transcribeRoute && req.method === "POST") {
+        const body = await readJson(req);
+        const out = await retryTranscript({ episode: typeof body.episode === "string" && body.episode ? body.episode : defaultEpisode, take: transcribeRoute[1], by: "person" });
+        sendJson(res, out.success ? 200 : 502, out);
         return;
       }
       if (req.method === "POST" && url.pathname === "/api/takes") {
@@ -1399,6 +1589,7 @@ export function createApp({
     }
   };
   handle.recoverParts = recoverParts;
+  handle.retryTranscripts = retryTranscripts;
   handle.answeredWake = answeredWake;
   return handle;
 }
