@@ -12,6 +12,8 @@ Guillaume, take 261210221322: Codex used with "Jev and this intelligence when yo
 
 If none answers, the mission goes to a Claude seat chosen by `choose-worker.mjs`, and the Codex finding goes in Episode 594's working directory for Guillaume. Owner: Mia.
 
+**D20 answered, 2026-12-11 04:51Z (Mia).** Codex answers on gaia: `codex exec` at gpt-6.2-sol and xhigh replied "ok" in 18 s. The cause was not the model or the effort. The plugin `context7@claude-plugins-official`, enabled in `~/.codex/config.toml`, declares the HTTP server `https://mcp.context7.com/mcp`, which now answers 401 and asks for a login. Codex waited on that login at every session start, so no turn began, in the TUI or in exec. Found by elimination: a `CODEX_HOME` holding only the login and the real config answered; adding `~/.codex/plugins` back hung; of its plugins, only `context7` hung alone. The plugin is now `enabled = false` in `~/.codex/config.toml` with a comment saying why, and the earlier file is kept beside it as `config.toml.before-context7-off-<stamp>`. Disabling it with `-c` on the command line did not stop the wait. Only the file did.
+
 ## How the brief is built
 
 **D21. Six steps, from patterns the factory already runs.** Episode 564 (miadi-chronicle://564) gave the read gate, and Episode 589 (miadi-chronicle://589) the scout form.
