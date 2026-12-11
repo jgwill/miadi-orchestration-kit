@@ -1,0 +1,197 @@
+{
+  "settings": {
+    "namespace": "miadi.kit",
+    "name": "ASeatIsBornAndFacilitated",
+    "description": "The Creative Advancement Scenario of SPEC.md, as it ran on 2026-12-09/10 with the proposed records added: a film seat is born, announced, facilitated in its side chat, shown on Tilia, verified, watched together."
+  },
+  "participants": [
+    {
+      "name": "Jerry",
+      "actor": "Jerry"
+    },
+    {
+      "name": "Sugi",
+      "actor": "Sugi",
+      "holds": [
+        "SideChat",
+        "SeatInCeremony"
+      ]
+    },
+    {
+      "name": "Asgo",
+      "actor": "Asgo",
+      "holds": [
+        "RegistryLine"
+      ]
+    },
+    {
+      "name": "Seat",
+      "actor": "Seat",
+      "description": "A4-studio-film-room-261209 (Nyro)"
+    },
+    {
+      "name": "Events",
+      "service": "~/.miadi/seat-events.jsonl",
+      "holds": [
+        "SeatEvent"
+      ]
+    },
+    {
+      "name": "Tilia",
+      "actor": "Tilia",
+      "holds": [
+        "SessionCard"
+      ]
+    },
+    {
+      "name": "William",
+      "actor": "William"
+    }
+  ],
+  "messages": [
+    {
+      "from": "Jerry",
+      "to": "Sugi",
+      "label": "asks by voice for a film seat",
+      "carries": "Conversation"
+    },
+    {
+      "from": "Sugi",
+      "to": "Asgo",
+      "label": "asgo A4 studio-film-room-261209 \"<brief>\" (over SSH on eury)"
+    },
+    {
+      "from": "Asgo",
+      "to": "Seat",
+      "label": "mct new --remote: tmux, claude --agent nyro, first message (the seat machine starts in Born)"
+    },
+    {
+      "from": "Asgo",
+      "to": "Events",
+      "label": "seat.born, registry line appended",
+      "carries": "RegistryLine"
+    },
+    {
+      "from": "Asgo",
+      "to": "Sugi",
+      "label": "[asgo] A4-studio-film-room-261209: the payload by email",
+      "object": "seat",
+      "event": "Announced",
+      "state": "Announced",
+      "carries": "RegistryLine"
+    },
+    {
+      "from": "Sugi",
+      "to": "Events",
+      "label": "side_chat.opened: « ♠️ A4-studio-film-room-261209 », cast as Nyro",
+      "object": "seat",
+      "event": "SideChatOpened",
+      "state": "Facilitated",
+      "carries": "SideChat"
+    },
+    {
+      "from": "Events",
+      "to": "Tilia",
+      "label": "a session card is born: ♠️ A4 Nyro, born",
+      "carries": "SessionCard"
+    },
+    {
+      "from": "Jerry",
+      "to": "Sugi",
+      "label": "voices the change on the film (Facilitate, or in the side chat): the change starts in Requested",
+      "carries": "MediaChange"
+    },
+    {
+      "from": "Sugi",
+      "to": "Seat",
+      "label": "the brief, typed into the tmux seat",
+      "object": "change",
+      "event": "Relayed",
+      "state": "Briefed"
+    },
+    {
+      "from": "Seat",
+      "to": "Events",
+      "label": "agent.state_changed working (UserPromptSubmit hook)",
+      "object": "seat",
+      "event": "TurnStarted",
+      "state": "Working",
+      "carries": "SeatEvent"
+    },
+    {
+      "from": "Seat",
+      "to": "Events",
+      "label": "starts on the change",
+      "object": "change",
+      "event": "Started",
+      "state": "Building"
+    },
+    {
+      "from": "Seat",
+      "to": "Events",
+      "label": "seat.handoff: exact files delivered",
+      "object": "change",
+      "event": "Delivered",
+      "state": "Handoff",
+      "carries": "SeatEvent"
+    },
+    {
+      "from": "Seat",
+      "to": "Events",
+      "label": "render ready, the check starts",
+      "object": "change",
+      "event": "RenderReady",
+      "state": "Verifying"
+    },
+    {
+      "from": "Seat",
+      "to": "Events",
+      "label": "seat.verification passed: r6 verified 26/26",
+      "object": "change",
+      "event": "ChecksPassed",
+      "state": "Opened",
+      "carries": "SeatEvent"
+    },
+    {
+      "from": "Seat",
+      "to": "Sugi",
+      "label": "email-notify done, with links",
+      "carries": "Notice"
+    },
+    {
+      "from": "Seat",
+      "to": "Events",
+      "label": "agent.state_changed done (Stop hook)",
+      "object": "seat",
+      "event": "TurnFinished",
+      "state": "Done"
+    },
+    {
+      "from": "Events",
+      "to": "Tilia",
+      "label": "label and card: r6 opened, press Play"
+    },
+    {
+      "from": "Jerry",
+      "to": "Tilia",
+      "label": "presses Play",
+      "object": "change",
+      "event": "PressedPlay",
+      "state": "Watched"
+    },
+    {
+      "from": "Sugi",
+      "to": "William",
+      "label": "the Space and the published film, played together"
+    },
+    {
+      "from": "Jerry",
+      "to": "Sugi",
+      "label": "satisfied",
+      "object": "change",
+      "event": "Satisfied",
+      "state": "Completed"
+    }
+  ],
+  "fragments": []
+}
