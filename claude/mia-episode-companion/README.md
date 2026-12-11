@@ -227,6 +227,13 @@ failed, the reason was dropped, and nothing tried again.
   by itself after 5, 15, 30, 60 and 120 s, and at once when the phone is back online or the page
   is back in front. A page that cannot reach gaia when it opens tries again every 10 s.
 
+A take that held only the start of a recording is not repeated (0.6.32, Q1 of Episode 587's
+phone-retry lane, answered by Mia). When the whole take is validated, in the same wake or earlier,
+the wake lists the start in one line (`take X: the start of take Y, not repeated.`), the start is
+heard with that wake, and its textual records join the whole take's commit, or get one commit line
+of their own when the whole was heard before. Alone, a start wakes nobody, and `mia-listen status`
+says it rides with the next wake. A start whose whole has not arrived wakes Mia as any take does.
+
 Under each reply (0.4.0, same day): a 👍 and a 👎 the person can press, kept with the reply,
 and cards for what the reply names, passed with `mia-listen.mjs reply --related
 "<label>=<target>"` (a file of the episode opens in the chronicle room).

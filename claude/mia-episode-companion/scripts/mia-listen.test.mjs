@@ -1159,3 +1159,96 @@ test("reply --mark keeps the mark, with the walk that answered it, in the compan
   assert.equal(walk.steps[0].doc, "diagrams/walk.smdf.json");
   assert.deepEqual(walk.mark, { id: "m-1", doc: "diagrams/walk.smdf.json" });
 });
+
+
+// Q1 (Episode 587, answered by Mia in lanes/phone-retry/PROGRESS.md, 2026-12-11): a take that held only the
+// start of a recording whose whole take is validated is listed in one line, heard with the wake, and never
+// repeated. Its records are committed once. Alone, it wakes nobody and rides with the next wake.
+const recovery = (root, take, fields) => writeFileSync(join(root, "captures", take, "recovery.json"), JSON.stringify(fields));
+const START = "261210215324";
+const WHOLE = "261210230500";
+
+test("a start whose whole take arrives in the same wake is one line, heard with it, and committed with it", () => {
+  const fx = fixture();
+  run(fx, ["status"]);
+  writeTake(fx.episodeRoot, START, "Only the beginning.\n");
+  recovery(fx.episodeRoot, START, { rec: "mxidsuon-ypbqsbfb", lastPartAt: "2026-12-11T02:50:19.900Z", supersededBy: WHOLE });
+  writeTake(fx.episodeRoot, WHOLE, "Only the beginning, and then the end.\n");
+  recovery(fx.episodeRoot, WHOLE, { rec: "mxidsuon-ypbqsbfb", supersedes: START });
+  const woke = run(fx, ["await", "--no-fetch", "--timeout", "30", "--interval", "5"]);
+  assert.equal(woke.code, 0);
+  assert.match(woke.stdout, new RegExp(`^take ${START}: the start of take ${WHOLE}, not repeated\\.$`, "m"));
+  assert.match(woke.stdout, new RegExp(`^take ${WHOLE} · transcribed`, "m"));
+  assert.doesNotMatch(woke.stdout, new RegExp(`^take ${START} · `, "m"), "the start has no block of its own");
+  assert.doesNotMatch(woke.stdout, /^Only the beginning\.$/m, "its text is not printed");
+  assert.match(woke.stdout, /^NEW TAKE FROM ADA/m, "one take to answer");
+  assert.match(woke.stdout, new RegExp(`add -- .*captures/${START}/capture\\.json.* commit -q -m "Store ${WHOLE} and ${START} in Episode 900"`), "one commit stores both");
+  assert.equal(woke.stdout.match(/commit -q -m "Store /g).length, 1, "one commit line");
+  assert.doesNotMatch(woke.stdout, new RegExp(`--take ${START}`), "jev-check reads the whole take only");
+  const state = JSON.parse(readFileSync(join(fx.state, `${FOLDER}.json`), "utf8"));
+  assert.equal(state.delivered.length, 2, "the start is heard with the wake");
+  assert.equal(run(fx, ["await", "--no-fetch", "--timeout", "1", "--interval", "5"]).code, 4);
+});
+
+test("a start whose whole take was heard before wakes nobody alone, and rides with the next wake", () => {
+  const fx = fixture();
+  run(fx, ["status"]);
+  writeTake(fx.episodeRoot, WHOLE, "Only the beginning, and then the end.\n");
+  recovery(fx.episodeRoot, WHOLE, { rec: "mxidsuon-ypbqsbfb", supersedes: START });
+  assert.equal(run(fx, ["await", "--no-fetch", "--timeout", "30", "--interval", "5"]).code, 0);
+
+  // gaia's own retry transcribes the start after its whole was answered.
+  writeTake(fx.episodeRoot, START, "Only the beginning.\n");
+  recovery(fx.episodeRoot, START, { rec: "mxidsuon-ypbqsbfb", lastPartAt: "2026-12-11T02:50:19.900Z", supersededBy: WHOLE });
+  assert.equal(run(fx, ["await", "--no-fetch", "--timeout", "7", "--interval", "5"]).code, 4, "alone, it wakes nobody");
+  assert.match(run(fx, ["status", "--no-fetch"]).stdout, new RegExp(`unheard: ${START} \\(worktree; the start of take ${WHOLE}, rides with the next wake\\)`));
+
+  writeTake(fx.episodeRoot, "261210231000", "Something new.\n");
+  const woke = run(fx, ["await", "--no-fetch", "--timeout", "30", "--interval", "5"]);
+  assert.equal(woke.code, 0);
+  assert.match(woke.stdout, /^Something new\.$/m);
+  assert.match(woke.stdout, new RegExp(`^take ${START}: the start of take ${WHOLE}, not repeated\\.$`, "m"));
+  assert.doesNotMatch(woke.stdout, /^Only the beginning\.$/m);
+  assert.match(woke.stdout, new RegExp(`commit -q -m "Store ${START} in Episode 900"`), "its records are committed once, here");
+  assert.match(run(fx, ["status", "--no-fetch"]).stdout, /unheard: none/);
+});
+
+test("a start whose whole take has not arrived wakes Mia as any take, with its recovery lines", () => {
+  const fx = fixture();
+  run(fx, ["status"]);
+  writeTake(fx.episodeRoot, START, "Only the beginning.\n");
+  recovery(fx.episodeRoot, START, { rec: "mxidsuon-ypbqsbfb", lastPartAt: "2026-12-11T02:50:19.900Z", supersededBy: WHOLE });
+  const woke = run(fx, ["await", "--no-fetch", "--timeout", "30", "--interval", "5"]);
+  assert.equal(woke.code, 0);
+  assert.match(woke.stdout, new RegExp(`^take ${START} · transcribed`, "m"));
+  assert.match(woke.stdout, /^Only the beginning\.$/m);
+  assert.match(woke.stdout, /recovered: gaia stored this take from the parts it had received/);
+  assert.doesNotMatch(woke.stdout, /not repeated/);
+});
+
+test("the capture service's wake folds a start the same way, and a start alone composes no wake", () => {
+  const fx = fixture();
+  run(fx, ["status"]);
+  writeTake(fx.episodeRoot, START, "Only the beginning.\n");
+  recovery(fx.episodeRoot, START, { supersededBy: WHOLE });
+  writeTake(fx.episodeRoot, WHOLE, "Only the beginning, and then the end.\n");
+  recovery(fx.episodeRoot, WHOLE, { supersedes: START });
+  const composed = run(fx, ["wake", "--no-fetch"]);
+  assert.equal(composed.code, 0);
+  const wake = JSON.parse(composed.stdout);
+  assert.deepEqual(wake.takes, [WHOLE]);
+  const text = readFileSync(wake.file, "utf8");
+  assert.match(text, new RegExp(`^take ${START}: the start of take ${WHOLE}, not repeated\\.$`, "m"));
+  assert.doesNotMatch(text, /^Only the beginning\.$/m);
+  const written = JSON.parse(readFileSync(join(fx.state, `${FOLDER}.wake.json`), "utf8"));
+  assert.equal(written.keys.length, 2, "the start is heard when the wake is typed");
+
+  const alone = fixture();
+  writeTake(alone.episodeRoot, WHOLE, "Only the beginning, and then the end.\n");
+  run(alone, ["status"]);
+  writeTake(alone.episodeRoot, START, "Only the beginning.\n");
+  recovery(alone.episodeRoot, START, { supersededBy: WHOLE });
+  const none = run(alone, ["wake", "--no-fetch"]);
+  assert.equal(none.code, 4);
+  assert.match(none.stdout, new RegExp(`only the start of a take already validated \\(${START}\\): it rides with the next wake`));
+});
