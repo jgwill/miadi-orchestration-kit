@@ -88,12 +88,12 @@ Claude Code plugins declare a remote server as `{"type": "http", "url": …}` in
 
 ## The wheel's infrastructure layer
 
-### F9. The inventory stopped in October on gaia and in August on eury
+### F9. The inventory was last written in October on gaia and in August on eury
 
 Details and commands in `inventory-261210.md`.
 
 - gaia: 58 units run as `mia`. 14 are registered, 44 are not, and 7 registered names no longer run under that name. Only the tenant `mia` is recorded, out of eight accounts.
-- eury: 9 units run as `mia` and none is registered. The 13 registered services, written on 2026-08-16, all stopped. Only the tenant `mia` is recorded, out of seven accounts.
+- eury: 9 user units run as `mia` and none is registered. The 13 registered services were written on 2026-08-16. 11 of them are the `tailnet-peer@` forwarders, system units that run. This reading covered user units only and first said all 13 had stopped (corrected 2026-12-11 by the A2 pass, jgwill/miadi-orchestration-kit#237). Only the tenant `mia` is recorded, out of seven accounts.
 - ilex has two host nodes and two tenant nodes for one machine and one account.
 - Both hosts' recorded OS and kernel versions are older than what runs.
 
