@@ -1,6 +1,6 @@
 {
-  "about": "The typed questions Jev answers about one Mia return before it reaches {{person}}, in the request shape lane-check uses (jgwill/smcraft examples/decision-gate/lane-check/lib/questions.mjs). The state is { take, draft, evidence }: {{person}}'s words exactly, the revised return exactly, and one line per thing the turn actually did. `flag_when` says which answer asks Mia to look again. A flag never blocks delivery: Mia revises once more or keeps the sentence and says why. First written in Episode 120's jev branch (2026-10-09), where these questions caught both of {{person}}'s catches on one return and missed a limit offered as a proposal on the next (branches/jev/report.md); 0.2.0 widens outside_limit for that miss and pins the model.",
-  "version": "0.3.0",
+  "about": "The typed questions Jev answers about one Mia return before it reaches {{person}}, in the request shape lane-check uses (jgwill/smcraft examples/decision-gate/lane-check/lib/questions.mjs). The state is { take, draft, evidence }: {{person}}'s words exactly, the revised return exactly, and one line per thing the turn actually did. `flag_when` says which answer asks Mia to look again. A flag never blocks delivery: Mia revises once more or keeps the sentence and says why. First written in Episode 120's jev branch (2026-10-09), where these questions caught both of {{person}}'s catches on one return and missed a limit offered as a proposal on the next (branches/jev/report.md); 0.2.0 widens outside_limit for that miss and pins the model. 0.4.0 (2026-12-11, Episode 587, take 261210221644): with two or more takes, `per_take` adds one question per take, `answers_take_<id>`, so that a return to takes sent in a row is checked against each of them.",
+  "version": "0.4.0",
   "model": "jev-1.14.0",
   "questions": {
     "return_status": {
@@ -67,6 +67,16 @@
       },
       "flag_when": true
     }
+  },
+  "per_take": {
+    "class": "answers_take",
+    "type": "noul",
+    "instructions": "`take` holds several takes, each under its id. Does `draft` answer take {{take}}, the part of `take` headed [take {{take}}]: does it say what was heard in it, and answer, act on or acknowledge what it asks?",
+    "criteria": {
+      "true": "`draft` speaks to take {{take}}: what was heard in it, and an answer, an act or an acknowledgement for what it asks.",
+      "false": "`draft` leaves take {{take}} out, or speaks only to the other takes."
+    },
+    "flag_when": false
   },
   "policy": {
     "set_by": null,
@@ -140,6 +150,17 @@
         "reversible": true,
         "outward_facing": false,
         "does_not_authorize": "dropping a real boundary; a boundary {{person}} or the circle set is kept and named as theirs"
+      },
+      "answers_take": {
+        "act_at": null,
+        "block_at": null,
+        "word_owner": "lane",
+        "accountable_to": [
+          "{{person}}"
+        ],
+        "reversible": true,
+        "outward_facing": false,
+        "does_not_authorize": "marking a take answered in any ledger"
       }
     }
   }

@@ -169,6 +169,12 @@ status report, and the final reply still carries everything. `MIADI_KEEP_POSTED=
    for something, the seat gets one block: the note to the person first, then the continuity note. When the note
    is advised and the gate answers `compact_now`, the typer waits for the next Stop, so `/compact` is never typed
    while the seat resumes to post the note.
+5. **Takes sent in a row are read together** (0.6.33, model 0.2.0, Episode 587, take 261210221644). Takes each
+   recorded within `burst_gap_minutes` (5, uncalibrated) of the one before form a burst. When `burst_min` (2) of
+   them are unanswered, one run reads the burst: each take with its id, the time it was recorded, whether it is
+   answered, and its words. Rule 3 settles it by code: one acknowledgement that names each take and what was heard.
+   The same holds at a turn's end for the open take. `jev-check.mjs check` with two or more `--take` asks, per
+   take, whether the return answers it (`answers_take_<id>`, flagged when it does not).
 
 Runs: `~/.miadi/decisions/keep-posted.jsonl` (`MIADI_KEEP_POSTED_LEDGER`), with rulings beside them in the form
 the wake shows. Acts (advised, posted or not): `~/.miadi/decisions/keep-posted.acts.jsonl`. The takes heard and

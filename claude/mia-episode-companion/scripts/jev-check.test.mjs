@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildState, isFlagged, loadQuestions, parseArgs } from "./jev-check.mjs";
+import { buildState, isFlagged, loadQuestions, parseArgs, perTakeQuestions } from "./jev-check.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./jev-check.mjs", import.meta.url));
 const QUESTIONS = JSON.parse(readFileSync(new URL("./jev/questions.json", import.meta.url), "utf8"));
@@ -32,6 +32,8 @@ test("the questions are data with a pinned model, and every one says when it fla
     assert.ok(QUESTIONS.policy.classes[q.class], `${id} has a policy class`);
     assert.equal(QUESTIONS.policy.classes[q.class].act_at, null, `${id} threshold stays unset until rulings`);
   }
+  assert.equal(QUESTIONS.per_take.flag_when, false, "a take the return leaves out is flagged");
+  assert.equal(QUESTIONS.policy.classes[QUESTIONS.per_take.class].act_at, null);
 });
 
 test("flags follow flag_when, and an unanswered question is neither flagged nor clear", () => {
@@ -79,4 +81,34 @@ test("questions.json names no one: {{person}} becomes MIADI_MIA_COMPANION_PERSON
   assert.match(named, /send to Ada as an answer/);
   assert.doesNotMatch(named, /\{\{person\}\}/);
   assert.match(JSON.stringify(loadQuestions(file, {})), /send to the person as an answer/);
+});
+
+
+// Episode 587, take 261210221644: takes sent in a row are answered by one return, checked against each take.
+test("two or more takes: one question per take, asking whether the return answers it; one take: none", () => {
+  const set = loadQuestions(fileURLToPath(new URL("./jev/questions.json", import.meta.url)), { MIADI_MIA_COMPANION_PERSON_NAME: "Ada" });
+  const per = perTakeQuestions(set, [{ id: "261210221322" }, { id: "261210221644" }]);
+  assert.deepEqual(Object.keys(per), ["answers_take_261210221322", "answers_take_261210221644"]);
+  const q = per.answers_take_261210221644;
+  assert.equal(q.type, "noul");
+  assert.equal(q.take, "261210221644");
+  assert.match(q.instructions, /Does `draft` answer take 261210221644, the part of `take` headed \[take 261210221644\]/);
+  assert.match(q.criteria.false, /leaves take 261210221644 out/);
+  assert.doesNotMatch(JSON.stringify(per), /\{\{take\}\}/);
+  assert.equal(isFlagged(q, false), true);
+  assert.deepEqual(perTakeQuestions(set, [{ id: "261210221644" }]), {});
+});
+
+test("a dry check of several takes asks each take's question, once per take even when it is named twice", { skip: deciderMissing && "lane-check's decider is not on this host" }, () => {
+  const root = episodeWithTake("261210221322", "For tomorrow, make the phone page robust.");
+  mkdirSync(join(root, "captures", "261210221644"), { recursive: true });
+  writeFileSync(join(root, "captures", "261210221644", "transcription_261210221644_EN.txt"), "Tell me you received my messages and what you heard.");
+  const out = join(root, "record.json");
+  const result = run(["check", "--episode", root, "--take", "261210221322", "--take", "261210221644", "--take", "261210221644", "--draft", "-", "--dry", "--out", out], "Heard both takes.");
+  assert.equal(result.status, 0, result.stderr);
+  const record = JSON.parse(readFileSync(out, "utf8"));
+  assert.deepEqual(record.takes, ["261210221322", "261210221644"]);
+  assert.deepEqual(record.answers.map((a) => a.id), [...Object.keys(QUESTIONS.questions), "answers_take_261210221322", "answers_take_261210221644"]);
+  assert.deepEqual(record.answers.filter((a) => a.take).map((a) => [a.take, a.class]), [["261210221322", "answers_take"], ["261210221644", "answers_take"]]);
+  assert.match(result.stdout, /answers_take_261210221644/);
 });

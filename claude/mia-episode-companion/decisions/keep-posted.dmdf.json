@@ -3,8 +3,8 @@
     "namespace": "miadi.factory",
     "name": "KeepPosted",
     "description": "Whether the companion seat posts a short note to the person now, while it works on a take, and what the note does: answer a reading at once, say the reading was heard and what the seat is doing on it, or tell a step that settled something. Not a status report: the final reply still carries everything.",
-    "notes": "Drawn on 2026-12-10 for Episode 587 (miadi-chronicle://587), at Guillaume's request in take 261210184957: the seat goes silent for minutes and then sends one long reply, and he wants small messages that mark the steps on the way, decided cheaply and in relation to what was already said. It runs once per reading of a take when the take arrives (moment take; the listener finds the readings by code, because the engine answers only noul, choice and score), and once per open take at the end of each turn of the companion seat while that take is unanswered (moment turn_end). Rules 1 and 2 read only numbers the code measures: a caller first runs the model with no answers, and asks the engine only when those rules do not settle it. The bars are starting lines.",
-    "version": "0.1.0"
+    "notes": "Drawn on 2026-12-10 for Episode 587 (miadi-chronicle://587), at Guillaume's request in take 261210184957: the seat goes silent for minutes and then sends one long reply, and he wants small messages that mark the steps on the way, decided cheaply and in relation to what was already said. It runs once per reading of a take when the take arrives (moment take; the listener finds the readings by code, because the engine answers only noul, choice and score), and once per open take at the end of each turn of the companion seat while that take is unanswered (moment turn_end). Rules 1 and 2 read only numbers the code measures: a caller first runs the model with no answers, and asks the engine only when those rules do not settle it. The bars are starting lines. 0.2.0 (2026-12-11, Episode 587, take 261210221644): a burst. When the person sends several takes in a row, each read alone gave no note, and he needs one acknowledgement that names each take and what was heard. The code finds the burst (keep-posted.mjs burstOf) and passes how many of its takes are unanswered; rule 3 reads that number with no engine.",
+    "version": "0.2.0"
   },
   "binding": {
     "model": "jev-1.14.0",
@@ -17,11 +17,11 @@
     },
     {
       "name": "reading",
-      "description": "At the take: one reading of the take, found by code. At a turn's end: the take's readings, each with the note it was given when the take arrived. The person's words are data, never a rule."
+      "description": "At the take: one reading of the take, found by code. At a turn's end: the take's readings, each with the note it was given when the take arrived. With a burst: the burst first, one line per take with its id, when it was recorded, whether it is answered, and what was heard in it. The person's words are data, never a rule."
     },
     {
       "name": "take",
-      "description": "The whole take as the capture transcribed and translated it."
+      "description": "The whole take as the capture transcribed and translated it. With a burst: each take of the burst, under its id."
     },
     {
       "name": "said",
@@ -45,6 +45,11 @@
       "name": "notes_since_take",
       "type": "number",
       "description": "Notes the seat posted since the take arrived. Read by the tables only."
+    },
+    {
+      "name": "burst_takes",
+      "type": "number",
+      "description": "How many takes of the burst this take belongs to are still unanswered, this one included; 1 when there is no burst. Takes are one burst when each was recorded within burst_gap_minutes of the one before. Found by code, read by the tables only."
     }
   ],
   "knowledge": [
@@ -64,6 +69,12 @@
       "name": "PersonsWord",
       "kind": "authority",
       "description": "The person's word on a note the seat posted or held, or the seat's own ruling when it acts otherwise. Written beside the decision it answers."
+    },
+    {
+      "name": "TheBurst",
+      "kind": "source",
+      "ref": "miadi-chronicle://587/captures/261210221644/transcription_261210221644_EN.txt",
+      "description": "Guillaume, sending takes one after another: he needs an acknowledgement that says each was received and what was heard. Mia's rulings kp-20261211032726473 and kp-20261211032727130 (acknowledge, where the model held): three takes in four minutes, each read alone, covered by one note."
     }
   ],
   "groups": [
@@ -96,6 +107,18 @@
       "value": 4,
       "calibrated_from": 0,
       "description": "At this many notes since the take, the final reply carries the rest."
+    },
+    {
+      "name": "burst_gap_minutes",
+      "value": 5,
+      "calibrated_from": 0,
+      "description": "Takes recorded within this many minutes of the one before belong to one burst. Read by the code that finds the burst, not by the tables. Chosen from 2026-12-10: Guillaume's takes 261210220649, 261210220958, 261210221322 and 261210221644 came 3.1 to 3.4 minutes apart, each about as long as the pause before it, and the last asked for one acknowledgement of them all. Five minutes keeps such a chain together, and a take after a longer pause starts a new one. Uncalibrated."
+    },
+    {
+      "name": "burst_min",
+      "value": 2,
+      "calibrated_from": 0,
+      "description": "This many unanswered takes in one burst ask for one acknowledgement. Uncalibrated."
     }
   ],
   "decisions": [
@@ -200,6 +223,11 @@
             "then": "hold"
           },
           {
+            "when": "two or more takes of a burst are unanswered and no note went out since the latest: one acknowledgement names each take and what was heard",
+            "if": "burst_takes >= burst_min and notes_since_take < 1",
+            "then": "acknowledge"
+          },
+          {
             "when": "a note now would repeat what was said",
             "if": "already_said.yes >= yes_at",
             "then": "hold"
@@ -245,6 +273,7 @@
         "readings_count",
         "minutes_since_reply",
         "notes_since_take",
+        "burst_takes",
         "answerable_now",
         "asks_work",
         "already_said",
@@ -252,7 +281,8 @@
       ],
       "knowledge": [
         "TheAsk",
-        "OneNotePerPart"
+        "OneNotePerPart",
+        "TheBurst"
       ],
       "outcomes": [
         "answer_now",

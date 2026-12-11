@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { decide, exchangeFacts, keepPostedAtWake, loadRecord, onStop, openTake, readingsOf, codePass, MIN_READING_WORDS, NO_REPLY } from "./keep-posted.mjs";
+import { burstOf, decide, exchangeFacts, keepPostedAtWake, loadRecord, onStop, openTake, readingsOf, codePass, takeTime, MIN_READING_WORDS, NO_REPLY } from "./keep-posted.mjs";
 import { onTurnEnd } from "./turn-end.mjs";
 import { loadState, onStop as compactStop } from "./compact-gate.mjs";
 
@@ -74,7 +74,7 @@ test("the model: rules 1 and 2 settle by code, with no engine asked and one ledg
   assert.equal(lines.length, 2);
   assert.equal(lines[0].engine[0].sent, false);
   assert.equal(lines[0].engine[0].model, "code rules, no engine asked");
-  assert.deepEqual(lines[0].values, { moment: "turn_end", readings_count: 2, minutes_since_reply: 1.5, notes_since_take: 1 });
+  assert.deepEqual(lines[0].values, { moment: "turn_end", readings_count: 2, minutes_since_reply: 1.5, notes_since_take: 1, burst_takes: 1 });
   assert.equal(JSON.stringify(lines).includes("Can you write the model"), false, "the texts are kept as hashes, never in clear");
 });
 
@@ -84,13 +84,13 @@ test("the model: the engine's answers decide what the code does not", { skip: !h
   const take = { moment: "take", readings_count: 3, minutes_since_reply: 40, notes_since_take: 0 };
   const turn = { moment: "turn_end", readings_count: 3, minutes_since_reply: 8, notes_since_take: 1 };
   const a = (an, aw, as, ne) => ({ answers: { answerable_now: noul(an), asks_work: noul(aw), already_said: noul(as), news: noul(ne) } });
-  assert.deepEqual(await run(take, a(0.1, 0.9, 0.1, 0.1)).then((r) => [r.outcome, r.rule, r.by]), ["acknowledge", 7, "answers"]);
-  assert.deepEqual(await run({ ...take, readings_count: 1 }, a(0.9, 0.1, 0.1, 0.1)).then((r) => [r.outcome, r.rule]), ["hold", 4], "one reading answered at once: the reply is the answer");
-  assert.deepEqual(await run(take, a(0.9, 0.1, 0.1, 0.1)).then((r) => [r.outcome, r.rule]), ["answer_now", 5]);
-  assert.deepEqual(await run(turn, a(0.1, 0.9, 0.9, 0.9)).then((r) => [r.outcome, r.rule]), ["hold", 3], "a note would repeat what was said");
-  assert.deepEqual(await run(turn, a(0.1, 0.9, 0.1, 0.9)).then((r) => [r.outcome, r.rule]), ["progress", 6]);
-  assert.deepEqual(await run({ ...turn, notes_since_take: 0 }, a(0.1, 0.9, 0.1, 0.1)).then((r) => [r.outcome, r.rule]), ["acknowledge", 8], "silent since the take, and it asks for work");
-  assert.deepEqual(await run(turn, a(0.1, 0.9, 0.1, 0.1)).then((r) => [r.outcome, r.rule]), ["hold", 9]);
+  assert.deepEqual(await run(take, a(0.1, 0.9, 0.1, 0.1)).then((r) => [r.outcome, r.rule, r.by]), ["acknowledge", 8, "answers"]);
+  assert.deepEqual(await run({ ...take, readings_count: 1 }, a(0.9, 0.1, 0.1, 0.1)).then((r) => [r.outcome, r.rule]), ["hold", 5], "one reading answered at once: the reply is the answer");
+  assert.deepEqual(await run(take, a(0.9, 0.1, 0.1, 0.1)).then((r) => [r.outcome, r.rule]), ["answer_now", 6]);
+  assert.deepEqual(await run(turn, a(0.1, 0.9, 0.9, 0.9)).then((r) => [r.outcome, r.rule]), ["hold", 4], "a note would repeat what was said");
+  assert.deepEqual(await run(turn, a(0.1, 0.9, 0.1, 0.9)).then((r) => [r.outcome, r.rule]), ["progress", 7]);
+  assert.deepEqual(await run({ ...turn, notes_since_take: 0 }, a(0.1, 0.9, 0.1, 0.1)).then((r) => [r.outcome, r.rule]), ["acknowledge", 9], "silent since the take, and it asks for work");
+  assert.deepEqual(await run(turn, a(0.1, 0.9, 0.1, 0.1)).then((r) => [r.outcome, r.rule]), ["hold", 10]);
   const failed = await run(take, { groups: { reading: { error: "the engine is down" } } });
   assert.equal(failed.outcome, null);
   assert.ok(failed.why, "a run with no answer says why");
@@ -121,7 +121,7 @@ test("at the wake: whether to post now, each reading with its note, and the take
   const lines = out[take.takeId];
   const text = lines.join("\n");
   const readings = readingsOf(LONG_TAKE);
-  assert.match(lines[0], /^Keep-posted \(keep-posted 0\.1\.0\): post a note now\. 2 of \d readings justify one\./);
+  assert.match(lines[0], /^Keep-posted \(keep-posted 0\.2\.0\): post a note now\. 2 of \d readings justify one\./);
   assert.match(text, /1\. "I think something gets lost[^"]*" → acknowledge \(kp-0, rule 7\)\. Note: say you heard it/);
   assert.match(text, /3\. "[^"]*" → answer_now \(kp-2, rule 7\)\. Note: answer it in one or two sentences, now\./);
   assert.match(text, /reply --episode "[^"]*episode-900-fixture" <<'MIA'/);
@@ -149,7 +149,7 @@ test("at the wake: one line when it cannot run, nothing when it is off", async (
   const env = envFor({ PATH: "/nonexistent" });
   const { episode, exchange, take } = episodeWith(env);
   const out = await keepPostedAtWake({ episode, takes: [take], exchange, env });
-  assert.deepEqual(out[take.takeId], ["Keep-posted (keep-posted 0.1.0): not run (smcx is not on PATH).", ""]);
+  assert.deepEqual(out[take.takeId], ["Keep-posted (keep-posted 0.2.0): not run (smcx is not on PATH).", ""]);
   assert.deepEqual(codePass({ values: {}, texts: {}, subject: "x", env }), { outcome: null, why: "smcx is not on PATH" });
   assert.deepEqual(await keepPostedAtWake({ episode, takes: [take], exchange, env: { ...env, MIADI_KEEP_POSTED: "off" } }), {});
   assert.deepEqual(await keepPostedAtWake({ episode, takes: [], exchange, env }), {});
@@ -173,7 +173,7 @@ test("at a turn's end: with the take unanswered, an advisory that starts by sayi
   const calls = [];
   const deps = { env, seat: companion, decide: async (o) => { calls.push(o); return { outcome: "progress", id: "kp-77", rule: 6, by: "engine" }; } };
   const out = await onStop({ session_id: "sid-turn", last_assistant_message: "The model validates. Key: JEV_AI_API_KEY=abc123secret" }, deps);
-  assert.match(out.advisory, /^Not from Guillaume\. This is an advisory from the keep-posted decision model \(keep-posted 0\.1\.0, run kp-77, rule 6\)/);
+  assert.match(out.advisory, /^Not from Guillaume\. This is an advisory from the keep-posted decision model \(keep-posted 0\.2\.0, run kp-77, rule 6\)/);
   assert.match(out.advisory, new RegExp("take " + id + " is unanswered: 12(\\.\\d)? minutes since your last reply or note, 1 note since the take"));
   assert.match(out.advisory, /\(progress\): say in one or two sentences what your last step settled/);
   assert.ok(out.advisory.includes("reply --episode \"" + episode.root + "\" <<'MIA'"));
@@ -272,4 +272,101 @@ test("the hook end to end: node turn-end.mjs stop prints one block, and the ledg
   assert.equal(lines[0].subject, "turn end · take " + id + " · episode-900");
   assert.equal(lines[0].outcomes.keep_posted, "progress");
   assert.equal(lines[0].values.moment, "turn_end");
+});
+
+
+// ---------- a burst (0.2.0) ----------
+// Guillaume, 2026-12-10 (Episode 587, take 261210221644): he sent takes one after another while the listener was off,
+// each read alone justified no note, and he needed one acknowledgement naming each take and what was heard. Mia's
+// rulings kp-20261211032726473 and kp-20261211032727130 say so.
+
+const NIGHT = ["261210220649", "261210220958", "261210221322", "261210221644"];
+const words = {
+  "261210220649": "Mia, the transcription failed on the last one, can you retry it and keep the reason?",
+  "261210220958": "It's the phone that stopped: I left the page for about fifteen seconds and Stop and send could not connect.",
+  "261210221322": "For tomorrow, I want the phone page and the server to be robust to that, so nothing is lost.",
+  "261210221644": "Additionally I expect you will tell me you received my three or four messages and what you heard.",
+};
+function writeTranscript(root, id) {
+  mkdirSync(join(root, "captures", id), { recursive: true });
+  writeFileSync(join(root, "captures", id, "transcription_" + id + "_EN.txt"), words[id]);
+}
+
+test("a burst: takes each recorded within the gap of the one before, ending at the newest, and which are unanswered", () => {
+  assert.equal(takeTime("261210221644") - takeTime("261210221322"), (3 * 60 + 22) * 1000);
+  assert.deepEqual(burstOf(NIGHT, { gap: 5 }), { takes: NIGHT, unanswered: NIGHT }, "3.1 to 3.4 minutes apart: one burst");
+  assert.deepEqual(burstOf(NIGHT, { gap: 3 }).takes, ["261210221644"], "a gap below the pauses: no burst");
+  assert.deepEqual(burstOf([...NIGHT, "261210230000"], { gap: 5 }).takes, ["261210230000"], "a take after a longer pause starts anew");
+  assert.deepEqual(burstOf(NIGHT, { gap: 5, answered: new Set(["261210220649"]) }).unanswered, NIGHT.slice(1));
+  assert.deepEqual(burstOf(["x", "261210221644"]).takes, ["261210221644"], "an id that is not a time is left out");
+});
+
+test("the model: rule 3 settles a burst by code, one acknowledgement, no engine asked", { skip: !hasSmcx && "smcx is not on PATH" }, async () => {
+  const env = envFor();
+  const burst = await decide({ values: { moment: "take", readings_count: 3, minutes_since_reply: 40, notes_since_take: 0, burst_takes: 3 }, texts: said, subject: "test burst", by: "test", env });
+  assert.deepEqual({ outcome: burst.outcome, rule: burst.rule, by: burst.by }, { outcome: "acknowledge", rule: 3, by: "code" });
+  const quiet = await decide({ values: { moment: "turn_end", readings_count: 3, minutes_since_reply: 1, notes_since_take: 0, burst_takes: 3 }, texts: said, subject: "test burst quiet", by: "test", env });
+  assert.deepEqual([quiet.outcome, quiet.rule], ["hold", 1], "a reply or note under quiet_minutes ago still comes first");
+  const lines = readLines(env.MIADI_KEEP_POSTED_LEDGER);
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0].values.burst_takes, 3);
+  assert.equal(lines[0].definition.version, "0.2.0");
+  assert.equal(lines[0].engine[0].sent, false);
+});
+
+test("at the wake: three takes in a row while the listener was off are read together, and one acknowledgement names each", { skip: !hasSmcx && "smcx is not on PATH" }, async () => {
+  const env = envFor();
+  const { episode, exchange } = episodeWith(env, { id: NIGHT[1], text: words[NIGHT[1]], lines: [{ kind: "reply", at: new Date(Date.now() - 30 * 60_000).toISOString(), answers: "261210215324", text: "Earlier." }] });
+  for (const id of NIGHT.slice(1)) writeTranscript(episode.root, id);
+  const takes = NIGHT.slice(1).map((id) => takeOf(id, words[id]));
+  const out = await keepPostedAtWake({ episode, takes, exchange, sessionId: "sid-burst", by: "mia-listen test", env });
+  const text = out[NIGHT[3]].join("\n");
+  assert.match(out[NIGHT[3]][0], /^Keep-posted \(keep-posted 0\.2\.0\): post one acknowledgement now\. 3 takes came in a row, each within 5 minutes of the one before, and 3 are unanswered → acknowledge \(kp-[\d]+, rule 3, by code\)\. Name each take and what you heard in it\./);
+  for (const id of NIGHT.slice(1)) assert.match(text, new RegExp("take " + id + " \\(\\d\\d:\\d\\d:\\d\\d, not answered yet\\): \""));
+  assert.match(text, /e\.g\. "Heard your 3 takes: 22:09, <what you heard>; 22:13, <what you heard>; 22:16, <what you heard>\./);
+  assert.match(out[NIGHT[1]][0], /take 261210220958 is one of the 3 takes that came in a row, read together after take 261210221644\./);
+  const ledger = readLines(env.MIADI_KEEP_POSTED_LEDGER);
+  assert.equal(ledger.length, 1, "one run for the burst, not one per reading of each take");
+  assert.equal(ledger[0].subject, "burst of 3 takes 261210220958 261210221322 261210221644 · episode 900");
+  assert.deepEqual(ledger[0].values, { moment: "take", readings_count: 3, minutes_since_reply: ledger[0].values.minutes_since_reply, notes_since_take: 0, burst_takes: 3 });
+  assert.deepEqual(loadRecord(env, episode.folder).takes[NIGHT[2]].readings[0].burst, NIGHT.slice(1));
+});
+
+test("at the wake: a take after one heard before and unanswered makes a burst; an answered take is named as answered", async () => {
+  const env = envFor();
+  const { episode, exchange } = episodeWith(env, { id: NIGHT[0], text: words[NIGHT[0]] });
+  for (const id of NIGHT) writeTranscript(episode.root, id);
+  const seen = [];
+  const passes = {
+    code: (o) => { seen.push(o); return o.values.burst_takes >= 2 ? { settled: true, outcome: "acknowledge", id: "kp-b" + seen.length, rule: 3, by: "code" } : { settled: true, outcome: "hold", id: "kp-h" + seen.length, rule: 10, by: "code" }; },
+    engine: async () => { throw new Error("no engine run is expected"); },
+  };
+  // Two earlier wakes: the first take answered, the second heard and not answered yet.
+  await keepPostedAtWake({ episode, takes: [takeOf(NIGHT[0], words[NIGHT[0]])], exchange, sessionId: "sid-b", env, passes });
+  appendFileSync(exchange, JSON.stringify({ kind: "reply", at: new Date().toISOString(), answers: NIGHT[0], text: "Retried, and the reason is kept." }) + "\n");
+  const second = await keepPostedAtWake({ episode, takes: [takeOf(NIGHT[1], words[NIGHT[1]])], exchange, sessionId: "sid-b", env, passes });
+  assert.match(second[NIGHT[1]][0], /no note now|post a note now/, "one unanswered take is read alone");
+  const third = await keepPostedAtWake({ episode, takes: [takeOf(NIGHT[2], words[NIGHT[2]])], exchange, sessionId: "sid-b", env, passes });
+  const text = third[NIGHT[2]].join("\n");
+  assert.equal(seen.at(-1).values.burst_takes, 2);
+  assert.match(seen.at(-1).texts.reading, /^take 261210220649 \(recorded 22:06:49, answered\): Mia, the transcription failed[\s\S]*\ntake 261210220958 \(recorded 22:09:58, not answered yet\): It's the phone that stopped[\s\S]*\ntake 261210221322 \(recorded 22:13:22, not answered yet\): For tomorrow/);
+  assert.match(seen.at(-1).texts.take, /^\[take 261210220649\]\nMia, the transcription failed/);
+  assert.match(text, /3 takes came in a row[^\n]*and 2 are unanswered → acknowledge \(kp-b\d, rule 3, by code\)/);
+  assert.match(text, /take 261210220649 \(22:06:49, answered\)/);
+  assert.match(text, /take 261210220958 \(22:09:58, not answered yet\): "It's the phone that stopped/);
+});
+
+test("at a turn's end: the open take in a burst asks for one note naming each unanswered take", async () => {
+  const env = envFor();
+  const { episode, exchange } = episodeWith(env, { id: NIGHT[2], text: words[NIGHT[2]] });
+  for (const id of NIGHT) writeTranscript(episode.root, id);
+  const quiet = { code: () => ({ settled: true, outcome: "hold", id: "kp-h", rule: 10, by: "code" }), engine: async () => ({ outcome: "hold" }) };
+  for (const id of [NIGHT[2], NIGHT[3]]) await keepPostedAtWake({ episode, takes: [takeOf(id, words[id])], exchange, sessionId: "sid-bt", env, passes: quiet });
+  appendFileSync(exchange, JSON.stringify({ kind: "take", at: new Date(Date.now() - 6 * 60_000).toISOString(), item_id: NIGHT[3] }) + "\n");
+  const calls = [];
+  const out = await onStop({ session_id: "sid-bt", last_assistant_message: "Reading the three takes." }, { env, seat: companion, decide: async (o) => { calls.push(o); return { outcome: "acknowledge", id: "kp-88", rule: 3, by: "code" }; } });
+  assert.equal(calls[0].values.burst_takes, 2);
+  assert.match(calls[0].subject, /^turn end · take 261210221644 · burst of 2 · episode-900$/);
+  assert.match(calls[0].texts.reading, /^take 261210221322 \(recorded 22:13:22, not answered yet\): For tomorrow[\s\S]*\n\nThe open take, 261210221644:\n1\. Additionally/);
+  assert.match(out.advisory, /\(acknowledge\): say that you heard takes 261210221322 and 261210221644, which came in a row, and in a line each what you heard in it\./);
 });

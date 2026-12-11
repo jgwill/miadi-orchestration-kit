@@ -163,3 +163,33 @@ test("import writes this session's replies and the takes heard, ordered by time,
   assert.equal(second.present.length, 4);
   assert.equal(readFileSync(join(root, first.path), "utf8").trim().split("\n").length, 4);
 });
+
+
+// Episode 587, 2026-12-11: a reboot left the exchange ending in 295 null bytes with no newline, where note 8841bd0a's
+// line had been. The next note was appended onto that line, readExchange dropped both, and keep-posted counted no
+// note since take 261210221644 (advisory kp-20261211051927617). The next record now starts on a line of its own.
+test("a file whose tail is damaged (null bytes, no newline) costs only that line: the next record starts on its own line", () => {
+  const p = { participation_id: `${ROOT}/p3`, session_id: SESSION };
+  const file = join(root, exchangePath(p.participation_id));
+  mkdirSync(join(file, ".."), { recursive: true });
+  const kept = { kind: "take", id: `${ROOT}/take:261210221644`, at: "2026-12-11T03:16:44.000Z" };
+  writeFileSync(file, Buffer.concat([Buffer.from(JSON.stringify(kept) + "\n"), Buffer.alloc(295)]));
+  const note = { kind: "reply", id: `${ROOT}/reply:e744026b-0000-4000-8000-000000000001`, at: "2026-12-11T05:10:00.000Z", answers: null, text: "Heard your three takes." };
+  assert.deepEqual(keepRecords(root, p.participation_id, [note]).written, [note.id]);
+  assert.deepEqual(readExchange(file).map((r) => r.id), [kept.id, note.id], "the note is read; only the damaged line is lost");
+  const bytes = readFileSync(file);
+  assert.equal(bytes.subarray(-(JSON.stringify(note).length + 2), -(JSON.stringify(note).length + 1)).toString(), "\n", "the note starts on a new line after the null bytes");
+  assert.equal(bytes.at(-1), 0x0a);
+
+  // A last line that lost only its newline stays readable, and the next record goes under it.
+  const q = { participation_id: `${ROOT}/p4`, session_id: SESSION };
+  const other = join(root, exchangePath(q.participation_id));
+  writeFileSync(other, JSON.stringify(kept));
+  keepRecords(root, q.participation_id, [note]);
+  assert.deepEqual(readExchange(other).map((r) => r.id), [kept.id, note.id]);
+  assert.equal(readFileSync(other, "utf8"), JSON.stringify(kept) + "\n" + JSON.stringify(note) + "\n");
+
+  // A file that ends with its newline gets none added.
+  keepRecords(root, q.participation_id, [{ ...note, id: `${ROOT}/reply:third` }]);
+  assert.equal(readFileSync(other, "utf8").includes("\n\n"), false);
+});
