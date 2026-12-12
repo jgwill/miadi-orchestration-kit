@@ -67,7 +67,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/mentor-event.mjs" emit mentor.supplied --sub
 ## 4. Steer, only with a person's go and a clear guard
 
 1. Write the steer as a file in the watched folder under `.mia/`, with front matter `go_by`, `go_at` and `go_words` (the person's words, verbatim). It holds the task, what is not the session's this turn, and the marks that prove it done. Example: `.mia/witness-steer-261106.md` in the staged folder of the run.
-2. Run the guard as the mentee: `sudo -n -u <mentee> /etc/claude-code/skills/dispatch-discipline/pane-write-guard.sh <pane>`. Exit 1 (composing), 2 (busy) or 3 (no pane) means do not type. Wait for the next `mentee.turn_ended` and check again.
+2. Run the guard as the mentee: `sudo -n -u <mentee> /usr/lib/miadi-tide/pane-write-guard.sh <pane>`. Exit 1 (composing), 2 (busy) or 3 (no pane) means do not type. Wait for the next `mentee.turn_ended` and check again.
 3. On exit 0, type one line and press Enter: `sudo -n -u <mentee> tmux send-keys -t <pane> -l 'Steer from the mentor seat (<session>): read <file> and do what its "Your task" section says.'`, then `sudo -n -u <mentee> tmux send-keys -t <pane> Enter`. Read the pane back.
 
 The watcher will see that line as `mentee.said` with `origin: "steer"`. That is how a receiver tells the mentor's line from the mentee's.

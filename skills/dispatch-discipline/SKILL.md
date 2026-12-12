@@ -3,7 +3,7 @@ name: dispatch-discipline
 description: Load BEFORE writing any mission brief, spawning any agent, launching any lane, dispatching work to another Claude/herdr/tmux session, or handing a day to a successor. Survey what is already running, what a brief owes the lane, what it must never contain, how a dispatched lane is followed, and when the work belongs to a stronger model class than yours. Triggers on "dispatch", "spawn a lane", "launch an agent", "mission brief", "herdr agent start", "hand off", "second opinion", "boot a successor".
 ---
 
-> Copied on 2026-12-11 from `/etc/claude-code/skills/dispatch-discipline/` (jgwill/etc-claude-code at `a4165c5`, last changed there in `27a8779` on 2026-12-02) for jgwill/miadi-orchestration-kit#236. The server plugin `miadi-chronicle-episode-kit` links this copy. The copy in `/etc/claude-code` stays until jgwill/etc-claude-code#28 removes it, and until then the two are kept equal.
+> Copied on 2026-12-11 from `/etc/claude-code/skills/dispatch-discipline/` (jgwill/etc-claude-code at `a4165c5`, last changed there in `27a8779` on 2026-12-02) for jgwill/miadi-orchestration-kit#236. The server plugin `miadi-chronicle-episode-kit` links this copy. jgwill/etc-claude-code#28 removes the copy in `/etc/claude-code`, and from then on this copy is the only one.
 
 # Dispatch Discipline — coordinators look before they dispatch
 
@@ -91,9 +91,11 @@ the one occupant a `tmux list-panes` sweep will never show you.
 **Run the check; do not remember the rule.** William's word the same hour: *"you shall look if I am not writing already before."* Prose for this shape keeps failing because it is something a seat must recall at exactly the wrong moment.
 
 ```bash
-/etc/claude-code/skills/dispatch-discipline/pane-write-guard.sh <tmux-target>
+/usr/lib/miadi-tide/pane-write-guard.sh <tmux-target>
 #  0 clear · 1 COMPOSING (do not write, do not press Enter) · 2 BUSY · 3 no pane
 ```
+
+The `miadi-tide` package installs it at `/usr/lib/miadi-tide/`, built from jgwill/Miadi `packages/tide/scripts/pane-write-guard.sh`. The copy beside this skill and its `selftest.sh` are older: they do not read Codex's composer.
 
 Branch on the **exit code**, never on whether it printed something. Its first version answered `clear` on the very pane that earned it — it read the status furniture below the input box instead of the box itself — and that failure is preserved as `fixtures/composing.txt`. Run `./selftest.sh` after any change; a check that cannot distinguish is worse than none (§3), and this one proved that the hard way before it shipped.
 

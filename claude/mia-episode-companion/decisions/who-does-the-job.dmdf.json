@@ -28,7 +28,7 @@
     {
       "name": "DispatchDiscipline",
       "kind": "source",
-      "ref": "/etc/claude-code/skills/dispatch-discipline/SKILL.md",
+      "ref": "skills/dispatch-discipline/SKILL.md (jgwill/miadi-orchestration-kit)",
       "description": "Message the session that already holds the work. Never start its twin. A brief owes the task, the store, the scope, verified facts and the marks."
     },
     {

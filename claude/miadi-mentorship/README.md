@@ -113,7 +113,7 @@ The capture has no timestamp field. An event's `time` is when the watcher saw th
 - No lock. Two watchers on the same session emit each line twice.
 - `--with-text` excerpts do not pass through the capture sanitizer (`miadi-session-observability/hooks/secret_capture_sanitizer.sh`).
 - It does not watch `feedback.md`, deliver a steer, land a commit or write to the Miadi factory. The seat does those and emits their events itself (skill `mentorship`).
-- The pane guard it relies on, `/etc/claude-code/skills/dispatch-discipline/pane-write-guard.sh`, comes from jgwill/etc-claude-code and is not shipped here.
+- The pane guard it relies on, `/usr/lib/miadi-tide/pane-write-guard.sh`, comes from the `miadi-tide` package (jgwill/Miadi) and is not shipped here.
 - It has no receiver. Whoever sets `MIADI_MENTORSHIP_WEBHOOK_URL` provides one.
 
 ## Related

@@ -40,7 +40,7 @@
     {
       "name": "DispatchDiscipline",
       "kind": "source",
-      "ref": "/etc/claude-code/skills/dispatch-discipline/SKILL.md",
+      "ref": "skills/dispatch-discipline/SKILL.md (jgwill/miadi-orchestration-kit)",
       "description": "Message the session that already runs on the work. Never start its twin."
     },
     {
