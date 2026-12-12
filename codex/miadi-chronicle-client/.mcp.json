@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "miadi-factory": {
+      "url": "https://mcp.sanctuaireagentique.com/mcp",
+      "bearer_token_env_var": "MIADI_ACCOUNT_TOKEN"
+    }
+  }
+}

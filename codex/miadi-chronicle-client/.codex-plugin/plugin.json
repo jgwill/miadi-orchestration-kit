@@ -1,0 +1,14 @@
+{
+  "name": "miadi-chronicle-client",
+  "version": "0.1.0",
+  "description": "Read Chronicle and Missions and propose bounded work through the Miadi Factory MCP.",
+  "author": { "name": "jgwill" },
+  "repository": "https://github.com/jgwill/miadi-orchestration-kit",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Miadi Chronicle Client",
+    "shortDescription": "Use Chronicle and Missions through the factory",
+    "category": "Productivity"
+  }
+}

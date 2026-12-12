@@ -1,0 +1,14 @@
+{
+  "name": "miadi-chronicle-episode-kit",
+  "version": "0.1.0",
+  "description": "Use the Chronicle episode door and verify its receipts from a Codex factory terminal.",
+  "author": { "name": "jgwill" },
+  "repository": "https://github.com/jgwill/miadi-orchestration-kit",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Miadi Chronicle Episode Kit",
+    "shortDescription": "Work through the Chronicle episode door",
+    "category": "Productivity"
+  }
+}
