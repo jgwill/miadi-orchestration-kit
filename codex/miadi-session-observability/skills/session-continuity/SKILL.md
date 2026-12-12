@@ -1,7 +1,22 @@
 ---
 name: session-continuity
-description: Inspect a captured Codex session, trace prompts to files and publications, or prepare a continuation handoff from its durable archive.
+description: Inspect a captured Codex session, trace prompts to files and publications, prepare a continuation handoff, or read a parked tmux draft from Chronicle TUI or mctdraft by its miadi-tmux URI.
 ---
+
+## Parked tmux drafts
+
+When a `miadi-tmux://` link names a draft from Chronicle TUI or `mctdraft`, read its saved
+Tide version on the named host as the Unix account in the URI:
+
+```sh
+miadi-hooks-interpret draft 'miadi-tmux://account@host/session' --json
+```
+
+This requires Hooks Interpreter 0.16.0 or later and a Tide with `drafts list --json --text`.
+Use `draft` before launch. Use `join` or `digest` once an agent has started and has a captured
+session ID. If Tide has yet to save a version, the draft becomes readable after observation.
+
+## Captured sessions
 
 Resolve the capture root from `CODEX_SESSIONDATA_ROOT`, `MIADI_SESSION_DIR`,
 `MIADI_SESSIONDATA_ROOT`, `SESSION_DATA_ROOT`, then `/src/_sessiondata` if present,

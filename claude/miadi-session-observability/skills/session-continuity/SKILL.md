@@ -10,10 +10,11 @@ description: >
   terminal_bindings.jsonl, to run `tide agents list` or `tide agents restore`, to set a
   session's team, or to check that save and restore work. Triggers on "rebooted", "crashed",
   "restore the sessions", "which agent was in", "resume the agents", "binding line",
-  "tide agents", "tmux-resurrect", "session continuity".
+  "tide agents", "tmux-resurrect", "session continuity", or a parked tmux draft, `mctdraft`,
+  or a `miadi-tmux://` URI naming a draft.
 metadata:
   type: skill
-  version: 1.1.0
+  version: 1.2.0
   team: T1 session continuity
 ---
 
@@ -26,6 +27,19 @@ conversation had run in which terminal, and 29 agents had been running.
 William's outcome for this practice: "Picture that I'm rebooting my computer and when it comes
 back up, all of the sessions are the same way that they were. I should not even know that the
 computer rebooted."
+
+## Parked tmux drafts
+
+When a `miadi-tmux://` link names a draft from Chronicle TUI or `mctdraft`, read its saved
+Tide version on the named host as the Unix account in the URI:
+
+```sh
+miadi-hooks-interpret draft 'miadi-tmux://account@host/session' --json
+```
+
+This requires Hooks Interpreter 0.16.0 or later and a Tide with `drafts list --json --text`.
+Use `draft` before launch. Use `join` or `digest` once an agent has started and has a captured
+session ID. If Tide has yet to save a version, the draft becomes readable after observation.
 
 ## The four parts
 
