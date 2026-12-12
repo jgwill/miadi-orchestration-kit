@@ -393,6 +393,10 @@ PY
     for h in claude codex copilot gemini pi; do echo "$out" | grep -q "^$h .* not on PATH$"; done
     echo "$out" | grep -qx "0 would move. Nothing changed." && echo "miadi-kit skips each harness a clean host lacks"
     if miadi-kit update --harness nope 2>/dev/null; then echo "miadi-kit took an unknown harness" >&2; exit 1; fi
+    grep -qx "miadi-chronicle-client .*" /usr/share/miadi-kit/seats/codex-terminal && echo "the codex-terminal seat names its plugins"
+    if out=$(miadi-kit install --seat codex-terminal --check); then echo "install passed without codex" >&2; exit 1; fi
+    echo "$out" | grep -q "^codex .* not on PATH$" && echo "install says a clean host lacks codex"
+    if miadi-kit install --seat nope 2>/dev/null; then echo "miadi-kit took an unknown seat" >&2; exit 1; fi
     apt-get remove -y -qq miadi-kit >/dev/null 2>&1 && test ! -e /usr/bin/miadi-kit && echo "remove takes the command with it"
   fi
 
