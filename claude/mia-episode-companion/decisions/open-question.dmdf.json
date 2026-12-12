@@ -45,7 +45,7 @@
     {
       "name": "DispatchHolds",
       "kind": "source",
-      "ref": "/etc/claude-code/skills/dispatch-discipline/SKILL.md, sections 2 and 5",
+      "ref": "skills/dispatch-discipline/SKILL.md (jgwill/miadi-orchestration-kit), sections 2 and 5",
       "description": "A held question goes to the seat that owns it before it goes to the person. Every hold names where its answer is recorded and who lifts it."
     },
     {

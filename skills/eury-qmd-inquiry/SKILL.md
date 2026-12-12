@@ -3,7 +3,7 @@ name: eury-qmd-inquiry
 description: Load when a task needs knowledge beyond local files — repository memory, cross-instance context, prior waves, runtime/orchestration/multi-host questions — via QMD (hybrid BM25+Vector+LLM search over Guillaume's shared markdown) or EURY. Triggers on "QMD", "EURY", "whispering inquiry", "search the shared knowledge", or any instruction-grounding research ask.
 ---
 
-> Copied on 2026-12-11 from `/etc/claude-code/skills/eury-qmd-inquiry/` (jgwill/etc-claude-code at `a4165c5`, last changed there in `5fa226e` on 2026-08-17) for jgwill/miadi-orchestration-kit#236. The server plugin `miadi-chronicle-episode-kit` links this copy. The copy in `/etc/claude-code` stays until jgwill/etc-claude-code#28 removes it, and until then the two are kept equal.
+> Copied on 2026-12-11 from `/etc/claude-code/skills/eury-qmd-inquiry/` (jgwill/etc-claude-code at `a4165c5`, last changed there in `5fa226e` on 2026-08-17) for jgwill/miadi-orchestration-kit#236. The server plugin `miadi-chronicle-episode-kit` links this copy. jgwill/etc-claude-code#28 removes the copy in `/etc/claude-code`, and from then on this copy is the only one.
 
 # EURY / QMD Knowledge Inquiry
 

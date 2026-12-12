@@ -57,7 +57,7 @@ export function stateDir(env = process.env) {
   return join(base, "compact-gate");
 }
 const actsPath = (env) => env.MIADI_COMPACT_GATE_ACTS || join(homedir(), ".miadi", "decisions", "when-to-compact.acts.jsonl");
-const guardPath = (env) => env.MIADI_PANE_GUARD || "/etc/claude-code/skills/dispatch-discipline/pane-write-guard.sh";
+const guardPath = (env) => env.MIADI_PANE_GUARD || "/usr/lib/miadi-tide/pane-write-guard.sh";
 const safeId = (id) => String(id).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
 
 export function loadState(sid, env = process.env) {

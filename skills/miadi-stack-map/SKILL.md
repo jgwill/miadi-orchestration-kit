@@ -3,7 +3,7 @@ name: miadi-stack-map
 description: Load when resolving which repo, path, host, or service a Miadi-ecosystem reference points to - miadi-chronicle, Mighty Eagle, gmtermux, assembly-voice, simexp/webweave, the medicine wheel. William's cross-repo path notes. Triggers on "miadi-chronicle", "mightyeagle", "medicine wheel", "where does X live".
 ---
 
-> Copied on 2026-12-11 from `/etc/claude-code/skills/miadi-stack-map/` (jgwill/etc-claude-code at `a4165c5`, last changed there in `62df9a6` on 2026-11-12) for jgwill/miadi-orchestration-kit#236. The server plugin `miadi-chronicle-episode-kit` links this copy. The copy in `/etc/claude-code` stays until jgwill/etc-claude-code#28 removes it, and until then the two are kept equal.
+> Copied on 2026-12-11 from `/etc/claude-code/skills/miadi-stack-map/` (jgwill/etc-claude-code at `a4165c5`, last changed there in `62df9a6` on 2026-11-12) for jgwill/miadi-orchestration-kit#236. The server plugin `miadi-chronicle-episode-kit` links this copy. jgwill/etc-claude-code#28 removes the copy in `/etc/claude-code`, and from then on this copy is the only one.
 
 # Miadi Stack Map — William's paths for globally working
 
@@ -88,3 +88,9 @@ Each name was put to `GET /api/identity/me` on `http://127.0.0.1:3335`. Read nam
 Ceremony, Creative and Engineering are one Langfuse project each, reached with `<DOMAIN>_LANGFUSE_{PUBLIC_KEY,SECRET_KEY,BASE_URL}` for `CEREMONY`, `CREATIVE`, `ENG`. The keys are per-user secrets: **`~/.config/miadi/tracing.env`**, mode 0600, never `/etc/miadi/miadi.env` (every user reads it). Read order: the environment, `$MIADI_TRACING_ENV`, the user file, then `$MIADI_SRC/.env` (where they lived before). `npx @miadi/llmops domains --check` says where each key came from and which project it reaches, without a value. `--init` writes the empty file on a new host. `npx @miadi/llmops env <domain> -- coaia …` runs any Langfuse client as one domain. `miadi-run` and `scripts/tracing-domain.sh` read the same file. On gaia it is installed for `mia` (2026-11-12). `jgi` and `ava` have no user file yet.
 
 🌸: Knowing which host and port is actually serving saves the next person from debugging a wheel that has been off since July.
+
+## `MIADI_SHAREDSPARK_SYMPHONY_DIR` folder naming (Episode 294)
+
+`MIADI_SHAREDSPARK_SYMPHONY_DIR` names the composer workspace for film production. The name is not decided. Three candidates are open to the film production team: `sharedspark-symphony`, `miadi-composer-workspace`, `composer-orchestration-hub`. Reasoning for each is in `ENV_SHAREDSPARK_SYMPHONY_DIR--FOLDER-PROPOSALS.md` on branch `feature/sharedspark-symphony-folder-proposals`.
+
+(Moved on 2026-12-12 from `/etc/claude-code/CLAUDE.md` at `a4165c5`, jgwill/etc-claude-code#28, with the two truths the section above already held.)

@@ -9,7 +9,7 @@ metadata:
     iris_skills_root: /workspace/repos/guillaumedescoteauxisabelle/orko.private/.hermes/skills
 ---
 
-> Copied on 2026-12-11 from `/etc/claude-code/skills/miadi-chronicle-twine-style-signature/` (jgwill/etc-claude-code at `a4165c5`, last changed there in `9ae83e8` on 2026-11-14) for jgwill/miadi-orchestration-kit#236. The server plugin `miadi-chronicle-episode-kit` links this copy. The copy in `/etc/claude-code` stays until jgwill/etc-claude-code#28 removes it, and until then the two are kept equal.
+> Copied on 2026-12-11 from `/etc/claude-code/skills/miadi-chronicle-twine-style-signature/` (jgwill/etc-claude-code at `a4165c5`, last changed there in `9ae83e8` on 2026-11-14) for jgwill/miadi-orchestration-kit#236. The server plugin `miadi-chronicle-episode-kit` links this copy. jgwill/etc-claude-code#28 removes the copy in `/etc/claude-code`, and from then on this copy is the only one.
 
 # Miadi Chronicle — Twine Style + Shape Signature
 

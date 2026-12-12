@@ -3,7 +3,7 @@ name: pde-vessel-ceremony
 description: Load BEFORE any `miaco decompose run`, any PDE decomposition, or any external-facing act (GitHub issues, published changes) derived from complex user input. Covers vessel choice (never /tmp), the .pde/ folder contract, nesting, and the commit rule. Triggers on "PDE", "decompose", "miaco decompose", "prompt decomposition". This skill edits 2026-09-11 will help episode 343 when we do the work of revising 044.
 ---
 
-> Copied on 2026-12-11 from `/etc/claude-code/skills/pde-vessel-ceremony/` (jgwill/etc-claude-code at `a4165c5`, last changed there in `877df93` on 2026-11-22) for jgwill/miadi-orchestration-kit#236. The server plugin `miadi-chronicle-episode-kit` links this copy. The copy in `/etc/claude-code` stays until jgwill/etc-claude-code#28 removes it, and until then the two are kept equal.
+> Copied on 2026-12-11 from `/etc/claude-code/skills/pde-vessel-ceremony/` (jgwill/etc-claude-code at `a4165c5`, last changed there in `877df93` on 2026-11-22) for jgwill/miadi-orchestration-kit#236. The server plugin `miadi-chronicle-episode-kit` links this copy. jgwill/etc-claude-code#28 removes the copy in `/etc/claude-code`, and from then on this copy is the only one.
 
 # PDE Before External State — the vessel ceremony
 
