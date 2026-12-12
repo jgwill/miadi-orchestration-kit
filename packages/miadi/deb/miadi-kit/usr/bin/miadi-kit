@@ -7,6 +7,12 @@ scripts/miadi-kit-plugins.sh for the same command.
     miadi-kit update                          update every kit plugin this account has installed
     miadi-kit update --check                  say what would move, change nothing
     miadi-kit update --harness claude,codex   only these harnesses
+    miadi-kit install --seat codex-terminal   add the kit plugins that seat names and this account lacks
+    miadi-kit install --seat codex-terminal --check   say what would be added, change nothing
+
+A seat is a file in /usr/share/miadi-kit/seats/ named <harness>-<kind>, one plugin per line.
+install adds the kit marketplace when the harness lacks it (Codex today). A plugin with hooks
+asks the person to trust them in the harness before they run.
 
 Harnesses: claude (Claude Code), codex (Codex), copilot (Copilot CLI), gemini (Gemini CLI),
 hermes (hermes-agent), pi (Pi). One that is not on PATH is skipped.
@@ -398,6 +404,87 @@ class Hermes:
 ADAPTERS = {"claude": Claude, "codex": Codex, "copilot": Copilot, "gemini": Gemini, "hermes": Hermes, "pi": Pi}
 
 
+# --- seats --------------------------------------------------------------------------------
+
+# /usr/share/miadi-kit/seats beside /usr/bin, or the same folder in a kit checkout.
+SEATS = Path(__file__).resolve().parent.parent / "share" / "miadi-kit" / "seats"
+KIT_GIT = "https://github.com/jgwill/miadi-orchestration-kit.git"
+
+
+def seat_plugins(seat):
+    """The plugins a seat names, one per line; # starts a comment."""
+    path = SEATS / seat
+    if not path.is_file():
+        known = sorted(p.name for p in SEATS.iterdir()) if SEATS.is_dir() else []
+        raise SystemExit(f"miadi-kit: no seat {seat!r} in {SEATS} (known: {', '.join(known) or 'none'})")
+    return [line.split("#", 1)[0].strip() for line in path.read_text().splitlines()
+            if line.split("#", 1)[0].strip()]
+
+
+def install_codex(seat, plugins, check):
+    """Add the kit marketplace when missing, then each plugin of the seat that is not installed."""
+    h = "codex"
+    markets = json_of(["codex", "plugin", "marketplace", "list", "--json"]).get("marketplaces", [])
+    configured = any(m.get("name") == MARKET for m in markets)
+    if not configured:
+        COUNT["moved"] += 1
+        if check:
+            say(h, MARKET, "marketplace not configured, would add " + KIT_GIT)
+        else:
+            checked(["codex", "plugin", "marketplace", "add", KIT_GIT])
+            configured = True
+            say(h, MARKET, "marketplace added from " + KIT_GIT)
+    listed = Codex().listed() if configured else []
+    have = {p.get("name"): p for p in listed if p.get("marketplaceName") == MARKET and p.get("installed")}
+    for name in plugins:
+        p = have.get(name)
+        if p and p.get("enabled", True):
+            say(h, name, f"{p.get('version', '?')} installed")
+            continue
+        if check:
+            COUNT["moved"] += 1
+            say(h, name, "not installed, would add" if not p else "installed but disabled, would add")
+            continue
+        code, out, err = run(["codex", "plugin", "add", f"{name}@{MARKET}"])
+        after = next((q for q in Codex().listed() if q.get("name") == name and q.get("installed")), None)
+        if code or not after:
+            fail(h, name, f"codex plugin add {name}@{MARKET}" + (f": {last_line(err or out)}" if code else ""))
+            continue
+        COUNT["moved"] += 1
+        root = Path((after.get("source") or {}).get("path", ""))
+        hooked = (root / "hooks" / "hooks.json").is_file()
+        say(h, name, f"{after.get('version', '?')} added"
+            + (": it has hooks, open /hooks in Codex and trust them before they run" if hooked else ""))
+
+
+INSTALLERS = {"codex": install_codex}
+
+
+def install(seat, check):
+    harness = seat.split("-", 1)[0]
+    if harness not in INSTALLERS:
+        raise SystemExit(f"miadi-kit: seat {seat!r} is for {harness!r}, and install knows "
+                         + ", ".join(INSTALLERS))
+    plugins = seat_plugins(seat)
+    if not shutil.which(harness):
+        fail(harness, "-", "not on PATH")
+        return 1
+    try:
+        INSTALLERS[harness](seat, plugins, check)
+    except (RuntimeError, OSError, ValueError, KeyError) as e:
+        fail(harness, "-", str(e))
+    n, failed = COUNT["moved"], COUNT["failed"]
+    if check:
+        print(f"{n} would be added. Nothing changed.")
+    elif n:
+        print(f"{n} added. Start a new {harness} session to use them.")
+    elif not failed:
+        print(f"Seat {seat} has every plugin it names.")
+    if failed:
+        print(f"{failed} failed.")
+    return 1 if failed else 0
+
+
 def update(check, wanted):
     adapters = []
     for h in wanted:
@@ -441,7 +528,12 @@ def main(argv):
     up.add_argument("--check", action="store_true", help="say what would move, change nothing")
     up.add_argument("--harness", default=",".join(HARNESSES),
                     help="comma-separated, from: " + ", ".join(HARNESSES))
+    ins = sub.add_parser("install", help="install the kit plugins a seat names that this account lacks")
+    ins.add_argument("--seat", required=True, help="a file in " + str(SEATS) + ", e.g. codex-terminal")
+    ins.add_argument("--check", action="store_true", help="say what would be added, change nothing")
     args = ap.parse_args(argv)
+    if args.command == "install":
+        return install(args.seat, args.check)
     wanted = [h.strip() for h in args.harness.split(",") if h.strip()]
     unknown = [h for h in wanted if h not in ADAPTERS]
     if unknown:

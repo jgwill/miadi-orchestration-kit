@@ -1,0 +1,6 @@
+# A Codex seat in a terminal of a Miadi host: what it needs to work in the factory.
+# miadi-kit install --seat codex-terminal adds the ones an account lacks (jgwill/miadi-orchestration-kit#248).
+miadi-session-observability   # session capture and terminal binding (hooks: trust them in /hooks)
+miette                        # Miette's voice beside Mia's (hooks: trust them in /hooks)
+miadi-chronicle-client        # the Factory MCP: Missions, circles, sessions, reviews
+miadi-chronicle-episode-kit   # the Chronicle episode door (inquiry-weave-mcp)

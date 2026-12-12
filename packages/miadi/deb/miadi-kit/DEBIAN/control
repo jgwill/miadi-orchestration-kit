@@ -1,5 +1,5 @@
 Package: miadi-kit
-Version: 0.1.1
+Version: 0.2.0
 Section: misc
 Priority: optional
 Architecture: all
@@ -12,5 +12,7 @@ Description: One command that updates the Miadi kit's plugins in every harness
  Code, Codex, Copilot CLI, Gemini CLI, hermes-agent and Pi, each with that harness's own
  command, and fast-forwards a kit checkout that a harness reads in place.
  miadi-kit update --check says what would move and changes nothing.
+ miadi-kit install --seat codex-terminal adds the plugins that seat names
+ and the account lacks, with the kit marketplace when it is missing.
  Installing the package changes no home directory. The harnesses and their
  sign-in stay with each account.

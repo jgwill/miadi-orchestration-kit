@@ -7,6 +7,16 @@ Run as the account whose plugins you want updated:
     miadi-kit update --check                  say what would move, change nothing
     miadi-kit update --harness claude,codex   only these harnesses
 
+    miadi-kit install --seat codex-terminal   add the kit plugins that seat names and this account lacks
+    miadi-kit install --seat codex-terminal --check   say what would be added, change nothing
+
+A seat is a file in /usr/share/miadi-kit/seats/, named <harness>-<kind>, one plugin per
+line. codex-terminal names what a Codex seat in a host's terminal needs:
+miadi-session-observability, miette, miadi-chronicle-client and miadi-chronicle-episode-kit.
+install adds the kit's Codex marketplace when it is missing, then each plugin with
+codex plugin add. A plugin with hooks asks the person to trust them in /hooks before
+they run: its line says so (since 0.2.0, jgwill/miadi-orchestration-kit#248).
+
 One line per checkout and per plugin, then a count. A harness not on PATH is
 skipped.
 
