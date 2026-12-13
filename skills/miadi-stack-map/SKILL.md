@@ -15,6 +15,8 @@ When we talk about the Miadi-chronicle, it relates to codename **Mighty Eagle** 
 
 ## `/workspace/repos/miadisabelle/gmtermux`
 
+**Retired (Guillaume, 2026-12-13).** Nobody works on gmtermux anymore. ilex's home is a `jgwill/eury` checkout (`/opt/eury` on gaia, jgwill/eury#7), and work on ilex's services or on how gaia reaches them goes there. On ilex the legacy gmtermux checkout (`home-old`) still serves the portals.
+
 The repo William and Mia forked from Jerry's (`Gerico1007/gmtermux`) to have their own space and develop what will support miadi-chronicle **episode 103** about producing William's film.
 
 ## `/workspace/repos/miadisabelle/assembly-voice`
@@ -60,14 +62,14 @@ enter Guillaume's world, you don't get the content presented the same way."*
 
 ## The medicine wheel — one live, one dead
 
-- The **miadi-chronicle medicine-wheel** is the ssh tunnel on **ilex port 8040** (`http://127.0.0.1:8040`), started by `/workspace/repos/miadisabelle/gmtermux/scripts` (or thereabouts).
+- The **miadi-chronicle medicine-wheel** runs on **ilex port 8040**, and gaia reads it directly over the tailnet: `MIADI_CHRONICLE_MW_URL=http://100.122.84.81:8040`, set in `/etc/miadi/miadi.env` (jgwill/Miadi#1279). `127.0.0.1:8040` is a local forward kept as a fallback (jgwill/eury `scripts/gaia/`, jgwill/eury#25). Write the wheel as that IP, never as `ilex.tail3b11eb.ts.net`: the closing guards refuse any wheel URL containing `tail3b11eb`.
 - The gaia docker wheel that used to run from `/src/Miadi/.mw` on `mw.tail3b11eb.ts.net` is **OFFLINE as of 2026-07-29** — container `mw-miadi` exited, no tailscale serve config, the hostname resolves to nothing serving. Do not send it reads or writes; do not treat a failure against it as a defect. If that address appears in a config, an env var, or a test fixture, it is stale: **the chronicle wheel is ilex:8040**.
 
 ## Related env-var truths (from the Miadi repo)
 
 - `MIADI_CHRONICLE_ROOT=/srv/miadi/episodes/miadi-chronicle` — episode ledger; episodes are born and live here.
 - `CONDUCTOR_SESSION_ROOT=/src/_sessiondata` — conductor receipts only; `/src/_sessiondata/ep141/` is not an episode.
-- `MIADI_CHRONICLE_MW_URL=http://127.0.0.1:8040` — the chronicle medicine wheel and the variable of record: read it and pass it at the flag (`mkepisode --register`, `inquiry-weave --mw-url`). `MW_API_URL` is only the tool-contract fallback the binaries read when no flag is given (William's word, 2026-09-04). Never write episode nodes to `.mw/store/*.jsonl` in the Miadi repo — a `chronicle:*` node in `git diff .mw/store/nodes.jsonl` is a misrouted write: re-POST to `$MIADI_CHRONICLE_MW_URL/api/nodes`, revert the file, and check what the rewrite silently dropped.
+- `MIADI_CHRONICLE_MW_URL` (`http://100.122.84.81:8040` on gaia) — the chronicle medicine wheel and the variable of record: read it and pass it at the flag (`mkepisode --register`, `inquiry-weave --mw-url`). `MW_API_URL` is only the tool-contract fallback the binaries read when no flag is given (William's word, 2026-09-04). Never write episode nodes to `.mw/store/*.jsonl` in the Miadi repo — a `chronicle:*` node in `git diff .mw/store/nodes.jsonl` is a misrouted write: re-POST to `$MIADI_CHRONICLE_MW_URL/api/nodes`, revert the file, and check what the rewrite silently dropped.
 
 ## Miadi identity tokens on gaia (measured 2026-10-15)
 
