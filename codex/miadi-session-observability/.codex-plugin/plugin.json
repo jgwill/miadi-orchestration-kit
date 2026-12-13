@@ -1,7 +1,7 @@
 {
   "name": "miadi-session-observability",
-  "version": "0.1.9",
-  "description": "Codex session capture, durable transcripts, terminal binding and file/publication indexes.",
+  "version": "0.1.10",
+  "description": "Codex session capture, durable transcripts, terminal binding, file/publication indexes and the update_plan TODO checklist.",
   "author": {
     "name": "jgwill"
   },

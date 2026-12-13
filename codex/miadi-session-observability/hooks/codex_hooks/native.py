@@ -231,7 +231,10 @@ def archive(transcript, output, agent_id=None):
                 return
             dest = output / "agents" / (agent_id + ".transcript.jsonl")
         archive_jsonl(transcript, dest, capture_images=not agent_id)
-        if agent_id or not dest.is_file():
+        if not dest.is_file():
+            return
+        todos(dest, output, agent_id)
+        if agent_id:
             return
         # SessionStart sweeps every retained rollout. Rebuild the derived files only
         # when the sanitized archive changed or a previous rebuild was interrupted.
@@ -357,6 +360,161 @@ def plans(transcript, output):
                 out.write((dumps(entry) + "\n").encode())
 
 
+UPDATE_PLAN_CALL = re.compile(r"\bupdate_plan\s*\(\s*")
+
+
+def _js_literal(src, i):
+    """The balanced {...} or [...] that starts at src[i], strings skipped; None when unbalanced."""
+    if i >= len(src) or src[i] not in "{[":
+        return None
+    depth, j, quote = 0, i, None
+    while j < len(src):
+        c = src[j]
+        if quote:
+            if c == "\\":
+                j += 2
+                continue
+            if c == quote:
+                quote = None
+        elif c in "\"'`":
+            quote = c
+        elif c in "{[":
+            depth += 1
+        elif c in "}]":
+            depth -= 1
+            if depth == 0:
+                return src[i:j + 1]
+        j += 1
+    return None
+
+
+def _js_to_json(lit):
+    """A JavaScript object literal of constants as data. ValueError when it names a variable or
+    interpolates a template, which only running the script would resolve."""
+    out, j, n = [], 0, len(lit)
+    while j < n:
+        c = lit[j]
+        if c in "\"'":
+            k, buf = j + 1, []
+            while k < n and lit[k] != c:
+                if lit[k] == "\\" and k + 1 < n:
+                    buf.append("'" if lit[k + 1] == "'" else lit[k:k + 2])
+                    k += 2
+                    continue
+                buf.append('\\"' if lit[k] == '"' else lit[k])
+                k += 1
+            out.append('"' + "".join(buf) + '"')
+            j = k + 1
+        elif c == "`":
+            k = lit.find("`", j + 1)
+            if k < 0 or "${" in lit[j + 1:k]:
+                raise ValueError("template literal")
+            out.append(json.dumps(lit[j + 1:k]))
+            j = k + 1
+        elif c.isalpha() or c in "_$":
+            k = j
+            while k < n and (lit[k].isalnum() or lit[k] in "_$"):
+                k += 1
+            word, m = lit[j:k], k
+            while m < n and lit[m].isspace():
+                m += 1
+            if m < n and lit[m] == ":":
+                out.append(json.dumps(word))
+            elif word in ("true", "false", "null"):
+                out.append(word)
+            else:
+                raise ValueError("names %s" % word)
+            j = k
+        else:
+            out.append(c)
+            j += 1
+    return json.loads(re.sub(r",\s*([}\]])", r"\1", "".join(out)))
+
+
+def _plan_entry(args):
+    steps = args.get("plan") if isinstance(args, dict) else None
+    if not isinstance(steps, list):
+        return None
+    items = [{"text": s.get("step") or s.get("text") or "", "status": s.get("status") or "pending"}
+             for s in steps if isinstance(s, dict)]
+    entry = {"op": "replace", "items": items}
+    if isinstance(args.get("explanation"), str) and args["explanation"]:
+        entry["explanation"] = args["explanation"]
+    return entry
+
+
+def todos(transcript, output, agent_id=None):
+    """Index each update_plan call of a rollout in _codex_todos.jsonl, one line per call.
+
+    update_plan is Codex's TODO checklist: every call carries the whole list, steps with their
+    status, and an optional explanation. Codex runs it without tool hooks, so the rollout is its
+    only trace: a function_call named update_plan, or in code mode a `tools.update_plan({...})`
+    inside an exec call's JavaScript, read here as data when its argument is a literal. A call
+    whose argument only running the script would give is listed as op "unparsed" with an excerpt.
+    The transcript read here is the sanitized archive. @miadi/hooks-interpreter folds the lines.
+    """
+    output = Path(output)
+    transcript = Path(transcript)
+    state = output / (".todos.%s.state" % (agent_id or "main"))
+    info = transcript.stat()
+    generation = dumps([info.st_ino, info.st_size, info.st_mtime_ns])
+    with contextlib.suppress(OSError):
+        if state.read_text() == generation:
+            return
+    found, turn, sid = [], "", output.name
+    with transcript.open("rb") as lines:
+        for line in lines:
+            if b"turn_id" in line or b"update_plan" in line:
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    continue
+            else:
+                continue
+            payload = record.get("payload")
+            if not isinstance(payload, dict):
+                continue
+            turn = payload.get("turn_id") or turn
+            if b"update_plan" not in line or record.get("type") != "response_item":
+                continue
+            call = payload.get("call_id") or payload.get("id") or ""
+            base = {"session_id": sid, "at": record.get("timestamp"), "harness": "codex", "tool": "update_plan",
+                    "turn_id": turn or None, "list": "plan@" + agent_id if agent_id else "plan",
+                    "agent_id": agent_id, "source": "rollout"}
+            if payload.get("type") == "function_call" and payload.get("name") == "update_plan":
+                try:
+                    entry = _plan_entry(json.loads(payload.get("arguments") or "{}"))
+                except ValueError:
+                    entry = None
+                found.append(dict(base, tool_use_id=call, via="function_call",
+                                  **(entry or {"op": "unparsed", "call_excerpt": str(payload.get("arguments"))[:400]})))
+            elif payload.get("type") == "custom_tool_call" and isinstance(payload.get("input"), str):
+                src = payload["input"]
+                for k, match in enumerate(UPDATE_PLAN_CALL.finditer(src)):
+                    lit = _js_literal(src, match.end())
+                    try:
+                        entry = _plan_entry(_js_to_json(lit)) if lit else None
+                    except ValueError:
+                        entry = None
+                    found.append(dict(base, tool_use_id=call if k == 0 else "%s-%d" % (call, k + 1),
+                                      via=payload.get("name") or "custom_tool_call",
+                                      **(entry or {"op": "unparsed", "call_excerpt": src[match.start():match.start() + 400]})))
+    index = output / "_codex_todos.jsonl"
+    with (output / ".todos.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        kept = set()
+        with contextlib.suppress(OSError):
+            for line in index.read_text().splitlines():
+                with contextlib.suppress(ValueError):
+                    kept.add(json.loads(line).get("tool_use_id"))
+        fresh = [e for e in found if e["tool_use_id"] and e["tool_use_id"] not in kept]
+        if fresh:
+            with index.open("ab") as out:
+                for entry in fresh:
+                    out.write((dumps({k: v for k, v in entry.items() if v is not None}) + "\n").encode())
+    atomic(state, generation.encode())
+
+
 def sweep(root):
     root = Path(root)
     children = []
@@ -440,6 +598,8 @@ def main():
         archive(*args)
     elif mode == "sweep":
         sweep(*args)
+    elif mode == "todos":
+        todos(*args)
     elif mode == "turn-plan":
         sys.stdout.write(turn_plan(*args))
     elif mode == "publications":

@@ -53,6 +53,22 @@ claude_sanitize_text() {
     hook_secret_sanitize_text "$1"
 }
 
+# --- TODO lists ---------------------------------------------------------------
+# One line in <output_dir>/_claude_todos.jsonl per call of a TODO tool: TaskCreate, TaskUpdate,
+# TaskList, TaskGet, or TodoWrite on older Claude Code. todos.jq normalizes the call (the list,
+# the operation, the task and its fields); `miadi-hooks-interpret todos <id>` folds the lines
+# into each list's evolution. Synchronous: one jq over this call's record.
+claude_todos_record() {
+    local output_dir="$1" input="$2" tool="$3" line
+    case "$tool" in
+        TodoWrite|TaskCreate|TaskUpdate|TaskList|TaskGet) ;;
+        *) return 0 ;;
+    esac
+    line=$(jq -c -f "$_CLAUDE_HOOKS_ROOT/claude_hooks/todos.jq" <<< "$input" 2>/dev/null) || return 0
+    [ -n "$line" ] || return 0
+    claude_write_jsonl "$output_dir/_claude_todos.jsonl" "$line"
+}
+
 # --- Transcript archive -----------------------------------------------------
 # Claude Code deletes a session's transcript, its subagent transcripts and its
 # tool-results after cleanupPeriodDays (default 30). These functions keep

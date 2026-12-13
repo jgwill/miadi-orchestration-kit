@@ -280,6 +280,26 @@ It never stops a turn twice in a row. R6 of the requirements of 2026-10-19, lane
 `tests/uncommitted-not-written.sh` holds the rules. On gaia's largest trees a Stop takes 1 to 3 s,
 most of it `git status` in `/home/mia/workspace`.
 
+## TODO lists
+
+Each call of a TODO tool is one line in `<root>/<session_id>/_claude_todos.jsonl` (0.1.64):
+`TaskCreate`, `TaskUpdate`, `TaskList` and `TaskGet`, the task tools of Claude Code 2.1.x,
+and `TodoWrite`, which older versions use. `hooks/claude_hooks/todos.jq` normalizes the call
+in the PostToolUse hook, so the line names the same things for every tool:
+
+| field | holds |
+|---|---|
+| `list` | `tasks` for the task tools (one list per session, shared with its subagents), `todos` for TodoWrite, `todos@<agent_id>` for a subagent's TodoWrite |
+| `op` | `create`, `update`, `delete` (TaskUpdate to `deleted`), `list`, `get`, or `replace` (TodoWrite sends the whole list) |
+| `task_id`, `item`, `items`, `changes` | the task, its fields as `text`, `status`, `description`, `active_form`; the whole list for `list` and `replace`; what an update changed |
+| `tool_use_id`, `prompt_id`, `agent_id`, `at` | the call, the prompt it answered, the subagent that made it |
+
+`miadi-hooks-interpret todos <session>` (@miadi/hooks-interpreter 0.17.0) folds the lines into
+the list's evolution: what each call added, reworded, moved between statuses or deleted, and
+the list as it ended. A session captured before 0.1.64 is read from its PostToolUse records.
+On a host where an agent has no task tools, `claude --tools "TaskCreate,TaskUpdate,TaskList,TaskGet"`
+gives them: on gaia (2.1.346) they are not in the default set and TodoWrite does not exist.
+
 ## Publications
 
 What a session put where other people can see it is one line in

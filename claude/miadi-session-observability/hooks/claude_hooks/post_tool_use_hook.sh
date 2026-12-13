@@ -72,6 +72,9 @@ elif [ "$tool_name" = "Agent" ]; then
     fi
 fi
 
+# Record a TODO tool's call in _claude_todos.jsonl (lib.sh, claude_todos_record).
+claude_todos_record "$output_dir" "$input" "$tool_name"
+
 # Copy the files this call wrote to written/, detached (lib.sh,
 # claude_files_written_queue).
 claude_files_written_queue "$output_dir" "$input" "$tool_name"
