@@ -117,6 +117,7 @@ sudo apt update && sudo apt install miadi
 | `miadi-perms` | group read and write on the shared session capture |
 | `miadi-music` | ABC to MIDI, audio, engraved pages and score videos for an album or an episode |
 | `miadi-film` | the assistant editor, with the `miadi-film` command and the `miadi-film` MCP server |
+| `miadi-retext` | the optional desktop Markdown editor, launched with `retext`, with clean paste for Miadi references |
 
 ### Guillaume's notes on the packages
 

@@ -13,6 +13,14 @@ the maintainer's host `miadi-feedback` (an issue on the kit wakes a seat, jgwill
 `miadi-kit` updates the kit's plugins in every harness an account uses (jgwill/miadi-orchestration-kit#155).
 README.md says what each package holds and how to build, test and publish it.
 
+## Retext desktop add-on
+
+`miadi-retext` ships through this kit. The `miadisabelle/mia-retext` fork builds
+and tests the `.deb`, then uploads it to GitHub Releases. Update
+`prep/miadi-retext.release` for each new version, run `bash build.sh miadi-retext`,
+publish with `bash retext-release.sh --publish`, and verify the APT install on
+Gaia. See [the Retext release steps](README.md#miadi-retext).
+
 ## Relationship with jgwill/gaia
 
 jgwill/gaia `linux_migration/` is where host work is done first, by hand, as numbered scripts.

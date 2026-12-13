@@ -34,12 +34,13 @@ sudo apt update && sudo apt install miadi
 | `miadi-music-wheels-cp310`, `-cp311`, `-cp312` | the wheels for that venv, one package per Python (Ubuntu 22.04, Debian 12, Ubuntu 24.04); apt installs the one matching `python3` | 0.1.0 |
 | `miadi-music-video` | score videos for an episode: ImageMagick and ffmpeg beside the two above (recommended by `miadi-music`) | 0.1.0 |
 | `miadi-film` | a film made with an episode: Kdenlive (editing), Ardour (sound design), ffmpeg, mediainfo, exiftool, sox, v4l-utils, and the `miadi-film` command; recommends `miadi-music`, OBS Studio, frei0r, mkvtoolnix | 0.1.0 |
+| `miadi-retext` | optional desktop Markdown editor with clean paste for Miadi references, paths and Markdown source | 8.1.0-mia3 |
 | `miadi-feedback` | for a maintainer's host: an issue opened with one of the kit's forms wakes a seat that ships a minor fix, answers a question, or brings the rest to a maintainer | 0.1.0 |
 | `miadi-kit` | `miadi-kit update`: each account updates the kit's plugins in every harness it uses (Claude Code, Codex, Copilot CLI, Gemini CLI, hermes-agent since 0.1.1, Pi) with one command. `miadi-kit install --seat codex-terminal` (0.2.0) adds the plugins a Codex terminal seat needs. Not part of `miadi` | 0.1.0 |
 
-Each package is a directory here holding its `DEBIAN/control` and the files it
-installs. The packages are MIT-licensed (`LICENSE`, as in jgwill/Miadi), and
-`build.sh` writes each one's `/usr/share/doc/<package>/copyright` from it.
+Kit-built packages have a directory here with `DEBIAN/control` and the files
+they install. Their license is in `LICENSE`. The Retext add-on carries the
+ReText fork's license and build metadata in the pinned release artifact.
 
 ## miadi-config
 
@@ -618,6 +619,23 @@ review/test and publish security updates. Ordinary builds never resolve latest.
 Factory home/Wall relative association and permissioned mission interaction
 are a **separate** follow-up, jgwill/Miadi#941, not part of this package release.
 
+## miadi-retext
+
+On an amd64 desktop with the APT repository configured, run
+`sudo apt install -y miadi-retext`, then launch `retext`. APT replaces the
+former `mia-retext` package or the distribution's `retext` during installation.
+
+The [ReText fork](https://github.com/miadisabelle/mia-retext/tree/master/packaging/deb)
+owns the source and Debian build. This kit owns APT distribution. For a new release:
+
+1. Build and test the `.deb` in the fork, then upload it with the fork's `packaging/deb/release.sh`.
+2. Update `prep/miadi-retext.release` here with the package version and the SHA-256 of the uploaded `.deb` on one line. `bash build.sh miadi-retext` verifies the GitHub asset and stages it in `dist/`. The full kit build stages the same asset.
+3. Run `bash retext-release.sh --publish` to publish the signed APT entry. The pool URL redirects to the GitHub asset, which exceeds the Worker's direct-upload limit.
+4. Run `sudo apt update` and `sudo apt install -y miadi-retext` on the desktop host. Check `apt-cache policy miadi-retext` and launch `retext`.
+
+Source and distribution are tracked in miadisabelle/mia-retext#1 and
+jgwill/miadi-orchestration-kit#251.
+
 ## Build, test, install
 
 ```bash
@@ -663,12 +681,13 @@ bash "$publish" dist/miadi-music-video_<version>_all.deb   # after the two it de
 bash "$publish" dist/miadi-music_<version>_all.deb         # last
 bash "$publish" dist/miadi-film_<version>_all.deb         # after the miadi-music it recommends; nothing depends on it
 bash "$publish" dist/miadi-feedback_<version>_all.deb      # after the miadi-config it recommends; nothing depends on it
+bash retext-release.sh --publish                          # index the pinned GitHub Release asset
 ```
 
 The repository publishes `amd64` only, so the Termux builds in `dist/termux/`
-go into a flat apt repository on the phone (`termux/README.md`). It is a Cloudflare Worker over R2, and an uploaded
-`.deb` must stay under 100 MB: split a package that grows past it, as the music
-wheels are split by Python.
+go into a flat apt repository on the phone (`termux/README.md`). The Cloudflare
+Worker's direct upload limit is 100 MB. The music wheel packages are split by
+Python, and `miadi-retext` uses a GitHub Release asset.
 
 The Miadi umbrella packages (`packages/miadi/js`, `packages/miadi/py` in
 jgwill/Miadi) can join here later.

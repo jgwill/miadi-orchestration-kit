@@ -3,6 +3,7 @@
 # Each gets /usr/share/doc/<package>/copyright from LICENSE.
 #   bash build.sh            -> dist/<package>_<version>_<arch>.deb, one path per line
 #   bash build.sh <package>  -> only that package
+# The Retext add-on is staged from its pinned GitHub Release.
 # <arch> is the control file's Architecture. A package with prep/<package>.sh
 # has it run as `prep/<package>.sh <stage>` after the tree's modes are set, to
 # add what is built rather than kept in git (a binary, wheels); it sets its own
@@ -73,6 +74,10 @@ for control in "$here"/*/DEBIAN/control; do
 	rm -rf "$stage"
 	echo "$out"
 done
+
+if [[ -z "$termux_only" && ( -z "$only" || "$only" == miadi-retext ) ]]; then
+	bash "$here/retext-release.sh"
+fi
 
 # Termux builds: the same tree, the paths termux/<package>/include names,
 # relocated under the Termux prefix.
