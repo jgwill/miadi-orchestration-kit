@@ -51,9 +51,11 @@ Server
                               agents in tmux needs it.
   `tide service install --now` and `miadi-terminal enable restore` enable all three;
   `miadi-config check` names an account that restores tmux without the timer.
-  After a boot the agents that were working come back first. The idle ones wait
+  After a boot a session that a prompt in `tide schedule list` waits for comes
+  back first, then the agents that were working. The idle ones wait
   MIADI_TIDE_IDLE_DELAY_SECONDS (default 300, 0 for no wait), set in
-  /etc/miadi/miadi.env with `sudo miadi-config set`.
+  /etc/miadi/miadi.env with `sudo miadi-config set`. A session that showed an
+  idle shell shows the window where its agent came back (jgwill/Miadi#1287).
   Per-user settings go in a drop-in,
   ~/.config/systemd/user/tide-runtime.service.d/*.conf. A new ironsilk arrives
   in a new miadi-tide.
