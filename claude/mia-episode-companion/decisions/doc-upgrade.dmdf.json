@@ -1,0 +1,253 @@
+{
+  "settings": {
+    "namespace": "miadi.factory",
+    "name": "DocUpgrade",
+    "description": "Whether a document needs an upgrade after a piece of work: correct what the work made false, add what its readers now need, ask the repository the text is copied from, or leave it as it is.",
+    "notes": "Drawn on 2026-12-14 to smcraft rispec 85. Guillaume asked, after the tide restore work of jgwill/Miadi#1285, which documents in jgwill/llms-txt Jev would say need an upgrade, and for a reusable model to decide it economically. The runner counts the work's terms in each document by code first: a document that names none is left without a request to the engine. The bars are starting lines and no ruling has moved them.",
+    "version": "0.1.0"
+  },
+  "binding": {
+    "model": "jev-1.14.0",
+    "credentials": "JEV_AI_API_KEY"
+  },
+  "inputs": [
+    {
+      "name": "work",
+      "description": "What the work changed, in a few lines: commands, names, versions, defaults, behaviours, with the issue and the date."
+    },
+    {
+      "name": "document",
+      "description": "The document's text, or the sections of it that name the work's terms when the whole text is over the input limit."
+    },
+    {
+      "name": "about",
+      "description": "Where the document lives: its path, its repository, its last commit date, and whether it is a copy synced from another repository."
+    },
+    {
+      "name": "mentions",
+      "type": "number",
+      "description": "How many of the work's terms the document names, counted by code. It is never sent to the engine."
+    }
+  ],
+  "knowledge": [
+    {
+      "name": "CopiesAreNotAuthored",
+      "kind": "authority",
+      "ref": "/etc/claude-code/CLAUDE.md, The llms-* files here are distributed, not authored here",
+      "description": "A copy is overwritten by the next sync. A change to it is made in the repository that authors it."
+    },
+    {
+      "name": "DeliverOnlyWhatWasAsked",
+      "kind": "authority",
+      "ref": "/etc/claude-code/CLAUDE.md, Hard Operational Boundaries",
+      "description": "A document is upgraded for what the work changed, not rewritten or widened into adjacent topics."
+    },
+    {
+      "name": "DatedRecords",
+      "kind": "source",
+      "description": "A superseded file, a dated inquiry, an episode note or a release entry records what was true then. It stays as written."
+    },
+    {
+      "name": "PersonsWord",
+      "kind": "authority",
+      "description": "The person's word on an answer the model gave. It is written beside the decision it answers."
+    },
+    {
+      "name": "TheAsk",
+      "kind": "source",
+      "ref": "jgwill/Miadi#1285",
+      "description": "Guillaume, 2026-12-14: anything in llms-txt that Jev would say needs upgrades, decided by a model stored for reuse."
+    }
+  ],
+  "groups": [
+    {
+      "name": "document",
+      "questions": [
+        "covers_the_work",
+        "states_false",
+        "misses_needed",
+        "readers_act",
+        "copied_from_elsewhere",
+        "dated_record"
+      ],
+      "description": "One request per document. The six questions see the same three texts, and each is answered without the others."
+    }
+  ],
+  "bars": [
+    {
+      "name": "yes_at",
+      "value": 0.7,
+      "calibrated_from": 0,
+      "description": "A noul at or above it counts as yes. A starting line until twenty rulings exist."
+    },
+    {
+      "name": "no_at",
+      "value": 0.3,
+      "calibrated_from": 0,
+      "description": "A noul at or below it counts as no."
+    },
+    {
+      "name": "named_at",
+      "value": 1,
+      "calibrated_from": 0,
+      "description": "The fewest terms of the work a document names before it is sent to the engine."
+    }
+  ],
+  "decisions": [
+    {
+      "name": "covers_the_work",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does `document` describe a subject that `work` changed: the same command, tool, setting, behaviour or practice?",
+        "criteria": {
+          "true": "The document describes something the work changed.",
+          "false": "The document names a word of the work in passing, or is about another subject."
+        }
+      },
+      "requires": ["work", "document", "about"]
+    },
+    {
+      "name": "states_false",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does `document` state, as true now, something that `work` made false: a command, a name, a version, a path, a default or a behaviour?",
+        "criteria": {
+          "true": "A statement in the document is false since the work.",
+          "false": "Nothing the document states is contradicted by the work."
+        }
+      },
+      "requires": ["work", "document", "about"]
+    },
+    {
+      "name": "misses_needed",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does `work` add something that a reader of `document` needs in order to act correctly on the subject the document covers, which the document neither says nor points to?",
+        "criteria": {
+          "true": "A reader acting from the document would miss something the work added.",
+          "false": "The document says it, points to where it is said, or its readers do not need it."
+        }
+      },
+      "requires": ["work", "document", "about"],
+      "authority": ["DeliverOnlyWhatWasAsked"]
+    },
+    {
+      "name": "readers_act",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Do the readers of `document` act from it: agents load it as guidance, or people install, configure or run from it?",
+        "criteria": {
+          "true": "People or agents act from the document.",
+          "false": "The document is read as background, history or reference only."
+        }
+      },
+      "requires": ["work", "document", "about"]
+    },
+    {
+      "name": "copied_from_elsewhere",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Do `about` or `document` say that this text is a copy whose source is authored in another repository or file?",
+        "criteria": {
+          "true": "The text is a copy, and its source is elsewhere.",
+          "false": "The text is authored where it lives."
+        }
+      },
+      "requires": ["work", "document", "about"],
+      "authority": ["CopiesAreNotAuthored"]
+    },
+    {
+      "name": "dated_record",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Is `document` superseded, archived, or a dated record of past work (an inquiry, an episode note, a release entry) that should stay as written?",
+        "criteria": {
+          "true": "The document records what was true at its date.",
+          "false": "The document describes how things are now."
+        }
+      },
+      "requires": ["work", "document", "about"],
+      "knowledge": ["DatedRecords"]
+    },
+    {
+      "name": "upgrade",
+      "logic": {
+        "kind": "table",
+        "hit": "first",
+        "rules": [
+          {
+            "when": "the document names none of the work's terms",
+            "if": "mentions < named_at",
+            "then": "leave"
+          },
+          {
+            "when": "the document is a dated record",
+            "if": "dated_record.yes >= yes_at",
+            "then": "leave"
+          },
+          {
+            "when": "the document is about another subject",
+            "if": "covers_the_work.yes <= no_at",
+            "then": "leave"
+          },
+          {
+            "when": "a copy states what the work made false",
+            "if": "states_false.yes >= yes_at and copied_from_elsewhere.yes >= yes_at",
+            "then": "upgrade_at_source"
+          },
+          {
+            "when": "the document states what the work made false",
+            "if": "states_false.yes >= yes_at",
+            "then": "correct"
+          },
+          {
+            "when": "a copy misses what the readers acting from it need",
+            "if": "misses_needed.yes >= yes_at and readers_act.yes >= yes_at and copied_from_elsewhere.yes >= yes_at",
+            "then": "upgrade_at_source"
+          },
+          {
+            "when": "the document misses what the readers acting from it need",
+            "if": "misses_needed.yes >= yes_at and readers_act.yes >= yes_at",
+            "then": "extend"
+          },
+          {
+            "when": "otherwise",
+            "if": "otherwise",
+            "then": "leave"
+          }
+        ],
+        "failure": {
+          "then": "leave",
+          "description": "Without an answer from the engine, the document is left and the seat reads only its lines that name the work's terms before deciding otherwise."
+        }
+      },
+      "requires": ["mentions", "covers_the_work", "states_false", "misses_needed", "readers_act", "copied_from_elsewhere", "dated_record"],
+      "authority": ["CopiesAreNotAuthored", "DeliverOnlyWhatWasAsked"],
+      "outcomes": ["correct", "extend", "upgrade_at_source", "leave"]
+    },
+    {
+      "name": "ruling",
+      "logic": {
+        "kind": "person",
+        "who": "the person, by his word on an upgrade the seat made or left",
+        "description": "Written beside the decision it answers. The latest one is in force."
+      },
+      "requires": ["upgrade"],
+      "authority": ["PersonsWord"],
+      "outcomes": ["correct", "extend", "upgrade_at_source", "leave"]
+    }
+  ],
+  "rulings": {
+    "ledger": "~/.miadi/decisions/doc-upgrade.jsonl",
+    "snapshot": "doc-upgrade.ledger.jsonl",
+    "key": "decision_id",
+    "bar_after": 20,
+    "decision": "ruling"
+  }
+}
