@@ -64,6 +64,9 @@ section when William does.
 | **project** | Asterion's unit: one key, one or more chart memories, public or private | `asterion.projects`, registered with `coaia-sync.mjs` |
 | **seat** | the agent session responsible for steering a project's charts | Miadi `config/stc-steering.json` (`seats`, each a tmux session) |
 | **workspace** | an agent's home, the way Mia's `~/workspace` is hers | `miadisabelle/workspace` for Mia; the example community users follow |
+| **steward** | the person who holds a chart and answers for it (a Miadi person id) | the chart's `metadata.steward`, stc contract version 2 (`@medicine-wheel/ontology-core` 0.32.0). Asterion drops it until mapper version 10 |
+| **keeper** | the agent that writes a chart memory and is reached by a steer | a project's `metadata.seat` (D5 below). Not the steward: a keeper writes, a steward holds |
+| **Mission** | one attempt to carry out a chart, started by a factory request a person approved, naming its session | the chart's `metadata.mission` while live, then `metadata.missionHistory`. Its id is the request's (`run_request:<uuid>`) |
 
 When Asterion moves into Miadi, `/stc-config`'s "workspaces" become **checkouts**, and "workspace"
 stays free for the agent's home.
@@ -128,6 +131,14 @@ session's log on gaia), and a door for an agent that is not a Claude seat starte
   and the registry sync.
 - **Deeper, later:** the chart storage into `@medicine-wheel/data-store-postgres`, beats and threads
   into `@medicine-wheel/narrative-engine`, the beat timeline into `@medicine-wheel/ui-components`.
+- **The chart model (2026-12-14):** jgwill/Miadi `rispecs/factory-charts/` says what every chart store
+  keeps of the steward and the Missions, and what Asterion's chart model is when it moves in. The
+  mapper reads the contract from `@medicine-wheel/ontology-core/stc-contract`, not through
+  `coaia-narrative/contract`, and keeps `metadata.steward`, `metadata.coStewards`, `metadata.mission`
+  and `metadata.missionHistory` in `tensions.metadata`. The chart page shows *Held by* (steward) beside
+  *Kept by* (keeper). Asterion only shows Missions: the factory begins and ends them. The intention for
+  this work is `intention:71d4f20b-7c50-4eba-bcd3-5eb50c1cc1c3`, and its held decisions are FD1 to FD4
+  there (`accountable_user_id`, intentions on Asterion, D9, a steer as a Mission).
 
 ## Before you change the path
 
