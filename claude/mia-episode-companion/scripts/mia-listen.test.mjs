@@ -246,6 +246,54 @@ test("reply posts the return on stdin to phone-capture with this invocation's or
   assert.match(refused.stderr, /stays in this conversation/);
 });
 
+// Episode 587, take 261214144354: Mia woke on take 261214143721 at 19:37:58Z and posted a note with no take
+// id at 19:38:52Z, as keep-posted advises. The note ended the answering, the answered beat went stale two
+// minutes later, and the phone page said the companion seat ran with no listener while she drafted the reply.
+test("a note posted while the seat answers a take leaves it answering until the reply to that take lands", async () => {
+  const fx = fixture();
+  run(fx, ["status"]);
+  writeTake(fx.episodeRoot, "260101000015", "Answer me after a short note.\n");
+  const woke = run(fx, ["await", "--no-fetch", "--timeout", "30", "--interval", "5"]);
+  assert.equal(woke.code, 0, woke.stderr);
+  const beatFile = join(fx.state, `${FOLDER}.listening.json`);
+  const minutesPass = (minutes) => {
+    const beat = JSON.parse(readFileSync(beatFile, "utf8"));
+    writeFileSync(beatFile, JSON.stringify({ ...beat, at: new Date(Date.parse(beat.at) - minutes * 60 * 1000).toISOString() }));
+  };
+  const capture = await stubCapture();
+  const env = { MIADI_PHONE_CAPTURE_PORT: String(capture.port) };
+  try {
+    const note = await replyMark(fx, [], "Heard. The overview follows.\n", env);
+    assert.equal(note.status, 0, note.stderr);
+    minutesPass(3); // she drafts the reply
+    assert.match(run(fx, ["status", "--no-fetch"]).stdout, /listening now: answering 260101000015\n/, "a note answers nothing the wake carried");
+    assert.equal(JSON.parse(readFileSync(beatFile, "utf8")).state, "answering", "the phone page reads the same beat");
+
+    const reply = await replyMark(fx, ["260101000015"], "Here is the answer.\n", env);
+    assert.equal(reply.status, 0, reply.stderr);
+    assert.match(run(fx, ["status", "--no-fetch"]).stdout, /listening now: answered, re-arm pending\n/);
+    assert.deepEqual(capture.received.map((posted) => posted.take ?? null), [null, "260101000015"]);
+
+    minutesPass(3); // answered and never re-armed: idle, with no listener
+    assert.match(run(fx, ["status", "--no-fetch"]).stdout, /listening now: no\n/);
+  } finally {
+    capture.server.close();
+  }
+});
+
+test("a reply ends the answering only for what it answers: one return for the wake's takes, a mark at a time, never a note", async () => {
+  const { beatAfterReply } = await import("./mia-listen.mjs");
+  const both = { state: "answering", takes: ["260101000016", "260101000017"], marks: ["m-1"], since: "s" };
+  assert.equal(beatAfterReply(both, {}), null, "a note answers nothing");
+  assert.equal(beatAfterReply(both, { take: "260101000099" }), null, "a reply to another take leaves this wake answering");
+  assert.deepEqual(beatAfterReply(both, { mark: "m-1" }), { state: "answering", takes: ["260101000016", "260101000017"], since: "s" });
+  assert.deepEqual(beatAfterReply(both, { take: "260101000017", reply: "r-1" }), { state: "answering", takes: [], marks: ["m-1"], since: "s" });
+  assert.deepEqual(beatAfterReply({ state: "answering", takes: [], marks: ["m-1"], since: "s" }, { mark: "m-1", reply: "r-2" }),
+    { state: "answered", takes: [], marks: ["m-1"], reply: "r-2" });
+  assert.deepEqual(beatAfterReply({ state: "answering", takes: ["260101000016", "260101000017"], since: "s" }, { take: "260101000017", reply: "r-3" }),
+    { state: "answered", takes: ["260101000016", "260101000017"], reply: "r-3" });
+});
+
 test("show prints a take without marking it heard", () => {
   const fx = fixture();
   run(fx, ["status"]);
