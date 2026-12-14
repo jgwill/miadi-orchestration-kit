@@ -243,6 +243,7 @@ neither an npm nor a PyPI release (jgwill/miadi-orchestration-kit#55).
 | `/usr/share/miadi-tide/node/@miadi/{tide,tide-contract}` | the Node client, as `pnpm pack` would publish it | client |
 | `/usr/lib/systemd/user/tide-runtime.service` | `tide daemon --interval 60`, the context daemon the cockpit reads through `$MIADI_HOME/daemon.sock` | server |
 | `/usr/lib/systemd/user/tide-store-prune.{service,timer}` | keeps the daemon's snapshot store to 7 days | server |
+| `/usr/lib/systemd/user/tide-agents-return.{service,timer}` | every minute, `tide agents return --run`: brings back an agent cut mid-work while tmux kept running, and answers the trust prompt of a session tide relaunched for a directory its own command line adds (jgwill/Miadi#1285) | server |
 | `/usr/share/miadi-tide/SOURCE` | the repository and commit each part was built from | |
 
 Since 0.1.11, the review loop, Codex/Pi session resolver and pane guard come
@@ -272,8 +273,10 @@ sudo apt install miadi-tide
 ```
 
 The daemon observes one user's tmux, so it is a user unit that each user turns on.
-`tide service install --now` enables the packaged units, `tide-runtime.service` and
-`tide-store-prune.timer`; per-user settings go in a drop-in under
+`tide service install --now` enables the packaged units, `tide-runtime.service`,
+`tide-store-prune.timer` and `tide-agents-return.timer`; `miadi-terminal restore enable` enables
+the daemon and `tide-agents-return.timer` with the tmux units, and `miadi-config check` names an
+account that restores tmux without that timer. Per-user settings go in a drop-in under
 `~/.config/systemd/user/tide-runtime.service.d/`. tide refuses to run beside a user unit
 file of the same name. A new ironsilk reaches the daemon in a new `miadi-tide` (bump, build,
 test, publish, `apt-get install --only-upgrade miadi-tide`):

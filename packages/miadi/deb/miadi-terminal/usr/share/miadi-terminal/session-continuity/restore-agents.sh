@@ -16,6 +16,16 @@
 
 set -u
 
+# This host's settings (/etc/miadi/miadi.env), such as MIADI_TIDE_IDLE_DELAY_SECONDS or
+# MIADI_TIDE_FIRST_WAVE: the tmux server that runs this hook does not read that file
+# (jgwill/Miadi#1285). A value already in the environment wins.
+for env_sh in /usr/share/miadi/env.sh "${PREFIX:-/nonexistent}/share/miadi/env.sh"; do
+    if [ -r "$env_sh" ]; then
+        . "$env_sh"
+        break
+    fi
+done
+
 home="${MIADI_HOME:-$HOME/.miadi/navigator}"
 log_dir="$home/restore"
 mkdir -p "$log_dir"

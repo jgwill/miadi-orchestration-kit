@@ -30,6 +30,7 @@ MIADI_MUSIC_PYTHON               the Python that measures music; unset, /usr/lib
 
 # Read by miadi-tide, the review loop
 MIADI_TIDE_DIR                   replies and marks, reviews/<user>/ and annotations/<user>/ inside (default $MIADI_DATA_DIR/tide); env.sh sets PLANNOTATOR_TMUX_REVIEW_DIR and PLANNOTATOR_DATA_DIR from it
+MIADI_TIDE_IDLE_DELAY_SECONDS    after a boot, how long the agents idle at the cut wait once the ones that were working have started (default 300; 0 starts them right after)
 
 # Read by the Miadi app (jgwill/Miadi)
 MIADI_API_URL                    the Miadi API the app and clients call (default http://127.0.0.1:3335)

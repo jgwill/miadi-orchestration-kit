@@ -506,6 +506,12 @@ class Restore:
         # no agent does (tushell on gaia, 2026-10-07).
         if shutil.which("tide"):
             units.append(("tide-runtime.service", run("systemctl", "--user", "enable", "--now", "tide-runtime.service")))
+            # Every minute it brings back an agent cut mid-work while tmux kept running, and answers the
+            # trust prompt of a session tide relaunched for a directory its own command line adds. Off,
+            # an account's relaunched agents wait at that prompt for a person (jgi on gaia, 2026-12-14,
+            # jgwill/Miadi#1285).
+            units.append(("tide-agents-return.timer",
+                          run("systemctl", "--user", "enable", "--now", "tide-agents-return.timer")))
         for unit, result in units:
             ok = result is not None and result.returncode == 0
             print(f"restore: {unit} {'enabled' if ok else 'not enabled: ' + (result.stderr.strip() if result else 'systemctl did not run')}")

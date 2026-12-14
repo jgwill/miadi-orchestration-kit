@@ -242,6 +242,21 @@ check() {
 	if [ -z "${MIADI_PERSON_TOKEN:-}${MIADI_ACCOUNT_TOKEN:-}" ]; then
 		echo "note     no person on this account: marks made with tan are unsigned, miadi-chronicle reads as a visitor. miadi-config settings names MIADI_ACCOUNT_TOKEN, /usr/share/doc/miadi-tide/README has the steps"
 	fi
+	# An account whose tmux comes back at boot needs tide's units for its agents to come back too:
+	# the daemon takes the snapshots a restore reads, and tide-agents-return.timer brings back an agent
+	# cut mid-work and answers the trust prompt of a session tide relaunched. jgi on gaia had the daemon
+	# without the timer, and a relaunched session waited at that prompt until the next crash lost it
+	# (2026-12-14, jgwill/Miadi#1285).
+	if command -v tide >/dev/null && [ -e /usr/lib/systemd/user/tide-agents-return.timer ] \
+		&& systemctl --user show-environment >/dev/null 2>&1 \
+		&& systemctl --user is-enabled tmux-server.service >/dev/null 2>&1; then
+		local unit off=""
+		for unit in tide-runtime.service tide-agents-return.timer; do
+			systemctl --user is-enabled "$unit" >/dev/null 2>&1 || off="$off $unit"
+		done
+		if [ -z "$off" ]; then echo "ok       tmux comes back at boot, and tide brings its agents back (tide-runtime.service, tide-agents-return.timer)"
+		else miss "tmux comes back at boot, and${off} is off, so its agents do not all come back: systemctl --user enable --now${off} (or tide service install --now)"; fi
+	fi
 	# A copy earlier on PATH runs instead of the package and keeps none of its fixes.
 	if [ -e /usr/bin/plannotator-tui ]; then
 		local tui

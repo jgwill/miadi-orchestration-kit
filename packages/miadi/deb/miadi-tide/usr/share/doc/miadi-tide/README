@@ -40,10 +40,18 @@ Who your marks are by
 Server
   tide-runtime.service        the context daemon (tide daemon --interval 60), one per
                               user, off until that user enables it:
-      systemctl --user enable --now tide-runtime.service tide-store-prune.timer
+      systemctl --user enable --now tide-runtime.service tide-store-prune.timer tide-agents-return.timer
   tide-store-prune.timer      keeps the daemon's store (~/.miadi/navigator/context/)
                               to 7 days; MIADI_TIDE_KEEP_DAYS changes it
-  `tide service install --now` enables both. Per-user settings go in a drop-in,
+  tide-agents-return.timer    every minute, `tide agents return --run`: brings back an
+                              agent cut mid-work while tmux kept running, and answers
+                              Claude Code's trust prompt for a directory the session's
+                              own command line adds (a restore's relaunch waits there
+                              otherwise, jgwill/Miadi#1285). Every account that runs
+                              agents in tmux needs it.
+  `tide service install --now` and `miadi-terminal restore enable` enable all three;
+  `miadi-config check` names an account that restores tmux without the timer.
+  Per-user settings go in a drop-in,
   ~/.config/systemd/user/tide-runtime.service.d/*.conf. A new ironsilk arrives
   in a new miadi-tide.
 
