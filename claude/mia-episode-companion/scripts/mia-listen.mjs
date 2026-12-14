@@ -299,7 +299,8 @@ function statePath(episode) {
 //   answering  await woke on a take and exited; the seat is drafting. Written at the wake
 //              and left in place, so the page does not say "nobody is listening" while
 //              Mia is answering (the person, 2026-09-29). Stale after fifteen minutes.
-//   answered   reply posted; the seat re-arms next. Stale after two minutes.
+//   answered   the reply to what the wake carried was posted; the seat re-arms next. Stale
+//              after two minutes. A note with no take id answers nothing: still answering.
 // The re-arm overwrites either of the last two with listening.
 export const HEARTBEAT_STALE_MS = 120_000;
 export const ANSWERING_STALE_MS = 15 * 60 * 1000;
@@ -383,6 +384,24 @@ export function listenerOf(episode) {
   } catch {
     return null;
   }
+}
+
+// The beat a reply leaves while the seat answers. A note, a reply with no take and no mark as keep-posted
+// advises, answers nothing the wake carried, so the seat is still answering it (Episode 587, take
+// 261214144354: a note at 19:38:52Z turned the beat to answered, stale two minutes later, and the phone page
+// said the seat ran with no listener while Mia drafted the reply to take 261214143721). One return answers
+// every take of its wake, which asks for it under its last take's id. Marks are answered one at a time.
+// Null when the reply answered nothing the beat carries: the beat stays as it is.
+export function beatAfterReply(present, { take = null, mark = null, reply = null } = {}) {
+  const takes = Array.isArray(present?.takes) ? present.takes : [];
+  const marks = Array.isArray(present?.marks) ? present.marks : [];
+  const takesLeft = take && takes.includes(take) ? [] : takes;
+  const marksLeft = mark ? marks.filter((id) => id !== mark) : marks;
+  if (takesLeft.length === takes.length && marksLeft.length === marks.length) return null;
+  if (takesLeft.length || marksLeft.length) {
+    return { state: "answering", takes: takesLeft, ...(marksLeft.length ? { marks: marksLeft } : {}), since: present.since };
+  }
+  return { state: "answered", takes, ...(present.marks ? { marks: present.marks } : {}), ...(reply ? { reply } : {}) };
 }
 
 function unheard(state, takes) {
@@ -1887,13 +1906,10 @@ async function answerMark(episode, takeId, mark, text, related, given) {
       ...(reply ? [reply] : []),
     ];
   });
-  // While the seat answers several marks, the page keeps saying which ones are left.
+  // While the seat answers several marks, or a take beside them, the page keeps saying what is left.
   const present = listenerOf(episode);
-  if (present?.state === "answering" && (answer || thread.ok)) {
-    const left = (Array.isArray(present.marks) ? present.marks : []).filter((id) => id !== mark.id);
-    if (left.length) writeBeat(episode, { state: "answering", takes: present.takes ?? [], marks: left, since: present.since });
-    else writeBeat(episode, { state: "answered", takes: present.takes ?? [], ...(present.marks ? { marks: present.marks } : {}), ...(answer ? { reply: answer.id } : {}) });
-  }
+  const next = present?.state === "answering" && (answer || thread.ok) ? beatAfterReply(present, { take: takeId, mark: mark.id, reply: answer?.id }) : null;
+  if (next) writeBeat(episode, next);
   const count = answer?.steps ?? steps.length;
   console.log([
     answer ? `mia-listen: reply ${answer.id}` : `mia-listen: reply not delivered to phone-capture (${undelivered})`,
@@ -2034,7 +2050,8 @@ async function main() {
     try {
       const answer = await postReply(episode, takeId, text, related, steps);
       const present = listenerOf(episode);
-      if (present?.state === "answering") writeBeat(episode, { state: "answered", takes: present.takes, ...(present.marks ? { marks: present.marks } : {}), reply: answer.id });
+      const next = present?.state === "answering" ? beatAfterReply(present, { take: takeId, reply: answer.id }) : null;
+      if (next) writeBeat(episode, next);
       console.log(`mia-listen: reply${takeId ? ` to ${takeId}` : ""} delivered to the phone page (${answer.id})${answer.steps ? `, with ${answer.steps} step${answer.steps === 1 ? "" : "s"} for the canvas` : ""}`);
       if (answer.recording) console.log(`mia-listen: ${Person()} is recording right now. The reply is on their page, silent, and waits until they have sent their take.`);
       if (answer.unvoiced) console.error(`mia-listen: ${Person()} can read it but not hear it: ${answer.unvoiced}`);

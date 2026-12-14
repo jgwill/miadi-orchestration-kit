@@ -244,6 +244,13 @@ Under each reply (0.4.0, same day): a 👍 and a 👎 the person can press, kept
 and cards for what the reply names, passed with `mia-listen.mjs reply --related
 "<label>=<target>"` (a file of the episode opens in the chronicle room).
 
+While Mia answers a take, the room says so until the reply to that take lands or the listener runs
+again (0.6.35, Episode 587, take 261214144354). A note posted with `reply` and no take id, as
+keep-posted advises, answers nothing the wake carried: `mia-listen status` keeps
+`listening now: answering <take>` and the phone page "Mia is answering take <take>.". Before, the
+note turned the beat to answered, stale two minutes later, and the page said the companion seat ran
+with no listener while she drafted.
+
 ## Cost of a turn
 
 The first live wake (Episode 349, take `260920235421`, 40 words) over-read. Mia explored

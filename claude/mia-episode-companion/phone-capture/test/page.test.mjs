@@ -672,6 +672,18 @@ test("where the episode's companion seat runs with no listener, the page says a 
   assert.match(h.elements.resultHead.appended.map((c) => c.text || c.textContent).join(" "), /companion seat is woken for it/);
 });
 
+// Episode 587, take 261214144354: while Mia answered a take, the page said the companion seat ran with no
+// listener. A seat answering a take reads as answering, even where the capture service would wake it.
+test("while the companion seat answers a take, the page says so, not that no listener runs", async () => {
+  const h = harness({
+    presence: () => ({ state: "answering", takes: ["261214143721"], marks: [], seat: true, companion: { session: "episode-901-mia-companion", wakes: true }, start: null }),
+  });
+  await settle(60);
+  assert.equal(h.elements.listening.textContent, "Mia is answering take 261214143721.");
+  assert.doesNotMatch(h.elements.listening.textContent, /no listener running/);
+  assert.equal(h.elements.ask.hidden, true, "no Ask Mia to listen while she answers");
+});
+
 test("Mia seats that leave no companion to wake keep the page's away notice and its Ask link", async () => {
   const h = harness({ presence: () => ({ state: "away", seat: true, companion: { session: "", wakes: false, why: "2 Mia seats …" }, start: null }) });
   await settle(60);
