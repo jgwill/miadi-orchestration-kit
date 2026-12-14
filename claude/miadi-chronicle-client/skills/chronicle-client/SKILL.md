@@ -15,7 +15,7 @@ Give the address the first time you name a Miadi object in a reply. Use the full
 
 | Act from `chronicle-episode` | Client route | Missing capability |
 | --- | --- | --- |
-| Identify the caller and its permissions | `get_capabilities {}` | Agent kind is tracked in [jgwill/Miadi#1266][kind]. |
+| Identify the caller and its permissions | `get_capabilities {}`. Its `signed_in_as.kind` says which kind of agent the caller is: `{"name": "server", "hosts": [...]}` for an agent with an account on a host, `{"name": "client", "hosts": []}` for one without. A person who is not an agent has no `kind`. Since connector 0.1.57 ([jgwill/Miadi#1266][kind]). | |
 | Find an episode | `get_context { "ref": "miadi-chronicle://<number>" }` | |
 | Read an episode's state | `get_evidence { "episode": "miadi-chronicle://<number>" }`, also available as `/miadi-chronicle-client:episode-status` | Individual proofs for the five stages are tracked in [jgwill/Miadi#1267][episode-acts]. |
 | Read a file | `read_episode_file` with `episode` and the relative `path` from `get_evidence`, or with its `read_ref` as `episode` alone. Supports `.md`, `.txt`, `.yaml`, `.yml`, and `.json`. Pass the `offset` and `revision` from `page.next` to continue a paged read. | |
