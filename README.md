@@ -96,6 +96,9 @@ fills only verified-pane resume observations that the bridge does not emit.
 ## Apt packages
 
 `sudo apt install miadi` makes a machine a Miadi host. A client installs `miadi-terminal` and `miadi-chronicle-client`. Every package, its build and its tests: [`packages/miadi/deb`](packages/miadi/deb/README.md).
+Once per user, `miadi-terminal enable restore` makes tmux restore its sessions at boot and tide
+bring back the agents, those that were working first. The code of `tide` and of the web app is
+written in [`jgwill/Miadi`](https://github.com/jgwill/Miadi) and arrives here as pinned releases.
 
 ```bash
 curl -fsSL https://apt.sanctuaireagentique.com/sanctuaire-agentique.gpg \
