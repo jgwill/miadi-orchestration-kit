@@ -60,6 +60,7 @@ None yet. The first two questions are in the ledger.
 
 ## Log
 
+- **0.4.0, 2026-12-14.** A skill, `tide-schedule`: a prompt sent to an agent seat at a later time with `tide schedule`, with what decides whether it arrives (the owning account's queue, one-line text, a margin after a usage-limit reset, a free seat, boot units) and a short map of tide's other doors. A question about sending something to a seat later, or about what tide can do for a seat, starts there. Its first case is a prompt the 5-hour limit cut, scheduled for 10:52 on 2026-12-14 (jgwill/Miadi#1286).
 - **0.3.2, 2026-11-30.** `repository-capabilities` routes the words a person uses for a package inventory ("inventory the capabilities of", "what does <package> provide", "relational-git repository mapping") and says it is not the session inventory. The method is now read from the two skills `@medicine-wheel/developer-repository-mapping` 0.27.20 ships (`mw-repomap skill show capability-mapping`, `capability-hub`), and this skill keeps what is the factory's: signing, the jgwill hub, `miadi-repomap` reading a clone, and the cases met (a root package beside folders, a skill inside a package, a CLI's commands, work in progress, consumers elsewhere). jgwill/miadi-orchestration-kit#176.
 - **0.3.1, 2026-11-29.** `repository-capabilities` says where the jgwill meta hub is (jgwill/jgwill@7332781) and how to revise a row, and points to jgwill/medicine-wheel#185 and jgwill/medicine-wheel#186.
 - **0.3.0, 2026-11-28.** A second skill, `repository-capabilities`: how a session knows what the repository it is in provides and writes it down with `mw-repomap`. A question about what a repository offers starts there.
@@ -71,5 +72,6 @@ None yet. The first two questions are in the ledger.
 - `teams/README.md`, section T7. `teams/teams.json`.
 - `claude/miadi-session-observability/skills/session-continuity/SKILL.md`, section Teams (T1): how the binding line finds a session's team.
 - `claude/miadi-session-observability/skills/codex-setup/SKILL.md` (T1): setting up Codex on an account so its sessions are observed, which future ceremonies require (Guillaume, 2026-11-14). The skill marks which steps are the person's.
+- `skills/tide-schedule/SKILL.md` in this plugin (T1 owns tide): scheduling a prompt for a seat, and tide's other doors.
 - `skills/repository-capabilities/SKILL.md` in this plugin: what a repository provides, its `.miadi/capabilities.jsonl`, and how to write it.
 - jgwill/miadi-orchestration-kit#71
