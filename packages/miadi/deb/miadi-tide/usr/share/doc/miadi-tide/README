@@ -47,7 +47,9 @@ Server
                               agent cut mid-work while tmux kept running, and answers
                               Claude Code's trust prompt for a directory the session's
                               own command line adds (a restore's relaunch waits there
-                              otherwise, jgwill/Miadi#1285). Every account that runs
+                              otherwise, jgwill/Miadi#1285). In a Codex seat that
+                              resumes, it trusts again hooks a plugin update changed
+                              when the person trusted their source before. Every account that runs
                               agents in tmux needs it.
   `tide service install --now` and `miadi-terminal enable restore` enable all three;
   `miadi-config check` names an account that restores tmux without the timer.
