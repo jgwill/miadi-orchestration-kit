@@ -13,7 +13,8 @@
 #   - `last` names a save;
 #   - no other call has restored this server start (a marker per server start).
 # resurrect's restore.sh runs inside the server (run-shell -b), so its post-restore-all hook runs
-# as after continuum's restore and hands the agents to tide.
+# as after continuum's restore and hands the agents to tide. Beside it, `tide agents restore --lead`
+# brings back the agents that lead the restore as soon as their panes are back (jgwill/Miadi#1287).
 #
 # Usage: tmux-restore-at-start.sh [socket]   (default: tmux's default socket for this user)
 # Installed by 14-tmux-resurrect.sh. Packaged as miadi-terminal's session-continuity/restore-at-start.sh.
@@ -66,4 +67,36 @@ fi
 
 say "server $start: restoring $save"
 tmux -S "$socket" run-shell -b "$restore"
+
+# The lead pass (jgwill/Miadi#1287): while resurrect makes the sessions, tide brings back the standing
+# duties, the seats a scheduled prompt waits for and the first wave, each as soon as its pane shows an
+# empty prompt. On 2026-12-14 resurrect took from 10:25:06 to 10:30:43 and no agent started before it
+# finished. The post-restore-all hook (restore-agents.sh) brings back the rest and skips what the lead
+# pass started. A tide without --lead writes its refusal to the log and the hook restores everything.
+tide="${MIADI_TIDE_BIN:-}"
+if [ -z "$tide" ]; then
+    for candidate in /usr/bin/tide "$(command -v tide 2>/dev/null)"; do  # miadi-tide's, then Termux's on PATH
+        if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+            tide="$candidate"
+            break
+        fi
+    done
+fi
+if [ -n "$tide" ]; then
+    lead_log="$state/lead-$(date +%y%m%d-%H%M%S).log"
+    say "server $start: lead pass $tide agents restore --lead ($(basename "$lead_log"))"
+    (
+        # This host's settings (/etc/miadi/miadi.env), such as MIADI_TIDE_FIRST_WAVE.
+        for env_sh in /usr/share/miadi/env.sh "${PREFIX:-/nonexistent}/share/miadi/env.sh"; do
+            if [ -r "$env_sh" ]; then
+                . "$env_sh"
+                break
+            fi
+        done
+        if [ "$socket" != "${TMUX_TMPDIR:-/tmp}/tmux-$(id -u)/default" ]; then
+            export TMUX="$socket,$(tmux -S "$socket" display-message -p '#{pid}' 2>/dev/null),0"
+        fi
+        MIADI_HOME="$(dirname "$state")" setsid nohup "$tide" agents restore --lead >> "$lead_log" 2>&1 < /dev/null &
+    )
+fi
 exit 0

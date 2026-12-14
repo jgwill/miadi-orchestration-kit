@@ -55,7 +55,10 @@ Integrations, each enabled per user (`miadi-terminal enable tmux`, …):
               once the desktop login's environment is there, restores the
               last save into it (restore-at-start.sh; continuum's own restore
               is off, jgwill/gaia#101), and tide (miadi-tide) relaunches the
-              agents it saw running, each with its session. Which agents tide
+              agents it saw running, each with its session. Beside the
+              restore, `tide agents restore --lead` brings back the duties,
+              the seats a scheduled prompt waits for and the first wave as
+              soon as each one's pane is back (jgwill/Miadi#1287). Which agents tide
               sees, and the capture hooks that Pi and Hermes need and no package
               installs, are in /usr/share/doc/miadi-tide/README ("What tide
               needs to bring an agent back"); `tide agents list` shows them

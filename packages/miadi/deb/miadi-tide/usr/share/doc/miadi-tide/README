@@ -58,6 +58,10 @@ Server
   MIADI_TIDE_IDLE_DELAY_SECONDS (default 300, 0 for no wait), set in
   /etc/miadi/miadi.env with `sudo miadi-config set`. A session that showed an
   idle shell shows the window where its agent came back (jgwill/Miadi#1287).
+  The duties, the scheduled seats and the first wave do not wait for tmux to
+  finish its restore: `tide agents restore --lead`, which miadi-terminal's
+  restore-at-start.sh starts beside tmux-resurrect, brings each back as soon
+  as its pane shows an empty prompt (restore/lead-<time>.log).
   Per-user settings go in a drop-in,
   ~/.config/systemd/user/tide-runtime.service.d/*.conf. A new ironsilk arrives
   in a new miadi-tide.
