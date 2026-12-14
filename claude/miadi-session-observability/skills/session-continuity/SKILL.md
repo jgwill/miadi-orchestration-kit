@@ -108,6 +108,15 @@ session name changes with `/rename`, and every change is a `session.rename` line
    session that did not come back (a rename). ironsilk 0.9.42 (William, 2026-10-08: no dead
    bodies).
 4. It runs once per tmux server start. A second hook call answers "already restored".
+5. Since ironsilk 0.9.112 (jgwill/Miadi#1285) the agents that were working come first: in the
+   first wave the working sessions start before the idle ones, the person's drafts follow, then
+   the other working agents (cut off mid-turn, busy, running a shell). The idle agents start only
+   after `MIADI_TIDE_IDLE_DELAY_SECONDS` (default 300, 0 for no wait), so a seat cut mid-turn
+   finishes its turn before the rest take the machine. A draft waits up to 120 s for a login
+   shell still starting, and the old draft on the screen tmux restored is not read as a new one.
+   `tide-agents-return.timer` (every minute) answers the folder trust prompt a resumed session's
+   own `--add-dir` already answered. The boot hook reads `/etc/miadi/miadi.env`: set the
+   `MIADI_TIDE_*` values there.
 
 Try it without touching anything: `tide agents restore --dry-run --force`.
 
@@ -115,7 +124,9 @@ Try it without touching anything: `tide agents restore --dry-run --force`.
 
 - gaia-style host, from the scripts: `jgwill/gaia` `linux_migration/14-tmux-resurrect.sh`.
 - Any Ubuntu machine, from apt (`packages/miadi/deb` in this kit):
-  `sudo apt install miadi miadi-terminal`, then once per user `miadi-terminal enable restore`.
+  `sudo apt install miadi miadi-terminal`, then once per user `miadi-terminal enable restore`
+  (verb first). It also enables `tide-runtime.service` and `tide-agents-return.timer`, and
+  `miadi-config check` names an account where tmux comes back at boot without them.
   `miadi` pulls `miadi-tmux` (3.7c) and `miadi-tide`. Linger keeps tmux starting at boot:
   `sudo loginctl enable-linger <user>`.
 - `packages/miadi/deb/test-install.sh` runs the whole cycle in a clean ubuntu:22.04, and

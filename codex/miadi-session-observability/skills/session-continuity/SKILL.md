@@ -80,6 +80,10 @@ tide brings a Codex pane back from this plugin's binding line, agent `codex` in
    launch's flags.
 5. A tide release before that rule skips every Codex pane. Resume by hand with
    `codex resume <session id>` from the binding line.
+6. The agents that were working come back first. The idle ones wait
+   `MIADI_TIDE_IDLE_DELAY_SECONDS` (default 300, set in `/etc/miadi/miadi.env`), ironsilk 0.9.112.
+7. tide keeps an unsent line at a shell prompt and in Claude Code's input box. It does not keep
+   text typed in the Codex composer and not sent: a reboot loses it.
 
 `tide agents restore --dry-run --force` prints the plan and writes nothing. Never test a
 restore against the shared tmux server.

@@ -1,5 +1,5 @@
 Package: miadi-tide
-Version: 0.1.63
+Version: 0.1.64
 Section: misc
 Priority: optional
 Architecture: amd64
@@ -24,4 +24,4 @@ Description: The tide review loop and runtime on a Miadi host
  tide-store-prune.timer and tide-agents-return.timer (brings back a session
  cut mid-work while tmux keeps running, and answers the trust prompt of a
  session tide relaunched), off until a user enables them: `tide service
- install --now` or `miadi-terminal restore enable` turns on all three.
+ install --now` or `miadi-terminal enable restore` turns on all three.

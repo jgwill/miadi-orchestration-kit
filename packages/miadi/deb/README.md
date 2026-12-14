@@ -274,9 +274,11 @@ sudo apt install miadi-tide
 
 The daemon observes one user's tmux, so it is a user unit that each user turns on.
 `tide service install --now` enables the packaged units, `tide-runtime.service`,
-`tide-store-prune.timer` and `tide-agents-return.timer`; `miadi-terminal restore enable` enables
+`tide-store-prune.timer` and `tide-agents-return.timer`; `miadi-terminal enable restore` enables
 the daemon and `tide-agents-return.timer` with the tmux units, and `miadi-config check` names an
-account that restores tmux without that timer. Per-user settings go in a drop-in under
+account that restores tmux without that timer. After a boot the agents that were working come
+back first and the idle ones wait `MIADI_TIDE_IDLE_DELAY_SECONDS` (default 300). The boot hook
+reads `/etc/miadi/miadi.env`, so `sudo miadi-config set` holds it. Per-user settings go in a drop-in under
 `~/.config/systemd/user/tide-runtime.service.d/`. tide refuses to run beside a user unit
 file of the same name. A new ironsilk reaches the daemon in a new `miadi-tide` (bump, build,
 test, publish, `apt-get install --only-upgrade miadi-tide`):
