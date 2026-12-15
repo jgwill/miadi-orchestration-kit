@@ -78,7 +78,9 @@ Server
   The words left unsent in an agent's input box come back as soon as that
   agent shows its box, typed so the person can go on writing them. A paste
   shown as "[Pasted text #1]" comes back in full once each account ran
-  `tide agents box-editor on` (agents started after it). A Mia
+  `tide agents box-editor on` (agents started after it). Words that leave the
+  box with nobody at its keys are typed once more a minute later, and kept
+  for the next restore if they go again (ironsilk 0.9.124). A Mia
   companion that had answered and waited for a take comes back silent,
   whatever else it left running (ironsilk 0.9.121, jgwill/Miadi#1287).
   Per-user settings go in a drop-in,
