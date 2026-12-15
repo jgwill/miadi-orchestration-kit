@@ -402,7 +402,7 @@ test("the page is told whether a seat is listening on the episode", async () => 
     state({ state: "answering", takes: ["260929100901"], at: new Date(Date.now() - 6 * 60 * 1000).toISOString(), pid: 2147480000 });
     const answering = await (await fetch(`${b.url}/api/replies?episode=${EPISODE}`)).json();
     assert.equal(answering.listening, true, "a seat answering a take is in the room");
-    assert.deepEqual(answering.presence, { state: "answering", takes: ["260929100901"], marks: [], seat: null, companion: null, start: null });
+    assert.deepEqual(answering.presence, { state: "answering", takes: ["260929100901"], marks: [], seat: null, companion: null, start: null, takeStarts: true });
     state({ state: "answering", takes: ["260929100901"], at: new Date(Date.now() - 16 * 60 * 1000).toISOString() });
     assert.equal(listenerState(listeners, EPISODE).state, "away", "an answer that never came ends after fifteen minutes");
     state({ state: "answered", takes: ["260929100901"], at: new Date().toISOString() });
@@ -413,7 +413,7 @@ test("the page is told whether a seat is listening on the episode", async () => 
     // A seat woken by marks on the drawings says which, so a page can say "Mia is answering your mark".
     state({ state: "answering", takes: [], marks: ["m-0mvg4iw5pd4sg", "not a mark", 7, "m-2"], at: new Date().toISOString() });
     const marking = await (await fetch(`${b.url}/api/thread?episode=${EPISODE}`)).json();
-    assert.deepEqual(marking.presence, { state: "answering", takes: [], marks: ["m-0mvg4iw5pd4sg", "m-2"], seat: null, companion: null, start: null });
+    assert.deepEqual(marking.presence, { state: "answering", takes: [], marks: ["m-0mvg4iw5pd4sg", "m-2"], seat: null, companion: null, start: null, takeStarts: true });
     state({ state: "answered", takes: [], marks: ["m-2"], at: new Date().toISOString() });
     assert.deepEqual(listenerState(listeners, EPISODE), { state: "answered", takes: [], marks: ["m-2"] });
     state({ state: "answered", takes: [], marks: ["m-2"], at: new Date(Date.now() - 3 * 60 * 1000).toISOString() });
@@ -1128,7 +1128,7 @@ test("a wake tide holds is not an answer: the page says the seat has not read it
     wake({ state: "handed", jobStatus: "pending", jobReason: "composing" });
     const held = await (await fetch(`${b.url}/api/thread?episode=${EPISODE}`)).json();
     const { start: _start, ...waking } = held.presence; // a seat started by an earlier test stays in this process
-    assert.deepEqual(waking, { state: "waking", takes: ["261207124555"], marks: [], session: "episode-901-mia-companion", why: "composing", seat: null, companion: null });
+    assert.deepEqual(waking, { state: "waking", takes: ["261207124555"], marks: [], session: "episode-901-mia-companion", why: "composing", seat: null, companion: null, takeStarts: true });
     wake({ state: "submitted", jobStatus: "pending" });
     const typed = await (await fetch(`${b.url}/api/thread?episode=${EPISODE}`)).json();
     assert.equal(typed.presence.state, "answering", "typed to the seat: now she is answering");

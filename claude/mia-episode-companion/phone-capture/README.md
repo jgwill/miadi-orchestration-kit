@@ -44,7 +44,9 @@ beside the companion), the wake goes to the one whose tmux session is named `*-m
 there is not exactly one, the wake is held and the journal says why, once when it begins or changes.
 The page's presence carries `companion` (`{session, wakes}`, or `{wakes: false, why}`): where the
 companion seat runs with no listener, the page says a take wakes it and hides "Ask Mia to listen in
-the room".
+the room". It also carries `takeStarts: true` (0.6.37): this service starts the companion for a take
+nobody listens to, and the room's dock (`@miadi/stateloom-canvas` 0.1.12) says so. Without the field
+the dock says that the take waits.
 
 A wake handed to tide is not an answer yet. Until tide has typed it, presence is `waking` with the
 takes, the seat and why tide holds it (`composing`: text waits unsent in the seat's input box; `busy`:
