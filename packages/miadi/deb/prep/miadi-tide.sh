@@ -13,7 +13,7 @@
 # Sources: MIADI_SRC (/a/src/Miadi). The review loop and guard live in
 # packages/tide/scripts; no Gaia checkout or host-specific skill installation.
 # Build cache: MIADI_DEB_CACHE (~/.cache/miadi-deb). Needs git, rustup's cargo,
-# python3 with pip, pnpm, tar. Ref: jgwill/miadi-orchestration-kit#55
+# python 3.11+ with pip (MIADI_TIDE_BUILD_PYTHON), pnpm, tar. Ref: jgwill/miadi-orchestration-kit#55
 set -euo pipefail
 stage=${1:?usage: prep/miadi-tide.sh <stage>}
 here=$(cd "$(dirname "$0")" && pwd)
@@ -49,11 +49,24 @@ install -m 0755 "$MIADI_SRC/packages/tide/scripts/plannotator-agent-session.py" 
 install -m 0755 "$PANE_WRITE_GUARD_SRC" "$lib/pane-write-guard.sh"
 install -m 0755 "$MIADI_SRC/scripts/ops/tide-store-prune.sh" "$lib/tide-store-prune.sh"
 
-# 3. the tide runtime's wheels: ironsilk plus the pinned dependencies
-python3 -m pip wheel --quiet --no-deps --wheel-dir "$share/wheels" "$MIADI_SRC/runtime/tide-runtime"
+# 3. the tide runtime's wheels: ironsilk plus the pinned dependencies. ironsilk needs Python 3.11 or
+# later to build, and a conda python3 first on PATH can be 3.10 (jgi on gaia, 2026-12-14): the build
+# takes MIADI_TIDE_BUILD_PYTHON, else the newest python3.13, 3.12 or 3.11 it finds.
+py=${MIADI_TIDE_BUILD_PYTHON:-}
+if [ -z "$py" ]; then
+	for candidate in python3.13 python3.12 python3.11 /usr/bin/python3.13 /usr/bin/python3.12 /usr/bin/python3.11 python3; do
+		p=$(command -v "$candidate" 2>/dev/null) || continue
+		if "$p" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null && "$p" -m pip --version >/dev/null 2>&1; then
+			py=$p; break
+		fi
+	done
+fi
+[ -n "$py" ] || { echo "prep: no python 3.11 or later with pip; set MIADI_TIDE_BUILD_PYTHON" >&2; exit 1; }
+echo "prep: ironsilk built with $("$py" -V 2>&1) ($py)" >&2
+"$py" -m pip wheel --quiet --no-deps --wheel-dir "$share/wheels" "$MIADI_SRC/runtime/tide-runtime"
 install -m 0644 "$here/miadi-tide.constraints.txt" "$share/wheels/constraints.txt"
 for v in 3.11 3.12 3.13; do
-	python3 -m pip download --quiet --dest "$share/wheels" --only-binary=:all: \
+	"$py" -m pip download --quiet --dest "$share/wheels" --only-binary=:all: \
 		--python-version "$v" --implementation cp --platform manylinux2014_x86_64 \
 		--platform manylinux_2_17_x86_64 --platform any \
 		-r <(grep -v '^#' "$here/miadi-tide.constraints.txt")
