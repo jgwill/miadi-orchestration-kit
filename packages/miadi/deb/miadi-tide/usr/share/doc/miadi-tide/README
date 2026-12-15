@@ -65,6 +65,12 @@ Server
   counts once its agent runs in the pane; a line the shell lost is typed once
   more, and a seat that still does not start is kept for the next restore
   (ironsilk 0.9.116, jgwill/Miadi#1299).
+  A draft is read from a shell's prompt only while that shell waits there,
+  and an agent's box only once the agent drew it: the screen tmux restored
+  and the login banner below it are never a draft. A draft is typed back
+  only into a waiting shell. `tide drafts repair --dry-run` shows what a
+  screen left in the open drafts, and without --dry-run takes it out
+  (ironsilk 0.9.117, jgwill/Miadi#1299).
   Per-user settings go in a drop-in,
   ~/.config/systemd/user/tide-runtime.service.d/*.conf. A new ironsilk arrives
   in a new miadi-tide.
