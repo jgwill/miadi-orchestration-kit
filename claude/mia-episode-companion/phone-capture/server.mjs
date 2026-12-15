@@ -771,7 +771,7 @@ export function createApp({
   // pass saw a Mia seat in the episode (it wakes it on a take), and a seat started from this page
   // (jgwill/miadi-orchestration-kit#193, phase 3).
   function presenceOf(episode) {
-    return { ...(wakingState(episode) ?? listenerState(listenerDir, episode)), seat: seatSeen(episode), companion: companionSeen(episode), start: startState(episode) };
+    return { ...(wakingState(episode) ?? listenerState(listenerDir, episode)), seat: seatSeen(episode), companion: companionSeen(episode), start: startState(episode), takeStarts: true };
   }
 
   // The wake the capture service handed for this episode (scripts/companion-wake.mjs writes it).
