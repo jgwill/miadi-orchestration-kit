@@ -70,7 +70,9 @@ Server
   and the login banner below it are never a draft. A draft is typed back
   only into a waiting shell. `tide drafts repair --dry-run` shows what a
   screen left in the open drafts, and without --dry-run takes it out
-  (ironsilk 0.9.117, jgwill/Miadi#1299).
+  (ironsilk 0.9.117, jgwill/Miadi#1299). A draft read from rows readline drew
+  again is refused, the repair clears the screen before it pastes, and it
+  never changes a draft without screen output in it (ironsilk 0.9.118).
   Per-user settings go in a drop-in,
   ~/.config/systemd/user/tide-runtime.service.d/*.conf. A new ironsilk arrives
   in a new miadi-tide.
