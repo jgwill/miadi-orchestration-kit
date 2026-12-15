@@ -74,7 +74,7 @@ Server
   again is refused, the repair clears the screen before it pastes, and it
   never changes a draft without screen output in it (ironsilk 0.9.118). Rows
   an earlier drawing left below the cursor are not read into the draft
-  (ironsilk 0.9.119).
+  (ironsilk 0.9.119, 0.9.120).
   Per-user settings go in a drop-in,
   ~/.config/systemd/user/tide-runtime.service.d/*.conf. A new ironsilk arrives
   in a new miadi-tide.
