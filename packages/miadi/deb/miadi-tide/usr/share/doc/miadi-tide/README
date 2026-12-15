@@ -76,7 +76,9 @@ Server
   an earlier drawing left below the cursor are not read into the draft
   (ironsilk 0.9.119, 0.9.120).
   The words left unsent in an agent's input box come back as soon as that
-  agent shows its box, typed so the person can go on writing them. A Mia
+  agent shows its box, typed so the person can go on writing them. A paste
+  shown as "[Pasted text #1]" comes back in full once each account ran
+  `tide agents box-editor on` (agents started after it). A Mia
   companion that had answered and waited for a take comes back silent,
   whatever else it left running (ironsilk 0.9.121, jgwill/Miadi#1287).
   Per-user settings go in a drop-in,
