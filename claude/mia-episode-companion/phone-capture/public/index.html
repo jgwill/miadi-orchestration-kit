@@ -129,7 +129,7 @@
     <select id="episode"><option value="">Loading episodes…</option></select>
     <div id="matches" class="matches" hidden></div>
     <div id="listening" class="listening"></div>
-    <label id="startSeatRow" class="autoplay start-seat" hidden><input id="startSeat" type="checkbox"> Start my companion seat when I finish my recording</label>
+    <label id="startSeatRow" class="autoplay start-seat" hidden><input id="startSeat" type="checkbox" checked> Start my companion seat when I finish my recording</label>
     <a id="ask" class="ask" target="_blank" rel="noopener" hidden>Ask Mia to listen in the room →</a>
     <div id="links" class="links-row" hidden></div>
   </div>
@@ -661,14 +661,15 @@
     presence = seen || null;
     showAsk();
     startSeatRow.hidden = !nobodyThere(seen) || !select.value;
-    if (startSeatRow.hidden) startSeat.checked = false;
+    if (startSeatRow.hidden) startSeat.checked = true;
     if (!seen || !select.value) { listening.textContent = ""; listening.className = "listening"; return; }
     var takes = (seen.takes || []).join(", ");
     listening.textContent = {
       listening: "A session is listening on this episode.",
       answering: "Mia is answering" + (takes ? " take " + takes : "") + ".",
       answered: "Mia has answered. The session is getting ready to listen again.",
-    }[seen.state] || "No session is listening on this episode. A take you record waits here until one starts.";
+    }[seen.state] || "No session is listening on this episode. A take you record "
+      + (startSeat.checked ? "starts Mia's companion seat." : "waits here until one starts.");
     if (seen.state === "waking") {
       var held = heldBecause(seen.why);
       listening.textContent = "Mia's companion seat" + (seen.session ? " (" + seen.session + ")" : "") + " has not read "
@@ -1152,8 +1153,10 @@
     showEpisodes(select.value);
   });
 
+  startSeat.addEventListener("change", function () { showListening(presence); });
+
   select.addEventListener("change", function () {
-    startSeat.checked = false;
+    startSeat.checked = true;
     stopWaiting();
     rememberWait();
     current = null;
@@ -1546,7 +1549,7 @@
     say("Sending " + (blob.size / 1024 / 1024).toFixed(1) + " MB, then transcribing and storing on gaia…");
     try {
       var response = await fetch("api/takes?episode=" + encodeURIComponent(episode) + (recId ? "&rec=" + recId : "")
-        + (startSeat.checked ? "&start=1" : ""), {
+        + (startSeatRow.hidden || startSeat.checked ? "" : "&start=0"), {
         method: "POST",
         headers: { "content-type": (blob.type || "audio/mp4").split(";")[0] },
         body: blob,
@@ -1583,13 +1586,13 @@
           waking: " An earlier take waits for the companion seat to be free. This one reaches her after it.",
         }[seen.state] || (companionWakes(seen)
           ? " The episode's companion seat is woken for it, and her reply appears on this page."
-          : " No session is listening yet. It waits here, and her reply appears on this page when a session answers it.")));
+          : answer.companion ? "" : " No session is listening yet. It waits here, and her reply appears on this page when a session answers it.")));
       if (answer.supersedes) {
         resultHead.appendChild(document.createTextNode(" It holds the whole recording; take " + answer.supersedes + " held only the start gaia had received."));
       }
       if (answer.companion) {
         resultHead.appendChild(document.createTextNode(companionLine(answer.companion)));
-        startSeat.checked = false;
+        startSeat.checked = true;
       }
       // The words are in the conversation just below, newest first. Printing them here too
       // pushed her reply out of sight while it played (the person, 2026-10-08, 08:04).

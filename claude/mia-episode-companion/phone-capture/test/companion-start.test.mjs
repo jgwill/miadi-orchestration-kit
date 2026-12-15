@@ -33,6 +33,20 @@ test("a seat already in the episode is used: no second seat, the take kept for i
   assert.deepEqual(held, [[FOLDER, "261206220000"]]);
 });
 
+test("helpers that are not the companion do not stand in for it: the companion is opened beside them", async () => {
+  forgetStarts();
+  const root = chronicle();
+  const helper = (session, pane) => ({ ...seatIn(root)[0], session, pane_id: pane });
+  let opened = 0;
+  const open = async () => { opened += 1; return { ok: true, session: "episode-902-mia-companion" }; };
+  const answer = await startCompanion({ root, folder: FOLDER, takes: ["261206220000"], panes: [helper("ep902-docs", "%5"), helper("ep902-film", "%6")], hold: () => {}, open });
+  assert.equal(answer.state, "starting");
+  await startDone(FOLDER);
+  assert.equal(opened, 1);
+  const beside = await startCompanion({ root, folder: FOLDER, takes: ["261206220100"], panes: [helper("ep902-docs", "%5"), helper("episode-902-mia-companion", "%6")], hold: () => {}, open });
+  assert.deepEqual([beside.state, beside.session, opened], ["used", "episode-902-mia-companion", 1]);
+});
+
 test("with no seat, one is started once, however often the person asks while it starts", async () => {
   forgetStarts();
   const root = chronicle();

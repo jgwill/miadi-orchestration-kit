@@ -760,6 +760,7 @@ export function createApp({
   readGateLedger = "", nextActLedger = "",
   links = {}, transcriptRetryMs = TRANSCRIPT_RETRY_MS,
   cancelWake = (job) => execFileAsync("tide", ["schedule", "cancel", job], { timeout: 20_000 }),
+  openCompanion = startCompanion,
 }) {
   const linkBases = { loom: linkBase(links.loom), room: linkBase(links.room) };
   const serial = serializer();
@@ -836,10 +837,26 @@ export function createApp({
     }
   }
 
-  // The person's word on the phone: start Mia's seat for these takes, or use the one that appeared.
+  // A take stored with its words is a message to the episode's companion: where nobody listens and no seat
+  // would be woken by it, it starts her. Not a take with a purpose (a label for a drawing, say), nor one the
+  // person sent with start=0 (the phone page's box, unticked). Returns the start, or null.
+  const alone = new Set(); // takes sent with start=0, for a transcript that arrives later
+  async function bringCompanion({ episode, take, purpose = "", start = "" }) {
+    if (start === "0") alone.add(take);
+    if (purpose || alone.has(take)) return null;
+    if (start !== "1") {
+      const seen = presenceOf(episode);
+      if (seen.state !== "away" || seen.companion?.wakes === true) return null;
+    }
+    const started = await companionFor(episode, [take]);
+    log(`take ${take}: ${started.state === "starting" ? "Mia's seat is starting" : `Mia's seat: ${started.state}`}${started.session ? ` (${started.session})` : ""}${started.detail ? `, ${started.detail}` : ""}`);
+    return started;
+  }
+
+  // Start Mia's seat for these takes, or use the one that appeared.
   async function companionFor(episode, takes) {
     try {
-      return await startCompanion({ root: chronicleRoot, folder: episode, takes });
+      return await openCompanion({ root: chronicleRoot, folder: episode, takes });
     } catch (error) {
       return { state: "failed", takes, detail: String(error?.message || error).slice(0, 200) };
     }
@@ -1221,7 +1238,9 @@ export function createApp({
         rmSync(retryPath(take), { force: true });
         log(`take ${take}: transcribed on try ${attempts} (${by})${transcribed.cached ? ", from words already there" : ""}`);
         const english = transcribed.transcription?.english || transcribed.transcription?.translation || "";
-        return { success: true, episode, take, english, presence: presenceOf(episode) };
+        const purpose = readJsonFile(join(folder, "purpose.json"))?.purpose || "";
+        const companion = await bringCompanion({ episode, take, purpose });
+        return { success: true, episode, take, english, presence: presenceOf(episode), ...(companion ? { companion } : {}) };
       } catch (error) {
         const why = error instanceof Error ? error.message : String(error);
         const tries = (Number.isInteger(waiting?.tries) ? waiting.tries : 0) + (by === "gaia" ? 1 : 0);
@@ -1376,6 +1395,7 @@ export function createApp({
           if (supersedes) noteRecovery(fresh.episode, supersedes, { supersededBy: stored.take });
           await closePart(rec, { state: "recovered", take: stored.take, ...(supersedes ? { supersedes } : {}) });
           log(`recording ${rec}: recovered ${fresh.bytes} bytes as take ${stored.take} in ${fresh.episode}; no part reached gaia after ${lastPartAt}${supersedes ? `; it holds more than take ${supersedes}` : ""}`);
+          if (!stored.transcriptError) await bringCompanion({ episode: fresh.episode, take: stored.take, purpose: fresh.purpose });
           return stored;
         } catch (error) {
           const why = error instanceof Error ? error.message : String(error);
@@ -1407,7 +1427,7 @@ export function createApp({
     if (purpose && !PURPOSES.has(purpose)) throw new Refusal(400, `unknown purpose: ${purpose}`);
     const rec = recordingId(url);
     const given = cleanContext(url.searchParams.get("context"));
-    const startSeat = url.searchParams.get("start") === "1";
+    const start = url.searchParams.get("start") || "";
     const upload = await receive(req, uploadsDir, extension);
     const recordedBy = String(req.headers["tailscale-user-login"] ?? "") || undefined;
     try {
@@ -1430,13 +1450,17 @@ export function createApp({
         if (rec) await closePart(rec, { state: "stored", take: answer.take, ...(partial ? { supersedes: partial } : {}) });
         return answer;
       });
-      // "Start my companion seat when I finish my recording": once the transcript is ready. A take
-      // sent again (already stored) or without a transcript starts nothing.
-      if (startSeat && answer?.take && !answer.already) {
-        answer.companion = answer.transcriptError
-          ? { state: "held", takes: [answer.take], detail: "no transcript yet, so no seat was started" }
-          : await companionFor(answer.episode, [answer.take]);
-        answer.presence = presenceOf(answer.episode);
+      // Once the transcript is ready. A take sent again (already stored) starts nothing. One without a
+      // transcript starts her when its words arrive (retryTranscript).
+      if (answer?.take && !answer.already) {
+        if (start === "0") alone.add(answer.take);
+        const companion = answer.transcriptError
+          ? (start === "1" ? { state: "held", takes: [answer.take], detail: "no transcript yet, so no seat was started" } : null)
+          : await bringCompanion({ episode: answer.episode, take: answer.take, purpose, start });
+        if (companion) {
+          answer.companion = companion;
+          answer.presence = presenceOf(answer.episode);
+        }
       }
       return answer;
     } finally {

@@ -1,12 +1,14 @@
-// Mia's seat started for a take recorded where none runs (jgwill/miadi-orchestration-kit#193, phase 3):
-// the box "Start my companion seat when I finish my recording", or "Start companion" on a waiting take.
+// Mia's seat started for a take recorded where none runs (jgwill/miadi-orchestration-kit#193, phase 3).
+// A take is a message to the episode's companion, so it brings her: her earlier session resumed with what it
+// knows, or a new one (`tide companion open` decides). Until 2026-12-15 only the phone page's ticked box did,
+// and take 261215050101, recorded from the diagrams of Episode 590, waited for a seat nobody had started.
 // One companion, one reply. The take is kept unheard (holdForSeat), so whichever hears first, the new
 // seat's listener or the companion wake, answers it once. A seat that appeared meanwhile is used, not a
 // second one started.
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 
-import { companionSeats } from "../scripts/companion-wake.mjs";
+import { companionSeats, wakeTarget } from "../scripts/companion-wake.mjs";
 import { findEpisode, holdForSeat, tidePanes } from "../scripts/mia-listen.mjs";
 
 const starts = new Map(); // episode folder -> { state: starting|started|used|failed, takes, at, session, detail }
@@ -18,7 +20,7 @@ export function startState(folder) {
 
 // `tide companion open --run` waits for the seat's prompt, then primes it to listen on the episode.
 // The service has no terminal, so it says so as the :3335 app does (@miadi/tide openCompanion):
-// TIDE_ALLOW_NON_INTERACTIVE_RUN=1 on this one call, after the person ticked the box or pressed Start.
+// TIDE_ALLOW_NON_INTERACTIVE_RUN=1 on this one call, after the person sent a take or pressed Start.
 export function openSeat(episodeRoot, { tide = "tide", timeoutMs = 240_000 } = {}) {
   return new Promise((resolve) => {
     execFile(tide, ["companion", "open", "--episode", episodeRoot, "--run", "--format", "json"],
@@ -47,8 +49,11 @@ export async function startCompanion({ root, folder, takes = [], panes, open = o
   }
   const listed = panes ?? tidePanes();
   const seats = companionSeats(Array.isArray(listed) ? listed : [], root, new Set([folder])).get(folder) ?? [];
-  if (seats.length) {
-    starts.set(folder, { state: "used", takes, at: now().toISOString(), session: seats[0].session });
+  // A seat the wake goes to is used. Helpers launched with the plugin in the episode folder, none of them the
+  // companion, hear nothing: the companion is opened beside them.
+  const target = seats.length ? wakeTarget(seats).seat ?? seats.find((seat) => /-mia-companion$/.test(seat.session)) : null;
+  if (target) {
+    starts.set(folder, { state: "used", takes, at: now().toISOString(), session: target.session });
     return startState(folder);
   }
   const started = { state: "starting", takes, at: now().toISOString() };

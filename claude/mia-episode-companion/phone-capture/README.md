@@ -53,14 +53,20 @@ and mark of a held wake is posted (the seat answered in its own turn), the servi
 (`tide schedule cancel`) at once, and the wake loop does the same on its next pass, so the wake is
 never typed as a second reply.
 
-Where nobody listens and no Mia seat runs in the episode, the page shows an unchecked box under
-the notice: "Start my companion seat when I finish my recording". Ticked, the take goes with
-`start=1`, and once its transcript is stored the service runs `tide companion open --episode
-<folder> --run` (with `TIDE_ALLOW_NON_INTERACTIVE_RUN=1`, as the :3335 app does). The take is kept
-unheard, so the new seat's listener hears it. Unticked, the take waits, and each waiting take has a
-**Start companion** button (`POST /api/companion/start {episode, take}`). A seat that appeared
-meanwhile is used and no second one starts. While a seat starts, the wake loop leaves it to tide.
-A take with no transcript starts nothing (jgwill/miadi-orchestration-kit#193, phase 3).
+A take is a message to the episode's companion. Where nobody listens and no Mia seat runs in the
+episode, storing one starts her, whichever page sent it: this page, the room's "Talk with Mia" on the
+diagrams, a stateloom canvas. Once the transcript is stored the service runs `tide companion open
+--episode <folder> --run` (with `TIDE_ALLOW_NON_INTERACTIVE_RUN=1`, as the :3335 app does), which
+resumes the episode's earlier companion session when the host still holds it and opens a new one
+otherwise. The take is kept unheard, so her listener hears it. A take whose words come late (a
+transcription that failed first, a recording recovered from its parts) starts her when they are there.
+`start=0` keeps a take waiting: this page's box "Start my companion seat when I finish my recording"
+is ticked, and unticking it sends that. Each waiting take has a **Start companion** button (`POST
+/api/companion/start {episode, take}`). A take with a `purpose` (a label) starts nobody. A seat that
+appeared meanwhile is used and no second one starts. Helpers launched with the plugin in the episode
+folder are not the companion: she is opened beside them. While a seat starts, the wake loop leaves it to
+tide (jgwill/miadi-orchestration-kit#193, phase 3; by itself since 0.6.36, Episode 590, take
+261215050101).
 
 On the iPhone, open `https://<host>.<tailnet>.ts.net:8443/` in Safari and allow the
 microphone. The hook gives each session the link with `?episode=<its folder>`. The page

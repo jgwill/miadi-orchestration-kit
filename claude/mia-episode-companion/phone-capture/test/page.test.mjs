@@ -47,6 +47,7 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
     "replyControls", "replyNotice", "thread", "replyAudio", "hearReply", "copyReply", "replyStatus", "autoplay", "ask", "links",
     "startSeatRow", "startSeat", "link"];
   const elements = Object.fromEntries(ids.map((id) => [id, element(id)]));
+  elements.startSeat.checked = /<input id="startSeat"[^>]* checked>/.test(HTML);
   const made = [];
   const stoppedTracks = { count: 0 };
   const store = new Map();
@@ -623,7 +624,7 @@ test("a mark on an entity and its attributes is named by the entity", async () =
   assert.match(words(h.elements.thread.appended[0]), /You marked Screenwalk, Review and Other\.x on ScreenwalkRecords/);
 });
 
-test("where no seat runs, an unchecked box starts Mia's seat when the take is sent (jgwill/miadi-orchestration-kit#193)", async () => {
+test("where no seat runs, a take starts Mia's seat, and the box beside the notice is ticked (jgwill/miadi-orchestration-kit#193)", async () => {
   const h = harness({
     presence: () => ({ state: "away", seat: false, start: null }),
     takeAnswer: { success: true, take: "261206230000", english: "Heard.", listening: false, presence: { state: "away", seat: false },
@@ -631,17 +632,34 @@ test("where no seat runs, an unchecked box starts Mia's seat when the take is se
   });
   await settle(30);
   assert.equal(h.elements.startSeatRow.hidden, false, "the box shows beside the notice");
-  assert.equal(h.elements.startSeat.checked, false, "unchecked");
-  h.elements.startSeat.checked = true;
+  assert.equal(h.elements.startSeat.checked, true, "ticked");
+  assert.match(h.elements.listening.textContent, /No session is listening on this episode\. A take you record starts Mia's companion seat\./);
   h.tap();
   await settle(60);
   h.tap();
   await settle(150);
   const sent = h.calls.filter((c) => c.url.startsWith("api/takes?"));
   assert.equal(sent.length, 1);
-  assert.match(sent[0].url, /&start=1$/);
+  assert.doesNotMatch(sent[0].url, /start=/, "the service starts her by itself");
   assert.match(h.elements.resultHead.appended.map((c) => c.text || c.textContent).join(" "), /Mia's seat is starting in this episode/);
-  assert.equal(h.elements.startSeat.checked, false, "the box is unchecked once used");
+  assert.doesNotMatch(h.elements.resultHead.appended.map((c) => c.text || c.textContent).join(" "), /No session is listening yet/);
+});
+
+test("the box unticked keeps the take waiting, and the notice says so", async () => {
+  const h = harness({
+    presence: () => ({ state: "away", seat: false, start: null }),
+    takeAnswer: { success: true, take: "261206230000", english: "Heard.", listening: false, presence: { state: "away", seat: false } },
+  });
+  await settle(30);
+  h.elements.startSeat.checked = false;
+  h.elements.startSeat.fire("change");
+  assert.match(h.elements.listening.textContent, /A take you record waits here until one starts\./);
+  h.tap();
+  await settle(60);
+  h.tap();
+  await settle(150);
+  assert.match(h.calls.find((c) => c.url.startsWith("api/takes?")).url, /&start=0$/);
+  assert.match(h.elements.resultHead.appended.map((c) => c.text || c.textContent).join(" "), /No session is listening yet\. It waits here/);
 });
 
 test("where a seat runs or someone listens, the box is hidden and a take carries no start", async () => {
@@ -652,7 +670,7 @@ test("where a seat runs or someone listens, the box is hidden and a take carries
   await settle(60);
   h.tap();
   await settle(150);
-  assert.doesNotMatch(h.calls.find((c) => c.url.startsWith("api/takes?")).url, /start=1/);
+  assert.doesNotMatch(h.calls.find((c) => c.url.startsWith("api/takes?")).url, /start=/);
 });
 
 test("where the episode's companion seat runs with no listener, the page says a take wakes it and drops Ask Mia to listen", async () => {

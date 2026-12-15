@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { CaptureService, ConcatSegmentJoiner, FileImportDriver, resolveConfig } from "@miadi/capture-service";
 import { cleanContext, cleanMark, cleanSteps, createApp, followSeat, listenerState, speakable, SpokenLanguageTranscriber, TrailingSilenceTranscriber, voiceParts, withWalk } from "../server.mjs";
 
+import { startCompanion } from "../companion-start.mjs";
 import { recoveryLines, scanWorktree } from "../../scripts/mia-listen.mjs";
 
 const LISTENER = fileURLToPath(new URL("../../scripts/mia-listen.mjs", import.meta.url));
@@ -18,7 +19,10 @@ process.env.STATELOOM_BRIDGE_URL = "http://127.0.0.1:9";
 delete process.env.SMCRAFT_BRIDGE_URL;
 const EPISODE = "2026-09-20-episode-901-phone-fixture";
 
-async function bridge({ transcriber, voice = null, language = "fr", locate, links, publicBaseUrl = "https://gaia.example:8443", cancelWake, transcriptRetryMs } = {}) {
+async function bridge({ transcriber, voice = null, language = "fr", locate, links, publicBaseUrl = "https://gaia.example:8443", cancelWake, transcriptRetryMs, openCompanion } = {}) {
+  // A take with nobody there opens Mia's seat through tide: no test may open a real one.
+  const opened = [];
+  const stubOpen = async ({ folder, takes }) => { opened.push({ folder, takes }); return { state: "starting", takes }; };
   const base = mkdtempSync(join(tmpdir(), "phone-capture-"));
   const chronicleRoot = join(base, "chronicle");
   mkdirSync(join(chronicleRoot, EPISODE), { recursive: true });
@@ -37,11 +41,11 @@ async function bridge({ transcriber, voice = null, language = "fr", locate, link
   });
   const logged = [];
   const readGateLedger = join(base, "decisions", "read-gate.jsonl");
-  const app = createApp({ service, chronicleRoot, uploadsDir: join(base, "uploads"), repliesDir: join(base, "replies"), listenerDir: join(base, "listeners"), voice, defaultEpisode: EPISODE, locate, recoverEveryMs: 0, log: (line) => logged.push(line), decisionsLedger: join(base, "decisions", "mia-return.jsonl"), readGateLedger, nextActLedger: join(base, "decisions", "companion-next-act.jsonl"), links, ...(cancelWake ? { cancelWake } : {}), ...(transcriptRetryMs ? { transcriptRetryMs } : {}) });
+  const app = createApp({ service, chronicleRoot, uploadsDir: join(base, "uploads"), repliesDir: join(base, "replies"), listenerDir: join(base, "listeners"), voice, defaultEpisode: EPISODE, locate, recoverEveryMs: 0, log: (line) => logged.push(line), decisionsLedger: join(base, "decisions", "mia-return.jsonl"), readGateLedger, nextActLedger: join(base, "decisions", "companion-next-act.jsonl"), links, openCompanion: openCompanion ?? stubOpen, ...(cancelWake ? { cancelWake } : {}), ...(transcriptRetryMs ? { transcriptRetryMs } : {}) });
   const server = createServer(app);
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   const url = `http://127.0.0.1:${server.address().port}`;
-  return { base, chronicleRoot, url, registrations, logged, readGateLedger, recover: (options) => app.recoverParts(options), retry: (options) => app.retryTranscripts(options), close: () => server.close() };
+  return { base, chronicleRoot, url, registrations, logged, opened, readGateLedger, recover: (options) => app.recoverParts(options), retry: (options) => app.retryTranscripts(options), close: () => server.close() };
 }
 
 const stubTranscriber = {
@@ -1001,6 +1005,58 @@ test("the phone page's address for an episode is the tailnet one, and no address
   }
 });
 
+const sendTake = async (b, query = "", words = "a take") => (await fetch(`${b.url}/api/takes?episode=${EPISODE}${query}`, { method: "POST", headers: { "content-type": "audio/mp4" }, body: Buffer.from(words) })).json();
+
+// Episode 590, take 261215050101: recorded from the room's diagrams, with no seat in the episode, it waited.
+test("a take recorded where nobody listens starts Mia's companion, whichever page sent it", async () => {
+  const b = await bridge({ transcriber: stubTranscriber });
+  try {
+    const sent = await sendTake(b);
+    assert.equal(sent.success, true, JSON.stringify(sent));
+    assert.equal(sent.companion.state, "starting");
+    assert.deepEqual(b.opened, [{ folder: EPISODE, takes: [sent.take] }]);
+    await nextSecond();
+    const kept = await sendTake(b, "&start=0", "a note for later");
+    assert.equal(kept.companion, undefined, "the box was unticked");
+    const label = await sendTake(b, "&purpose=labelling", "a label");
+    assert.equal(label.companion, undefined, "a label is not a message to her");
+    assert.equal(b.opened.length, 1);
+  } finally {
+    b.close();
+  }
+});
+
+test("a take starts no second companion while a session listens or answers", async () => {
+  const b = await bridge({ transcriber: stubTranscriber });
+  try {
+    mkdirSync(join(b.base, "listeners"), { recursive: true });
+    writeFileSync(join(b.base, "listeners", `${EPISODE}.listening.json`), JSON.stringify({ state: "answering", takes: ["261215050101"], at: new Date().toISOString() }));
+    const sent = await sendTake(b);
+    assert.equal(sent.companion, undefined);
+    assert.deepEqual(b.opened, []);
+  } finally {
+    b.close();
+  }
+});
+
+test("a take whose words came late starts the companion once they are there, and one sent with start=0 does not", async () => {
+  let fails = 2;
+  const late = { name: "stub", transcribe: async () => { if (fails-- > 0) throw new Error("fetch failed"); return stubTranscriber.transcribe(); } };
+  const b = await bridge({ transcriber: late, transcriptRetryMs: [1] });
+  try {
+    const first = await sendTake(b);
+    await nextSecond();
+    const kept = await sendTake(b, "&start=0", "a note for later");
+    assert.ok(first.transcriptError && kept.transcriptError);
+    assert.deepEqual(b.opened, [], "no words, nothing for her to read");
+    await new Promise((done) => setTimeout(done, 20));
+    await b.retry();
+    assert.deepEqual(b.opened, [{ folder: EPISODE, takes: [first.take] }]);
+  } finally {
+    b.close();
+  }
+});
+
 test("the box on the phone starts Mia's seat when the transcript is ready, and a take can start one later", async () => {
   const bin = mkdtempSync(join(tmpdir(), "phone-capture-tide-"));
   const calls = join(bin, "calls");
@@ -1016,10 +1072,11 @@ esac
   const state = mkdtempSync(join(tmpdir(), "phone-capture-state-"));
   const stateBefore = process.env.MIADI_MIA_COMPANION_STATE_DIR;
   process.env.MIADI_MIA_COMPANION_STATE_DIR = state;
-  const b = await bridge({ transcriber: stubTranscriber });
+  const b = await bridge({ transcriber: stubTranscriber, openCompanion: startCompanion });
   try {
-    const plain = await (await fetch(`${b.url}/api/takes?episode=${EPISODE}`, { method: "POST", headers: { "content-type": "audio/mp4" }, body: Buffer.from("a take") })).json();
+    const plain = await (await fetch(`${b.url}/api/takes?episode=${EPISODE}&start=0`, { method: "POST", headers: { "content-type": "audio/mp4" }, body: Buffer.from("a take") })).json();
     assert.equal(plain.companion, undefined, "an unchecked box starts nothing");
+    await nextSecond();
     const asked = await (await fetch(`${b.url}/api/takes?episode=${EPISODE}&start=1`, { method: "POST", headers: { "content-type": "audio/mp4" }, body: Buffer.from("a second take") })).json();
     assert.equal(asked.success, true, JSON.stringify(asked));
     assert.equal(asked.companion.state, "starting");
