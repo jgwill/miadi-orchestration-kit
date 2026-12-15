@@ -1,0 +1,175 @@
+{
+  "settings": {
+    "namespace": "miadi.kit",
+    "name": "MediaChange",
+    "asynchronous": true,
+    "objects": [
+      {
+        "instance": "change",
+        "class": "MediaChange"
+      }
+    ],
+    "notes": [
+      "Sugi's machine of 2026-12-10 (ARCHITECTURE.md), states unchanged. Opened only after a passed verification (invariant 3)."
+    ]
+  },
+  "events": [
+    {
+      "name": "PersonVoice",
+      "feeder": "the person, by voice or on the gadget",
+      "events": [
+        {
+          "id": "Instruction"
+        },
+        {
+          "id": "PressedPlay"
+        },
+        {
+          "id": "Satisfied"
+        }
+      ]
+    },
+    {
+      "name": "FacilitatorMilestones",
+      "feeder": "the facilitator",
+      "events": [
+        {
+          "id": "Relayed"
+        },
+        {
+          "id": "Block"
+        },
+        {
+          "id": "Unblock"
+        }
+      ]
+    },
+    {
+      "name": "SeatWork",
+      "feeder": "the working seats",
+      "events": [
+        {
+          "id": "Started"
+        },
+        {
+          "id": "Delivered"
+        },
+        {
+          "id": "RenderReady"
+        },
+        {
+          "id": "ChecksPassed"
+        },
+        {
+          "id": "ChecksFailed"
+        }
+      ]
+    }
+  ],
+  "state": {
+    "name": "Root",
+    "states": [
+      {
+        "name": "Requested",
+        "description": "a voice instruction on a media",
+        "transitions": [
+          {
+            "event": "Relayed",
+            "nextState": "Briefed"
+          }
+        ]
+      },
+      {
+        "name": "Briefed",
+        "description": "the facilitator briefed the seats",
+        "transitions": [
+          {
+            "event": "Started",
+            "nextState": "Building"
+          }
+        ]
+      },
+      {
+        "name": "Building",
+        "description": "seats at work",
+        "transitions": [
+          {
+            "event": "Delivered",
+            "nextState": "Handoff"
+          },
+          {
+            "event": "Block",
+            "nextState": "Blocked"
+          }
+        ]
+      },
+      {
+        "name": "Handoff",
+        "description": "exact files delivered between seats",
+        "transitions": [
+          {
+            "event": "RenderReady",
+            "nextState": "Verifying"
+          }
+        ]
+      },
+      {
+        "name": "Verifying",
+        "description": "the render is checked against the request",
+        "transitions": [
+          {
+            "event": "ChecksPassed",
+            "nextState": "Opened"
+          },
+          {
+            "event": "ChecksFailed",
+            "nextState": "Building"
+          },
+          {
+            "event": "Block",
+            "nextState": "Blocked"
+          }
+        ]
+      },
+      {
+        "name": "Opened",
+        "description": "on the person's screen, label says press Play",
+        "transitions": [
+          {
+            "event": "PressedPlay",
+            "nextState": "Watched"
+          }
+        ]
+      },
+      {
+        "name": "Watched",
+        "description": "played back, together when shared",
+        "transitions": [
+          {
+            "event": "Satisfied",
+            "nextState": "Completed"
+          },
+          {
+            "event": "Instruction",
+            "nextState": "Requested"
+          }
+        ]
+      },
+      {
+        "name": "Blocked",
+        "description": "waiting on something named",
+        "transitions": [
+          {
+            "event": "Unblock",
+            "nextState": "Building"
+          }
+        ]
+      },
+      {
+        "name": "Completed",
+        "kind": "final",
+        "description": "the person is satisfied"
+      }
+    ]
+  }
+}

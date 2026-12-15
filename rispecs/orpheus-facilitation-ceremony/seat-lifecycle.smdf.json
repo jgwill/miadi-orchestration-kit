@@ -1,0 +1,184 @@
+{
+  "settings": {
+    "namespace": "miadi.kit",
+    "name": "SeatLifecycle",
+    "asynchronous": true,
+    "objects": [
+      {
+        "instance": "seat",
+        "class": "Seat"
+      }
+    ],
+    "notes": [
+      "One seat from its launch to its rest. Each transition is one SeatEvent (04-seat-events.spec.md). The watcher writes only Unreachable."
+    ]
+  },
+  "events": [
+    {
+      "name": "Launcher",
+      "feeder": "asgo-notify",
+      "events": [
+        {
+          "id": "Announced"
+        },
+        {
+          "id": "AnnounceQueued"
+        }
+      ]
+    },
+    {
+      "name": "FacilitatorEvents",
+      "feeder": "the facilitator (Sugi)",
+      "events": [
+        {
+          "id": "SideChatOpened"
+        }
+      ]
+    },
+    {
+      "name": "SeatHooks",
+      "feeder": "the seat's UserPromptSubmit and Stop hooks",
+      "events": [
+        {
+          "id": "TurnStarted"
+        },
+        {
+          "id": "TurnFinished"
+        }
+      ]
+    },
+    {
+      "name": "Watcher",
+      "feeder": "the watcher, only for silence",
+      "events": [
+        {
+          "id": "Unanswered"
+        },
+        {
+          "id": "Answered"
+        }
+      ]
+    },
+    {
+      "name": "Closer",
+      "feeder": "whoever closes with respect (PR #175 page 02)",
+      "events": [
+        {
+          "id": "Rest"
+        },
+        {
+          "id": "Resume"
+        }
+      ]
+    }
+  ],
+  "state": {
+    "name": "Root",
+    "states": [
+      {
+        "name": "Born",
+        "description": "tmux session and agent started, first message pasted",
+        "transitions": [
+          {
+            "event": "Announced",
+            "nextState": "Announced"
+          },
+          {
+            "event": "AnnounceQueued",
+            "nextState": "Queued"
+          }
+        ]
+      },
+      {
+        "name": "Queued",
+        "description": "the payload waits in the outbox; the registry line exists",
+        "transitions": [
+          {
+            "event": "Announced",
+            "nextState": "Announced"
+          }
+        ]
+      },
+      {
+        "name": "Announced",
+        "description": "registry line written and mailed: seat.born",
+        "transitions": [
+          {
+            "event": "SideChatOpened",
+            "nextState": "Facilitated"
+          }
+        ]
+      },
+      {
+        "name": "Facilitated",
+        "description": "a side chat is recorded for the seat: the card appears",
+        "transitions": [
+          {
+            "event": "Unanswered",
+            "nextState": "Unreachable"
+          },
+          {
+            "event": "Rest",
+            "nextState": "Resting"
+          }
+        ],
+        "states": [
+          {
+            "name": "Idle",
+            "description": "waiting for a brief",
+            "transitions": [
+              {
+                "event": "TurnStarted",
+                "nextState": "Working"
+              }
+            ]
+          },
+          {
+            "name": "Working",
+            "description": "a turn is running",
+            "transitions": [
+              {
+                "event": "TurnFinished",
+                "nextState": "Done"
+              }
+            ]
+          },
+          {
+            "name": "Done",
+            "description": "the turn ended; done HH:MM",
+            "transitions": [
+              {
+                "event": "TurnStarted",
+                "nextState": "Working"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Unreachable",
+        "description": "the pane stopped answering",
+        "transitions": [
+          {
+            "event": "Answered",
+            "nextState": "Facilitated"
+          },
+          {
+            "event": "Rest",
+            "nextState": "Resting"
+          }
+        ]
+      },
+      {
+        "name": "Resting",
+        "description": "closed with respect, resumable",
+        "transitions": [
+          {
+            "event": "Resume",
+            "nextState": "Facilitated"
+          }
+        ]
+      }
+    ]
+  }
+}
