@@ -75,6 +75,10 @@ Server
   never changes a draft without screen output in it (ironsilk 0.9.118). Rows
   an earlier drawing left below the cursor are not read into the draft
   (ironsilk 0.9.119, 0.9.120).
+  The words left unsent in an agent's input box come back as soon as that
+  agent shows its box, typed so the person can go on writing them. A Mia
+  companion that had answered and waited for a take comes back silent,
+  whatever else it left running (ironsilk 0.9.121, jgwill/Miadi#1287).
   Per-user settings go in a drop-in,
   ~/.config/systemd/user/tide-runtime.service.d/*.conf. A new ironsilk arrives
   in a new miadi-tide.
