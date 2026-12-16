@@ -12,7 +12,14 @@
     {
       "path": "live-movement-interpretation.erdf.json",
       "notes": "the live interpretation layer: movement to a trained model to a musical action, on the fly"
+    },
+    {
+      "path": "two-devices-one-companion.sqdf.json",
+      "notes": "two phones record one composition together, and the companion on the server makes a result from both"
     }
   ],
-  "actors": []
+  "actors": [
+    { "name": "Person", "description": "Who sings, plays, speaks or writes" },
+    { "name": "Orpheus", "description": "The companion's seat, on a server" }
+  ]
 }
