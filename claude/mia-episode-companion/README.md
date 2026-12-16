@@ -291,6 +291,9 @@ with its own Miadi account (`MIADI_ACCOUNT_TOKEN`) and writes the conversation's
   captures/<take>/    as in an episode
 ```
 
+When it is finished, its ceremony is closed and `conversation.json` gets `closed_at`: the folder stays, and the
+page no longer lists it.
+
 The folder is a place like an episode's (`scripts/companion-place.mjs`). Its id is its path under the
 chronicle root, and the page and the service take it wherever they take an episode's folder. Its first
 recording starts its seat, `episode-<N>-<yyMMddHHmm>-mia-companion`, which runs in that folder with its own

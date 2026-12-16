@@ -1285,7 +1285,7 @@
       var answer = await (await fetch("api/conversations?episode=" + encodeURIComponent(episode))).json();
       if (!answer.success || episode !== select.value) return;
       var gone = conversation && !answer.conversations.some(function (one) { return one.path === conversation; });
-      if (gone && !busy()) { enter(episode); say("That conversation is not on gaia. This is the episode's.", true); return; }
+      if (gone && !busy()) { enter(episode); say("That conversation is closed. This is the episode's.", true); return; }
       if (talkNew.hidden) showTalkers(answer.conversations);
     } catch (_) { /* the page stays in the conversation it is in */ }
   }

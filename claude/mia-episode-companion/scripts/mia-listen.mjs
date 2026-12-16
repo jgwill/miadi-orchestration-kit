@@ -1001,7 +1001,10 @@ function purposeLines(episode, take) {
 // Only when STATELOOM_BRIDGE_URL is set; a hub that does not answer in two seconds is a
 // wake without the canvas, never a wake held back.
 // `skip` names marks the wake already carries in full, so they are not listed twice.
+// The host has one default stage. In a further conversation it would show another person's canvas (the first
+// live trial, Episode 587, was shown a mark of Episode 567), so that wake carries none.
 export async function canvasContext(env = process.env, { skip = [], episode = null, marksOnly = false } = {}) {
+  if (episode && readConversation(episode)) return [];
   const bridge = env.STATELOOM_BRIDGE_URL || env.SMCRAFT_BRIDGE_URL;
   if (!bridge) return [];
   const stage = env.STATELOOM_STAGE || "default";

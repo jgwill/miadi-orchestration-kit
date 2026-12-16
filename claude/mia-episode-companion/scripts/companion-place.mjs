@@ -43,13 +43,14 @@ export function readConversation(dir) {
     if (record?.schema !== CONVERSATION_SCHEMA || record.id !== place.conversation) return null;
     const people = (Array.isArray(record.people) ? record.people : [])
       .map((person) => ({ ...(line(person?.id, 200) ? { id: line(person.id, 200) } : {}), name: line(person?.name, 60) })).filter((person) => person.name);
-    return { id: record.id, companion: line(record.companion, 40), ceremony: place.ceremony, people, at: line(record.at, 40), host: line(record.host, 80) };
+    const closedAt = line(record.closed_at, 40); // set when its ceremony closed: it stays readable and leaves the list
+    return { id: record.id, companion: line(record.companion, 40), ceremony: place.ceremony, people, at: line(record.at, 40), host: line(record.host, 80), ...(closedAt ? { closedAt } : {}) };
   } catch {
     return null;
   }
 }
 
-/** The conversations of an episode besides its own, oldest first: each with its `path`, the place's id. */
+/** The open conversations of an episode besides its own, oldest first: each with its `path`, the place's id. */
 export function listConversations(episodeRoot) {
   const folders = (dir) => {
     try { return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name); } catch { return []; }
@@ -58,7 +59,7 @@ export function listConversations(episodeRoot) {
     .flatMap((ceremony) => folders(join(episodeRoot, "ceremonies", ceremony, "companion")).map((name) => join(episodeRoot, "ceremonies", ceremony, "companion", name)))
     .flatMap((dir) => {
       const found = readConversation(dir);
-      return found ? [{ ...found, path: [basename(episodeRoot), ...relative(episodeRoot, dir).split(sep)].join("/") }] : [];
+      return found && !found.closedAt ? [{ ...found, path: [basename(episodeRoot), ...relative(episodeRoot, dir).split(sep)].join("/") }] : [];
     })
     .sort((a, b) => a.id.localeCompare(b.id));
 }

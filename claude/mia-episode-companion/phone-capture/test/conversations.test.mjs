@@ -16,7 +16,7 @@ const stateDir = mkdtempSync(join(tmpdir(), "mia-conversations-state-"));
 process.env.MIADI_MIA_COMPANION_STATE_DIR = stateDir;
 process.env.MIADI_MIA_COMPANION_PERSON_NAME = "Ada";
 const { createConversation, listConversations, parsePlace, placeKey, readConversation } = await import("../../scripts/companion-place.mjs");
-const { commitLine, composeWake, findEpisode, formatWake, personName, scanWorktree } = await import("../../scripts/mia-listen.mjs");
+const { canvasContext, commitLine, composeWake, findEpisode, formatWake, personName, scanWorktree } = await import("../../scripts/mia-listen.mjs");
 const { companionSeats, wakePrompt } = await import("../../scripts/companion-wake.mjs");
 const { exchangeIn, keepRecords, takeRecord } = await import("../../scripts/companion-exchange.mjs");
 
@@ -133,6 +133,23 @@ test("another person starts a conversation: their take, their words and their se
     assert.equal(existsSync(join(b.root, "captures", own.take, "capture.json")), true);
     assert.deepEqual(await thread(EPISODE), [own.take]);
     assert.deepEqual(listConversations(b.root).map((one) => one.id), ["2612161004-mia"]);
+
+    // The host's one canvas may be another person's, so this conversation's wake never asks for it.
+    let asked = 0;
+    const hub = createServer((req, res) => { asked += 1; res.end(JSON.stringify({ doc: null })); });
+    await new Promise((done) => hub.listen(0, "127.0.0.1", done));
+    const env = { STATELOOM_BRIDGE_URL: `http://127.0.0.1:${hub.address().port}` };
+    assert.deepEqual(await canvasContext(env, { episode: folder }), []);
+    assert.equal(asked, 0);
+    await canvasContext(env, { episode: b.root });
+    assert.equal(asked, 1);
+    hub.close();
+
+    // Closed, it leaves the list and stays readable.
+    const record = join(folder, "conversation.json");
+    writeFileSync(record, JSON.stringify({ ...JSON.parse(readFileSync(record, "utf8")), closed_at: AT.toISOString() }));
+    assert.deepEqual(listConversations(b.root), []);
+    assert.deepEqual(await thread(path), [theirs.take, theirs.take]);
   } finally { await b.close(); }
 });
 
