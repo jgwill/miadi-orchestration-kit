@@ -42,7 +42,10 @@ claude_write_session_inventory() {
         # detached Haiku reader (miadi-witness inventory-at-exit.mjs). An older miadi-witness has none.
         decide="$(dirname "$script")/inventory-at-exit.mjs"
         if [ -f "$decide" ]; then
-            MIADI_SESSIONDATA_ROOT="$CLAUDE_SESSIONDATA_ROOT" "${run[@]}" "$decide" decide --session "$session_id" 2>&1
+            # Without what session_end_hook.sh found about the session that ended: the reader is another claude, and
+            # with these it signed the ended seat's pane as its own. tide then resumed it there (Episode 587, 2026-12-16).
+            env -u _TB_AGENT_PID -u _TB_ARGV_JSON -u MIADI_SESSION_END_INPUT -u TMUX -u TMUX_PANE -u MIADI_LAUNCH_ALIAS \
+                MIADI_SESSIONDATA_ROOT="$CLAUDE_SESSIONDATA_ROOT" "${run[@]}" "$decide" decide --session "$session_id" 2>&1
         fi
     } >> "$output_dir/trace.log"
 }

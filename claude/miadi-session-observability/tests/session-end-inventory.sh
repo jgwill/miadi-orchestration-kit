@@ -64,6 +64,10 @@ expect "the installed plugin's inventory.mjs is the one run" "write --session $D
 expect "an installed miadi-witness without inventory-at-exit.mjs decides nothing" "0" "$(grep -c "\"session_id\":\"$D\"" "$INVENTORY_AT_EXIT_LEDGER")"
 expect "not a project install for another folder" "no" "$([ -f "$WITNESS_INVENTORY_DIR/used-other" ] && echo yes || echo no)"
 expect "/inventory-exit finds the same script" "$WORK/witness-user/scripts/inventory.mjs" "$(bash "$HOOKS/session_inventory.sh" where "$WORK/cwd")"
+# The reader that step may start is another claude: it must not sign the ended seat's pane (Episode 587, 2026-12-16).
+printf '%s\n' "import { writeFileSync } from 'node:fs'; const e = process.env; writeFileSync(e.WITNESS_INVENTORY_DIR + '/decide-env', [e._TB_AGENT_PID, e._TB_ARGV_JSON, e.TMUX_PANE, e.TMUX, e.MIADI_LAUNCH_ALIAS].map((v) => v ?? '-').join(' ') + ' ' + (e.MIADI_SESSIONDATA_ROOT ? 'root' : ''));" > "$WORK/witness-user/scripts/inventory-at-exit.mjs"
+_TB_AGENT_PID=42 TMUX="$WORK/sock,1,0" TMUX_PANE="%77" MIADI_LAUNCH_ALIAS=orpheuscompanionyolo detached "dddddddd-0000-4000-8000-0000000000d2"
+expect "the step that may start a reader knows nothing of the ended seat's pane" "- - - - - root" "$(cat "$WITNESS_INVENTORY_DIR/decide-env" 2>/dev/null)"
 rm -f "$HOME/.claude/plugins/installed_plugins.json"
 expect "else the kit checkout's" "$KIT/claude/miadi-witness/scripts/inventory.mjs" "$(bash "$HOOKS/session_inventory.sh" where "$WORK/cwd")"
 expect "and nothing, failing, without either" "1" "$(MIADI_ORCHESTRATION_KIT_ROOT= bash "$HOOKS/session_inventory.sh" where "$WORK/cwd" > /dev/null; echo $?)"
