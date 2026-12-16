@@ -165,6 +165,12 @@ those elements in mind. To point at what you mean, put it on his canvas (`show_s
 there with its one act, `mia-listen reply --mark <id> --doc <drawing>` (below). The phone
 return stays the return; the canvas only shows what it names. No line when no hub answers.
 
+**When he typed words or sent pictures with the take**, the wake gives the typed words in full and each
+picture's path. Open every picture with Read before drafting, and answer what it shows together with
+what was said: the voice, the words and the pictures are one message. Give the developmental editor
+the typed words with the take's text, and one plain sentence on what each picture shows, because it
+reads no files. The wake's commit command carries `message.json` and the pictures.
+
 **When he spoke at the canvas** (the take carries `canvas.json`, and the wake says
 `spoken at his stateloom canvas, looking at …`), the return can be a walk through the
 diagram: write it as steps — one or two sentences each, with the drawing and what to light

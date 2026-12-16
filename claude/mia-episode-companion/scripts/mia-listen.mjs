@@ -28,6 +28,7 @@ import {
   readExchange, readReplies, replyRecord, seatParticipation, takeRecord,
 } from "./companion-exchange.mjs";
 import { keepPostedAtWake } from "./keep-posted.mjs";
+import { messageLines, takeMessage, withMessage } from "./take-message.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
 const JEV_CHECK = resolve(SCRIPT, "..", "jev-check.mjs");
@@ -863,12 +864,16 @@ export function commitLine(episode, take, exchange = "", starts = []) {
   if (take.source !== "worktree") return [`Committed: yes, on ${take.source}.`, ...exchangeCommitLines(episode, take, kept)].join("\n");
   // A take's own textual records, then those of the starts it carries (Q1, Episode 587): one commit
   // stores the recording and the take that held only its start.
+  // What the person typed and the pictures they added are part of the take, and go with it.
   const textual = [take.takeId, ...starts].flatMap((id) => {
     try {
-      return readdirSync(join(episode.root, "captures", id))
-        .filter((name) => name === "capture.json" || name === "transcription.json" || name === "purpose.json" || /^transcription_.*\.txt$/.test(name))
-        .sort()
-        .map((name) => `captures/${id}/${name}`);
+      return [
+        ...readdirSync(join(episode.root, "captures", id))
+          .filter((name) => ["capture.json", "message.json", "transcription.json", "purpose.json"].includes(name) || /^transcription_.*\.txt$/.test(name))
+          .sort()
+          .map((name) => `captures/${id}/${name}`),
+        ...(takeMessage(episode.root, id)?.pictures ?? []).map((picture) => picture.relativePath),
+      ];
     } catch {
       return [];
     }
@@ -1052,8 +1057,9 @@ const NEXT_ACT_DOC = resolve(SCRIPT, "..", "..", "decisions", "companion-next-ac
 // the sessions running for the episode, so session_holds_it can answer yes (review A5).
 export function nextActLines(episode, take, canvas = [], env = process.env, { origin, panes } = {}) {
   if (env.MIADI_MIA_DECIDE === "0" || !existsSync(NEXT_ACT_DOC)) return [];
-  const text = str(take?.english?.text).trim();
-  if (!text) return [];
+  const spoken = str(take?.english?.text).trim();
+  if (!spoken) return [];
+  const text = withMessage(spoken, takeMessage(episode.root, take.takeId));
   if (!commandOnPath("smcx", env)) return [];
   let label = "";
   try { label = episodeLabel(episode); } catch { label = str(episode?.root); }
@@ -1197,6 +1203,7 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
       "English translation, exact validated contents:",
       take.english.text.trim(),
       "",
+      ...messageLines(takeMessage(episode.root, take.takeId)),
       commitLine(episode, take, exchange, folded.filter((start) => start.whole === take.takeId).map((start) => start.take.takeId)),
       "",
       ...(nextAct[take.takeId] ?? []),

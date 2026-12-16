@@ -41,6 +41,15 @@
   .record.live { background:var(--live); color:#2b0906; }
   .record:disabled { opacity:.5; }
   .timer { font: 700 2rem ui-monospace, monospace; text-align:center; color:var(--mint); min-height: 2.4rem; }
+  .timer.paused { color:var(--muted); }
+  /* The plus, the time and the pause share one row under Record, and the plus opens below it. */
+  .beside { display:grid; align-items:start; }
+  .beside > * { grid-area:1 / 1; }
+  .beside .timer { justify-self:center; pointer-events:none; }
+  .beside companion-extras { color:var(--ink); }
+  .pause { justify-self:end; display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:4px 10px; border:0; border-radius:18px; background:none; color:var(--ink); font-size:13px; opacity:.72; }
+  .pause svg { width:14px; height:14px; fill:currentColor; }
+  .pause[aria-pressed="true"] { opacity:1; color:var(--mint); }
   .status { color:var(--muted); font-size:.9rem; min-height:1.3rem; }
   .status.error { color:var(--live); }
   /* What gaia has received while recording: red when nothing arrives, green when it arrives again. */
@@ -117,6 +126,10 @@
   .entry .answers svg { margin-top:2px; }
   .entry .retry { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:8px; font-size:.82rem; color:var(--live); }
   .entry .retry button { flex:none; }
+  .entry .typed { margin-top:8px; padding-left:10px; border-left:2px solid var(--line); white-space:pre-wrap; font-size:.92rem; }
+  .entry .typed span { display:block; font-size:.76rem; font-weight:700; color:var(--muted); }
+  .entry .pictures { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+  .entry .pictures img { display:block; width:72px; height:72px; object-fit:cover; border-radius:8px; border:1px solid var(--line); }
   .entry .note { margin-top:6px; font-size:.8rem; color:var(--gold); }
 </style>
 </head>
@@ -135,7 +148,11 @@
   </div>
   <div class="dock">
     <button id="record" class="record" type="button" disabled>Record</button>
-    <div id="timer" class="timer" aria-live="off"></div>
+    <div class="beside">
+      <companion-extras id="extras" base="api/messages"></companion-extras>
+      <div id="timer" class="timer" aria-live="off"></div>
+      <button id="pause" class="pause" type="button" aria-pressed="false" hidden></button>
+    </div>
     <div id="status" class="status" role="status" aria-live="polite"></div>
     <div id="link" class="link" role="alert" hidden></div>
     <div id="replyControls" hidden>
@@ -157,12 +174,17 @@
   <label class="autoplay"><input id="autoplay" type="checkbox"> Play her reply when it arrives</label>
   <small>Recorded on this phone, stored on gaia in the episode's captures, then heard by the session listening there. Your takes, your marks on the episode's drawings and Mia's replies stay here as one conversation, newest first. A reply that arrives while you record waits, silent, until you have sent your take. Keep the screen on while you speak.</small>
 </main>
+<script type="module" src="lib/companion-message/extras.js"></script>
 <script>
 (function () {
   "use strict";
   var select = document.getElementById("episode");
   var button = document.getElementById("record");
   var timer = document.getElementById("timer");
+  var pauseButton = document.getElementById("pause");
+  // The pictures and typed words that go with a recording (@miadi/companion-message). Without the
+  // control the page records as before.
+  var extras = document.getElementById("extras");
   var status = document.getElementById("status");
   var link = document.getElementById("link");
   var result = document.getElementById("result");
@@ -843,12 +865,43 @@
         });
         entry.appendChild(cards);
       }
+      if (!mia && item.message) sentWith(entry, item);
       if (!mia && !item.text) entry.appendChild(transcriptRow(item));
       if (!mia && item.recovered) entry.appendChild(recoveryNote(item.recovered));
       if (!mia && waitingTakes[item.take] && nobodyThere(presence)) entry.appendChild(startButton(item.take));
       thread.appendChild(entry);
     });
     thread.hidden = items.length === 0;
+  }
+
+  // What the person typed and the pictures they added to a recording.
+  function sentWith(entry, item) {
+    if (item.message.text) {
+      var typed = document.createElement("div");
+      typed.className = "typed";
+      var label = document.createElement("span");
+      label.textContent = "Typed with it";
+      typed.appendChild(label);
+      typed.appendChild(document.createTextNode(item.message.text));
+      entry.appendChild(typed);
+    }
+    if (!item.message.pictures || !item.message.pictures.length) return;
+    var row = document.createElement("div");
+    row.className = "pictures";
+    item.message.pictures.forEach(function (picture, index) {
+      var href = "api/takes/" + item.take + "/pictures/" + encodeURIComponent(picture.file) + "?episode=" + encodeURIComponent(select.value);
+      var link = document.createElement("a");
+      link.setAttribute("href", href);
+      link.setAttribute("target", "_blank");
+      link.setAttribute("rel", "noopener");
+      var image = document.createElement("img");
+      image.setAttribute("loading", "lazy");
+      image.setAttribute("alt", picture.name || "Picture " + (index + 1));
+      image.setAttribute("src", href);
+      link.appendChild(image);
+      row.appendChild(link);
+    });
+    entry.appendChild(row);
   }
 
   // A take stored without its words: why, when gaia tries again, and a retry the person can tap
@@ -1195,7 +1248,7 @@
   }
 
   function clock() {
-    var s = Math.floor((Date.now() - startedAt) / 1000);
+    var s = elapsed();
     timer.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
     if (linkLost && state === "recording") showLost();
   }
@@ -1305,9 +1358,51 @@
     button.classList.toggle("live", next === "recording");
     button.disabled = !pickType() || !select.value || next === "loading" || next === "starting" || next === "sending";
     select.disabled = next === "starting" || next === "recording" || next === "sending";
+    drawPause();
   }
 
-  function tickOn() { tickOff(); startedAt = Date.now(); clock(); tick = setInterval(clock, 500); }
+  // ---------- pause ----------
+  // The clock counts what is recorded, so the time spent paused is taken off it.
+  var pausedAt = 0, pausedMs = 0;
+  var PAUSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
+  var RESUME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+  function drawPause() {
+    if (!pauseButton) return;
+    pauseButton.hidden = state !== "recording" || !recorder || typeof recorder.pause !== "function";
+    pauseButton.innerHTML = (pausedAt ? RESUME : PAUSE) + (pausedAt ? "Resume" : "Pause");
+    pauseButton.setAttribute("aria-pressed", pausedAt ? "true" : "false");
+    timer.className = "timer" + (pausedAt && state === "recording" ? " paused" : "");
+  }
+  function togglePause() {
+    if (state !== "recording" || !recorder) return;
+    try { if (pausedAt) recorder.resume(); else recorder.pause(); }
+    catch (error) { say("The recorder refused: " + error.message, true); return; }
+    if (pausedAt) { pausedMs += Date.now() - pausedAt; pausedAt = 0; } else pausedAt = Date.now();
+    drawPause();
+    clock();
+    say(pausedAt ? "Paused. Nothing is recorded until you tap Resume." : "Recording for " + select.options[select.selectedIndex].textContent);
+    sendPart(); // gaia learns of it now, so it does not take the silence for a lost phone
+  }
+  if (pauseButton) pauseButton.addEventListener("click", togglePause);
+
+  // ---------- the message a recording carries ----------
+  // recMessage: the one that goes with the recording in hand, "" when nothing was added.
+  var recMessage = "", keptRecord = null;
+  function openMessage() { return extras && extras.message && !extras.empty ? extras.message : ""; }
+  function sealMessage() {
+    recMessage = extras && extras.seal ? extras.seal() : "";
+    // Written beside the recording this phone keeps, so a reload still knows what goes with it.
+    if (keptRecord && keptRecord.rec === recId) { keptRecord.message = recMessage; keep.begin(keptRecord); }
+  }
+  function extrasReady() {
+    if (!extras || typeof customElements === "undefined") return Promise.resolve();
+    return Promise.race([
+      customElements.whenDefined("companion-extras").then(function () { return extras.restored; }),
+      new Promise(function (done) { setTimeout(done, 4000); }),
+    ]).catch(function () {});
+  }
+
+  function tickOn() { tickOff(); startedAt = Date.now(); pausedAt = 0; pausedMs = 0; clock(); tick = setInterval(clock, 500); }
   function tickOff() { if (tick) clearInterval(tick); tick = null; }
 
   function releaseMic() {
@@ -1322,6 +1417,7 @@
   async function start() {
     if (state !== "idle" && state !== "retry") return;
     pending = null;
+    recMessage = "";
     voicingId = null;
     try { replyAudio.pause(); } catch (_) {}
     releaseAudioHold();
@@ -1365,7 +1461,8 @@
     // Every slice is also kept in this page's storage until gaia has the take, so a page iOS reloads
     // or closes while recording still holds what it captured (Episode 587, take 261210220958).
     recorder.ondataavailable = function (event) { if (event.data && event.data.size) { chunks.push(event.data); keep.chunk(rec, chunks.length - 1, event.data); } };
-    keep.begin({ rec: rec, episode: select.value, mime: recorder.mimeType || pickType(), startedAt: new Date().toISOString() });
+    keptRecord = { rec: rec, episode: select.value, mime: recorder.mimeType || pickType(), startedAt: new Date().toISOString() };
+    keep.begin(keptRecord);
     // The recorder failing is not the recording failing: every second it captured is in
     // chunks, and most of it is already on gaia. Keep it, say why, and offer Send.
     recorder.onerror = function (event) {
@@ -1380,6 +1477,7 @@
       recorderOff();
       var why = error.name ? " (" + error.name + (error.message ? ": " + error.message : "") + ")" : "";
       if (kept.size) {
+        sealMessage();
         pending = kept;
         setState("retry");
         say("The recorder stopped with an error after " + mmss(seconds) + why + ". What it captured is kept: tap Send."
@@ -1429,6 +1527,7 @@
     var blob = await lastBlob();
     releaseMic();
     releaseScreen();
+    if (blob && blob.size) sealMessage();
     if (!blob || blob.size === 0) {
       diagnose("empty-at-stop", { seconds: seconds, held: sentBytes });
       keep.drop(recId);
@@ -1451,7 +1550,8 @@
   async function sendPart() {
     if (!recId || partBusy || !chunks.length) return;
     var whole = new Blob(chunks, { type: (recorder && recorder.mimeType) || "audio/mp4" });
-    if (whole.size <= sentBytes) return;
+    // Paused, a part with nothing new in it tells gaia the phone is still there.
+    if (whole.size <= sentBytes && !pausedAt) return;
     partBusy = true;
     var rec = recId;
     // A part that gets no answer is given up, so the next one goes: a request lost with the network
@@ -1459,7 +1559,8 @@
     var controller = typeof AbortController === "function" ? new AbortController() : null;
     var guard = setTimeout(function () { if (controller) controller.abort(); }, PART_TIMEOUT_MS);
     try {
-      var response = await fetch("api/takes/part?episode=" + encodeURIComponent(select.value) + "&rec=" + rec + "&offset=" + sentBytes, {
+      var response = await fetch("api/takes/part?episode=" + encodeURIComponent(select.value) + "&rec=" + rec + "&offset=" + sentBytes
+        + (openMessage() ? "&message=" + openMessage() : "") + (pausedAt ? "&paused=1" : ""), {
         method: "POST",
         headers: { "content-type": (whole.type || "audio/mp4").split(";")[0] },
         body: whole.slice(sentBytes),
@@ -1495,7 +1596,7 @@
     link.hidden = !text;
   }
   function showLost() {
-    var heardUpTo = Math.max(0, Math.floor((linkLost.since - startedAt) / 1000));
+    var heardUpTo = Math.max(0, Math.floor((linkLost.since - startedAt - pausedMs) / 1000));
     var quiet = Math.max(0, Math.floor((Date.now() - linkLost.since) / 1000));
     showLink("gaia has received nothing since " + mmss(heardUpTo) + " (" + quiet + " s, " + linkLost.reason + "). Keep talking: this phone keeps the whole recording and sends what gaia missed as soon as gaia answers.", true);
   }
@@ -1532,7 +1633,7 @@
     } catch (_) {}
   }
 
-  function elapsed() { return startedAt ? Math.floor((Date.now() - startedAt) / 1000) : 0; }
+  function elapsed() { return startedAt ? Math.floor(((pausedAt || Date.now()) - startedAt - pausedMs) / 1000) : 0; }
   function mmss(s) { return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
   function kb(bytes) { return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(bytes / 1024)) + " KB"; }
 
@@ -1548,7 +1649,10 @@
     remember("episode", episode);
     say("Sending " + (blob.size / 1024 / 1024).toFixed(1) + " MB, then transcribing and storing on gaia…");
     try {
+      // The pictures and typed words reach gaia before the recording they go with.
+      if (recMessage && extras && extras.flush) await extras.flush(recMessage);
       var response = await fetch("api/takes?episode=" + encodeURIComponent(episode) + (recId ? "&rec=" + recId : "")
+        + (recMessage ? "&message=" + recMessage : "")
         + (startSeatRow.hidden || startSeat.checked ? "" : "&start=0"), {
         method: "POST",
         headers: { "content-type": (blob.type || "audio/mp4").split(";")[0] },
@@ -1564,13 +1668,15 @@
       pendingEpisode = "";
       resendTry = 0;
       if (rec) keep.drop(rec);
+      if (recMessage && extras && extras.forget) extras.forget(recMessage);
+      recMessage = "";
       recId = "";
       sentBytes = 0;
       linkLost = null;
       showLink("");
       resultHead.textContent = "";
       var strong = document.createElement("strong");
-      strong.textContent = "Take " + answer.take + (answer.already ? " was already in the episode." : " is in the episode.");
+      strong.textContent = "Take " + answer.take + (answer.already ? " was already in the episode." : " is in the episode" + (answer.with ? ", with " + answer.with : "") + ".");
       resultHead.appendChild(strong);
       if (wasKept) resultHead.appendChild(document.createTextNode(" It is the recording this phone kept when the page closed or reloaded."));
       var seen = answer.presence || { state: answer.listening ? "listening" : "away" };
@@ -1615,6 +1721,7 @@
       if (error.refused && wasKept) {
         pending = null;
         recId = "";
+        recMessage = "";
         setState("idle");
         say("A recording this phone kept could not be stored: " + error.message + " It stays on this phone.", true);
         return;
@@ -1661,7 +1768,7 @@
         return;
       }
       if (linkLost) return; // the red line already says what gaia lacks
-      showLink("Back on the page after " + away + " s: still recording (" + mmss(elapsed()) + "). gaia holds " + kb(sentBytes) + " of the " + kb(capturedBytes()) + " this phone has kept.", false);
+      showLink("Back on the page after " + away + " s: " + (pausedAt ? "paused" : "still recording") + " (" + mmss(elapsed()) + "). gaia holds " + kb(sentBytes) + " of the " + kb(capturedBytes()) + " this phone has kept.", false);
       linkClear = setTimeout(function () { showLink(""); }, 8000);
     });
   }
@@ -1748,7 +1855,9 @@
       .filter(function (k) { return k.record && k.record.rec && k.record.rec !== recId; })
       .sort(function (a, b) { return String(a.record.startedAt).localeCompare(String(b.record.startedAt)); });
     var item = kept[0];
-    if (!item || state !== "idle") return;
+    if (!item) return;
+    await extrasReady();
+    if (state !== "idle") return;
     var rec = item.record.rec;
     if (!item.blobs.length) { await keep.drop(rec); return resumeKept(); }
     var blob = new Blob(item.blobs, { type: item.record.mime || "audio/mp4" });
@@ -1759,9 +1868,16 @@
     // gaia already has it whole: the page sent its stop before it closed.
     if (held && (held.state === "stored" || (held.state === "recovered" && held.bytes >= blob.size))) {
       await keep.drop(rec);
+      // Its pictures and typed words went with it, so they do not wait for the next recording.
+      if (extras && extras.forget && held.message) extras.forget(extras.seal(held.message) || held.message);
       return resumeKept();
     }
     if (state !== "idle") return;
+    // Cut short while recording: what the control holds was being added to it. Stopped: its own message.
+    recMessage = typeof item.record.message === "string" ? item.record.message : (extras && extras.seal ? extras.seal() : "");
+    keptRecord = item.record;
+    keptRecord.message = recMessage;
+    keep.begin(keptRecord);
     recId = rec;
     sentBytes = held && typeof held.bytes === "number" ? held.bytes : 0;
     resumed = true;

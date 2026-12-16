@@ -22,6 +22,9 @@ import { createServer } from "node:http";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Readable } from "node:stream";
+import { sayExtras } from "@miadi/companion-message";
+import { announceMessage, DRAFT_ID, messageHandler, MessageDrafts, pictureHeaders, readTakeMessage, takePicture } from "@miadi/companion-message/node";
 import { startCompanion, startState } from "./companion-start.mjs";
 import { companionSeen, seatSeen, wakeAnswered } from "../scripts/companion-wake.mjs";
 import {
@@ -54,7 +57,13 @@ const EXTENSIONS = { "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/wav": "wav
 // that's it. You lose everything." A part nobody finishes becomes a take on its own.
 const RECORDING_ID = /^[A-Za-z0-9-]{8,64}$/;
 const PART_STALE_MS = 3 * 60 * 1000;
+// The person paused: the phone may be locked or in a pocket, and the recording is not over.
+const PAUSED_STALE_MS = 60 * 60 * 1000;
 const RECOVER_EVERY_MS = 60 * 1000;
+// Pictures and typed words no recording took with it are deleted after this long.
+const MESSAGE_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+// The control the page loads, as the package ships it.
+const MESSAGE_LIB = fileURLToPath(new URL(".", import.meta.resolve("@miadi/companion-message")));
 const MAX_DIAGNOSTIC_CHARS = 4000;
 const execFileAsync = promisify(execFile);
 
@@ -283,8 +292,12 @@ function listTakes(dir) {
           };
         }
       } catch {}
+      const sent = readTakeMessage(folder)?.payload;
+      const message = sent && (sent.text || sent.pictures.length)
+        ? { text: sent.text, pictures: sent.pictures.map((p) => ({ file: basename(p.path), type: p.type, ...(p.name ? { name: p.name } : {}) })) }
+        : null;
       return {
-        kind: "take", take, at: at || statSync(folder).mtime.toISOString(), text, ...(canvas ? { canvas } : {}),
+        kind: "take", take, at: at || statSync(folder).mtime.toISOString(), text, ...(canvas ? { canvas } : {}), ...(message ? { message } : {}),
         ...(transcriptError ? { transcriptError } : {}), ...(recovered ? { recovered } : {}),
       };
     });
@@ -760,8 +773,11 @@ export function createApp({
   readGateLedger = "", nextActLedger = "",
   links = {}, transcriptRetryMs = TRANSCRIPT_RETRY_MS,
   cancelWake = (job) => execFileAsync("tide", ["schedule", "cancel", job], { timeout: 20_000 }),
-  openCompanion = startCompanion,
+  openCompanion = startCompanion, messagesDir = join(uploadsDir, "messages"), eventsFile = "", pausedStaleMs = PAUSED_STALE_MS,
 }) {
+  // The pictures and typed words of a message, held here until its recording is stored.
+  const drafts = new MessageDrafts(messagesDir);
+  const messages = messageHandler({ drafts, basePath: "/api/messages" });
   const linkBases = { loom: linkBase(links.loom), room: linkBase(links.room) };
   const serial = serializer();
   const voicing = new Map(); // reply id → in-flight synthesis, so two taps make one voice
@@ -1122,7 +1138,7 @@ export function createApp({
 
   // The take pipeline for audio already on disk: import, finalize, transcribe, assign.
   // Runs inside serial(): the capture service holds a single recorder.
-  async function storeFile({ path, bytes, episode, purpose = "", recordedBy, canvas = null, by = "upload" }) {
+  async function storeFile({ path, bytes, episode, purpose = "", recordedBy, canvas = null, by = "upload", message = "" }) {
     await service.start({
       import_path: path,
       episode_path: episode,
@@ -1146,7 +1162,27 @@ export function createApp({
     }
     // Bound either way: the audio is safe in its episode, and a later
     // transcription re-stores the bundle rather than duplicating it.
-    const assigned = await service.assign({ filename: stopped.filename, episode_path: episode });
+    // The message is written first: the listener wakes on capture.json, which `assign` writes last, and
+    // by then the pictures and typed words are in the take's folder.
+    const folder = join(episodeDir(chronicleRoot, episode), "captures", stopped.tlid);
+    mkdirSync(folder, { recursive: true });
+    const sent = drafts.store(folder, {
+      episode, take: stopped.tlid, draft: message, voice: { recording: stopped.filename },
+      source: { kind: "phone", system: "phone-capture", instance: hostname() },
+      ...(recordedBy ? { actor: { kind: "person", id: recordedBy } } : {}),
+    });
+    let assigned;
+    try {
+      assigned = await service.assign({ filename: stopped.filename, episode_path: episode });
+    } catch (error) {
+      // Nothing was stored, and the phone sends the recording again: leave no folder without a take.
+      if (!existsSync(join(folder, "capture.json"))) rmSync(folder, { recursive: true, force: true });
+      throw error;
+    }
+    if (eventsFile) {
+      try { announceMessage(eventsFile, sent); } catch (error) { log(`take ${stopped.tlid}: its message event was not written: ${error.message}`); }
+    }
+    const withIt = sayExtras(sent.payload);
     if (purpose || canvas) {
       const takeDir = join(episodeDir(chronicleRoot, episode), "captures", stopped.tlid);
       mkdirSync(takeDir, { recursive: true });
@@ -1174,6 +1210,7 @@ export function createApp({
       english,
       ...(purpose ? { purpose } : {}),
       ...(canvas ? { canvas: true } : {}),
+      ...(withIt ? { with: withIt } : {}),
       ...(transcriptError ? { transcriptError, transcriptRetryAt: failure.nextAt } : {}),
     };
   }
@@ -1289,6 +1326,12 @@ export function createApp({
     if (rec && !RECORDING_ID.test(rec)) throw new Refusal(400, "a recording id is 8 to 64 letters, digits or dashes");
     return rec;
   }
+  // The message whose pictures and typed words go with a recording, named by the page's control.
+  function messageId(url) {
+    const id = url.searchParams.get("message") || "";
+    if (id && !DRAFT_ID.test(id)) throw new Refusal(400, "a message id is 8 to 64 letters, digits or dashes");
+    return id;
+  }
   const partPath = (rec) => join(uploadsDir, `rec-${rec}.part`);
   const metaPath = (rec) => join(uploadsDir, `rec-${rec}.json`);
   function readPartMeta(rec) {
@@ -1327,6 +1370,8 @@ export function createApp({
     const purpose = url.searchParams.get("purpose") || "";
     if (purpose && !PURPOSES.has(purpose)) throw new Refusal(400, `unknown purpose: ${purpose}`);
     const canvas = cleanContext(url.searchParams.get("context"));
+    const message = messageId(url);
+    const paused = url.searchParams.get("paused") === "1";
     const body = await readBody(req, MAX_BYTES);
 
     const now = new Date().toISOString();
@@ -1354,7 +1399,7 @@ export function createApp({
     if (meta.bytes + fresh.length > MAX_BYTES) throw new Refusal(413, `a take is limited to ${MAX_BYTES / 1024 / 1024} MB`);
     mkdirSync(uploadsDir, { recursive: true });
     if (fresh.length) appendFileSync(partPath(rec), fresh, { mode: 0o600 });
-    writePartMeta({ ...meta, episode, bytes: meta.bytes + fresh.length, updatedAt: now });
+    writePartMeta({ ...meta, episode, message, paused, bytes: meta.bytes + fresh.length, updatedAt: now });
     return { success: true, rec, bytes: meta.bytes + fresh.length };
   }
 
@@ -1381,14 +1426,14 @@ export function createApp({
       const rec = name.slice(4, -5);
       const meta = readPartMeta(rec);
       if (!meta || meta.state !== "open" || !meta.bytes || (meta.attempts ?? 0) >= 3) continue;
-      if (now - Date.parse(meta.updatedAt ?? meta.startedAt) < partStaleMs) continue;
+      if (now - Date.parse(meta.updatedAt ?? meta.startedAt) < (meta.paused ? Math.max(partStaleMs, pausedStaleMs) : partStaleMs)) continue;
       const answer = await serial(async () => {
         const fresh = readPartMeta(rec);
         if (!fresh || fresh.state !== "open") return null;
         let file = "";
         try {
           file = await playable(partPath(rec), fresh.extension);
-          const stored = await storeFile({ path: file, bytes: fresh.bytes, episode: fresh.episode, purpose: fresh.purpose, recordedBy: fresh.recordedBy, canvas: fresh.canvas ?? null, by: "recovery" });
+          const stored = await storeFile({ path: file, bytes: fresh.bytes, episode: fresh.episode, purpose: fresh.purpose, recordedBy: fresh.recordedBy, canvas: fresh.canvas ?? null, by: "recovery", message: fresh.message ?? "" });
           const lastPartAt = fresh.updatedAt ?? fresh.startedAt;
           const supersedes = fresh.recoveredTake;
           noteRecovery(fresh.episode, stored.take, { rec, bytes: fresh.bytes, lastPartAt, recoveredAt: new Date().toISOString(), ...(supersedes ? { supersedes } : {}) });
@@ -1410,7 +1455,10 @@ export function createApp({
     }
     return recovered;
   }
-  const sweep = () => recoverParts().catch(() => {}).then(() => retryTranscripts().catch(() => {}));
+  const sweep = () => {
+    try { drafts.sweep(MESSAGE_KEEP_MS); } catch (_) { /* the next sweep tries again */ }
+    return recoverParts().catch(() => {}).then(() => retryTranscripts().catch(() => {}));
+  };
   if (recoverEveryMs > 0) {
     setTimeout(sweep, 5_000).unref?.();
     setInterval(sweep, recoverEveryMs).unref?.();
@@ -1428,6 +1476,7 @@ export function createApp({
     const rec = recordingId(url);
     const given = cleanContext(url.searchParams.get("context"));
     const start = url.searchParams.get("start") || "";
+    const message = messageId(url);
     const upload = await receive(req, uploadsDir, extension);
     const recordedBy = String(req.headers["tailscale-user-login"] ?? "") || undefined;
     try {
@@ -1439,7 +1488,7 @@ export function createApp({
         const longer = earlier?.state === "recovered" && upload.bytes > (earlier.bytes ?? 0);
         if (earlier && earlier.state !== "open" && earlier.take && !longer) return doneAnswer(earlier);
         const canvas = given ?? earlier?.canvas ?? null;
-        const answer = await storeFile({ path: upload.path, bytes: upload.bytes, episode, purpose, recordedBy, canvas });
+        const answer = await storeFile({ path: upload.path, bytes: upload.bytes, episode, purpose, recordedBy, canvas, message });
         const partial = longer ? earlier.take : earlier?.recoveredTake;
         if (partial) {
           noteRecovery(earlier.episode || episode, partial, { supersededBy: answer.take });
@@ -1482,7 +1531,7 @@ export function createApp({
         if (req.method === "OPTIONS") {
           if (!allowed) throw new Refusal(403, `origin not allowed: ${req.headers.origin}`);
           res.writeHead(204, {
-            "access-control-allow-methods": "GET, POST",
+            "access-control-allow-methods": "GET, POST, DELETE",
             "access-control-allow-headers": "content-type",
             "access-control-max-age": "600",
           }).end();
@@ -1492,6 +1541,28 @@ export function createApp({
       if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
         createReadStream(join(HERE, "public", "index.html")).pipe(res);
+        return;
+      }
+      const lib = url.pathname.match(/^\/lib\/companion-message\/(index|extras)\.js$/);
+      if (lib && req.method === "GET") {
+        res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
+        createReadStream(join(MESSAGE_LIB, `${lib[1]}.js`)).pipe(res);
+        return;
+      }
+      if (url.pathname.startsWith("/api/messages/")) {
+        const body = req.method === "POST" ? { body: Readable.toWeb(req), duplex: "half" } : {};
+        const out = await messages(new Request(url, { method: req.method, headers: { "content-type": req.headers["content-type"] ?? "" }, ...body }));
+        res.writeHead(out.status, Object.fromEntries(out.headers)).end(Buffer.from(await out.arrayBuffer()));
+        return;
+      }
+      // One picture that came with a take, for the conversation on the page.
+      const pictureRoute = url.pathname.match(/^\/api\/takes\/(\d{12})\/pictures\/([\w.-]{1,20})$/);
+      if (pictureRoute && req.method === "GET") {
+        const folder = takeFolder(url.searchParams.get("episode") || defaultEpisode, pictureRoute[1]);
+        const found = takePicture(folder, pictureRoute[2]);
+        if (!found) throw new Refusal(404, `take ${pictureRoute[1]} has no picture ${pictureRoute[2]}`);
+        res.writeHead(200, pictureHeaders(found.type));
+        createReadStream(found.path).pipe(res);
         return;
       }
       if (req.method === "GET" && url.pathname === "/api/health") {
@@ -1528,7 +1599,7 @@ export function createApp({
         const meta = readPartMeta(rec);
         sendJson(res, 200, {
           success: true, rec, state: meta?.state ?? "none", bytes: meta?.bytes ?? 0, take: meta?.take ?? null,
-          updatedAt: meta?.updatedAt ?? null, ...(meta?.recoveredTake ? { recovered: meta.recoveredTake } : {}),
+          updatedAt: meta?.updatedAt ?? null, ...(meta?.message ? { message: meta.message } : {}), ...(meta?.recoveredTake ? { recovered: meta.recoveredTake } : {}),
         });
         return;
       }
@@ -1689,6 +1760,8 @@ async function main() {
     decisionsLedger: join(process.env.MIADI_DECISIONS_DIR || join(homedir(), ".miadi", "decisions"), "mia-return.jsonl"),
     readGateLedger: process.env.READ_GATE_LEDGER || join(process.env.MIADI_DECISIONS_DIR || join(homedir(), ".miadi", "decisions"), "read-gate.jsonl"),
     nextActLedger: join(process.env.MIADI_DECISIONS_DIR || join(homedir(), ".miadi", "decisions"), "companion-next-act.jsonl"),
+    // Every message a person sends is announced here, one event a line, for a reader on this host.
+    eventsFile: process.env.MIADI_COMPANION_EVENTS || join(process.env.MIADI_HOME || join(homedir(), ".miadi"), "companion", "events.jsonl"),
     links: { loom: process.env.MIADI_PHONE_CAPTURE_LOOM_URL, room: process.env.MIADI_PHONE_CAPTURE_ROOM_URL },
   });
   createServer(handle).listen(port, host, () => {

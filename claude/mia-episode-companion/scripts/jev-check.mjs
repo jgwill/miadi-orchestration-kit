@@ -6,7 +6,8 @@
 //        [--fact "<what this turn did>"]... [--evidence <file>] [--model <m>] [--dry] [--out <file>]
 //   node jev-check.mjs models          # the key's service and models; no inference, no charge
 //
-// What leaves the host: the person's take (its validated English text), the draft, the facts,
+// What leaves the host: the person's take (its validated English text, the words they typed with it and
+// how many pictures they added, never a picture), the draft, the facts,
 // and the typed questions. Nothing else. The key is read by lane-check's decider from the
 // environment or one literal line of ~/.env, and it is never printed. `--dry` sends nothing.
 //
@@ -28,6 +29,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { takeMessage, withMessage } from "./take-message.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -63,7 +65,7 @@ export function parseArgs(argv) {
 export function readTake(episode, takeId) {
   const file = join(resolve(episode), "captures", takeId, `transcription_${takeId}_EN.txt`);
   if (!existsSync(file)) throw new Error(`no English transcription for take ${takeId} at ${file}`);
-  return readFileSync(file, "utf8").trim();
+  return withMessage(readFileSync(file, "utf8").trim(), takeMessage(resolve(episode), takeId));
 }
 
 export function buildState({ takes, draft, evidence }) {

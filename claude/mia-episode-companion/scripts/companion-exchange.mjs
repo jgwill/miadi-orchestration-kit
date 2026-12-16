@@ -11,6 +11,7 @@ import { isAbsolute, join, relative, sep } from "node:path";
 
 import { apiBase, call, isCompanionSeat, rootCeremony, tmuxSeat } from "./companion-participation.mjs";
 import { stateDir } from "./mia-listen.mjs";
+import { takeMessage } from "./take-message.mjs";
 
 export const EXCHANGE_SCHEMA = "miadi.companion-exchange.v1";
 export const MAX_STEPS = 24;
@@ -168,6 +169,7 @@ export function takeRecord(episodeRoot, take, participation, { via, now = new Da
   const capture = readJson(join(dir, "capture.json"));
   const english = take.english ?? take.outputs?.find((o) => o.language === "en") ?? take.outputs?.[0];
   const seen = readJson(join(dir, "canvas.json"));
+  const message = takeMessage(episodeRoot, take.takeId);
   const at = str(capture?.storedAt) || str(take.capturedAt) || now.toISOString();
   return {
     ...head(participation, "take", take.takeId, at),
@@ -175,6 +177,7 @@ export function takeRecord(episodeRoot, take, participation, { via, now = new Da
     capture: `captures/${take.takeId}/capture.json`,
     ...(str(capture?.recorded_by) ? { recorded_by: str(capture.recorded_by) } : {}),
     ...(english ? { transcript: { path: english.relativePath, sha256: english.sha256, language: english.language || "en" } } : {}),
+    ...(message ? { message: { path: `captures/${take.takeId}/message.json`, typed: !!message.text, pictures: message.pictures.map((picture) => picture.relativePath) } } : {}),
     ...(seen?.doc ? { canvas: { doc: relPath(episodeRoot, seen.doc), ...(seen.kind ? { kind: seen.kind } : {}), ...(seen.focus ? { focus: seen.focus } : {}) } } : {}),
     ...(take.source && take.source !== "worktree" ? { read_from: take.source } : {}),
     written_at: now.toISOString(),

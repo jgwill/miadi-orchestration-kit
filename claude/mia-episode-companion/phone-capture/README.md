@@ -70,6 +70,20 @@ folder are not the companion: she is opened beside them. While a seat starts, th
 tide (jgwill/miadi-orchestration-kit#193, phase 3; by itself since 0.6.36, Episode 590, take
 261215050101).
 
+## Pictures and typed words
+
+Under Record, a small plus opens a text box and a picture picker (`<companion-extras>` of
+`@miadi/companion-message`). What the person adds is sent as they add it (`/api/messages/<id>`), kept
+on the phone until gaia has it, and goes with the recording on Stop & send. Before a recording it
+waits for the next one. The service writes `message.json` and `pictures/` in `captures/<take>/`
+before `capture.json`, so the listener finds them when it wakes. Every message, a recording alone
+included, is also one line of `~/.miadi/companion/events.jsonl` (`MIADI_COMPANION_EVENTS`), the event
+`companion.message.sent`, for a reader on this host. The pictures are committed with the take's
+textual records. At most 10 pictures of 20 MB, PNG, JPEG, WebP or GIF.
+
+**Pause** is beside the time while recording. The clock counts what is recorded. A paused phone that
+stops answering is given an hour before gaia stores what it holds, instead of three minutes.
+
 On the iPhone, open `https://<host>.<tailnet>.ts.net:8443/` in Safari and allow the
 microphone. The hook gives each session the link with `?episode=<its folder>`. The page
 also remembers the last episode.
