@@ -14,13 +14,13 @@
 import { execFile, execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
-  appendFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync,
+  appendFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync,
 } from "node:fs";
 import { copyFile, rm } from "node:fs/promises";
 import { promisify } from "node:util";
 import { createServer } from "node:http";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
-import { basename, join, resolve, sep } from "node:path";
+import { basename, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Readable } from "node:stream";
 import { sayExtras } from "@miadi/companion-message";
@@ -600,8 +600,36 @@ function cleanRelated(list) {
     const href = typeof item?.href === "string" ? item.href.trim() : "";
     const label = typeof item?.label === "string" ? item.label.trim().slice(0, 80) : "";
     if (!/^https?:\/\/\S+$/.test(href) || !label) return [];
-    return [{ label, href, kind: typeof item.kind === "string" && /^[a-z]{1,20}$/.test(item.kind) ? item.kind : "link" }];
+    const file = typeof item.file === "string" && servedType(item.file) ? { file: item.file } : {};
+    return [{ label, href, kind: typeof item.kind === "string" && /^[a-z]{1,20}$/.test(item.kind) ? item.kind : "link", ...file }];
   });
+}
+
+// A card may name a file of the episode that the episode's room does not show a visitor: what a companion made in
+// its conversation's folder. The page reads it here, so the person plays a piece where they asked for it
+// (Episode 587). Only what a reply's card names is served, never a path the page gives.
+const SERVED_TYPES = {
+  ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".wav": "audio/wav", ".mid": "audio/midi",
+  ".abc": "text/plain; charset=utf-8", ".txt": "text/plain; charset=utf-8", ".md": "text/plain; charset=utf-8",
+  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".pdf": "application/pdf",
+};
+function servedType(file) {
+  if (!/^[^/\0\n\\][^\0\n\\]{0,600}$/.test(file) || file.split("/").some((part) => !part || part.startsWith("."))) return "";
+  return SERVED_TYPES[extname(file).toLowerCase()] ?? "";
+}
+
+/** The file a reply's card names: { path, type }, or null when the card names none or it left the episode. */
+export function cardFile(chronicleRoot, reply, index) {
+  const card = reply?.related?.[index];
+  const type = card?.file ? servedType(card.file) : "";
+  if (!type) return null;
+  try {
+    const root = realpathSync(join(chronicleRoot, parsePlace(reply.episode)?.episode ?? reply.episode));
+    const path = realpathSync(join(root, card.file));
+    return path.startsWith(root + sep) && statSync(path).isFile() ? { path, type } : null;
+  } catch {
+    return null;
+  }
 }
 
 // A card that opens a drawing on the episode's board (?diagram=, jgwill/Miadi#1213) also walks this
@@ -711,7 +739,9 @@ function publicReply(reply, repliesDir, feedback = null) {
     audio: voiced ? `api/replies/${reply.id}/audio` : null,
     ...(problem ? { unvoiced: `This reply cannot be voiced: ${problem}.` } : {}),
     ...(feedback?.get(reply.id) ? { feedback: feedback.get(reply.id) } : {}),
-    ...(reply.related?.length ? { related: reply.related } : {}),
+    ...(reply.related?.length
+      ? { related: reply.related.map(({ file, ...card }, index) => (file ? { ...card, open: `api/replies/${reply.id}/files/${index}` } : card)) }
+      : {}),
     ...(reply.mark ? { mark: reply.mark } : {}),
     ...(reply.steps?.length
       ? { steps: reply.steps.map((step, index) => ({ ...step, audio: existsSync(stepAudio(repliesDir, reply.id, index)) ? `api/replies/${reply.id}/steps/${index}/audio` : null })) }
@@ -1729,6 +1759,15 @@ export function createApp({
         const file = stepAudio(repliesDir, id, index);
         if (!existsSync(file)) await voiceReply(id);
         await serveFileRanged(req, res, file, "audio/mpeg");
+        return;
+      }
+      const fileRoute = url.pathname.match(/^\/api\/replies\/([0-9a-f-]{36})\/files\/(\d)$/);
+      if (fileRoute && (req.method === "GET" || req.method === "HEAD")) {
+        const found = cardFile(chronicleRoot, findReply(repliesDir, fileRoute[1]), Number(fileRoute[2]));
+        if (!found) throw new Refusal(404, "this reply names no such file");
+        res.setHeader("x-content-type-options", "nosniff");
+        if (found.type === "image/svg+xml") res.setHeader("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+        await serveFileRanged(req, res, found.path, found.type);
         return;
       }
       const replyRoute = url.pathname.match(/^\/api\/replies\/([0-9a-f-]{36})\/(voice|audio|feedback)$/);

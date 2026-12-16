@@ -372,6 +372,25 @@ test("reply --related resolves a file of the episode, a review, an issue and a U
   assert.throws(() => relatedCard("no-label-separator", episode, env), /<label>=<target>/);
 });
 
+// Episode 587: what a companion made in its conversation's folder is played and read on the phone page.
+test("a card for a file of the conversation names it for the page, from the conversation's folder or the episode's", async () => {
+  const { relatedCard } = await import("./mia-listen.mjs");
+  const home = join(mkdtempSync(join(tmpdir(), "mia-made-")), "2026-12-03-episode-587-fixture");
+  const inside = "ceremonies/7f0c1a52-0a37-4a5e-9a39-3d8a4a1f2b11/companion/2612161103-orpheus";
+  mkdirSync(join(home, inside, "made/answer"), { recursive: true });
+  for (const f of ["answer.mp3", "answer.abc"]) writeFileSync(join(home, inside, "made/answer", f), "x");
+  writeFileSync(join(home, "theme.mp3"), "x");
+  const place = { root: join(home, inside), home, folder: `2026-12-03-episode-587-fixture/${inside}` };
+  const env = { MIADI_URL_BASE_INTERNAL: "https://miadi.example" };
+  const sound = { label: "Answer", kind: "sound", file: `${inside}/made/answer/answer.mp3`,
+    href: `https://miadi.example/chronicle/2026-12-03-episode-587-fixture?file=${encodeURIComponent(`${inside}/made/answer/answer.mp3`)}` };
+  assert.deepEqual(relatedCard("Answer=made/answer/answer.mp3", place, env), sound);
+  assert.deepEqual(relatedCard(`Answer=${inside}/made/answer/answer.mp3`, place, env), sound);
+  assert.equal(relatedCard("Score=made/answer/answer.abc", place, env).file, `${inside}/made/answer/answer.abc`);
+  assert.equal(relatedCard("Theme=theme.mp3", place, env).file, "theme.mp3");
+  assert.throws(() => relatedCard("Up=../theme.mp3", place, env), /no such file/);
+});
+
 // jgwill/miadi-orchestration-kit#202: a drawing the board draws opens there, full screen.
 test("a card for a drawing opens it on the episode's board with ?diagram=; other diagram files keep ?file=", async () => {
   const { relatedCard } = await import("./mia-listen.mjs");

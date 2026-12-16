@@ -4,7 +4,7 @@
 // take) and @miadi/jeremyai (score to MIDI to sound). They are imported from the host's Miadi checkout (MIADI_SRC),
 // as jev-check reads its decider by path, so nothing is installed here and nothing is sent out.
 //
-//   music.mjs hear <audio> [--json]
+//   music.mjs hear <audio> [--from <seconds>] [--to <seconds>] [--json]
 //   music.mjs render <score.abc> [--leave-empty <low>-<high>] [--json]
 //
 // Exit: 0 done; 1 it ran and the answer is no (no note heard, or notes in the band that was to stay empty);
@@ -27,18 +27,18 @@ async function miadi(path) {
 }
 
 /** The notes of one voice, its range and its key: { seconds, notes: [{ note, start, duration, cents }], range, key }. */
-export async function hear(path) {
+export async function hear(path, { from = 0, to = null } = {}) {
   const { pitchFrames, segmentNotes } = await miadi("ava8-measure/dist/voice.js");
   const { pitchName } = await miadi("ava8-measure/dist/midi.js");
   const { centsOffPitch, keyFromNotes } = await miadi("songbird/dist/index.js");
-  const pcm = execFileSync("ffmpeg", ["-v", "error", "-i", path, "-ac", "1", "-ar", String(RATE), "-f", "f32le", "-"], { maxBuffer: 2 ** 30 });
+  const pcm = execFileSync("ffmpeg", ["-v", "error", "-i", path, "-ss", String(from), ...(to === null ? [] : ["-to", String(to)]), "-ac", "1", "-ar", String(RATE), "-f", "f32le", "-"], { maxBuffer: 2 ** 30 });
   const samples = new Float32Array(pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + (pcm.byteLength & ~3)));
   const sung = segmentNotes(pitchFrames(samples, RATE));
   const pitches = sung.map((note) => note.midi);
   const key = keyFromNotes(sung);
   return {
     seconds: round(samples.length / RATE),
-    notes: sung.map((note) => ({ note: pitchName(note.midi), midi: note.midi, start: round(note.start), duration: round(note.duration), cents: Math.round(centsOffPitch(note)) })),
+    notes: sung.map((note) => ({ note: pitchName(note.midi), midi: note.midi, start: round(from + note.start), duration: round(note.duration), cents: Math.round(centsOffPitch(note)) })),
     range: pitches.length ? { low: pitchName(Math.min(...pitches)), high: pitchName(Math.max(...pitches)), midi: [Math.min(...pitches), Math.max(...pitches)] } : null,
     key: key ? { key: key.key, confidence: round(key.confidence) } : null,
   };
@@ -67,18 +67,22 @@ export async function render(score, { leaveEmpty = null } = {}) {
   };
 }
 
-const USAGE = "usage: music.mjs hear <audio> [--json] | render <score.abc> [--leave-empty <low>-<high> (MIDI numbers)] [--json]";
+const USAGE = "usage: music.mjs hear <audio> [--from <seconds>] [--to <seconds>] [--json] | render <score.abc> [--leave-empty <low>-<high> (MIDI numbers)] [--json]";
 
 async function main(argv) {
-  const json = argv.includes("--json");
-  const at = argv.indexOf("--leave-empty");
-  const band = at < 0 ? null : /^(\d{1,3})-(\d{1,3})$/.exec(argv[at + 1] ?? "")?.slice(1).map(Number) ?? [];
-  const [command, file] = argv.filter((word, i) => word !== "--json" && (at < 0 || (i !== at && i !== at + 1)));
-  if (!["hear", "render"].includes(command) || !file || (band && (band.length !== 2 || band[0] > band[1] || band[1] > 127))) { console.error(USAGE); return 2; }
+  const words = [...argv];
+  const option = (name) => { const at = words.indexOf(name); return at < 0 ? null : words.splice(at, 2)[1] ?? ""; };
+  const [empty, start, end] = ["--leave-empty", "--from", "--to"].map(option);
+  const json = words.includes("--json");
+  const [command, file] = words.filter((word) => word !== "--json");
+  const band = empty === null ? null : /^(\d{1,3})-(\d{1,3})$/.exec(empty)?.slice(1).map(Number) ?? [];
+  const part = { from: start === null ? 0 : Number(start || NaN), to: end === null ? null : Number(end || NaN) };
+  const badPart = !(part.from >= 0) || (part.to !== null && !(part.to > part.from));
+  if (!["hear", "render"].includes(command) || !file || badPart || (band && (band.length !== 2 || band[0] > band[1] || band[1] > 127))) { console.error(USAGE); return 2; }
   const path = resolve(file);
   if (!existsSync(path)) { console.error(`no such file: ${path}`); return 2; }
   if (command === "hear") {
-    const heard = await hear(path);
+    const heard = await hear(path, part);
     if (json) console.log(JSON.stringify(heard, null, 2));
     else {
       console.log(`${heard.notes.length} notes in ${heard.seconds} s${heard.range ? `, ${heard.range.low} to ${heard.range.high} (MIDI ${heard.range.midi.join("-")})` : ""}. Key: ${heard.key ? `${heard.key.key} (confidence ${heard.key.confidence})` : "not enough notes to say"}.`);

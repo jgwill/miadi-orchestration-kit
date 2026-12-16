@@ -1,1 +1,0 @@
-../../mia-episode-companion/agents/developmental-editor.md

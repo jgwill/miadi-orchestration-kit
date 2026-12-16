@@ -242,7 +242,8 @@ says it rides with the next wake. A start whose whole has not arrived wakes Mia 
 
 Under each reply (0.4.0, same day): a 👍 and a 👎 the person can press, kept with the reply,
 and cards for what the reply names, passed with `mia-listen.mjs reply --related
-"<label>=<target>"` (a file of the episode opens in the chronicle room).
+"<label>=<target>"` (a file of the episode opens in the chronicle room). A sound plays under the reply, and a file in a
+conversation's folder opens on the phone page, without the room's sign-in (0.6.45).
 
 While Mia answers a take, the room says so until the reply to that take lands or the listener runs
 again (0.6.35, Episode 587, take 261214144354). A note posted with `reply` and no take id, as

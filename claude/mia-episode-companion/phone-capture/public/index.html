@@ -110,6 +110,8 @@
   .rulings .rg-jev { opacity:.75; margin:2px 0 6px; }
   .rulings .rg-acts button { margin-right:8px; padding:6px 12px; }
   .entry .related { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .entry .related .sound { flex:1 1 100%; font-size:.85rem; }
+  .entry .related .sound audio { width:100%; margin-top:4px; }
   .entry .related a { font-size:.8rem; padding:6px 10px; border:1px solid var(--line); border-radius:10px; color:var(--ink); text-decoration:none; background:#1d2a25; }
   /* The ways out of this page, and the marks on the episode's drawings (lane U, U1 and U14). */
   .ask { display:inline-flex; align-items:center; min-height:44px; color:var(--gold); font-size:.9rem; font-weight:700; text-underline-offset:3px; }
@@ -594,7 +596,7 @@
       return;
     }
     if (isNew) replyStatus.textContent = "";
-    if (isNew && autoplay.checked && arrived !== false && !busy() && !unheard[reply.id]) playReply();
+    if (isNew && autoplay.checked && arrived !== false && !busy() && !unheard[reply.id] && !soundPlaying()) playReply();
   }
 
   // The audio renders on demand, so play() starts inside the tap and needs no second one.
@@ -612,6 +614,7 @@
     replyAudio.hidden = false;
     hearButton.textContent = "Voicing…";
     hearButton.disabled = true;
+    quiet(replyAudio);
     var started = replyAudio.play();
     if (started && started.catch) {
       started.catch(function () {
@@ -897,8 +900,9 @@
         var cards = document.createElement("div");
         cards.className = "related";
         item.related.forEach(function (card) {
+          if (card.kind === "sound" && card.open) { cards.appendChild(soundCard(card)); return; }
           var link = document.createElement("a");
-          link.setAttribute("href", card.href);
+          link.setAttribute("href", card.open || card.href);
           link.setAttribute("target", "_blank");
           link.setAttribute("rel", "noopener");
           link.textContent = ({ diagram: "◇", review: "✎", issue: "#", artifact: "▣", file: "≡" }[card.kind] || "↗") + " " + card.label;
@@ -913,6 +917,35 @@
       thread.appendChild(entry);
     });
     thread.hidden = items.length === 0;
+  }
+
+  // A piece of music or any sound the reply names, played where it was asked for. Each keeps its player, so a
+  // conversation drawn again does not cut what is playing.
+  var sounds = {};
+  function soundCard(card) {
+    if (sounds[card.open]) return sounds[card.open];
+    var box = document.createElement("div");
+    box.className = "sound";
+    var name = document.createElement("div");
+    name.textContent = "♪ " + card.label;
+    box.appendChild(name);
+    var player = document.createElement("audio");
+    player.setAttribute("controls", "");
+    player.setAttribute("preload", "none");
+    player.setAttribute("src", card.open);
+    player.addEventListener("play", function () { quiet(player); });
+    box.appendChild(player);
+    box.player = player;
+    sounds[card.open] = box;
+    return box;
+  }
+  function soundPlaying() {
+    return Object.keys(sounds).some(function (key) { return sounds[key].player.paused === false; });
+  }
+  // One sound at a time: stops the reply's voice and every sound but the one that starts.
+  function quiet(but) {
+    if (but !== replyAudio) { try { replyAudio.pause(); } catch (_) {} }
+    Object.keys(sounds).forEach(function (key) { if (sounds[key].player !== but) { try { sounds[key].player.pause(); } catch (_) {} } });
   }
 
   // What the person typed and the pictures they added to a recording.
@@ -1536,7 +1569,7 @@
     pending = null;
     recMessage = "";
     voicingId = null;
-    try { replyAudio.pause(); } catch (_) {}
+    quiet(null);
     releaseAudioHold();
     setState("starting");
     recorderOn();

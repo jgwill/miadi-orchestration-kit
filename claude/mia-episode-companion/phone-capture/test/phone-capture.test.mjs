@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -642,6 +642,41 @@ test("a reply carries the cards for what it names, cleaned, and the thread shows
       { label: "Marks spec", href: "https://miadi.example/chronicle/ep?file=spec.md", kind: "file" },
       { label: "Review", href: "https://miadi-review-service.vercel.app/review/x", kind: "link" },
     ]);
+  } finally {
+    b.close();
+  }
+});
+
+// What Orpheus made in a conversation's folder: the page reads it by the card, and nothing else is read that way.
+test("a file a reply's card names is read through the reply, and no other path is", async () => {
+  const b = await bridge({ transcriber: stubTranscriber });
+  try {
+    const root = join(b.chronicleRoot, EPISODE);
+    mkdirSync(join(root, "ceremonies/c/made"), { recursive: true });
+    writeFileSync(join(root, "ceremonies/c/made/answer.mp3"), "sound");
+    writeFileSync(join(b.chronicleRoot, "outside.mp3"), "not of the episode");
+    symlinkSync(join(b.chronicleRoot, "outside.mp3"), join(root, "ceremonies/c/made/link.mp3"));
+    const href = "https://miadi.example/chronicle/ep?file=x";
+    const related = [
+      { label: "Answer", href, kind: "sound", file: "ceremonies/c/made/answer.mp3" },
+      { label: "Outside", href, kind: "sound", file: "../outside.mp3" },
+      { label: "Link", href, kind: "sound", file: "ceremonies/c/made/link.mp3" },
+      { label: "Page", href, kind: "file", file: "ceremonies/c/made/page.html" },
+      { label: "Hidden", href, kind: "file", file: ".git/notes.txt" },
+    ];
+    const { id } = await (await fetch(`${b.url}/api/replies`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ episode: EPISODE, text: "Two bars.", related, origin: { user: "mia", host: "gaia" } }),
+    })).json();
+    const thread = await (await fetch(`${b.url}/api/thread?episode=${EPISODE}`)).json();
+    const shown = thread.items.find((item) => item.id === id).related;
+    assert.deepEqual(shown[0], { label: "Answer", href, kind: "sound", open: `api/replies/${id}/files/0` });
+    assert.deepEqual(shown.map((card) => Boolean(card.open)), [true, false, true, false, false]);
+    const heard = await fetch(`${b.url}/${shown[0].open}`);
+    assert.equal(heard.status, 200);
+    assert.equal(heard.headers.get("content-type"), "audio/mpeg");
+    assert.equal(await heard.text(), "sound");
+    for (const n of [1, 2, 3, 4, 9]) assert.equal((await fetch(`${b.url}/api/replies/${id}/files/${n}`)).status, 404, `card ${n}`);
   } finally {
     b.close();
   }

@@ -1641,18 +1641,23 @@ export function relatedCard(spec, from, env = process.env, { audience = "" } = {
     return { label, href: `https://miadi-review-service.vercel.app/review/${match[1]}`, kind: "review" };
   }
   if ((match = target.match(/^([\w.-]+\/[\w.-]+)#(\d+)$/))) return { label, href: `https://github.com/${match[1]}/issues/${match[2]}`, kind: "issue" };
-  const file = target.replace(/^\.?\//, "");
+  let file = target.replace(/^\.?\//, "");
+  // In a conversation, a path can also start at the conversation's own folder (made/<name>/<name>.mp3).
+  if (from !== episode && !file.split("/").includes("..") && existsSync(join(from.root, file))) file = relative(episode.root, join(from.root, file)).split(sep).join("/");
   if (file.split("/").includes("..") || !existsSync(join(episode.root, file))) throw new Error(`no such file in the episode: ${file}`);
-  const kind = /\.(svg|png|webp|smdf\.json|erdf\.json|sqdf\.json|dmdf\.json)$/.test(file) ? "diagram" : "file";
+  const kind = /\.(svg|png|webp|smdf\.json|erdf\.json|sqdf\.json|dmdf\.json)$/.test(file) ? "diagram" : /\.(mp3|m4a|wav)$/i.test(file) ? "sound" : "file";
+  // The phone page reads these itself (GET /api/replies/<id>/files/<n>): a sound plays under the reply, and what is in a
+  // conversation's folder opens without a sign-in in the room.
+  const served = kind === "sound" || !inTheRoom(file) ? { file } : {};
   const drawn = DRAWN_BY_THE_BOARD.exec(file);
   const place = drawn
     ? `${encodeURIComponent(episode.folder)}?diagram=${encodeURIComponent(drawn[1])}`
     : `${encodeURIComponent(episode.folder)}?file=${encodeURIComponent(file)}`;
   const open = publicChronicleBase(env);
-  if (audience === "public" && open && inTheRoom(file)) return { label, href: `${open}/${place}`, kind };
+  if (audience === "public" && open && inTheRoom(file)) return { label, href: `${open}/${place}`, kind, ...served };
   const room = String(env.MIADI_URL_BASE_INTERNAL || env.MIADI_URL_BASE || "").replace(/\/$/, "");
   if (!room) throw new Error("set MIADI_URL_BASE_INTERNAL to link a file of the episode");
-  return { label, href: `${room}/chronicle/${place}`, kind };
+  return { label, href: `${room}/chronicle/${place}`, kind, ...served };
 }
 
 // What the episode page's board draws, and opens full screen from ?diagram= (jgwill/Miadi#1213):

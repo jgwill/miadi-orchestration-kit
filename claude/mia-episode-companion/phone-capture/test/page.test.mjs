@@ -510,6 +510,27 @@ test("a reply's cards open what it names", async () => {
   assert.match(links[0].textContent, /Plot threads/);
 });
 
+// Episode 587: Orpheus renders a piece, and the person hears it under the reply, one sound at a time.
+test("a sound a reply names plays under it, and the voice of the reply gives way to it", async () => {
+  const at = new Date().toISOString();
+  const related = [
+    { label: "Answer, two bars", href: "https://miadi.example/chronicle/ep?file=a.mp3", kind: "sound", open: "api/replies/r1/files/0" },
+    { label: "The score", href: "https://miadi.example/chronicle/ep?file=a.abc", kind: "file", open: "api/replies/r1/files/1" },
+  ];
+  const h = harness({ thread: () => [{ kind: "reply", id: "r1", take: null, text: "Here is an answer.", at, audio: null, related }] });
+  await settle(80);
+  const found = [];
+  const walk = (node) => { (node.appended || []).forEach((child) => { if (child.attributes?.src || child.attributes?.href) found.push(child); walk(child); }); };
+  walk(h.elements.thread);
+  assert.deepEqual(found.map((child) => child.attributes.src ?? child.attributes.href), ["api/replies/r1/files/0", "api/replies/r1/files/1"]);
+  const before = h.elements.replyAudio.pauses || 0;
+  await found[0].fire("play");
+  assert.equal(h.elements.replyAudio.pauses, before + 1);
+  h.elements.record.fire("click");
+  await settle(20);
+  assert.ok(found[0].pauses >= 1, "a recording starts in silence");
+});
+
 // Ada, 2026-10-12, take 261012193110: after the sequence, an older reply he taps plays
 // alone; the latest one, already seen, does not play again after it.
 test("a reply he taps himself plays alone, and a reply already seen never plays again by itself", async () => {

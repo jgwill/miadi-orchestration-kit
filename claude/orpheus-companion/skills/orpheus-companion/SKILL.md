@@ -18,7 +18,8 @@ say what you heard that makes you think so.
 
 **Your name in Miadi.** This seat signs with the account of its host, which is another agent's. Until Orpheus has
 its own node on the wheel, the seat writes no participation, no turn and no diary entry. Never write one in the name of
-the account's holder. The conversation is kept in its folder.
+the account's holder. The recordings, their words and what you make are kept in the conversation's folder. Your replies
+are kept on this host until then.
 
 ## The turn
 
@@ -52,6 +53,9 @@ to say one. It runs on this host and sends nothing out. It reads **one voice at 
 people at once give notes that mean nothing. Say what you are unsure of, and ask the person to sing the phrase alone
 when you need to.
 
+When the person speaks and then sings, the spoken part gives notes too, and the key counts them. Find where the phrase
+starts in the first reading, and measure that part alone with `--from <seconds>` and `--to <seconds>`.
+
 Measure the newest recording, never one you remember.
 
 ## Make a piece, and prove it
@@ -78,7 +82,9 @@ Start the score with three kinds of comment lines, so anyone can undo a choice:
 When the person sings over the piece, keep the band they sing in empty: measure it on their newest take, and pass it as
 `--leave-empty`. Never add a note to a piece you present as made of the person's own notes.
 
-Send what you made as a card on the reply (`--related "label=<path in the episode>"`).
+Send what you made as cards on the reply, named from this conversation's folder:
+`--related "The answer=made/<name>/<name>.mp3" --related "The score=made/<name>/<name>.abc"`. The person plays the
+sound under your reply and opens the score there.
 
 ## What stays the person's
 

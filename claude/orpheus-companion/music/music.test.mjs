@@ -44,13 +44,17 @@ test("hear names the notes of a sung phrase, their range, and how far off they a
   assert.deepEqual(heard.range.midi, [57, 64]);
   for (const one of heard.notes) assert.ok(Math.abs(one.cents - 20) <= 5, `${one.note} is ${one.cents} cents off`);
   assert.match(run("hear", file).stdout, /^7 notes in 5\.04 s, A3 to E4 \(MIDI 57-64\)/);
+  const part = JSON.parse(run("hear", file, "--from", "0.68", "--to", "2.1", "--json").stdout);
+  assert.deepEqual(part.notes.map((one) => one.note), ["C4", "E4"]);
+  assert.ok(Math.abs(part.notes[0].start - 0.72) < 0.06, `counted from the start of the recording: ${part.notes[0].start}`);
 });
 
 test("hear says no when no note is in it", { skip }, () => {
   const file = join(dir, "silence.wav");
-  writeFileSync(file, phrase([]).subarray(0, 44));
-  writeFileSync(file, Buffer.concat([phrase([]), Buffer.alloc(0)]));
-  assert.notEqual(run("hear", file).status, 0);
+  const quiet = phrase([60]);
+  quiet.fill(0, 44);
+  writeFileSync(file, quiet);
+  assert.equal(run("hear", file).status, 1);
 });
 
 test("render writes MIDI and sound, reads the render back, and says when the empty band is not empty", { skip }, () => {
@@ -78,4 +82,5 @@ test("a score the renderer refuses is not called a piece", { skip }, () => {
 test("usage", () => {
   assert.equal(run("sing").status, 2);
   assert.equal(run("render", "x.abc", "--leave-empty", "high").status, 2);
+  assert.equal(run("hear", "x.m4a", "--from", "4", "--to", "2").status, 2);
 });

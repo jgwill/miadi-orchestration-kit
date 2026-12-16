@@ -6,8 +6,9 @@ an Orpheus companion about a composition exactly as with Mia.
 
 It runs on the code of [`mia-episode-companion`](../mia-episode-companion): the same listener, phone page, editor,
 checks and records. What differs between companions is one entry each in
-[`scripts/companions.mjs`](../mia-episode-companion/scripts/companions.mjs). `scripts/`, `decisions/`, the two hook
-scripts and the editor agent here are links to that plugin, so a change there reaches both.
+[`scripts/companions.mjs`](../mia-episode-companion/scripts/companions.mjs). `scripts/`, `decisions/`, `agents/`
+and the two hook scripts here are links to that plugin, so a change there reaches both. `agents/` is linked as a
+folder: Claude Code 2.1.347 loads no agent from a linked file.
 
 | here | what it is |
 |---|---|
