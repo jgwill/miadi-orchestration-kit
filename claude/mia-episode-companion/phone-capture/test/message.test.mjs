@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -77,6 +77,8 @@ test("a recording sent with words and a picture is one message: in the take, in 
 
     const folder = join(b.root, "captures", answer.take);
     assert.deepEqual(readFileSync(join(folder, "pictures", "1.png")), PNG);
+    const mode = (file) => statSync(join(folder, file)).mode & 0o777;
+    assert.equal(mode("pictures/1.png"), mode("message.json"), "whoever reads the take reads its picture");
     const [event] = b.events();
     assert.deepEqual(event, JSON.parse(readFileSync(join(folder, "message.json"), "utf8")));
     assert.deepEqual([event.event_type, event.payload.text, event.payload.voice.recording, event.payload.pictures.length], ["companion.message.sent", "The arrow on the left.", `${answer.take}.wav`, 1]);
@@ -177,7 +179,14 @@ test("on the phone: record, add words and two pictures, pause, resume, Stop & se
       await page.locator("#record").tap();
       await page.waitForFunction(() => document.getElementById("record").textContent === "Stop & send");
       await page.getByRole("button", { name: "Add words or pictures" }).tap();
-      await page.getByLabel("Words that go with your recording").fill("Here is the arrow.");
+      // The box is as tall as its words: in take 261216063338 the first of four lines was cut off.
+      const words = page.getByLabel("Words that go with your recording");
+      const hidden = () => words.evaluate((box) => box.scrollHeight - box.clientHeight);
+      await words.fill("A line long enough to take the whole width of the phone, and then some. ".repeat(3) + "\nt8-connector-steer");
+      assert.ok((await hidden()) <= 0, `${await hidden()} px of the words cannot be seen`);
+      const tall = await words.evaluate((box) => box.offsetHeight);
+      await words.fill("Here is the arrow.");
+      assert.ok((await words.evaluate((box) => box.offsetHeight)) < tall, "the box comes back to its size");
       await page.locator("companion-extras input[type=file]").setInputFiles(files);
       assert.equal(await page.locator("companion-extras .thumb img").count(), 2);
       assert.equal(await page.locator("companion-extras .plus span").textContent(), "3 added");
