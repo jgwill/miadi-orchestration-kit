@@ -19,7 +19,7 @@
     }
   ],
   "actors": [
-    { "name": "Person", "description": "Who sings, plays, speaks or writes" },
-    { "name": "Orpheus", "description": "The companion's seat, on a server" }
+    { "name": "Person", "kind": "person", "description": "Who sings, plays, speaks or writes" },
+    { "name": "Orpheus", "kind": "agent", "description": "The companion's seat, on a server" }
   ]
 }
