@@ -24,7 +24,7 @@ import { basename, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Readable } from "node:stream";
 import { sayExtras } from "@miadi/companion-message";
-import { announceMessage, DRAFT_ID, messageHandler, MessageDrafts, pictureHeaders, readTakeMessage, takePicture } from "@miadi/companion-message/node";
+import { addTranscript, announceMessage, DRAFT_ID, messageHandler, MessageDrafts, pictureHeaders, readTakeMessage, takePicture } from "@miadi/companion-message/node";
 import { startCompanion, startState } from "./companion-start.mjs";
 import { companionSeen, seatSeen, wakeAnswered } from "../scripts/companion-wake.mjs";
 import {
@@ -1166,8 +1166,10 @@ export function createApp({
     // by then the pictures and typed words are in the take's folder.
     const folder = join(episodeDir(chronicleRoot, episode), "captures", stopped.tlid);
     mkdirSync(folder, { recursive: true });
-    const sent = drafts.store(folder, {
+    let sent = drafts.store(folder, {
       episode, take: stopped.tlid, draft: message, voice: { recording: stopped.filename },
+      // A label for a drawing is kept with its example. It is not words for Mia to answer.
+      purpose: purpose ? "material" : "message",
       source: { kind: "phone", system: "phone-capture", instance: hostname() },
       ...(recordedBy ? { actor: { kind: "person", id: recordedBy } } : {}),
     });
@@ -1179,6 +1181,7 @@ export function createApp({
       if (!existsSync(join(folder, "capture.json"))) rmSync(folder, { recursive: true, force: true });
       throw error;
     }
+    sent = nameTranscript(folder, stopped.tlid) ?? sent;
     if (eventsFile) {
       try { announceMessage(eventsFile, sent); } catch (error) { log(`take ${stopped.tlid}: its message event was not written: ${error.message}`); }
     }
@@ -1213,6 +1216,18 @@ export function createApp({
       ...(withIt ? { with: withIt } : {}),
       ...(transcriptError ? { transcriptError, transcriptRetryAt: failure.nextAt } : {}),
     };
+  }
+
+  // The take's message names its words once `assign` has put them in the folder: now, or on a later try.
+  function nameTranscript(folder, take) {
+    try {
+      const words = readJsonFile(join(folder, "capture.json"))?.transcription?.outputs ?? [];
+      const english = words.find((output) => output.language === "en") ?? words[0];
+      return english ? addTranscript(folder, { path: english.filename, language: english.language }) : null;
+    } catch (error) {
+      log(`take ${take}: its message does not name its transcription: ${error.message}`);
+      return null;
+    }
   }
 
   // ---------- a take stored without its transcript ----------
@@ -1271,6 +1286,7 @@ export function createApp({
       try {
         const transcribed = await service.transcribe({ filename });
         await service.assign({ filename, episode_path: episode });
+        nameTranscript(folder, take);
         rmSync(join(folder, TRANSCRIPT_ERROR), { force: true });
         rmSync(retryPath(take), { force: true });
         log(`take ${take}: transcribed on try ${attempts} (${by})${transcribed.cached ? ", from words already there" : ""}`);

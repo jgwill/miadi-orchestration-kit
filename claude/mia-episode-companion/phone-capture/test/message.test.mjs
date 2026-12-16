@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -28,7 +29,7 @@ const WAV = (() => {
   return Buffer.concat([head, data]);
 })();
 
-async function bridge() {
+async function bridge({ hears = () => true } = {}) {
   const base = mkdtempSync(join(tmpdir(), "phone-message-"));
   const chronicleRoot = join(base, "chronicle");
   mkdirSync(join(chronicleRoot, EPISODE), { recursive: true });
@@ -39,7 +40,7 @@ async function bridge() {
   });
   const service = new CaptureService({
     config, driver: new FileImportDriver(), joiner: new ConcatSegmentJoiner(),
-    transcriber: { name: "stub", async transcribe() { return { transcription: "Look at this.", translation: "Look at this.", model: "stub", language: "en" }; } },
+    transcriber: { name: "stub", async transcribe() { if (!hears()) throw new Error("Groq is away"); return { transcription: "Look at this.", translation: "Look at this.", model: "stub", language: "en" }; } },
     registryClient: { register: async (record) => ({ success: true, id: record.id ?? "capture:stub" }) },
   });
   const eventsFile = join(base, "events", "events.jsonl");
@@ -57,7 +58,7 @@ async function bridge() {
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   const root = join(chronicleRoot, EPISODE);
   return {
-    base, root, eventsFile, seen, recover: (options) => app.recoverParts(options), setDown: (value) => { down = value; },
+    base, root, eventsFile, seen, recover: (options) => app.recoverParts(options), retry: (options) => app.retryTranscripts(options), setDown: (value) => { down = value; },
     url: `http://localhost:${server.address().port}`,
     events: () => (existsSync(eventsFile) ? readFileSync(eventsFile, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []),
     takes: () => (existsSync(join(root, "captures")) ? readdirSync(join(root, "captures")).sort() : []),
@@ -98,6 +99,33 @@ test("a recording sent with words and a picture is one message: in the take, in 
     assert.ok(wake.includes(join(folder, "pictures", "1.png")));
     assert.match(commitLine(episode, take), new RegExp(`captures/${answer.take}/message\\.json .*captures/${answer.take}/pictures/1\\.png`));
     assert.match(readTake(b.root, answer.take), /Look at this\.\n\n\[typed with the recording\]\nThe arrow on the left\.\n\n\[1 picture attached/);
+  } finally { await b.close(); }
+});
+
+test("the message names the take's words, and it does once they arrive when the transcription failed", async () => {
+  let up = true;
+  const b = await bridge({ hears: () => up });
+  try {
+    const send = async (query = "") => (await (await fetch(`${b.url}/api/takes?episode=${EPISODE}${query}`, { method: "POST", headers: { "content-type": "audio/wav" }, body: WAV })).json()).take;
+    const stored = (take) => JSON.parse(readFileSync(join(b.root, "captures", take, "message.json"), "utf8"));
+    const words = (take) => {
+      const path = `transcription_${take}_EN.txt`;
+      return { path, language: "en", sha256: createHash("sha256").update(readFileSync(join(b.root, "captures", take, path))).digest("hex") };
+    };
+    const heard = await send();
+    assert.equal(stored(heard).schema_version, "0.2.0");
+    assert.deepEqual(stored(heard).payload.room, { kind: "episode", episode: EPISODE });
+    assert.equal(stored(heard).payload.purpose, "message");
+    assert.deepEqual(stored(heard).payload.voice.transcript, words(heard));
+    assert.deepEqual(b.events()[0], stored(heard), "the event carries it too");
+
+    await new Promise((done) => setTimeout(done, 1100)); // a take is named by its second
+    up = false;
+    const late = await send("&purpose=labelling");
+    assert.deepEqual([stored(late).payload.voice, stored(late).payload.purpose], [{ recording: `${late}.wav` }, "material"]);
+    up = true;
+    await b.retry({ now: Date.now() + 61_000 });
+    assert.deepEqual(stored(late).payload.voice.transcript, words(late));
   } finally { await b.close(); }
 });
 

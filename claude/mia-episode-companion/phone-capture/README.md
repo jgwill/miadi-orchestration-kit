@@ -75,7 +75,7 @@ tide (jgwill/miadi-orchestration-kit#193, phase 3; by itself since 0.6.36, Episo
 Under Record, a small plus opens a text box and a picture picker (`<companion-extras>` of
 `@miadi/companion-message`). What the person adds is sent as they add it (`/api/messages/<id>`), kept
 on the phone until gaia has it, and goes with the recording on Stop & send. Before a recording it
-waits for the next one. The service writes `message.json` and `pictures/` in `captures/<take>/`
+waits for the next one. The service writes `message.json`, which names the take's transcription once there is one, and `pictures/` in `captures/<take>/`
 before `capture.json`, so the listener finds them when it wakes. Every message, a recording alone
 included, is also one line of `~/.miadi/companion/events.jsonl` (`MIADI_COMPANION_EVENTS`), the event
 `companion.message.sent`, for a reader on this host. The pictures are committed with the take's
