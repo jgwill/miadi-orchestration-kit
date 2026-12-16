@@ -20,9 +20,9 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, realpathSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { homeOf, parsePlace, personOf, placeKey } from "./companion-place.mjs";
+import { folderOf, homeOf, personOf, placeAt, placeKey } from "./companion-place.mjs";
 import { companionOfCommand, companionOfSession } from "./companions.mjs";
 import { cancelWakeJob, composeWake, episodeNumber, findEpisode, listenerOf, markWakeHeard, personName, readWake, stateDir, tidePanes, writeWake } from "./mia-listen.mjs";
 
@@ -53,11 +53,11 @@ export function companionSeats(panes, root, folders) {
     const agent = pane?.agent;
     if (!agent || agent.state !== "running" || agent.kind !== "claude") continue;
     const cwd = str(agent.cwd);
-    if (!base || !cwd.startsWith(`${base}/`)) continue;
+    if (!base) continue;
     // A seat in a conversation's own folder is that conversation's, never the episode's (companion-place.mjs).
-    const under = cwd.slice(base.length + 1).split("/");
-    const conversation = under.slice(0, 5).join("/");
-    const folder = parsePlace(conversation) ? conversation : under[0];
+    // One about a composition is in the studio, beside the chronicle root.
+    const folder = placeAt(base, cwd) ?? (cwd.startsWith(`${base}/`) ? cwd.slice(base.length + 1).split("/")[0] : "");
+    if (!folder) continue;
     if (!folders.has(placeKey(folder))) continue;
     const argv = Array.isArray(agent.argv) ? agent.argv.join(" ") : "";
     if (!companionOfCommand(argv) && !/mia-companion/.test(str(pane.session)) && !companionOfSession(pane.session)) continue;
@@ -102,11 +102,11 @@ export function wakePrompt(wake, episode) {
   const marks = wake.marks?.length ?? 0;
   const what = takes ? `NEW TAKE${takes > 1 ? "S" : ""}` : `NEW MARK${marks > 1 ? "S" : ""}`;
   const name = personOf(episode) || personName();
-  const where = `episode ${episodeNumber(episode) ?? homeOf(episode).folder}${episode.conversation ? `, conversation ${episode.conversation.id}` : ""}`;
+  const where = `${episode.composition ? `the composition ${episode.composition.shelf}/${episode.composition.slug}` : `episode ${episodeNumber(episode) ?? homeOf(episode).folder}`}${episode.conversation ? `, conversation ${episode.conversation.id}` : ""}`;
   const did = takes
     ? `${name} recorded ${takes > 1 ? `${takes} takes` : "a take"} on the phone page for the companion of ${where}`
     : `${name} left ${marks > 1 ? `${marks} marks` : "a mark"} on the phone page for the companion of ${where}`;
-  return `${what} FROM ${name.toUpperCase()} in ${where}. ${did}. No listener ran on the episode, so the capture service `
+  return `${what} FROM ${name.toUpperCase()} in ${where}. ${did}. No listener ran ${episode.composition ? "there" : "on the episode"}, so the capture service `
     + `woke this seat. The wake your listener would have given is in ${wake.file}. Read that file whole, answer it as you `
     + "answer a listener's wake, then re-arm the listener.";
 }
@@ -187,7 +187,7 @@ export async function wakeTick({
       results.push({ folder, seat: seat.session, nothing: "Mia's seat is being started for a take; tide primes it" });
       continue;
     }
-    const episode = findEpisode(join(root, folder));
+    const episode = findEpisode(folderOf(root, folder));
     if (!episode) continue;
     const handed = readWake(episode);
     if (handed?.state === "handed" && handed.job) {

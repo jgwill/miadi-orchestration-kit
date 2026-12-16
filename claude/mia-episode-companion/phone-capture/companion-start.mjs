@@ -6,9 +6,8 @@
 // seat's listener or the companion wake, answers it once. A seat that appeared meanwhile is used, not a
 // second one started.
 import { execFile } from "node:child_process";
-import { join } from "node:path";
 
-import { parsePlace, placeKey } from "../scripts/companion-place.mjs";
+import { folderOf, parsePlace, placeKey } from "../scripts/companion-place.mjs";
 import { companionSeats, wakeTarget } from "../scripts/companion-wake.mjs";
 import { companionOf, companionOfSession, DEFAULT_COMPANION } from "../scripts/companions.mjs";
 import { findEpisode, holdForSeat, tidePanes } from "../scripts/mia-listen.mjs";
@@ -45,7 +44,7 @@ export function openSeat(episodeRoot, { tide = "tide", timeoutMs = 240_000, comp
 }
 
 export async function startCompanion({ root, folder, takes = [], panes, open = openSeat, hold = holdForSeat, now = () => new Date() }) {
-  const episode = findEpisode(join(root, folder));
+  const episode = findEpisode(folderOf(root, folder));
   if (!episode) return { state: "failed", takes, detail: "no such episode" };
   hold(episode, takes);
   const record = starts.get(folder);

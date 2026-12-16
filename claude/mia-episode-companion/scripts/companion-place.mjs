@@ -10,29 +10,104 @@
 //     p<n>.jsonl          the exchange of each seat that took part
 //     captures/<take>/    as in an episode
 //
-// Its id is its path under the chronicle root. That is what a take's capture.json names, and what the phone
+// A composition of the studio holds conversations the same way, with no ceremony (W4, step S4):
+//
+//   miadi-studio/<shelf>/<slug>/companion/<conversation>/
+//
+// The studio is the folder beside the chronicle's, in the same repository. A composition has no conversation of
+// its own as an episode does: each one is started.
+//
+// Its id is its path under the chronicle root, and a composition's starts with the studio's name. That is what a take's capture.json names, and what the phone
 // page sends where it sends an episode's folder. Its key names its files in the seat's and the page's
 // state, where a slash cannot go.
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { basename, join, relative, sep } from "node:path";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { companionById } from "./companions.mjs";
 
 export const CONVERSATION_FILE = "conversation.json";
 export const CONVERSATION_SCHEMA = "miadi.companion-conversation.v1";
+export const STUDIO = "miadi-studio";
 const NAME = "[A-Za-z0-9][A-Za-z0-9._-]{0,199}";
 const PLACE = new RegExp(`^(${NAME})/ceremonies/(${NAME})/companion/(${NAME})$`);
+const COMPOSITION = new RegExp(`^${STUDIO}/(${NAME})/(${NAME})$`);
+const IN_COMPOSITION = new RegExp(`^${STUDIO}/(${NAME})/(${NAME})/companion/(${NAME})$`);
 const CONVERSATION = /^\d{10}-[a-z][a-z0-9-]{0,39}$/;
 const line = (value, max) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
 
-/** { episode, ceremony, conversation } of a conversation's id, or null for an episode's folder. */
+/**
+ * Of a conversation's id: { episode, ceremony, conversation } in an episode, { composition, shelf, slug,
+ * conversation } about a composition. Null for an episode's folder, and for a composition's.
+ */
 export function parsePlace(id) {
   const found = PLACE.exec(String(id ?? ""));
-  return found && CONVERSATION.test(found[3]) ? { episode: found[1], ceremony: found[2], conversation: found[3] } : null;
+  if (found) return CONVERSATION.test(found[3]) ? { episode: found[1], ceremony: found[2], conversation: found[3] } : null;
+  const music = IN_COMPOSITION.exec(String(id ?? ""));
+  return music && CONVERSATION.test(music[3]) ? { composition: `${STUDIO}/${music[1]}/${music[2]}`, shelf: music[1], slug: music[2], conversation: music[3] } : null;
+}
+
+/** { composition, shelf, slug } of a composition's id, or null. */
+export function parseComposition(id) {
+  const found = COMPOSITION.exec(String(id ?? ""));
+  return found ? { composition: found[0], shelf: found[1], slug: found[2] } : null;
+}
+
+/** The episode or the composition a place is in: itself when it is no further conversation. */
+export function homeId(id) {
+  const place = parsePlace(id);
+  return place ? place.episode ?? place.composition : String(id ?? "");
 }
 
 export function placeKey(id) {
-  const place = parsePlace(id);
-  return place ? `${place.ceremony}.${place.conversation}` : String(id);
+  const place = parsePlace(id) ?? parseComposition(id);
+  if (!place) return String(id);
+  if (place.composition) return ["composition", place.shelf, place.slug, ...(place.conversation ? [place.conversation] : [])].join(".");
+  return `${place.ceremony}.${place.conversation}`;
+}
+
+/** The folder an id names. A composition's is under the studio, beside the chronicle's root. */
+export function folderOf(chronicleRoot, id) {
+  const parts = String(id ?? "").split("/");
+  return join(parts[0] === STUDIO ? dirname(resolve(chronicleRoot)) : chronicleRoot, ...parts);
+}
+
+/** The id of the folder at `path`, when it is a conversation's or lies in one; else null. The inverse of folderOf. */
+export function placeAt(chronicleRoot, path) {
+  for (const base of [resolve(chronicleRoot), dirname(resolve(chronicleRoot))]) {
+    if (!String(path).startsWith(base + sep)) continue;
+    const id = String(path).slice(base.length + 1).split(sep).slice(0, 5).join("/");
+    const place = parsePlace(id);
+    if (place && Boolean(place.composition) === (base !== resolve(chronicleRoot))) return id;
+  }
+  return null;
+}
+
+/** What composition.json says of the composition whose folder this is, or null. */
+export function readComposition(dir) {
+  const named = parseComposition(resolve(dir).split(sep).slice(-3).join("/"));
+  if (!named) return null;
+  try {
+    const record = JSON.parse(readFileSync(join(dir, "composition.json"), "utf8"));
+    if (!record || typeof record !== "object") return null;
+    return { ...named, title: line(record.title, 120) || named.slug, record };
+  } catch {
+    return null;
+  }
+}
+
+/** Every composition of the studio beside this chronicle, last worked on first: { path, shelf, slug, title }. */
+export function listCompositions(chronicleRoot) {
+  const studio = folderOf(chronicleRoot, STUDIO);
+  return folders(studio).flatMap((shelf) => folders(join(studio, shelf)).flatMap((slug) => {
+    const dir = join(studio, shelf, slug);
+    const found = readComposition(dir);
+    if (!found) return [];
+    const said = Date.parse(found.record.updated ?? "");
+    return [{ path: found.composition, shelf, slug, title: found.title, at: Number.isFinite(said) ? said : statSync(join(dir, "composition.json")).mtimeMs }];
+  })).sort((a, b) => b.at - a.at || a.path.localeCompare(b.path)).map(({ at, ...one }) => one);
+}
+
+function folders(dir) {
+  try { return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name); } catch { return []; }
 }
 
 /** The conversation whose folder this is: { id, companion, ceremony, people, … }, or null. */
@@ -47,41 +122,43 @@ export function readConversation(dir) {
     const people = (Array.isArray(record.people) ? record.people : [])
       .map((person) => ({ ...(line(person?.id, 200) ? { id: line(person.id, 200) } : {}), name: line(person?.name, 60) })).filter((person) => person.name);
     const closedAt = line(record.closed_at, 40); // set when its ceremony closed: it stays readable and leaves the list
-    return { id: record.id, companion: line(record.companion, 40), ceremony: place.ceremony, people, at: line(record.at, 40), host: line(record.host, 80), ...(closedAt ? { closedAt } : {}) };
+    return { id: record.id, companion: line(record.companion, 40), ...(place.ceremony ? { ceremony: place.ceremony } : { composition: place.composition }), people, at: line(record.at, 40), host: line(record.host, 80), ...(closedAt ? { closedAt } : {}) };
   } catch {
     return null;
   }
 }
 
-/** The open conversations of an episode besides its own, oldest first: each with its `path`, the place's id. */
-export function listConversations(episodeRoot) {
-  const folders = (dir) => {
-    try { return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name); } catch { return []; }
-  };
-  return folders(join(episodeRoot, "ceremonies"))
-    .flatMap((ceremony) => folders(join(episodeRoot, "ceremonies", ceremony, "companion")).map((name) => join(episodeRoot, "ceremonies", ceremony, "companion", name)))
+/** The open conversations of an episode besides its own, or of a composition, oldest first: each with its `path`, the place's id. */
+export function listConversations(root) {
+  const composition = readComposition(root);
+  const holders = composition ? [root] : folders(join(root, "ceremonies")).map((ceremony) => join(root, "ceremonies", ceremony));
+  return holders
+    .flatMap((holder) => folders(join(holder, "companion")).map((name) => join(holder, "companion", name)))
     .flatMap((dir) => {
       const found = readConversation(dir);
-      return found && !found.closedAt ? [{ ...found, path: [basename(episodeRoot), ...relative(episodeRoot, dir).split(sep)].join("/") }] : [];
+      return found && !found.closedAt ? [{ ...found, path: [composition?.composition ?? basename(root), ...relative(root, dir).split(sep)].join("/") }] : [];
     })
     .sort((a, b) => a.id.localeCompare(b.id));
 }
 
-/** Writes a new conversation's folder and returns it as listConversations does. One a minute in a ceremony. */
-export function createConversation(episodeRoot, { ceremony, companion = "mia", people = [], host = "", startedBy = "", at = new Date() }) {
+/** Writes a new conversation's folder and returns it as listConversations does. One a minute in a ceremony, or about a composition. */
+export function createConversation(root, { ceremony, companion = "mia", people = [], host = "", startedBy = "", at = new Date() }) {
   if (!companionById(companion)) throw new Error(`no companion named ${companion}`);
   const two = (n) => String(n).padStart(2, "0");
   const stamp = `${two(at.getFullYear() % 100)}${two(at.getMonth() + 1)}${two(at.getDate())}${two(at.getHours())}${two(at.getMinutes())}`;
   const id = `${stamp}-${companion}`;
-  const path = `${basename(episodeRoot)}/ceremonies/${ceremony}/companion/${id}`;
-  if (!parsePlace(path)) throw new Error("a conversation is in a ceremony's folder, with a companion named in lowercase letters");
+  const composition = readComposition(root);
+  const path = composition ? `${composition.composition}/companion/${id}` : `${basename(root)}/ceremonies/${ceremony}/companion/${id}`;
+  if (!parsePlace(path)) throw new Error("a conversation is in a ceremony's folder or a composition's, with a companion named in lowercase letters");
   const named = people.map((person) => ({ ...(line(person?.id, 200) ? { id: line(person.id, 200) } : {}), name: line(person?.name, 60) })).filter((person) => person.name);
   if (!named.length) throw new Error("a conversation names the person who talks");
-  const dir = join(episodeRoot, "ceremonies", ceremony, "companion", id);
-  if (existsSync(dir)) throw new Error("a conversation was started in this ceremony a moment ago");
+  const dir = composition ? join(root, "companion", id) : join(root, "ceremonies", ceremony, "companion", id);
+  if (existsSync(dir)) throw new Error(`a conversation was started ${composition ? "about this composition" : "in this ceremony"} a moment ago`);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, CONVERSATION_FILE), `${JSON.stringify({
-    schema: CONVERSATION_SCHEMA, id, companion, room: { kind: "episode", episode: basename(episodeRoot), ceremony }, people: named,
+    schema: CONVERSATION_SCHEMA, id, companion,
+    room: composition ? { kind: "composition", shelf: composition.shelf, slug: composition.slug } : { kind: "episode", episode: basename(root), ceremony },
+    people: named,
     at: at.toISOString(), ...(host ? { host } : {}), ...(startedBy ? { started_by: startedBy } : {}),
   }, null, 2)}\n`);
   return { ...readConversation(dir), path };
@@ -90,5 +167,23 @@ export function createConversation(episodeRoot, { ceremony, companion = "mia", p
 /** The person a seat in this place talks with: the conversation's, else "" for the host's own setting. */
 export const personOf = (episode) => episode?.conversation?.people?.[0]?.name ?? "";
 
-/** The episode itself, for what belongs to it and not to one conversation: its drawings, files and room. */
-export const homeOf = (episode) => (episode?.home ? { ...episode, root: episode.home, folder: basename(episode.home) } : episode);
+/** The episode or the composition itself, for what belongs to it and not to one conversation: its drawings, files and room. */
+export const homeOf = (episode) => (episode?.home ? { ...episode, root: episode.home, folder: homeId(episode.folder) } : episode);
+
+/**
+ * The place of a Claude session among the seats this conversation had, from 1, written in conversation.json the
+ * first time it is asked. It names the session's exchange, p<n>.jsonl, where no ceremony gives the seat a
+ * participation: a composition's conversation, and a companion that has no node on the wheel yet.
+ */
+export function seatNumber(dir, sessionId, at = new Date()) {
+  const path = join(dir, CONVERSATION_FILE);
+  const record = JSON.parse(readFileSync(path, "utf8"));
+  const seats = Array.isArray(record.seats) ? record.seats : [];
+  const held = seats.findIndex((seat) => seat?.session_id === sessionId);
+  if (held >= 0) return held + 1;
+  record.seats = [...seats, { session_id: sessionId, at: at.toISOString() }];
+  const tmp = `${path}.${process.pid}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(record, null, 2)}\n`);
+  renameSync(tmp, path);
+  return record.seats.length;
+}

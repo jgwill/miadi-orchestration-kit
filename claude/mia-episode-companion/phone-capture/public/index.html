@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0b1512">
-<title>Speak to the episode</title>
+<title>Speak to your companion</title>
 <style>
   :root { --bg:#0b1512; --panel:#12211c; --line:#2a4a3e; --ink:#e8f1ec; --muted:#9fb3a9; --mint:#7fe0b4; --live:#ff8a7a; --gold:#e8c46a; }
   * { box-sizing: border-box; }
@@ -144,10 +144,10 @@
 </head>
 <body>
 <main>
-  <h1>Speak to the episode</h1>
+  <h1>Speak to your companion</h1>
   <div>
-    <label for="episode">Episode</label>
-    <input id="filter" type="search" inputmode="search" placeholder="Filter by number or name" autocomplete="off">
+    <label for="episode">Episode or composition</label>
+    <input id="filter" type="search" inputmode="search" placeholder="Filter by number, name or composition" autocomplete="off">
     <select id="episode"><option value="">Loading episodes…</option></select>
     <div id="matches" class="matches" hidden></div>
     <div id="talkRow" class="talk" hidden>
@@ -191,7 +191,7 @@
   <section id="thread" class="thread" hidden aria-live="polite"></section>
   <section id="rulings" class="rulings" hidden aria-live="polite"></section>
   <label class="autoplay"><input id="autoplay" type="checkbox"> Play the reply when it arrives</label>
-  <small>Recorded on this phone, stored on gaia in the episode's captures, then heard by the session listening there. Your takes, your marks on the episode's drawings and the companion's replies stay here as one conversation, newest first. A reply that arrives while you record waits, silent, until you have sent your take. Keep the screen on while you speak.</small>
+  <small>Recorded on this phone, stored on gaia with the episode or the composition, then heard by the session listening there. Your takes, your marks on the episode's drawings and the companion's replies stay here as one conversation, newest first. A reply that arrives while you record waits, silent, until you have sent your take. Keep the screen on while you speak.</small>
 </main>
 <script type="module" src="lib/companion-message/extras.js"></script>
 <script>
@@ -217,8 +217,13 @@
     if (!one || one.id === "mia") return { name: "Mia", She: "She", her: "her", Her: "Her", whom: "her" };
     return { name: one.name, She: one.name, her: one.name + "'s", Her: one.name + "'s", whom: one.name };
   }
-  function episodeOf(path) { return String(path || "").split("/ceremonies/")[0]; }
+  // A composition of the studio is chosen like an episode, by its path, and its conversations are in its folder
+  // (miadi-studio/<shelf>/<slug>/companion/<conversation>). It has none of its own: one is started first.
+  function episodeOf(path) { return String(path || "").split(/\/(?:ceremonies|companion)\//)[0]; }
+  function isComposition(path) { return /^miadi-studio\//.test(String(path || "")); }
   function place() { return conversation || select.value; }
+  function canTalk() { return !!place() && (!!conversation || !isComposition(place())); }
+  function here() { return isComposition(place()) ? "in this conversation" : "in this episode"; }
   var button = document.getElementById("record");
   var timer = document.getElementById("timer");
   var pauseButton = document.getElementById("pause");
@@ -367,7 +372,7 @@
   var OUT = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
 
   function roomUrl(episode, hash) {
-    return bases.room && episode ? bases.room + "/chronicle/" + encodeURIComponent(episodeOf(episode)) + (hash || "") : "";
+    return bases.room && episode && !isComposition(episode) ? bases.room + "/chronicle/" + encodeURIComponent(episodeOf(episode)) + (hash || "") : "";
   }
 
   function loomUrl(doc) {
@@ -678,9 +683,9 @@
   function companionLine(c) {
     var who = companion();
     return {
-      starting: " " + who.name + "'s seat is starting in this episode. " + who.She + " hears this take when it is ready.",
-      started: " " + who.name + "'s seat started in this episode.",
-      used: " " + who.name + "'s seat " + (c.session || "") + " is already in this episode. " + who.She + " hears it there.",
+      starting: " " + who.name + "'s seat is starting " + here() + ". " + who.She + " hears this take when it is ready.",
+      started: " " + who.name + "'s seat started " + here() + ".",
+      used: " " + who.name + "'s seat " + (c.session || "") + " is already " + here() + ". " + who.She + " hears it there.",
       held: " No seat was started: " + (c.detail || ""),
       failed: " " + who.name + "'s seat did not start: " + (c.detail || ""),
     }[c && c.state] || "";
@@ -691,7 +696,7 @@
     start.type = "button";
     start.className = "start-companion";
     start.innerHTML = PLAY + "<span>Start companion</span>";
-    start.title = "Start " + companion().name + "'s seat in this episode and hand it take " + take;
+    start.title = "Start " + companion().name + "'s seat " + here() + " and hand it take " + take;
     start.setAttribute("aria-label", "Start " + companion().name + "'s companion seat for take " + take);
     start.addEventListener("click", async function () {
       start.disabled = true;
@@ -725,8 +730,13 @@
   function showListening(seen) {
     presence = seen || null;
     showAsk();
-    startSeatRow.hidden = !nobodyThere(seen) || !place();
+    startSeatRow.hidden = !nobodyThere(seen) || !canTalk();
     if (startSeatRow.hidden) startSeat.checked = true;
+    if (place() && !canTalk()) {
+      listening.className = "listening none";
+      listening.textContent = "To speak about this composition, start a conversation, or choose one already started.";
+      return;
+    }
     if (!seen || !place()) { listening.textContent = ""; listening.className = "listening"; return; }
     var takes = (seen.takes || []).join(", ");
     var who = companion();
@@ -743,9 +753,9 @@
         + (held ? ": now " + held : "") + ".";
     }
     if (seen.state === "away" && seen.start && seen.start.state === "starting") {
-      listening.textContent = who.name + "'s seat is starting in this episode. " + who.She + " hears your take when it is ready.";
+      listening.textContent = who.name + "'s seat is starting " + here() + ". " + who.She + " hears your take when it is ready.";
     } else if (companionWakes(seen)) {
-      listening.textContent = "The episode's companion seat (" + seen.companion.session + ") is here with no listener running. A take you record wakes it.";
+      listening.textContent = (conversation ? who.name + "'s companion seat (" : "The episode's companion seat (") + seen.companion.session + ") is here with no listener running. A take you record wakes it.";
     }
     listening.className = "listening" + (seen.state === "away" ? " none" : "");
   }
@@ -1287,6 +1297,7 @@
   // The page turns to one place: an episode, or a conversation in it.
   function enter(path) {
     conversation = path === episodeOf(path) ? "" : path;
+    talkNew.hidden = true;
     startSeat.checked = true;
     stopWaiting();
     rememberWait();
@@ -1313,11 +1324,13 @@
     talkers = {};
     withWhom = {};
     var chosen = place();
-    list.concat([{ path: "new" }]).forEach(function (one) {
+    var first = isComposition(select.value) && !conversation ? [{ path: select.value, none: true }] : [];
+    first.concat(list, [{ path: "new" }]).forEach(function (one) {
       var option = document.createElement("option");
       option.value = one.path;
       var who = (one.people || []).join(", ");
       option.textContent = one.path === "new" ? "New conversation…"
+        : one.none ? (list.length ? "Choose a conversation…" : "No conversation yet")
         : (who || "The episode's conversation") + ", with " + one.companion.name;
       if (one.companion) withWhom[one.path] = one.companion;
       if (who) talkers[one.path] = who;
@@ -1347,8 +1360,17 @@
       var answer = await (await fetch("api/conversations?episode=" + encodeURIComponent(episode))).json();
       if (!answer.success || episode !== select.value) return;
       var gone = conversation && !answer.conversations.some(function (one) { return one.path === conversation; });
-      if (gone && !busy()) { enter(episode); say("That conversation is closed. This is the episode's.", true); return; }
-      if (talkNew.hidden) { showTalkers(answer.conversations); showCompanions(answer.companions); }
+      if (gone && !busy()) {
+        enter(episode);
+        say(isComposition(episode) ? "That conversation is closed. Start another, or choose one." : "That conversation is closed. This is the episode's.", true);
+        return;
+      }
+      if (talkNew.hidden) {
+        showTalkers(answer.conversations);
+        showCompanions(answer.companions);
+        // Nothing to choose from yet: the form is what there is to do.
+        if (isComposition(episode) && !answer.conversations.length) { talk.value = "new"; talkNew.hidden = false; }
+      }
     } catch (_) { /* the page stays in the conversation it is in */ }
   }
 
@@ -1365,7 +1387,7 @@
     var person = talkPerson.value.trim();
     if (!person) { talkPerson.focus(); return; }
     talkStart.disabled = true;
-    say("Opening a ceremony for " + person + "…");
+    say(isComposition(select.value) ? "Starting " + person + "'s conversation…" : "Opening a ceremony for " + person + "…");
     try {
       var response = await fetch("api/conversations", {
         method: "POST", headers: { "content-type": "application/json" },
@@ -1410,12 +1432,14 @@
 
   // Every episode is listed, so the filter is what makes a long list usable on a phone.
   function label(ep) {
+    if (isComposition(ep.path)) return "Composition · " + ep.title + " (" + ep.shelf + ")";
     return "Episode " + ep.number + " · " + ep.path.replace(/^\d{4}-\d{2}-\d{2}-episode-\d+-/, "").replace(/-/g, " ");
   }
 
   function matching(needle) {
     if (!needle) return episodes;
     return episodes.filter(function (ep) {
+      if (isComposition(ep.path)) return (ep.title + " " + ep.path.slice(13)).toLowerCase().indexOf(needle) !== -1;
       return String(ep.number).indexOf(needle) === 0
         || String(ep.number).padStart(3, "0").indexOf(needle) === 0
         || ep.path.toLowerCase().indexOf(needle) !== -1;
@@ -1435,7 +1459,7 @@
       matches.appendChild(row);
     });
     matches.hidden = found.length === 0;
-    if (needle && found.length === 0) say("No episode matches " + needle + ".");
+    if (needle && found.length === 0) say("No episode and no composition matches " + needle + ".");
   }
 
   function pick(path) {
@@ -1453,16 +1477,22 @@
     if (!chosen) {
       var placeholder = document.createElement("option");
       placeholder.value = "";
-      placeholder.textContent = "Choose an episode…";
+      placeholder.textContent = "Choose an episode or a composition…";
       placeholder.selected = true;
       select.appendChild(placeholder);
     }
+    var music = null;
     shown.forEach(function (ep) {
       var option = document.createElement("option");
       option.value = ep.path;
       option.textContent = label(ep);
       if (ep.path === chosen) option.selected = true;
-      select.appendChild(option);
+      if (isComposition(ep.path) && !music) {
+        music = document.createElement("optgroup");
+        music.label = "Compositions";
+        select.appendChild(music);
+      }
+      (isComposition(ep.path) ? music : select).appendChild(option);
     });
     if (chosen && select.value !== chosen && shown.length) select.value = shown[0].path;
   }
@@ -1473,12 +1503,12 @@
       // Only the link chooses an episode. Without one, the person picks: a remembered
       // episode would quietly aim the next take at whatever he recorded last.
       var chosen = new URLSearchParams(location.search).get("episode") || "";
-      episodes = answer.episodes;
+      episodes = answer.episodes.concat(answer.compositions || []);
       showEpisodes(episodeOf(chosen));
       conversation = chosen === episodeOf(chosen) ? "" : chosen;
       setState("idle");
       if (!pickType()) say("This browser cannot record audio/mp4. Use Safari on the iPhone.", true);
-      else if (!place()) say("Choose the episode this take belongs to.");
+      else if (!place()) say("Choose the episode or the composition this take belongs to.");
       remember("episode", place());
       var asked = askedToPlay(); // the link wins over what this browser remembers
       autoplay.checked = asked === null ? recall("autoplay") !== "0" : asked;
@@ -1506,7 +1536,7 @@
       recording: "Stop & send", sending: "Sending…", retry: "Send again",
     }[next];
     button.classList.toggle("live", next === "recording");
-    button.disabled = !pickType() || !place() || next === "loading" || next === "starting" || next === "sending";
+    button.disabled = !pickType() || !canTalk() || next === "loading" || next === "starting" || next === "sending";
     select.disabled = talk.disabled = next === "starting" || next === "recording" || next === "sending";
     drawPause();
   }
@@ -1826,7 +1856,7 @@
       showLink("");
       resultHead.textContent = "";
       var strong = document.createElement("strong");
-      strong.textContent = "Take " + answer.take + (answer.already ? " was already in the episode." : " is in the episode" + (answer.with ? ", with " + answer.with : "") + ".");
+      strong.textContent = "Take " + answer.take + (answer.already ? " was already in " : " is in ") + (isComposition(answer.episode) ? "the conversation" : "the episode") + (answer.already ? "." : (answer.with ? ", with " + answer.with : "") + ".");
       resultHead.appendChild(strong);
       if (wasKept) resultHead.appendChild(document.createTextNode(" It is the recording this phone kept when the page closed or reloaded."));
       var seen = answer.presence || { state: answer.listening ? "listening" : "away" };

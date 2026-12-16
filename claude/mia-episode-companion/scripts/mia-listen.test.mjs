@@ -1037,7 +1037,7 @@ test("wake writes the wake await would print to a file, once, and leaves its tak
   assert.deepEqual(wake.takes, ["260101000010"]);
   assert.equal(wake.again, false);
   const text = readFileSync(wake.file, "utf8");
-  assert.match(text, /^\(No listener ran on this episode when this arrived/);
+  assert.match(text, /^\(No listener ran here when this arrived/);
   assert.match(text, /NEW TAKE FROM ADA/);
   assert.match(text, /Mia, nobody was listening when I said this\./);
   assert.match(text, /re-arm in the background: node .*mia-listen\.mjs" await --episode/);

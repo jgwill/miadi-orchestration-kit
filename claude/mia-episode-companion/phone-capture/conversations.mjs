@@ -3,7 +3,8 @@
 // an episode: ../scripts/companion-place.mjs. The ceremony is opened in the episode's main circle through
 // Miadi's own door, with the account this service runs as (MIADI_ACCOUNT_TOKEN: Mia's), never a person's.
 // Starting a conversation starts no seat: its first recording does, as in an episode.
-import { createConversation } from "../scripts/companion-place.mjs";
+// One about a composition of the studio is in no ceremony: nothing is asked of Miadi.
+import { createConversation, readComposition } from "../scripts/companion-place.mjs";
 import { DEFAULT_COMPANION } from "../scripts/companions.mjs";
 
 const str = (value) => (typeof value === "string" ? value.trim() : "");
@@ -35,6 +36,6 @@ export async function openCeremony({ episode, person, companion = DEFAULT_COMPAN
 
 /** `startedBy` is the account of the device that pressed Start, which may not be the person who talks. */
 export async function startConversation({ episodeRoot, episode, person, companion = DEFAULT_COMPANION, startedBy = "", host = "", open = openCeremony, at = new Date() }) {
-  const ceremony = await open({ episode, person, companion });
+  const ceremony = readComposition(episodeRoot) ? undefined : await open({ episode, person, companion });
   return createConversation(episodeRoot, { ceremony, companion: companion.id, people: [{ name: person }], host, startedBy, at });
 }

@@ -20,15 +20,15 @@ import { copyFile, rm } from "node:fs/promises";
 import { promisify } from "node:util";
 import { createServer } from "node:http";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
-import { basename, extname, join, resolve, sep } from "node:path";
+import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Readable } from "node:stream";
 import { sayExtras } from "@miadi/companion-message";
 import { addTranscript, announceMessage, DRAFT_ID, messageHandler, MessageDrafts, pictureHeaders, readTakeMessage, takePicture } from "@miadi/companion-message/node";
 import { startCompanion, startState } from "./companion-start.mjs";
 import { startConversation } from "./conversations.mjs";
-import { listConversations, parsePlace, placeKey, readConversation } from "../scripts/companion-place.mjs";
-import { COMPANIONS, companionById, DEFAULT_COMPANION } from "../scripts/companions.mjs";
+import { folderOf, homeId, listCompositions, listConversations, parseComposition, parsePlace, placeKey, readComposition, readConversation, STUDIO } from "../scripts/companion-place.mjs";
+import { companionById, companionsFor, DEFAULT_COMPANION } from "../scripts/companions.mjs";
 import { companionSeen, seatSeen, wakeAnswered } from "../scripts/companion-wake.mjs";
 import {
   CaptureService,
@@ -123,13 +123,18 @@ function listEpisodes(chronicleRoot) {
     .sort((a, b) => b.number - a.number || b.path.localeCompare(a.path));
 }
 
-// The folder a take goes to: an episode's, or that of one of its further conversations, named by its path
-// under the chronicle root (scripts/companion-place.mjs).
+// The folder of a place: an episode's, a composition's, or that of one of their further conversations, named
+// by its path under the chronicle root (scripts/companion-place.mjs).
 function episodeDir(chronicleRoot, episode) {
-  const place = parsePlace(episode);
-  if (place) {
-    const dir = join(episodeDir(chronicleRoot, place.episode), ...episode.split("/").slice(1));
+  if (parsePlace(episode)) {
+    episodeDir(chronicleRoot, homeId(episode));
+    const dir = folderOf(chronicleRoot, episode);
     if (!readConversation(dir)) throw new Refusal(404, `no such conversation: ${episode}`);
+    return dir;
+  }
+  if (parseComposition(episode)) {
+    const dir = folderOf(chronicleRoot, episode);
+    if (!readComposition(dir)) throw new Refusal(404, `no such composition: ${episode}`);
     return dir;
   }
   if (typeof episode !== "string" || !EPISODE_NAME.test(episode)) throw new Refusal(400, "choose an episode");
@@ -138,6 +143,29 @@ function episodeDir(chronicleRoot, episode) {
     throw new Refusal(404, `no such episode: ${episode}`);
   }
   return dir;
+}
+
+// The folder a take or a reply goes to. A composition has no conversation of its own, so nothing is said to
+// it before one is started.
+function talkDir(chronicleRoot, episode) {
+  const dir = episodeDir(chronicleRoot, episode);
+  if (parseComposition(episode)) throw new Refusal(400, "start a conversation about this composition first");
+  return dir;
+}
+
+// A take recorded about a composition is registered on the wheel with its composition, <shelf>/<slug>, and no
+// episode: the capture service knows its folder by the studio's path.
+export class StudioRegistry {
+  constructor(inner) { this.inner = inner; }
+  register(record) {
+    const place = parsePlace(record?.episode_path);
+    if (!place?.composition) return this.inner.register(record);
+    const { episode_path: path, uri, ...rest } = record;
+    return this.inner.register({
+      ...rest, composition: `${place.shelf}/${place.slug}`,
+      uri: typeof uri === "string" ? uri.replace(`miadi-chronicle:${STUDIO}/`, `${STUDIO}:`) : uri,
+    });
+  }
 }
 
 async function receive(req, uploadsDir, extension) {
@@ -624,7 +652,7 @@ export function cardFile(chronicleRoot, reply, index) {
   const type = card?.file ? servedType(card.file) : "";
   if (!type) return null;
   try {
-    const root = realpathSync(join(chronicleRoot, parsePlace(reply.episode)?.episode ?? reply.episode));
+    const root = realpathSync(folderOf(chronicleRoot, homeId(reply.episode)));
     const path = realpathSync(join(root, card.file));
     return path.startsWith(root + sep) && statSync(path).isFile() ? { path, type } : null;
   } catch {
@@ -809,7 +837,7 @@ function serializer() {
 const VOICE_AT_POST_MS = 20_000;
 
 export function createApp({
-  service, chronicleRoot, uploadsDir, repliesDir, listenerDir, voice = null, defaultEpisode = "",
+  service, studio = service, chronicleRoot, uploadsDir, repliesDir, listenerDir, voice = null, defaultEpisode = "",
   locate = () => null, log = () => {}, partStaleMs = PART_STALE_MS, recoverEveryMs = RECOVER_EVERY_MS, decisionsLedger = "",
   readGateLedger = "", nextActLedger = "",
   links = {}, transcriptRetryMs = TRANSCRIPT_RETRY_MS,
@@ -824,9 +852,13 @@ export function createApp({
   const voicing = new Map(); // reply id → in-flight synthesis, so two taps make one voice
   const recorders = new Map(); // episode → { recording, since, seen }
 
+  // Binds a stored take to its place. The studio is beside the chronicle, so its takes are bound by a service
+  // that reaches both.
+  const assign = (filename, episode) => (parsePlace(episode)?.composition ? studio : service).assign({ filename, episode_path: episode });
+
   // Who answers in a place: its conversation's companion, else Mia.
   function companionAt(episode) {
-    const found = parsePlace(episode) ? readConversation(join(chronicleRoot, episode)) : null;
+    const found = parsePlace(episode) ? readConversation(folderOf(chronicleRoot, episode)) : null;
     return companionById(found?.companion) ?? DEFAULT_COMPANION;
   }
 
@@ -935,16 +967,18 @@ export function createApp({
   }
 
   // Who talks with a companion in this episode: its own conversation first, then the others, each with its presence.
+  // A composition has only the conversations people started about it.
   const named = ({ id, name }) => ({ id, name });
   function listPlaces(url) {
-    const episode = parsePlace(url.searchParams.get("episode"))?.episode ?? (url.searchParams.get("episode") || defaultEpisode);
+    const episode = homeId(url.searchParams.get("episode") || defaultEpisode);
     const root = episodeDir(chronicleRoot, episode);
+    const composition = !!parseComposition(episode);
     const shown = (path) => { const seen = presenceOf(path); return { state: seen.state, start: seen.start?.state ?? "" }; };
     return {
       success: true, episode,
-      companions: Object.values(COMPANIONS).map(named),
+      companions: companionsFor({ composition }).map(named),
       conversations: [
-        { path: episode, people: [], companion: named(DEFAULT_COMPANION), presence: shown(episode) },
+        ...(composition ? [] : [{ path: episode, people: [], companion: named(DEFAULT_COMPANION), presence: shown(episode) }]),
         ...listConversations(root).map(({ path, id, companion, people, ceremony, at }) => ({ path, id, ceremony, at, companion: named(companionById(companion)), people: people.map((person) => person.name), presence: shown(path) })),
       ],
     };
@@ -953,10 +987,10 @@ export function createApp({
   async function postConversation(req) {
     const body = await readJson(req);
     const episode = typeof body.episode === "string" ? body.episode : "";
-    if (parsePlace(episode)) throw new Refusal(400, "a conversation is started in an episode");
+    if (parsePlace(episode)) throw new Refusal(400, "a conversation is started in an episode or about a composition");
     const episodeRoot = episodeDir(chronicleRoot, episode);
     const person = typeof body.person === "string" ? body.person.replace(/\s+/g, " ").trim() : "";
-    const companion = body.companion === undefined ? DEFAULT_COMPANION : companionById(body.companion);
+    const companion = body.companion === undefined ? companionsFor({ composition: !!parseComposition(episode) })[0] : companionById(body.companion);
     if (!companion) throw new Refusal(400, "no such companion");
     if (!person || person.length > 60) throw new Refusal(400, `say who talks with ${companion.name}, in at most 60 characters`);
     let made;
@@ -965,7 +999,7 @@ export function createApp({
     } catch (error) {
       throw new Refusal(502, `the conversation was not started: ${error instanceof Error ? error.message : error}`);
     }
-    log(`conversation ${made.id} with ${companion.name} started in ${episode}, ceremony ${made.ceremony}`);
+    log(`conversation ${made.id} with ${companion.name} started in ${episode}${made.ceremony ? `, ceremony ${made.ceremony}` : ""}`);
     return { success: true, episode, conversation: { path: made.path, id: made.id, ceremony: made.ceremony, companion: named(companion), people: made.people.map((who) => who.name) } };
   }
 
@@ -1040,7 +1074,7 @@ export function createApp({
   async function postReply(req) {
     if (!fromThisHost(req)) throw new Refusal(403, "replies are posted from this host only");
     const body = await readJson(req, MAX_REPLY_CHARS * 4 + 8192);
-    episodeDir(chronicleRoot, body.episode);
+    talkDir(chronicleRoot, body.episode);
     const steps = cleanSteps(body.steps);
     // A reply that is only steps reads as its steps' words.
     const text = (typeof body.text === "string" ? body.text.trim() : "") || steps.map((step) => step.say).join("\n\n");
@@ -1252,7 +1286,7 @@ export function createApp({
     const place = parsePlace(episode);
     let sent = drafts.store(folder, {
       ...(place
-        ? { room: { kind: "episode", episode: place.episode, ceremony: place.ceremony }, companion: { id: companionAt(episode).id, conversation: place.conversation } }
+        ? { room: place.composition ? { kind: "composition", shelf: place.shelf, slug: place.slug } : { kind: "episode", episode: place.episode, ceremony: place.ceremony }, companion: { id: companionAt(episode).id, conversation: place.conversation } }
         : { episode }),
       take: stopped.tlid, draft: message, voice: { recording: stopped.filename },
       // A label for a drawing is kept with its example. It is not words for Mia to answer.
@@ -1262,7 +1296,7 @@ export function createApp({
     });
     let assigned;
     try {
-      assigned = await service.assign({ filename: stopped.filename, episode_path: episode });
+      assigned = await assign(stopped.filename, episode);
     } catch (error) {
       // Nothing was stored, and the phone sends the recording again: leave no folder without a take.
       if (!existsSync(join(folder, "capture.json"))) rmSync(folder, { recursive: true, force: true });
@@ -1372,7 +1406,7 @@ export function createApp({
       const attempts = (Number.isInteger(kept?.attempts) ? kept.attempts : 0) + 1;
       try {
         const transcribed = await service.transcribe({ filename });
-        await service.assign({ filename, episode_path: episode });
+        await assign(filename, episode);
         nameTranscript(folder, take);
         rmSync(join(folder, TRANSCRIPT_ERROR), { force: true });
         rmSync(retryPath(take), { force: true });
@@ -1462,7 +1496,7 @@ export function createApp({
   // overlapping one keeps only its new tail, and a gap is answered 409 with what gaia has.
   async function appendPart(req, url) {
     const episode = url.searchParams.get("episode") || defaultEpisode;
-    episodeDir(chronicleRoot, episode);
+    talkDir(chronicleRoot, episode);
     const rec = recordingId(url);
     if (!rec) throw new Refusal(400, "a part needs the recording's id (rec)");
     const type = String(req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
@@ -1569,7 +1603,7 @@ export function createApp({
 
   async function storeTake(req, url) {
     const episode = url.searchParams.get("episode") || defaultEpisode;
-    episodeDir(chronicleRoot, episode);
+    talkDir(chronicleRoot, episode);
     const type = String(req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
     const extension = EXTENSIONS[type];
     if (!extension) throw new Refusal(415, `record as audio/mp4 (received ${type || "no content type"})`);
@@ -1686,7 +1720,7 @@ export function createApp({
         return;
       }
       if (req.method === "GET" && url.pathname === "/api/episodes") {
-        sendJson(res, 200, { success: true, defaultEpisode, episodes: listEpisodes(chronicleRoot) });
+        sendJson(res, 200, { success: true, defaultEpisode, episodes: listEpisodes(chronicleRoot), compositions: listCompositions(chronicleRoot) });
         return;
       }
       if (url.pathname === "/api/conversations") {
@@ -1852,16 +1886,20 @@ async function main() {
     device: process.env.MIADI_CAPTURE_DEVICE || "iphone",
     language: process.env.MIADI_CAPTURE_LANGUAGE || "en",
   });
-  const service = new CaptureService({
-    config,
+  const parts = {
     driver: new FileImportDriver(),
     joiner: new ConcatSegmentJoiner(),
     transcriber: new SpokenLanguageTranscriber(new TrailingSilenceTranscriber(new GroqTranscriber({ defaultLanguage: config.language })), config.language),
-  });
+  };
+  const service = new CaptureService({ config, ...parts });
+  service.registryClient = new StudioRegistry(service.registryClient);
+  // The same take library. It only binds a stored take to a composition's conversation.
+  const studio = new CaptureService({ config: { ...config, chronicleRoot: dirname(resolve(chronicleRoot)) }, ...parts, registryClient: service.registryClient });
   const flushed = await service.flushPending().catch(() => ({ delivered: 0, remaining: -1 }));
 
   const handle = createApp({
     service,
+    studio,
     chronicleRoot,
     uploadsDir: join(stateDir, "uploads"),
     repliesDir: join(stateDir, "replies"),

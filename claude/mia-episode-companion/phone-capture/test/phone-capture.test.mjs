@@ -145,7 +145,7 @@ test("refusals: a container git would track, an unknown episode, an empty body",
     const episodes = await (await fetch(`${b.url}/api/episodes`)).json();
     assert.deepEqual(episodes.episodes.map((ep) => ep.path), [EPISODE]);
     const page = await fetch(`${b.url}/`);
-    assert.match(await page.text(), /Speak to the episode/);
+    assert.match(await page.text(), /Speak to your companion/);
   } finally {
     b.close();
   }

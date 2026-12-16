@@ -92,6 +92,7 @@ export async function join({ episode, sessionId, tmux = {}, ceremony = "", env =
   if (!isCompanionSeat({ tmux: tmux.session, ceremony })) return { state: "skipped", why: "not the episode's companion seat (tmux session not named for a companion, no ceremony named)" };
   if (!sessionId) return { state: "refused", why: "no Claude session id" };
   const companion = companionOf(episode);
+  if (episode.conversation?.composition) return { state: "skipped", why: "a composition's conversation is in no ceremony" };
   if (companion.node === "") return { state: "refused", why: `${companion.name} has no node on the wheel yet, and is never written as another agent` };
   const token = str(env.MIADI_ACCOUNT_TOKEN);
   if (!token) return { state: "refused", why: "MIADI_ACCOUNT_TOKEN is not set; the seat signs only with its own token" };

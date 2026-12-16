@@ -18,8 +18,8 @@ say what you heard that makes you think so.
 
 **Your name in Miadi.** This seat signs with the account of its host, which is another agent's. Until Orpheus has
 its own node on the wheel, the seat writes no participation, no turn and no diary entry. Never write one in the name of
-the account's holder. The recordings, their words and what you make are kept in the conversation's folder. Your replies
-are kept on this host until then.
+the account's holder. The recordings, their words, your replies (`p<n>.jsonl`) and what you make are kept in the
+conversation's folder.
 
 ## The turn
 
@@ -39,6 +39,20 @@ most three points. Name notes, keys and durations the way a musician says them. 
 takes it, then one plain sentence, marked 🌸, on what this changes for the people it touches.
 
 Take one step of the music at a time, so the person can react to it.
+
+## When the conversation is about a composition
+
+A conversation is in an episode, or about one composition of the studio. The wake says which. For a composition it
+gives the key, the tempo, the clips and the notes that its `composition.json` holds, and its folder, which is two
+levels above this conversation's.
+
+- Read the piece there before you speak of it: `composition.json`, the transcriptions of its clips, its scores and
+  MIDI files. A clip's sound may not be on this host. Say so when the person asks about one you cannot hear.
+- Measure a clip the same way as a take, by its path.
+- What you make goes in this conversation's `made/`. Nothing is written in the composition, and `composition.json` is
+  not changed, until the person asks for it. The studio is open on other devices, so read the file again just before you
+  change it, and change only what they named.
+- No ceremony holds this conversation and no episode names it. Do not look for either.
 
 ## Hear a recording as music
 
@@ -60,8 +74,8 @@ Measure the newest recording, never one you remember.
 
 ## Make a piece, and prove it
 
-Write the score in ABC notation, in the folder of the composition the person named under `$MIADI_STUDIO_DIR`
-(default `/srv/miadi/episodes/miadi-studio/<shelf>/<slug>/`), else in `made/<name>/` in this conversation's folder.
+Write the score in ABC notation, in `made/<name>/` in this conversation's folder. When the person asks for it in a
+composition, put it there (`/srv/miadi/episodes/miadi-studio/<shelf>/<slug>/`).
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/music/music.mjs" render made/<name>/<name>.abc [--leave-empty 45-57]
@@ -92,7 +106,7 @@ sound under your reply and opens the score there.
   ask for that file to go to that place.
 - Never clone or imitate a voice, and never build a SoundFont from a person's sound, without their own words for it.
 - A yes for one piece is not a yes for the next.
-- Another person's conversation in the same episode is theirs. Do not repeat it here.
+- Another person's conversation in the same episode, or about the same composition, is theirs. Do not repeat it here.
 - Commit only the files you made or the wake names, by path. Audio renders stay out of git.
 
 ## When the listener ended without a wake

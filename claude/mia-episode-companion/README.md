@@ -303,13 +303,34 @@ listener (`tide companion open --conversation`, ironsilk 0.9.126, and `--seat or
 by their name, seats itself in that ceremony and does not read the other conversations' notes. The
 episode's drawings, room and files stay shared. A mark on a drawing goes to the episode's own seat.
 
+### A conversation about a composition
+
+The page's picker lists the compositions of the studio after the episodes, and the filter finds both. The studio is
+`miadi-studio`, beside the chronicle root. A composition has no conversation of its own: each one is started, with
+Orpheus proposed first, and Record waits until then. No ceremony is opened. Its folder is beside the piece:
+
+```
+miadi-studio/<shelf>/<slug>/companion/<yyMMddHHmm>-<companion>/
+  conversation.json   who talks, with which companion, about which composition, and the sessions that answered
+  p<n>.jsonl          the exchange of each of those sessions, n being its place among them
+  captures/<take>/    as in an episode
+  made/               what the companion made
+```
+
+The wake gives what `composition.json` holds (key, tempo, clips, notes) and the piece's folder. Takes are registered on the
+wheel with `composition: "<shelf>/<slug>"` and no episode. The seat is
+`composition-<shelf>-<slug>-<yyMMddHHmm>-<companion>-companion` (ironsilk 0.9.129). `?episode=miadi-studio/<shelf>/<slug>`
+opens the page on a composition. A card on a reply opens a sound, a score, a MIDI file, a picture, a PDF or a text of
+the piece.
+
 ### Another companion
 
 A companion is one entry in `scripts/companions.mjs`: its id, name, plugin, skill and voice, whether it
 measures sound, and its node on the wheel. Its plugin links `scripts/`, `decisions/`, `hooks/person.sh`,
 `hooks/listener.sh` and the editor agent of this one, and sets `MIADI_COMPANION_NAME` in its hooks. It also needs
 an entry in tide's `SEATS` with its launcher alias, and a persona in `@miadi/voice`. A companion with no node
-writes no participation: a person says whom an agent comes from before Miadi holds it.
+writes no participation: a person says whom an agent comes from before Miadi holds it. Its exchange is kept in the
+conversation's folder all the same, under the conversation's name.
 
 ## Limits
 

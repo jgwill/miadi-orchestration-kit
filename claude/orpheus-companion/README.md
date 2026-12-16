@@ -19,7 +19,10 @@ folder: Claude Code 2.1.347 loads no agent from a linked file.
 
 ## Use it
 
-On the phone page choose **New conversation…**, write who talks, and pick **Orpheus**. The first recording opens the
+On the phone page choose an episode, then **New conversation…**, write who talks, and pick **Orpheus**. Or choose a
+composition of the studio: every conversation about one is started this way, and Orpheus is the one proposed. Its
+recordings, its replies and what Orpheus makes are kept beside the piece, in `<composition>/companion/<conversation>/`,
+and the piece changes only when the person asks. The first recording opens the
 seat: `tide companion open --conversation <folder> --seat orpheus`, with the launcher `orpheuscompanionyolo`
 (jgwill/Miadi `scripts/fn_miadi.sh`). Orpheus answers only in a conversation started this way. An episode's own
 conversation is Mia's.
@@ -34,7 +37,7 @@ Hooks load when a session starts and do not change while it runs.
 
 ## What the host needs
 
-- ironsilk 0.9.127 (miadi-tide 0.1.79) for the seat, and `@miadi/voice` with the persona `orpheus`.
+- ironsilk 0.9.129 (miadi-tide 0.1.81) for the seat, and `@miadi/voice` with the persona `orpheus`.
 - `music.mjs`: ffmpeg, fluidsynth with a General MIDI SoundFont, abc2midi, and a built jgwill/Miadi checkout
   (`MIADI_SRC`) for `@miadi/ava8-measure`, `@miadi/songbird` and `@miadi/jeremyai`. It says what is missing and
   exits 2. Nothing it reads leaves the host.
@@ -43,9 +46,8 @@ Hooks load when a session starts and do not change while it runs.
 
 - **Orpheus has no node on the wheel**, so its seat writes no participation in the ceremony. A person says whom a new
   agent comes from before Miadi holds it. Its id then goes in `node` in `companions.mjs`.
-- A conversation lives in an episode. One that lives in a composition is step S4 of the
-  [specification](../../rispecs/orpheus-episode-companion/05-where-the-companion-runs.spec.md), and a plugin for Codex
-  is S9.
+- A plugin for Codex is step S9 of the
+  [specification](../../rispecs/orpheus-episode-companion/05-where-the-companion-runs.spec.md).
 
 ## Test
 

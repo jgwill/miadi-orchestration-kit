@@ -5,11 +5,14 @@
 // line of <episode>/ceremonies/<ceremony-id>/companion/p<n>.jsonl, where p<n> is the seat's
 // participation in that ceremony. One file per participation, so a file has one writer. Append-only,
 // one line per id: writing the same item again changes nothing.
+// A further conversation keeps its file in its own folder (companion-place.mjs). Where no ceremony gives the seat
+// a participation (a composition's conversation, or a companion with no node on the wheel yet), p<n> is the
+// seat's place among the conversation's seats, and each line names the conversation instead of a ceremony.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
 
-import { placeKey, readConversation } from "./companion-place.mjs";
+import { placeKey, readConversation, seatNumber } from "./companion-place.mjs";
 import { companionOf } from "./companions.mjs";
 import { apiBase, call, isCompanionSeat, rootCeremony, tmuxSeat } from "./companion-participation.mjs";
 import { stateDir } from "./mia-listen.mjs";
@@ -18,19 +21,21 @@ import { takeMessage } from "./take-message.mjs";
 export const EXCHANGE_SCHEMA = "miadi.companion-exchange.v1";
 export const MAX_STEPS = 24;
 const PARTICIPATION_ID = /^([0-9A-Za-z][0-9A-Za-z-]{7,})\/p([1-9]\d*)$/;
+const CONVERSATION_ID = /^\d{10}-[a-z]/;
 const str = (value) => (typeof value === "string" ? value.trim() : "");
 const firstLine = (error) => String(error?.message ?? error).split("\n")[0].slice(0, 300);
 
-/** "<ceremony-id>/p<n>" as { id, ceremony_id, n }, or null. */
+/** "<ceremony-id>/p<n>" as { id, ceremony_id, n }, "<conversation-id>/p<n>" as { id, conversation_id, n }, or null. */
 export function parseParticipation(id) {
   const m = str(id).match(PARTICIPATION_ID);
-  return m ? { id: m[0], ceremony_id: m[1], n: Number(m[2]) } : null;
+  return m ? { id: m[0], [CONVERSATION_ID.test(m[1]) ? "conversation_id" : "ceremony_id"]: m[1], n: Number(m[2]) } : null;
 }
 
 /** The exchange file of a participation, relative to the episode. */
 export function exchangePath(participationId) {
   const p = parseParticipation(participationId);
   if (!p) throw new Error(`${participationId} is not a participation id (<ceremony-id>/p<n>)`);
+  if (p.conversation_id) return `p${p.n}.jsonl`;
   return `ceremonies/${p.ceremony_id}/companion/p${p.n}.jsonl`;
 }
 
@@ -87,7 +92,14 @@ export async function seatParticipation(episode, { env = process.env, fetchImpl 
   const seat = tmux ?? tmuxSeat(env);
   if (!isCompanionSeat({ tmux: seat.session, ceremony })) return { none: "not the episode's companion seat (tmux session not named for a companion, no ceremony named)", quiet: true };
   const companion = companionOf(episode);
-  if (companion.node === "") return { none: `${companion.name} has no node on the wheel yet, so this conversation holds no participation of its own` };
+  const unseated = episode.conversation && (episode.conversation.composition ? "a composition's conversation is in no ceremony" : companion.node === "" ? `${companion.name} has no node on the wheel yet` : "");
+  if (unseated) {
+    try {
+      return { participation: { session_id: sessionId, participation_id: `${episode.conversation.id}/p${seatNumber(episode.root, sessionId, at)}`, origin: "conversation", by: "conversation", why: unseated, resolved_at: at.toISOString() }, from: "conversation" };
+    } catch (error) {
+      return { none: `${unseated}, and conversation.json did not take this seat: ${firstLine(error)}` };
+    }
+  }
   const token = str(env.MIADI_ACCOUNT_TOKEN);
   if (!token) return { none: "MIADI_ACCOUNT_TOKEN is not set, so the seat cannot ask Miadi for its participation" };
   const base = apiBase(env);
@@ -142,6 +154,7 @@ export function participationLine(found, episode) {
   const ep = episode?.number ? `Episode ${episode.number}` : "this episode";
   const p = found?.participation;
   if (!p) return `not in a ceremony: ${found?.none ?? "no participation"}. No exchange line is written.`;
+  if (p.by === "conversation") return `not in a ceremony: ${p.why}. This conversation's exchange is kept in its own folder, ${exchangeIn(str(episode?.root), p.participation_id)}`;
   const which = episode?.conversation ? "this conversation's" : p.by === "launch" ? "named at launch" : `${ep}'s root ceremony`;
   return `ceremony ${p.ceremony_id} (${which}${p.circle_id ? `, circle ${p.circle_id}` : ""}) · participation ${p.participation_id} · exchange ${exchangeIn(str(episode?.root), p.participation_id)}`;
 }
@@ -158,8 +171,8 @@ function head(participation, kind, itemId, at) {
   const p = parseParticipation(participation.participation_id);
   return {
     schema: EXCHANGE_SCHEMA,
-    id: `${p.ceremony_id}/${kind}:${itemId}`,
-    ceremony_id: p.ceremony_id,
+    id: `${p.ceremony_id ?? p.conversation_id}/${kind}:${itemId}`,
+    ...(p.ceremony_id ? { ceremony_id: p.ceremony_id } : { conversation_id: p.conversation_id }),
     participation_id: p.id,
     kind,
     at,

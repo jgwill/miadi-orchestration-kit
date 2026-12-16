@@ -27,7 +27,7 @@ import {
   cachedParticipation, exchangeIn, importExchange, keepRecords, markRecord, participationById, participationLine, phoneCaptureReplies,
   readExchange, readReplies, replyRecord, seatParticipation, takeRecord,
 } from "./companion-exchange.mjs";
-import { CONVERSATION_FILE, homeOf, personOf, placeKey, readConversation } from "./companion-place.mjs";
+import { CONVERSATION_FILE, homeOf, personOf, placeKey, readComposition, readConversation } from "./companion-place.mjs";
 import { companionOf } from "./companions.mjs";
 import { keepPostedAtWake } from "./keep-posted.mjs";
 import { messageLines, takeMessage, withMessage } from "./take-message.mjs";
@@ -285,6 +285,13 @@ export function findEpisode(start) {
     if (!conversation && existsSync(join(dir, CONVERSATION_FILE))) {
       conversation = readConversation(dir);
       root = conversation ? dir : "";
+      // About a composition (companion-place.mjs): the place is in the studio, and no episode.yaml is above it.
+      if (conversation?.composition) {
+        const home = resolve(dir, "..", "..");
+        const composition = readComposition(home);
+        if (!composition) return null;
+        return { root, folder: `${composition.composition}/companion/${conversation.id}`, number: undefined, git: gitContext(root), home, conversation, composition };
+      }
     }
     const parent = resolve(dir, "..");
     if (parent === dir) return null;
@@ -823,8 +830,31 @@ function voiceWords(answer) {
 
 function episodeLabel(episode) {
   const home = homeOf(episode);
+  if (episode.composition) return `the composition "${episode.composition.title}" (${home.folder}), conversation ${episode.conversation.id}`;
   const label = episode.number ? `episode ${episode.number} (${home.folder})` : home.folder;
   return episode.conversation ? `${label}, conversation ${episode.conversation.id}` : label;
+}
+
+/** What a commit's subject calls the place. */
+function shortLabel(episode) {
+  return episode.composition ? `the composition ${episode.composition.shelf}/${episode.composition.slug}` : episode.number ? `Episode ${episode.number}` : episode.folder;
+}
+
+/** What composition.json holds, bounded: what a companion needs before it opens a file of the piece. */
+export function compositionLines(episode) {
+  const { record, title, shelf, slug } = episode.composition;
+  const value = (key, name = key) => (typeof record[key] === "string" && record[key].trim() ? [`${name} ${clip(record[key], 80)}`] : Number.isFinite(record[key]) ? [`${name} ${record[key]}`] : []);
+  const count = (key) => (Array.isArray(record[key]) && record[key].length ? [`${record[key].length} ${record[key].length === 1 ? key.slice(0, -1) : key}`] : []);
+  const clips = (Array.isArray(record.clips) ? record.clips : []).filter((clipped) => typeof clipped?.filename === "string");
+  const shown = clips.slice(-8).reverse();
+  return [
+    `The composition "${title}" (${shelf}/${slug}): ${[...value("key"), ...value("bpm", "tempo"), ...value("rhythm"), ...value("capo"), ...count("chords"), ...count("sections"), ...count("clips")].join(", ") || "nothing written yet"}.`,
+    `  folder: ${episode.home} (composition.json and the files of its clips)`,
+    ...(typeof record.notes === "string" && record.notes.trim() ? [`  notes: ${clip(record.notes, 400)}`] : []),
+    ...(shown.length ? [`  latest clips: ${shown.map((clipped) => `${clipped.filename}${typeof clipped.label === "string" && clipped.label.trim() ? ` (${clip(clipped.label, 60)})` : ""}`).join(", ")}`] : []),
+    "Nothing is written in the composition unless they ask for it. What you make goes in this conversation's own folder.",
+    "",
+  ];
 }
 
 const CONTEXT_CHARS = 700;
@@ -916,8 +946,8 @@ export function commitLine(episode, take, exchange = "", starts = []) {
     }
     return [said, ...exchangeCommitLines(episode, take, kept)].join("\n");
   }
-  if (!episode.git) return "Committed: no, and this episode is not in a git checkout.";
-  const label = episode.number ? `Episode ${episode.number}` : episode.folder;
+  if (!episode.git) return "Committed: no, and this folder is not in a git checkout.";
+  const label = shortLabel(episode);
   return [
     `Committed: no. Commit its textual records${kept.length ? " and the exchange" : ""} by name, never the audio${kept.length ? ", after the reply" : ""}:`,
     `  ${R} add -- ${[...textual, ...kept].join(" ")} && ${R} commit -q -m "Store ${[take.takeId, ...starts].join(" and ")} in ${label}" && { ${R} push -q || { ${R} pull -q --no-rebase --no-edit && ${R} push -q; }; }`,
@@ -928,7 +958,7 @@ export function commitLine(episode, take, exchange = "", starts = []) {
 function exchangeCommitLines(episode, take, kept) {
   if (!kept.length || !episode.git) return [];
   const R = `git -C "${episode.root}"`;
-  const label = episode.number ? `Episode ${episode.number}` : episode.folder;
+  const label = shortLabel(episode);
   return [
     "The exchange is not committed with it. After the reply, commit it by name:",
     `  ${R} add -- ${kept.join(" ")} && ${R} commit -q -m "Keep the exchange of ${take.takeId} in ${label}" && { ${R} push -q || { ${R} pull -q --no-rebase --no-edit && ${R} push -q; }; }`,
@@ -1215,7 +1245,13 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
   const own = participation?.participation;
   const exchange = own ? exchangeIn(episode.root, own.participation_id) : "";
   if (takes.length) lines.push(`NEW TAKE${takes.length > 1 ? "S" : ""} FROM ${personName().toUpperCase()} · ${episodeLabel(episode)}`, "");
-  if (episode.conversation) {
+  if (episode.composition) {
+    lines.push(
+      `This conversation is ${possessive(personName())} with ${companion.name}, about this composition. Another conversation about it may be another person's: answer this one, and say nothing here of what was said there.`,
+      "",
+      ...compositionLines(episode),
+    );
+  } else if (episode.conversation) {
     lines.push(
       `This conversation is ${possessive(personName())} with ${companion.name}, in ceremony ${episode.conversation.ceremony}. Another seat may hold the episode's own conversation, or another person's: answer this one, and say nothing here of what was said there.`,
       "",
@@ -1259,10 +1295,10 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
     : takes.length ? "the take text" : `the mark's text and thread${marks.length > 1 ? " for each mark" : ""}`;
   const then = rearm ? ", then re-arm." : ".";
   lines.push(
-    ...(episode.conversation ? wakeContext(episode.home, episode.conversation.ceremony, { only: true }) : wakeContext(episode.root, own?.ceremony_id ?? "")),
+    ...(episode.composition ? [] : episode.conversation ? wakeContext(episode.home, episode.conversation.ceremony, { only: true }) : wakeContext(episode.root, own?.ceremony_id ?? "")),
     ...ceremonyLines(participation, episode, what),
     ...canvas,
-    ...(takes.length ? [`This is ${personName()} speaking in the episode. Answer what they say; do not read it as a task list.`] : []),
+    ...(takes.length ? [`This is ${personName()} speaking ${episode.composition ? "about their composition" : "in the episode"}. Answer what they say; do not read it as a task list.`] : []),
     ...(marks.length ? [`This is ${personName()} marking ${marks.length > 1 ? "the episode's drawings" : "a drawing of the episode"}. Answer what they marked, in its thread; do not read it as a task list.`] : []),
     `Turn budget (${companion.skill} skill): this wake carries what an ordinary ${takes.length ? "take" : "mark"} needs.`,
     `1. Hear from the wake. Read a file only if the ${what} names something the wake does not carry; at most two reads.`,
@@ -1310,6 +1346,7 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
 // when nobody resolved it (the capture service's wake on a host where the seat never remembered it).
 function ceremonyLines(participation, episode, what) {
   if (!participation) return [];
+  if (participation.participation?.by === "conversation") return [`Ceremony: none (${participation.participation.why}). The exchange of this conversation is kept in ${exchangeIn(episode.root, participation.participation.participation_id)}, in its own folder.`, ""];
   if (!participation.participation) return [`Ceremony: none for this seat (${participation.none}). No exchange line is kept for this ${what}.`, ""];
   return [
     `Ceremony: this seat takes part in ${participationLine(participation, episode)}.`,
@@ -1452,7 +1489,7 @@ export async function composeWake(episode, { settleMs = STABILITY_POLL_MS, wait 
   const before = talking;
   talking = personOf(episode); // the capture service writes wakes for several conversations, one at a time
   const text = [
-    `(No listener ran on this episode when this arrived: the capture service hands you the wake the listener would have given.)`,
+    `(No listener ran here when this arrived: the capture service hands you the wake the listener would have given.)`,
     "",
     formatWake(episode, answer, { marks, canvas, nextAct, keepPosted, folded, participation: remembered ? { participation: remembered, from: "cache" } : null }),
   ].join("\n");
@@ -1644,11 +1681,11 @@ export function relatedCard(spec, from, env = process.env, { audience = "" } = {
   let file = target.replace(/^\.?\//, "");
   // In a conversation, a path can also start at the conversation's own folder (made/<name>/<name>.mp3).
   if (from !== episode && !file.split("/").includes("..") && existsSync(join(from.root, file))) file = relative(episode.root, join(from.root, file)).split(sep).join("/");
-  if (file.split("/").includes("..") || !existsSync(join(episode.root, file))) throw new Error(`no such file in the episode: ${file}`);
+  if (file.split("/").includes("..") || !existsSync(join(episode.root, file))) throw new Error(`no such file in the ${from.composition ? "composition" : "episode"}: ${file}`);
   const kind = /\.(svg|png|webp|smdf\.json|erdf\.json|sqdf\.json|dmdf\.json)$/.test(file) ? "diagram" : /\.(mp3|m4a|wav)$/i.test(file) ? "sound" : "file";
   // The phone page reads these itself (GET /api/replies/<id>/files/<n>): a sound plays under the reply, and what is in a
   // conversation's folder opens without a sign-in in the room.
-  const served = kind === "sound" || !inTheRoom(file) ? { file } : {};
+  const served = kind === "sound" || from.composition || !inTheRoom(file) ? { file } : {};
   const drawn = DRAWN_BY_THE_BOARD.exec(file);
   const place = drawn
     ? `${encodeURIComponent(episode.folder)}?diagram=${encodeURIComponent(drawn[1])}`
@@ -1657,6 +1694,9 @@ export function relatedCard(spec, from, env = process.env, { audience = "" } = {
   if (audience === "public" && open && inTheRoom(file)) return { label, href: `${open}/${place}`, kind, ...served };
   const room = String(env.MIADI_URL_BASE_INTERNAL || env.MIADI_URL_BASE || "").replace(/\/$/, "");
   if (!room) throw new Error("set MIADI_URL_BASE_INTERNAL to link a file of the episode");
+  // A composition has no room in Miadi yet: the page that shows the card opens the file itself, for what it can show.
+  if (from.composition && !/\.(mp3|m4a|wav|mid|abc|txt|md|png|jpe?g|webp|svg|pdf)$/i.test(file)) throw new Error(`the phone page does not open ${basename(file)}: name a sound, a score, a MIDI file, a picture, a PDF or a text of the composition`);
+  if (from.composition) return { label, href: `${room}/chronicle`, kind, ...served };
   return { label, href: `${room}/chronicle/${place}`, kind, ...served };
 }
 
@@ -1690,6 +1730,7 @@ export function inTheRoom(file) {
 // on 2026-12-06 the public domain answered 404 by folder name and 200 by number for Episode 587,
 // and a number two episodes share is hidden from a visitor, so asking by number fails closed.
 export async function episodeAudience(from, env = process.env, fetchImpl = fetch) {
+  if (from?.composition) return "";
   const episode = homeOf(from);
   const site = str(env.MIADI_PUBLIC_URL).trim().replace(/\/+$/, "");
   if (!/^https?:\/\/[^/\s]+/.test(site) || !episode?.folder) return "";
@@ -1982,7 +2023,7 @@ async function main() {
 
   const episode = findEpisode(args.episode);
   if (!episode) {
-    console.error(`mia-listen: no episode.yaml at or above ${resolve(args.episode)}; pass --episode <episode dir>`);
+    console.error(`mia-listen: no episode.yaml at or above ${resolve(args.episode)}, and no conversation about a composition; pass --episode <episode dir>`);
     return EXIT_NO_EPISODE;
   }
   talking = personOf(episode);
@@ -2030,7 +2071,7 @@ async function main() {
       `  takes heard or answered: ${result.takes}`,
       ...(result.missing.length ? [`  takes named but not validated in this checkout: ${result.missing.join(", ")}`] : []),
       ...(result.others.length ? [`  left out, posted by other sessions: ${result.others.map((o) => `${o.id} (${o.session || o.occupantId || "no origin"})`).join(", ")}`] : []),
-      ...(!args.dryRun && result.written.length && episode.git ? [`  commit it by name: git -C "${episode.root}" add -- ${result.path} && git -C "${episode.root}" commit -q -m "Keep the companion exchange of ${episode.number ? `Episode ${episode.number}` : episode.folder}" -- ${result.path}`] : []),
+      ...(!args.dryRun && result.written.length && episode.git ? [`  commit it by name: git -C "${episode.root}" add -- ${result.path} && git -C "${episode.root}" commit -q -m "Keep the companion exchange of ${shortLabel(episode)}" -- ${result.path}`] : []),
     ].join("\n"));
     return 0;
   }

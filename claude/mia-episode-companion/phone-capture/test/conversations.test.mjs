@@ -9,17 +9,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CaptureService, ConcatSegmentJoiner, FileImportDriver, resolveConfig } from "@miadi/capture-service";
-import { createApp } from "../server.mjs";
+import { createApp, StudioRegistry } from "../server.mjs";
 import { openSeat } from "../companion-start.mjs";
 import { openCeremony, startConversation } from "../conversations.mjs";
 
 const stateDir = mkdtempSync(join(tmpdir(), "mia-conversations-state-"));
 process.env.MIADI_MIA_COMPANION_STATE_DIR = stateDir;
+process.env.MIADI_DECISIONS_DIR = join(stateDir, "decisions"); // a fixture's take is not one the models learn from
 process.env.MIADI_MIA_COMPANION_PERSON_NAME = "Ada";
-const { createConversation, listConversations, parsePlace, placeKey, readConversation } = await import("../../scripts/companion-place.mjs");
-const { canvasContext, commitLine, composeWake, findEpisode, formatWake, personName, scanWorktree } = await import("../../scripts/mia-listen.mjs");
+const { createConversation, folderOf, homeId, listCompositions, listConversations, parsePlace, placeAt, placeKey, readConversation, seatNumber } = await import("../../scripts/companion-place.mjs");
+const { canvasContext, commitLine, composeWake, findEpisode, formatWake, personName, relatedCard, scanWorktree } = await import("../../scripts/mia-listen.mjs");
 const { companionSeats, wakePrompt } = await import("../../scripts/companion-wake.mjs");
-const { exchangeIn, keepRecords, seatParticipation, takeRecord } = await import("../../scripts/companion-exchange.mjs");
+const { exchangeIn, keepRecords, participationLine, readExchange, replyRecord, seatParticipation, takeRecord } = await import("../../scripts/companion-exchange.mjs");
 const { join: join_ } = await import("../../scripts/companion-participation.mjs");
 const { COMPANIONS } = await import("../../scripts/companions.mjs");
 
@@ -42,18 +43,26 @@ async function bridge({ words = "Hello Mia.", open = async () => THEIRS, voice }
   mkdirSync(join(root, "ceremonies", OWN), { recursive: true });
   writeFileSync(join(root, "episode.yaml"), "episode: 903\n");
   writeFileSync(join(root, "ceremonies", OWN, "notes.md"), "What Ada said in her ceremony.\n");
+  // The studio is the chronicle's neighbour, in the same repository.
+  const piece = join(base, "miadi-studio", "aureon", "ava900");
+  mkdirSync(piece, { recursive: true });
+  writeFileSync(join(piece, "composition.json"), JSON.stringify({ title: "Ava 900", key: "D minor", notes: "For the drum.", updated: AT.toISOString(), clips: [{ filename: "261216100000.m4a", label: "first hum" }] }));
+  writeFileSync(join(piece, "theme.mid"), "MThd");
   const config = resolveConfig({}, {
     port: 8799, host: "127.0.0.1", takesDir: join(base, "takes"), driver: "file-import",
     publicBaseUrl: "http://gaia.invalid", chronicleRoot, mwApiUrl: "http://wheel.invalid", language: "en",
   });
-  const service = new CaptureService({
-    config, driver: new FileImportDriver(), joiner: new ConcatSegmentJoiner(),
+  const registered = [];
+  const parts = {
+    driver: new FileImportDriver(), joiner: new ConcatSegmentJoiner(),
     transcriber: { name: "stub", async transcribe() { return { transcription: words, translation: words, model: "stub", language: "en" }; } },
-    registryClient: { register: async (record) => ({ success: true, id: record.id ?? "capture:stub" }) },
-  });
+    registryClient: new StudioRegistry({ register: async (record) => { registered.push(record); return { ok: true, id: record.id ?? "capture:stub" }; } }),
+  };
+  const service = new CaptureService({ config, ...parts });
+  const studio = new CaptureService({ config: { ...config, chronicleRoot: base }, ...parts });
   const started = [];
   const app = createApp({
-    service, chronicleRoot, uploadsDir: join(base, "uploads"), repliesDir: join(base, "replies"), listenerDir: stateDir, recoverEveryMs: 0, ...(voice ? { voice } : {}),
+    service, studio, chronicleRoot, uploadsDir: join(base, "uploads"), repliesDir: join(base, "replies"), listenerDir: stateDir, recoverEveryMs: 0, ...(voice ? { voice } : {}),
     openCompanion: async ({ folder, takes }) => { started.push({ folder, takes }); return { state: "starting", takes }; },
     newConversation: (input) => startConversation({ ...input, open, at: AT }),
   });
@@ -62,7 +71,7 @@ async function bridge({ words = "Hello Mia.", open = async () => THEIRS, voice }
   const url = `http://localhost:${server.address().port}`;
   const json = async (path, init) => { const response = await fetch(url + path, init); return { status: response.status, ...(await response.json()) }; };
   return {
-    base, chronicleRoot, root, url, started, json,
+    base, chronicleRoot, root, url, started, json, piece, registered,
     post: (path, body) => json(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
     send: (episode) => json(`/api/takes?episode=${encodeURIComponent(episode)}`, { method: "POST", headers: { "content-type": "audio/wav" }, body: WAV }),
     close: () => new Promise((done) => { server.close(done); server.closeAllConnections(); }),
@@ -185,13 +194,84 @@ test("a conversation with Orpheus: its own seat, its own voice, and a wake that 
     const env = { MIADI_ACCOUNT_TOKEN: "own", CLAUDE_CODE_SESSION_ID: "s-1" };
     const never = async () => { throw new Error("Miadi was asked"); };
     assert.match((await join_({ episode: place, sessionId: "s-1", tmux: { session: origin.session }, ceremony: THEIRS, env, fetchImpl: never })).why, /Orpheus has no node on the wheel yet/);
-    assert.match((await seatParticipation(place, { env, tmux: { session: origin.session }, fetchImpl: never })).none, /Orpheus has no node/);
+    // What was said is still kept, in the conversation's own folder and under its own name.
+    const held = (await seatParticipation(place, { env, tmux: { session: origin.session }, fetchImpl: never })).participation;
+    assert.deepEqual([held.participation_id, held.ceremony_id], ["2612161004-orpheus/p1", undefined]);
+    assert.match(participationLine({ participation: held }, place), /Orpheus has no node on the wheel yet.*p1\.jsonl/);
 
     assert.equal((await b.post("/api/conversations", { episode: EPISODE, person: "Grace", companion: "nobody" })).error, "no such companion");
     // A record whose companion is not its folder's is nobody's to answer.
     const record = join(folder, "conversation.json");
     writeFileSync(record, JSON.stringify({ ...JSON.parse(readFileSync(record, "utf8")), companion: "mia" }));
     assert.equal(readConversation(folder), null);
+  } finally { await b.close(); }
+});
+
+test("a conversation about a composition: no ceremony, its takes beside the piece, and Orpheus proposed first", async () => {
+  const b = await bridge({ words: "Hello Orpheus.", open: async () => { throw new Error("no ceremony is opened for a composition"); } });
+  const PIECE = "miadi-studio/aureon/ava900", path = `${PIECE}/companion/2612161004-orpheus`;
+  try {
+    assert.deepEqual(parsePlace(path), { composition: PIECE, shelf: "aureon", slug: "ava900", conversation: "2612161004-orpheus" });
+    assert.equal(placeKey(path), "composition.aureon.ava900.2612161004-orpheus");
+    assert.deepEqual([homeId(path), homeId(PIECE), homeId(EPISODE)], [PIECE, PIECE, EPISODE]);
+    for (const bad of [PIECE, `${path}/made`, "miadi-studio/aureon/../companion/2612161004-orpheus", `other/aureon/ava900/companion/2612161004-orpheus`]) assert.equal(parsePlace(bad), null);
+    assert.deepEqual(listCompositions(b.chronicleRoot), [{ path: PIECE, shelf: "aureon", slug: "ava900", title: "Ava 900" }]);
+    assert.deepEqual((await b.json("/api/episodes")).compositions.map((one) => one.title), ["Ava 900"]);
+
+    const before = await b.json(`/api/conversations?episode=${encodeURIComponent(PIECE)}`);
+    assert.deepEqual([before.conversations, before.companions.map((one) => one.name)], [[], ["Orpheus", "Mia"]]);
+    assert.deepEqual([(await b.send(PIECE)).error, (await b.send("miadi-studio/aureon/none")).status], ["start a conversation about this composition first", 404]);
+
+    const made = await b.post("/api/conversations", { episode: PIECE, person: "Grace" });
+    assert.deepEqual(made.conversation, { path, id: "2612161004-orpheus", companion: { id: "orpheus", name: "Orpheus" }, people: ["Grace"] }, JSON.stringify(made));
+    const folder = folderOf(b.chronicleRoot, path);
+    assert.equal(folder, join(b.piece, "companion", "2612161004-orpheus"));
+    assert.equal(placeAt(b.chronicleRoot, join(folder, "made")), path);
+    assert.deepEqual(readConversation(folder).composition, PIECE);
+    assert.deepEqual((await b.json(`/api/conversations?episode=${encodeURIComponent(path)}`)).conversations.map((one) => one.path), [path]);
+
+    const sent = await b.send(path);
+    assert.equal(sent.success, true, JSON.stringify(sent));
+    assert.deepEqual(b.started, [{ folder: path, takes: [sent.take] }]);
+    const message = JSON.parse(readFileSync(join(folder, "captures", sent.take, "message.json"), "utf8"));
+    assert.deepEqual([message.payload.room, message.payload.companion], [{ kind: "composition", shelf: "aureon", slug: "ava900" }, { id: "orpheus", conversation: "2612161004-orpheus" }]);
+    assert.ok(b.registered.length > 1);
+    for (const record of b.registered) {
+      assert.deepEqual([record.composition, "episode_path" in record], ["aureon/ava900", false]);
+    }
+    assert.ok(b.registered.some((record) => record.uri.startsWith("miadi-studio:aureon/ava900/companion/2612161004-orpheus/captures/")), JSON.stringify(b.registered.map((record) => record.uri)));
+
+    // The seat that runs there is told of the piece, and of no episode.
+    const place = findEpisode(folder);
+    assert.deepEqual([place.root, place.folder, place.home, place.number], [folder, path, b.piece, undefined]);
+    const { wake } = await composeWake(place, { settleMs: 0 });
+    const text = readFileSync(wake.file, "utf8");
+    assert.match(text, /NEW TAKE FROM GRACE · the composition "Ava 900" \(miadi-studio\/aureon\/ava900\), conversation 2612161004-orpheus/);
+    assert.match(text, /The composition "Ava 900" \(aureon\/ava900\): key D minor, 1 clip\./);
+    assert.match(text, /latest clips: 261216100000\.m4a \(first hum\)/);
+    assert.match(text, /notes: For the drum\./);
+    assert.match(text, /speaking about their composition/);
+    assert.doesNotMatch(text, /in the episode|this episode|in ceremony|undefined|\bMia\b/);
+    assert.match(wakePrompt(wake, place), /FROM GRACE in the composition aureon\/ava900, conversation 2612161004-orpheus/);
+    assert.doesNotMatch(wakePrompt(wake, place), /episode|undefined/);
+
+    // What is said there is kept there: no ceremony holds it, and a later seat writes its own file.
+    const never = async () => { throw new Error("Miadi was asked"); };
+    const seat = (id) => seatParticipation(place, { env: { MIADI_ACCOUNT_TOKEN: "own", CLAUDE_CODE_SESSION_ID: id }, tmux: { session: "composition-ava900-2612161004-orpheus-companion" }, fetchImpl: never });
+    const mine = (await seat("s-1")).participation;
+    assert.deepEqual([mine.participation_id, (await seat("s-2")).participation.participation_id, (await seat("s-1")).participation.participation_id], ["2612161004-orpheus/p1", "2612161004-orpheus/p2", "2612161004-orpheus/p1"]);
+    assert.equal(seatNumber(folder, "s-2"), 2);
+    const [take] = scanWorktree(place.root, place.folder);
+    const said = await b.post("/api/replies", { episode: path, take: sent.take, text: "I hear D minor.", related: [relatedCard("the theme=theme.mid", place, { MIADI_URL_BASE_INTERNAL: "http://room" })] });
+    keepRecords(folder, mine.participation_id, [takeRecord(folder, take, mine, { via: "listener" }), replyRecord(folder, { id: said.id, take: sent.take, text: "I hear D minor." }, mine, { via: "reply" })]);
+    const kept = readExchange(join(folder, "p1.jsonl"));
+    assert.deepEqual(kept.map((one) => [one.kind, one.conversation_id, "ceremony_id" in one]), [["take", "2612161004-orpheus", false], ["reply", "2612161004-orpheus", false]]);
+    assert.match((await join_({ episode: place, sessionId: "s-1", tmux: { session: "composition-ava900-2612161004-orpheus-companion" }, env: { MIADI_ACCOUNT_TOKEN: "own" }, fetchImpl: never })).why, /no ceremony/);
+
+    // A card opens a file of the piece on the page itself; one the page cannot show is refused while it can be changed.
+    const card = await fetch(`${b.url}/api/replies/${said.id}/files/0`);
+    assert.deepEqual([card.status, card.headers.get("content-type"), await card.text()], [200, "audio/midi", "MThd"]);
+    assert.throws(() => relatedCard("the record=composition.json", place, { MIADI_URL_BASE_INTERNAL: "http://room" }), /does not open composition\.json/);
   } finally { await b.close(); }
 });
 
@@ -203,6 +283,8 @@ test("tide is asked for the conversation's companion, and for Mia as before", as
   const folder = `/c/${EPISODE}/ceremonies/${THEIRS}/companion/2612161004-orpheus`;
   assert.deepEqual(await openSeat(folder, { tide: stub, companion: COMPANIONS.orpheus }), { ok: true, session: "s" });
   assert.deepEqual(asked(), ["companion", "open", "--conversation", folder, "--seat", "orpheus", "--run", "--format", "json"]);
+  await openSeat("/s/miadi-studio/aureon/ava900/companion/2612161004-orpheus", { tide: stub, companion: COMPANIONS.orpheus });
+  assert.equal(asked()[2], "--conversation");
   await openSeat(`/c/${EPISODE}`, { tide: stub });
   assert.deepEqual(asked(), ["companion", "open", "--episode", `/c/${EPISODE}`, "--run", "--format", "json"]);
 });
@@ -212,6 +294,9 @@ test("each seat is found by the folder it runs in", () => {
   const pane = (session, cwd) => ({ session, pane_id: "%1", agent: { state: "running", kind: "claude", cwd, session_id: session, status: "idle", argv: ["--plugin-dir", "mia-episode-companion"] } });
   const seats = companionSeats([pane("episode-903-mia-companion", `/c/${EPISODE}`), pane("episode-903-2612161004-mia-companion", `/c/${path}`)], "/c", new Set([EPISODE, placeKey(path)]));
   assert.deepEqual([...seats].map(([folder, [seat]]) => [folder, seat.session]), [[EPISODE, "episode-903-mia-companion"], [path, "episode-903-2612161004-mia-companion"]]);
+  const piece = "miadi-studio/aureon/ava900/companion/2612161004-orpheus";
+  const music = companionSeats([pane("composition-ava900-2612161004-orpheus-companion", `/s/${piece}`), pane("x-mia-companion", "/s/miadi-studio/aureon/ava900"), pane("y-mia-companion", "/s/elsewhere")], "/s/chronicle", new Set([placeKey(piece)]));
+  assert.deepEqual([...music].map(([folder, [seat]]) => [folder, seat.session]), [[piece, "composition-ava900-2612161004-orpheus-companion"]]);
 });
 
 test("a conversation without a name, in no episode, or that Miadi refuses, is not started", async () => {
@@ -250,21 +335,24 @@ function playwright() {
 }
 const pw = playwright();
 
+// A microphone and a recorder for a browser that has neither.
+function fakeRecorder(wav) {
+  const bytes = Uint8Array.from(atob(wav), (c) => c.charCodeAt(0));
+  Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }], getAudioTracks: () => [] }) }, configurable: true });
+  window.MediaRecorder = class {
+    static isTypeSupported() { return true; }
+    constructor() { this.mimeType = "audio/wav"; this.state = "inactive"; }
+    start() { this.state = "recording"; }
+    stop() { this.ondataavailable?.({ data: new Blob([bytes], { type: "audio/wav" }) }); this.state = "inactive"; setTimeout(() => this.onstop?.(), 10); }
+  };
+}
+
 test("on the phone: someone else starts a conversation, records in it, and the episode's is one choice away", { skip: pw ? false : "no Playwright: set PHONE_CAPTURE_PLAYWRIGHT" }, async () => {
   const b = await bridge();
   const browser = await pw.webkit.launch();
   try {
     const context = await browser.newContext({ ...pw.devices["iPhone 13"] });
-    await context.addInitScript((wav) => {
-      const bytes = Uint8Array.from(atob(wav), (c) => c.charCodeAt(0));
-      Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }], getAudioTracks: () => [] }) }, configurable: true });
-      window.MediaRecorder = class {
-        static isTypeSupported() { return true; }
-        constructor() { this.mimeType = "audio/wav"; this.state = "inactive"; }
-        start() { this.state = "recording"; }
-        stop() { this.ondataavailable?.({ data: new Blob([bytes], { type: "audio/wav" }) }); this.state = "inactive"; setTimeout(() => this.onstop?.(), 10); }
-      };
-    }, WAV.toString("base64"));
+    await context.addInitScript(fakeRecorder, WAV.toString("base64"));
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => { if (!/due to access control checks/.test(error.message)) errors.push(error.message); });
@@ -307,6 +395,52 @@ test("on the phone: someone else starts a conversation, records in it, and the e
     if (process.env.MESSAGE_SHOTS) await page.screenshot({ path: join(process.env.MESSAGE_SHOTS, "orpheus.png") });
     assert.equal(await talk.locator("option:checked").textContent(), "Grace, with Orpheus");
     assert.doesNotMatch(await page.locator("main").innerText(), /Her voice|starts Mia/);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); await b.close(); }
+});
+
+test("on the phone: a composition is chosen, a conversation about it is started, and a take goes there", { skip: pw ? false : "no Playwright: set PHONE_CAPTURE_PLAYWRIGHT" }, async () => {
+  const b = await bridge({ open: async () => { throw new Error("no ceremony is opened for a composition"); } });
+  const PIECE = "miadi-studio/aureon/ava900";
+  const browser = await pw.webkit.launch();
+  try {
+    const context = await browser.newContext({ ...pw.devices["iPhone 13"] });
+    await context.addInitScript(fakeRecorder, WAV.toString("base64"));
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => { if (!/due to access control checks/.test(error.message)) errors.push(error.message); });
+    await page.goto(`${b.url}/?play=0`);
+    await page.locator("#filter").fill("ava 9");
+    await page.getByRole("button", { name: "Composition · Ava 900 (aureon)" }).tap();
+    await page.getByText("To speak about this composition, start a conversation, or choose one already started.").waitFor();
+    assert.equal(await page.locator("#record").isDisabled(), true, "nothing is recorded before there is someone to hear it");
+    await page.getByLabel("Name of the person who talks").fill("Grace");
+    assert.equal(await page.getByLabel("Companion they talk with").inputValue(), "orpheus");
+    if (process.env.MESSAGE_SHOTS) await page.screenshot({ path: join(process.env.MESSAGE_SHOTS, "composition-form.png") });
+    await page.getByRole("button", { name: "Start", exact: true }).tap();
+    await page.getByText("Grace's conversation is open. The first recording starts Orpheus.").waitFor();
+    const path = new URL(page.url()).searchParams.get("episode");
+    assert.equal(path, `${PIECE}/companion/2612161004-orpheus`);
+    await page.reload();
+    await page.waitForFunction((at) => document.getElementById("talk").value === at, path);
+    assert.equal(await page.locator("#episode").inputValue(), PIECE);
+    await page.locator("#record").tap();
+    await page.waitForFunction(() => document.getElementById("record").textContent === "Stop & send");
+    await page.locator("#record").tap();
+    await page.waitForFunction(() => /is in the conversation/.test(document.getElementById("resultHead").textContent));
+    await page.locator(".entry.take").waitFor();
+    if (process.env.MESSAGE_SHOTS) await page.screenshot({ path: join(process.env.MESSAGE_SHOTS, "composition.png") });
+    assert.equal(readdirSync(join(b.piece, "companion", "2612161004-orpheus", "captures")).length, 1);
+    assert.equal(await page.locator("#links").isHidden(), true, "Miadi has no room for a composition to open");
+    assert.doesNotMatch(await page.locator("main").innerText(), /in this episode|is in the episode/);
+
+    // With the conversation left, the composition offers it again. An episode is one choice away.
+    await page.goto(`${b.url}/?episode=${encodeURIComponent(PIECE)}&play=0`);
+    await page.waitForFunction(() => document.getElementById("talk").options.length === 3);
+    assert.deepEqual(await page.locator("#talk option").allTextContents(), ["Choose a conversation…", "Grace, with Orpheus", "New conversation…"]);
+    await page.locator("#episode").selectOption(EPISODE);
+    await page.waitForFunction(() => document.getElementById("talk").options[0].textContent === "The episode's conversation, with Mia");
+    assert.equal(await page.locator("#record").isDisabled(), false);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await b.close(); }
 });

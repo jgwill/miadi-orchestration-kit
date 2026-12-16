@@ -9,16 +9,20 @@
 //   skill       the skill that says who it is and how a turn goes
 //   voice       its persona in the Miadi voice layer (@miadi/voice)
 //   hearsSound  true when it measures what was sung or played. Mia reads the words only
+//   music       true when it is the one to propose first for a musical composition
 //   node        its own node on the wheel. Mia signs with her own account and needs none here. Another companion's
 //               seat signs with the account of its host, so its participation names the companion by this id.
 //               Orpheus has none yet: a person says whom an agent comes from (define_agent, the wheel's own
 //               rule), and until then its seat writes no participation rather than one in Mia's name.
 export const COMPANIONS = Object.freeze({
   mia: Object.freeze({ id: "mia", name: "Mia", plugin: "mia-episode-companion", skill: "mia-episode-companion", voice: "mia" }),
-  orpheus: Object.freeze({ id: "orpheus", name: "Orpheus", plugin: "orpheus-companion", skill: "orpheus-companion", voice: "orpheus", hearsSound: true, node: "" }),
+  orpheus: Object.freeze({ id: "orpheus", name: "Orpheus", plugin: "orpheus-companion", skill: "orpheus-companion", voice: "orpheus", hearsSound: true, music: true, node: "" }),
 });
 
 export const DEFAULT_COMPANION = COMPANIONS.mia;
+
+/** The companions to choose from for a new conversation, the one proposed first at the head. */
+export const companionsFor = ({ composition = false } = {}) => Object.values(COMPANIONS).sort((a, b) => (composition ? Number(!!b.music) - Number(!!a.music) : 0));
 
 /** The companion with this id, or null. */
 export const companionById = (id) => (Object.hasOwn(COMPANIONS, String(id)) ? COMPANIONS[id] : null);
