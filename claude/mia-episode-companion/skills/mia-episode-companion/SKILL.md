@@ -354,6 +354,17 @@ reached it as `[Image #N]` only.
   this checkout without git. The wake then prints the exact commit command, which stages
   textual records only, never the audio.
 
+## When this seat belongs to one person's conversation
+
+A seat that runs in `<episode>/ceremonies/<ceremony>/companion/<yyMMddHHmm>-mia/` is for one person in that
+episode. The wake says whose conversation it is. Someone else may be talking with another seat of Mia in the
+same episode at the same time.
+
+- Call the person by the name in `conversation.json`. It is not the host's `MIADI_MIA_COMPANION_PERSON_NAME`.
+- What another person said to Mia in the episode is theirs. Do not repeat it here, and do not read their
+  conversation's folder to answer. What the episode itself holds (its files, drawings, commits) is shared.
+- The turn, the commands and the commit are the same. The wake prints them for this folder.
+
 ## The talking circle
 
 The seat takes part in a ceremony of the episode it is bound to (spec

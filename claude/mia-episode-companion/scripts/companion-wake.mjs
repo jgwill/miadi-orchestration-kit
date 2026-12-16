@@ -22,6 +22,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { homeOf, parsePlace, personOf, placeKey } from "./companion-place.mjs";
 import { cancelWakeJob, composeWake, episodeNumber, findEpisode, listenerOf, markWakeHeard, personName, readWake, stateDir, tidePanes, writeWake } from "./mia-listen.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
@@ -52,8 +53,11 @@ export function companionSeats(panes, root, folders) {
     if (!agent || agent.state !== "running" || agent.kind !== "claude") continue;
     const cwd = str(agent.cwd);
     if (!base || !cwd.startsWith(`${base}/`)) continue;
-    const folder = cwd.slice(base.length + 1).split("/")[0];
-    if (!folders.has(folder)) continue;
+    // A seat in a conversation's own folder is that conversation's, never the episode's (companion-place.mjs).
+    const under = cwd.slice(base.length + 1).split("/");
+    const conversation = under.slice(0, 5).join("/");
+    const folder = parsePlace(conversation) ? conversation : under[0];
+    if (!folders.has(placeKey(folder))) continue;
     const argv = Array.isArray(agent.argv) ? agent.argv.join(" ") : "";
     if (!argv.includes("mia-episode-companion") && !/mia-companion/.test(str(pane.session))) continue;
     seats.set(folder, [...(seats.get(folder) ?? []), {
@@ -96,8 +100,8 @@ export function wakePrompt(wake, episode) {
   const takes = wake.takes?.length ?? 0;
   const marks = wake.marks?.length ?? 0;
   const what = takes ? `NEW TAKE${takes > 1 ? "S" : ""}` : `NEW MARK${marks > 1 ? "S" : ""}`;
-  const name = personName();
-  const where = `episode ${episodeNumber(episode) ?? episode.folder}`;
+  const name = personOf(episode) || personName();
+  const where = `episode ${episodeNumber(episode) ?? homeOf(episode).folder}${episode.conversation ? `, conversation ${episode.conversation.id}` : ""}`;
   const did = takes
     ? `${name} recorded ${takes > 1 ? `${takes} takes` : "a take"} on the phone page for the companion of ${where}`
     : `${name} left ${marks > 1 ? `${marks} marks` : "a mark"} on the phone page for the companion of ${where}`;

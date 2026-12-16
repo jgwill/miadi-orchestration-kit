@@ -147,7 +147,8 @@ async function main(argv) {
   if (hook && input.source && !["startup", "resume", "clear", "compact"].includes(input.source)) return 0;
   const episode = findEpisode(flag(args, "--episode") || str(input.cwd) || process.cwd());
   const tmux = tmuxSeat(process.env, { session: flag(args, "--tmux") });
-  const ceremony = flag(args, "--ceremony") || str(process.env.MIADI_MIA_COMPANION_CEREMONY);
+  // A seat opened in a conversation's folder takes part in that conversation's ceremony.
+  const ceremony = flag(args, "--ceremony") || str(process.env.MIADI_MIA_COMPANION_CEREMONY) || str(episode?.conversation?.ceremony);
   const sessionId = flag(args, "--session") || str(input.session_id) || str(process.env.CLAUDE_CODE_SESSION_ID);
   const result = await join({ episode, sessionId, tmux, ceremony, joinedAt: flag(args, "--joined-at"), dryRun: command === "show" || args.includes("--dry-run") });
   // mia-listen writes the seat's exchange under this participation (spec D3): remembered here, so the first

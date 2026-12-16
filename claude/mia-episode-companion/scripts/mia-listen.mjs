@@ -20,13 +20,14 @@ import {
   accessSync, constants as fsConstants, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync,
 } from "node:fs";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
-import { basename, delimiter, join, posix, resolve, sep } from "node:path";
+import { basename, delimiter, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
-  cachedParticipation, exchangePath, importExchange, keepRecords, markRecord, participationById, participationLine, phoneCaptureReplies,
+  cachedParticipation, exchangeIn, importExchange, keepRecords, markRecord, participationById, participationLine, phoneCaptureReplies,
   readExchange, readReplies, replyRecord, seatParticipation, takeRecord,
 } from "./companion-exchange.mjs";
+import { CONVERSATION_FILE, homeOf, personOf, placeKey, readConversation } from "./companion-place.mjs";
 import { keepPostedAtWake } from "./keep-posted.mjs";
 import { messageLines, takeMessage, withMessage } from "./take-message.mjs";
 
@@ -40,9 +41,11 @@ const CATCH_UP_MS = 15 * 60 * 1000;
 
 // Who Mia companions. The name is the host's, never the plugin's: set
 // MIADI_MIA_COMPANION_PERSON_NAME where the seat starts (the SessionStart hook tells Mia
-// the same name). Unset, every line says "the person".
+// the same name). Unset, every line says "the person". In a conversation of its own, it is the one
+// that conversation names, while its wake is written or its command runs.
+let talking = "";
 export function personName(env = process.env) {
-  return String(env.MIADI_MIA_COMPANION_PERSON_NAME ?? "").trim() || "the person";
+  return talking || String(env.MIADI_MIA_COMPANION_PERSON_NAME ?? "").trim() || "the person";
 }
 const Person = (env) => { const n = personName(env); return n[0].toUpperCase() + n.slice(1); };
 const possessive = (n) => (/s$/i.test(n) ? `${n}'` : `${n}'s`);
@@ -274,8 +277,14 @@ function scanAll(episode, { fetch }) {
 
 export function findEpisode(start) {
   let dir = resolve(start);
+  let conversation = null;
+  let root = "";
   for (;;) {
     if (existsSync(join(dir, "episode.yaml"))) break;
+    if (!conversation && existsSync(join(dir, CONVERSATION_FILE))) {
+      conversation = readConversation(dir);
+      root = conversation ? dir : "";
+    }
     const parent = resolve(dir, "..");
     if (parent === dir) return null;
     dir = parent;
@@ -283,6 +292,13 @@ export function findEpisode(start) {
   const manifest = readFileSync(join(dir, "episode.yaml"), "utf8");
   const number = manifest.match(/^episode:\s*(\d+)\s*$/m)?.[1];
   const folder = dir.split(sep).pop();
+  // A conversation of its own (companion-place.mjs): its folder is where its takes are, and `home` the episode's.
+  if (conversation) {
+    return {
+      root, folder: [folder, ...relative(dir, root).split(sep)].join("/"), number: number ? Number(number) : undefined,
+      git: gitContext(root), home: dir, conversation,
+    };
+  }
   return { root: dir, folder, number: number ? Number(number) : undefined, git: gitContext(dir) };
 }
 
@@ -292,7 +308,7 @@ export function stateDir() {
 }
 
 function statePath(episode) {
-  return join(stateDir(), `${episode.folder}.json`);
+  return join(stateDir(), `${placeKey(episode.folder)}.json`);
 }
 
 // A heartbeat per episode, so the phone page can say who is in the room. Three states:
@@ -307,7 +323,7 @@ export const HEARTBEAT_STALE_MS = 120_000;
 export const ANSWERING_STALE_MS = 15 * 60 * 1000;
 
 function heartbeatPath(episode) {
-  return join(stateDir(), `${episode.folder}.listening.json`);
+  return join(stateDir(), `${placeKey(episode.folder)}.listening.json`);
 }
 
 function writeBeat(episode, fields) {
@@ -805,7 +821,9 @@ function voiceWords(answer) {
 // ---------- output ----------
 
 function episodeLabel(episode) {
-  return episode.number ? `episode ${episode.number} (${episode.folder})` : episode.folder;
+  const home = homeOf(episode);
+  const label = episode.number ? `episode ${episode.number} (${home.folder})` : home.folder;
+  return episode.conversation ? `${label}, conversation ${episode.conversation.id}` : label;
 }
 
 const CONTEXT_CHARS = 700;
@@ -813,7 +831,7 @@ const CONTEXT_CHARS = 700;
 // What Mia would otherwise go looking for, bounded: the companion ceremony's latest
 // note (the one carrying a thread ledger, else the most recently touched) and the
 // threads still open. A wake that carries this spares a turn of exploration.
-export function wakeContext(episodeRoot, ownCeremony = "") {
+export function wakeContext(episodeRoot, ownCeremony = "", { only = false } = {}) {
   const ceremoniesRoot = join(episodeRoot, "ceremonies");
   if (!existsSync(ceremoniesRoot)) return [];
   const ceremonies = readdirSync(ceremoniesRoot, { withFileTypes: true })
@@ -828,7 +846,8 @@ export function wakeContext(episodeRoot, ownCeremony = "") {
       };
     })
     .sort((a, b) => Number(b.ledger) - Number(a.ledger) || b.mtime - a.mtime);
-  const ceremony = ceremonies[0];
+  // A conversation of its own carries its own ceremony's note, never another person's.
+  const ceremony = only ? ceremonies.find((found) => found.id === ownCeremony) : ceremonies[0];
   if (!ceremony) return [];
 
   const lines = [];
@@ -860,7 +879,7 @@ export function wakeContext(episodeRoot, ownCeremony = "") {
 export function commitLine(episode, take, exchange = "", starts = []) {
   // The exchange file (spec D3) is committed by name with the take's textual records. It exists once the
   // take's line is written, and the reply adds its line before the commit runs.
-  const kept = exchange && existsSync(join(episode.root, exchange)) ? [exchange] : [];
+  const kept = [...(episode.conversation ? [CONVERSATION_FILE] : []), ...(exchange && existsSync(join(episode.root, exchange)) ? [exchange] : [])];
   if (take.source !== "worktree") return [`Committed: yes, on ${take.source}.`, ...exchangeCommitLines(episode, take, kept)].join("\n");
   // A take's own textual records, then those of the starts it carries (Q1, Episode 587): one commit
   // stores the recording and the take that held only its start.
@@ -1119,7 +1138,7 @@ export function nextActLines(episode, take, canvas = [], env = process.env, { or
 export function startKeepPosted(episode, takes, participation, env = process.env) {
   const own = participation?.participation ?? null;
   let exchange = null;
-  try { if (own?.participation_id) exchange = join(episode.root, exchangePath(own.participation_id)); } catch { /* no exchange line */ }
+  try { if (own?.participation_id) exchange = join(episode.root, exchangeIn(episode.root, own.participation_id)); } catch { /* no exchange line */ }
   return keepPostedAtWake({ episode, takes, exchange, sessionId: own?.session_id || str(env.CLAUDE_CODE_SESSION_ID), by: seatName(currentOrigin(env)), env });
 }
 
@@ -1188,8 +1207,14 @@ function sessionsSituation(episode, origin, panes) {
 export function formatWake(episode, takes, { rearm = true, canvas = [], marks = [], nextAct = {}, keepPosted = {}, participation = null, folded = [] } = {}) {
   const lines = [];
   const own = participation?.participation;
-  const exchange = own ? exchangePath(own.participation_id) : "";
+  const exchange = own ? exchangeIn(episode.root, own.participation_id) : "";
   if (takes.length) lines.push(`NEW TAKE${takes.length > 1 ? "S" : ""} FROM ${personName().toUpperCase()} · ${episodeLabel(episode)}`, "");
+  if (episode.conversation) {
+    lines.push(
+      `This conversation is ${possessive(personName())} with Mia, in ceremony ${episode.conversation.ceremony}. Another seat may hold the episode's own conversation, or another person's: answer this one, and say nothing here of what was said there.`,
+      "",
+    );
+  }
   for (const take of takes) {
     const elsewhere = take.source !== "worktree" ? ` · read from ${take.source}, not yet in this checkout` : "";
     lines.push(
@@ -1228,7 +1253,7 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
     : takes.length ? "the take text" : `the mark's text and thread${marks.length > 1 ? " for each mark" : ""}`;
   const then = rearm ? ", then re-arm." : ".";
   lines.push(
-    ...wakeContext(episode.root, own?.ceremony_id ?? ""),
+    ...(episode.conversation ? wakeContext(episode.home, episode.conversation.ceremony, { only: true }) : wakeContext(episode.root, own?.ceremony_id ?? "")),
     ...ceremonyLines(participation, episode, what),
     ...canvas,
     ...(takes.length ? [`This is ${personName()} speaking in the episode. Answer what they say; do not read it as a task list.`] : []),
@@ -1297,7 +1322,7 @@ function ceremonyLines(participation, episode, what) {
 // reply however often the service retries.
 
 export function wakePath(episode) {
-  return join(stateDir(), `${episode.folder}.wake.json`);
+  return join(stateDir(), `${placeKey(episode.folder)}.wake.json`);
 }
 
 export function readWake(episode) {
@@ -1418,15 +1443,18 @@ export async function composeWake(episode, { settleMs = STABILITY_POLL_MS, wait 
   const keeping = startKeepPosted(episode, answer, remembered ? { participation: remembered } : null);
   const nextAct = Object.fromEntries(answer.map((take) => [take.takeId, nextActLines(episode, take, canvas)]));
   const keepPosted = await keeping;
+  const before = talking;
+  talking = personOf(episode); // the capture service writes wakes for several conversations, one at a time
   const text = [
     `(No listener ran on this episode when this arrived: the capture service hands you the wake the listener would have given.)`,
     "",
     formatWake(episode, answer, { marks, canvas, nextAct, keepPosted, folded, participation: remembered ? { participation: remembered, from: "cache" } : null }),
   ].join("\n");
+  talking = before;
   const dir = join(stateDir(), "wakes");
   mkdirSync(dir, { recursive: true });
   const stamp = at().toISOString().replace(/[-:]/g, "").replace(/\..*$/, "");
-  const file = join(dir, `${episode.folder}-${stamp}.txt`);
+  const file = join(dir, `${placeKey(episode.folder)}-${stamp}.txt`);
   writeFileSync(file, `${text}\n`, { mode: 0o600 });
   return { wake: writeWake(episode, {
     version: 1, state: "pending", file, takes, keys: ready.map((take) => take.key),
@@ -1466,7 +1494,7 @@ function wakeStatusLines(wake) {
 
 function ceremonyStatusLine(episode, seat) {
   if (seat?.participation) {
-    const lines = readExchange(join(episode.root, exchangePath(seat.participation.participation_id))).length;
+    const lines = readExchange(join(episode.root, exchangeIn(episode.root, seat.participation.participation_id))).length;
     return `${participationLine(seat, episode)} (${lines} line${lines === 1 ? "" : "s"})`;
   }
   const remembered = cachedParticipation(episode);
@@ -1595,7 +1623,8 @@ async function readStdin() {
 // other file of the episode opens in the chronicle room over the tailnet. A drawing the episode's
 // board draws (diagrams/<name>.smdf|erdf|sqdf.json) opens on that board, full screen, where the
 // reply plays and the person answers on it, never as its JSON (jgwill/miadi-orchestration-kit#202).
-export function relatedCard(spec, episode, env = process.env, { audience = "" } = {}) {
+export function relatedCard(spec, from, env = process.env, { audience = "" } = {}) {
+  const episode = homeOf(from);
   const at = spec.indexOf("=");
   if (at <= 0) throw new Error(`--related takes "<label>=<target>": ${spec}`);
   const label = spec.slice(0, at).trim();
@@ -1649,7 +1678,8 @@ export function inTheRoom(file) {
 // base, gives "" and the card keeps the tailnet address. The door is asked by the episode's number:
 // on 2026-12-06 the public domain answered 404 by folder name and 200 by number for Episode 587,
 // and a number two episodes share is hidden from a visitor, so asking by number fails closed.
-export async function episodeAudience(episode, env = process.env, fetchImpl = fetch) {
+export async function episodeAudience(from, env = process.env, fetchImpl = fetch) {
+  const episode = homeOf(from);
   const site = str(env.MIADI_PUBLIC_URL).trim().replace(/\/+$/, "");
   if (!/^https?:\/\/[^/\s]+/.test(site) || !episode?.folder) return "";
   try {
@@ -1895,7 +1925,7 @@ async function keepInExchange(episode, build, { seat } = {}) {
 // thread is written even when phone-capture refuses, since that is where he looks; the
 // line printed says which half landed, and the exit is 3 unless both did.
 async function answerMark(episode, takeId, mark, text, related, given) {
-  const steps = given.length ? given : markSteps(mark, text, systemOf(episode.root, mark.doc));
+  const steps = given.length ? given : markSteps(mark, text, systemOf(homeOf(episode).root, mark.doc));
   const words = text || given.map((step) => step.say).join("\n\n");
   let answer = null;
   let undelivered = "";
@@ -1944,6 +1974,7 @@ async function main() {
     console.error(`mia-listen: no episode.yaml at or above ${resolve(args.episode)}; pass --episode <episode dir>`);
     return EXIT_NO_EPISODE;
   }
+  talking = personOf(episode);
 
   if (command === "status") {
     const scan = scanAll(episode, { fetch: args.fetch });
@@ -2015,7 +2046,7 @@ async function main() {
     let mark = null;
     if (args.mark !== undefined) {
       try {
-        mark = findMark(episode.root, args.mark, args.doc);
+        mark = findMark(homeOf(episode).root, args.mark, args.doc);
       } catch (error) {
         console.error(`mia-listen: ${message(error)}`);
         return EXIT_NO_EPISODE;
@@ -2024,7 +2055,7 @@ async function main() {
     let steps = [];
     if (args.steps) {
       try {
-        steps = readSteps(args.steps, episode.root);
+        steps = readSteps(args.steps, homeOf(episode).root);
         // A walk that answers a mark starts on the mark's drawing unless it names another.
         if (mark && !steps[0].doc) steps[0] = { ...steps[0], doc: mark.doc };
         const problems = stepProblems(steps);

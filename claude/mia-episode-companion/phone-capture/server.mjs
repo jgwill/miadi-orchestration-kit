@@ -26,6 +26,8 @@ import { Readable } from "node:stream";
 import { sayExtras } from "@miadi/companion-message";
 import { addTranscript, announceMessage, DRAFT_ID, messageHandler, MessageDrafts, pictureHeaders, readTakeMessage, takePicture } from "@miadi/companion-message/node";
 import { startCompanion, startState } from "./companion-start.mjs";
+import { startConversation } from "./conversations.mjs";
+import { listConversations, parsePlace, placeKey, readConversation } from "../scripts/companion-place.mjs";
 import { companionSeen, seatSeen, wakeAnswered } from "../scripts/companion-wake.mjs";
 import {
   CaptureService,
@@ -120,7 +122,15 @@ function listEpisodes(chronicleRoot) {
     .sort((a, b) => b.number - a.number || b.path.localeCompare(a.path));
 }
 
+// The folder a take goes to: an episode's, or that of one of its further conversations, named by its path
+// under the chronicle root (scripts/companion-place.mjs).
 function episodeDir(chronicleRoot, episode) {
+  const place = parsePlace(episode);
+  if (place) {
+    const dir = join(episodeDir(chronicleRoot, place.episode), ...episode.split("/").slice(1));
+    if (!readConversation(dir)) throw new Refusal(404, `no such conversation: ${episode}`);
+    return dir;
+  }
   if (typeof episode !== "string" || !EPISODE_NAME.test(episode)) throw new Refusal(400, "choose an episode");
   const dir = resolve(chronicleRoot, episode);
   if (!dir.startsWith(resolve(chronicleRoot) + sep) || !existsSync(join(dir, "episode.yaml"))) {
@@ -222,7 +232,7 @@ const MARK_ID = /^m-[0-9a-z]{1,40}$/;
 
 export function listenerState(dir, episode) {
   try {
-    const beat = JSON.parse(readFileSync(join(dir, `${episode}.listening.json`), "utf8"));
+    const beat = JSON.parse(readFileSync(join(dir, `${placeKey(episode)}.listening.json`), "utf8"));
     const age = Date.now() - Date.parse(beat.at);
     const takes = Array.isArray(beat.takes) ? beat.takes.filter((take) => /^\d{12}$/.test(take)) : [];
     const marks = Array.isArray(beat.marks) ? beat.marks.filter((id) => typeof id === "string" && MARK_ID.test(id)).slice(0, 40) : [];
@@ -526,7 +536,7 @@ function fromThisHost(req) {
 }
 
 function readReplies(repliesDir, episode) {
-  const file = join(repliesDir, `${episode}.jsonl`);
+  const file = join(repliesDir, `${placeKey(episode)}.jsonl`);
   if (!existsSync(file)) return [];
   return readFileSync(file, "utf8").split("\n").filter(Boolean).flatMap((line) => {
     try { return [JSON.parse(line)]; } catch { return []; }
@@ -683,7 +693,7 @@ export function cleanMark(value) {
 const stepAudio = (repliesDir, id, index) => join(repliesDir, "audio", id, `step-${index}.mp3`);
 
 function readFeedback(repliesDir, episode) {
-  const file = join(repliesDir, "feedback", `${episode}.jsonl`);
+  const file = join(repliesDir, "feedback", `${placeKey(episode)}.jsonl`);
   const latest = new Map();
   if (!existsSync(file)) return latest;
   for (const line of readFileSync(file, "utf8").split("\n").filter(Boolean)) {
@@ -773,7 +783,7 @@ export function createApp({
   readGateLedger = "", nextActLedger = "",
   links = {}, transcriptRetryMs = TRANSCRIPT_RETRY_MS,
   cancelWake = (job) => execFileAsync("tide", ["schedule", "cancel", job], { timeout: 20_000 }),
-  openCompanion = startCompanion, messagesDir = join(uploadsDir, "messages"), eventsFile = "", pausedStaleMs = PAUSED_STALE_MS,
+  openCompanion = startCompanion, newConversation = startConversation, messagesDir = join(uploadsDir, "messages"), eventsFile = "", pausedStaleMs = PAUSED_STALE_MS,
 }) {
   // The pictures and typed words of a message, held here until its recording is stored.
   const drafts = new MessageDrafts(messagesDir);
@@ -792,7 +802,7 @@ export function createApp({
 
   // The wake the capture service handed for this episode (scripts/companion-wake.mjs writes it).
   function wakeFile(episode) {
-    return join(listenerDir, `${episode}.wake.json`);
+    return join(listenerDir, `${placeKey(episode)}.wake.json`);
   }
 
   function wakeOf(episode) {
@@ -884,6 +894,37 @@ export function createApp({
     const takes = (Array.isArray(body.takes) ? body.takes : [body.take]).filter((take) => typeof take === "string" && /^\d{12}$/.test(take));
     if (!takes.length) throw new Refusal(400, "name the take Mia's seat is started for");
     return { success: true, episode: body.episode, companion: await companionFor(body.episode, takes) };
+  }
+
+  // Who talks with Mia in this episode: its own conversation first, then the others, each with its presence.
+  function listPlaces(url) {
+    const episode = parsePlace(url.searchParams.get("episode"))?.episode ?? (url.searchParams.get("episode") || defaultEpisode);
+    const root = episodeDir(chronicleRoot, episode);
+    const shown = (path) => { const seen = presenceOf(path); return { state: seen.state, start: seen.start?.state ?? "" }; };
+    return {
+      success: true, episode,
+      conversations: [
+        { path: episode, people: [], presence: shown(episode) },
+        ...listConversations(root).map(({ path, id, people, ceremony, at }) => ({ path, id, ceremony, at, people: people.map((person) => person.name), presence: shown(path) })),
+      ],
+    };
+  }
+
+  async function postConversation(req) {
+    const body = await readJson(req);
+    const episode = typeof body.episode === "string" ? body.episode : "";
+    if (parsePlace(episode)) throw new Refusal(400, "a conversation is started in an episode");
+    const episodeRoot = episodeDir(chronicleRoot, episode);
+    const person = typeof body.person === "string" ? body.person.replace(/\s+/g, " ").trim() : "";
+    if (!person || person.length > 60) throw new Refusal(400, "say who talks with Mia, in at most 60 characters");
+    let made;
+    try {
+      made = await newConversation({ episodeRoot, episode, person, startedBy: String(req.headers["tailscale-user-login"] ?? ""), host: hostname() });
+    } catch (error) {
+      throw new Refusal(502, `the conversation was not started: ${error instanceof Error ? error.message : error}`);
+    }
+    log(`conversation ${made.id} started in ${episode}, ceremony ${made.ceremony}`);
+    return { success: true, episode, conversation: { path: made.path, id: made.id, ceremony: made.ceremony, people: made.people.map((who) => who.name) } };
   }
 
   function recorderState(episode) {
@@ -1040,7 +1081,7 @@ export function createApp({
       text_sha256: createHash("sha256").update(reply.text ?? "").digest("hex"),
     };
     mkdirSync(join(repliesDir, "feedback"), { recursive: true });
-    appendFileSync(join(repliesDir, "feedback", `${reply.episode}.jsonl`), `${JSON.stringify(entry)}\n`, { mode: 0o600 });
+    appendFileSync(join(repliesDir, "feedback", `${placeKey(reply.episode)}.jsonl`), `${JSON.stringify(entry)}\n`, { mode: 0o600 });
     log(`reply ${id}: feedback ${value || "taken back"}`);
     // A thumb is the person's ruling on the Jev run that checked this reply. Taking a thumb
     // back writes no ruling; the feedback file keeps that he did.
@@ -1166,8 +1207,12 @@ export function createApp({
     // by then the pictures and typed words are in the take's folder.
     const folder = join(episodeDir(chronicleRoot, episode), "captures", stopped.tlid);
     mkdirSync(folder, { recursive: true });
+    const place = parsePlace(episode);
     let sent = drafts.store(folder, {
-      episode, take: stopped.tlid, draft: message, voice: { recording: stopped.filename },
+      ...(place
+        ? { room: { kind: "episode", episode: place.episode, ceremony: place.ceremony }, companion: { id: "mia", conversation: place.conversation } }
+        : { episode }),
+      take: stopped.tlid, draft: message, voice: { recording: stopped.filename },
       // A label for a drawing is kept with its example. It is not words for Mia to answer.
       purpose: purpose ? "material" : "message",
       source: { kind: "phone", system: "phone-capture", instance: hostname() },
@@ -1601,6 +1646,10 @@ export function createApp({
       if (req.method === "GET" && url.pathname === "/api/episodes") {
         sendJson(res, 200, { success: true, defaultEpisode, episodes: listEpisodes(chronicleRoot) });
         return;
+      }
+      if (url.pathname === "/api/conversations") {
+        if (req.method === "GET") { sendJson(res, 200, listPlaces(url)); return; }
+        if (req.method === "POST") { sendJson(res, 200, await postConversation(req)); return; }
       }
       if (req.method === "POST" && url.pathname === "/api/takes/part") {
         const out = await appendPart(req, url);

@@ -26,6 +26,7 @@ import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isCompanionSeat, tmuxSeat } from "./companion-participation.mjs";
+import { placeKey } from "./companion-place.mjs";
 import { mask } from "./compact-gate.mjs";
 
 export const VERSION = "0.2.0";
@@ -66,7 +67,7 @@ export function stateBase(env = process.env) {
 }
 const recordDir = (env) => join(stateBase(env), "keep-posted");
 const safe = (s) => String(s).replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 160);
-export const recordPath = (env, folder) => join(recordDir(env), safe(folder) + ".json");
+export const recordPath = (env, folder) => join(recordDir(env), safe(placeKey(folder)) + ".json");
 export function loadRecord(env, folder) {
   try { return JSON.parse(readFileSync(recordPath(env, folder), "utf8")); } catch { return null; }
 }

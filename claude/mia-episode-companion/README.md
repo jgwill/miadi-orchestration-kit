@@ -277,11 +277,32 @@ load the host's policy files. The plugin cannot reduce that.
 
 The skill `mia-correspondence` is Mia's turn for a mail, used first when Ava writes to Mia: read, trace, draft, the developmental editor, the send in the thread, and a thread record so the next mail resumes the same seat. The correspondent's half is `ava-writes-to-mia` in the ava-companion plugin (jgwill/miadi-orchestration-kit#178).
 
+## Several people in one episode
+
+Every episode has one conversation with Mia. Another person can have their own in the same episode, at the
+same time (Episode 587, take 261216065021: Jerry and Guillaume). On the phone page, **Who is talking with
+Mia** lists them, and "Someone else…" starts one: the service opens a ceremony in the episode's main circle
+with its own Miadi account (`MIADI_ACCOUNT_TOKEN`) and writes the conversation's folder:
+
+```
+<episode>/ceremonies/<ceremony>/companion/<yyMMddHHmm>-mia/
+  conversation.json   who talks, with which companion, in which ceremony
+  p<n>.jsonl          the exchange of each seat that took part
+  captures/<take>/    as in an episode
+```
+
+The folder is a place like an episode's (`scripts/companion-place.mjs`). Its id is its path under the
+chronicle root, and the page and the service take it wherever they take an episode's folder. Its first
+recording starts its seat, `episode-<N>-<yyMMddHHmm>-mia-companion`, which runs in that folder with its own
+listener (`tide companion open --conversation`, ironsilk 0.9.126). That seat calls the conversation's person
+by their name, seats itself in that ceremony and does not read the other conversations' notes. The
+episode's drawings, room and files stay shared. A mark on a drawing goes to the episode's own seat.
+
 ## Limits
 
 - Replies are read in this conversation, not in the Episode Recorder's ceremony view.
 - One state file per episode per host. Two sessions listening on the same episode share it,
-  and the first to wake takes the take.
+  and the first to wake takes the take. Another person's conversation in the episode has its own.
 - `await` runs `git fetch` on the episode's upstream every 20 seconds. A failed fetch is
   reported once, and the listener continues on the ref it already has.
 

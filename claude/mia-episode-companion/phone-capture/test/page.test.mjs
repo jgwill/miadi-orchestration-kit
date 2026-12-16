@@ -45,7 +45,7 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
   const recorderPosts = [];
   const ids = ["episode", "filter", "matches", "listening", "record", "timer", "status", "result", "resultHead", "transcript",
     "replyControls", "replyNotice", "thread", "replyAudio", "hearReply", "copyReply", "replyStatus", "autoplay", "ask", "links",
-    "startSeatRow", "startSeat", "link", "pause", "extras"];
+    "startSeatRow", "startSeat", "link", "pause", "extras", "talkRow", "talk", "talkNew", "talkPerson", "talkStart", "talkCancel"];
   const elements = Object.fromEntries(ids.map((id) => [id, element(id)]));
   elements.startSeat.checked = /<input id="startSeat"[^>]* checked>/.test(HTML);
   const made = [];
@@ -86,6 +86,9 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
       if (!found.length && replyAnytime && Date.now() - started >= replyAnytime) found.push({ id: "r0", take: null, text: "Unasked news.", at: new Date().toISOString(), audio: null });
       if (!found.length) found.push(...extraReplies(Date.now() - started));
       return { json: async () => ({ success: true, listening: true, presence: presence(), replies: found }) };
+    }
+    if (url.startsWith("api/conversations")) {
+      return { json: async () => ({ success: true, episode: EPISODE, conversations: [{ path: EPISODE, people: [] }] }) };
     }
     if (url.startsWith("api/links")) {
       return { json: async () => links };

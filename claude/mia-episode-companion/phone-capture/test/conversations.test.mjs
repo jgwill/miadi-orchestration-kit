@@ -1,0 +1,221 @@
+// Two people with Mia in one episode, each in a ceremony (Episode 587, take 261216065021). The first tests
+// run the service alone; the last runs the real page in WebKit and is skipped without Playwright.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { CaptureService, ConcatSegmentJoiner, FileImportDriver, resolveConfig } from "@miadi/capture-service";
+import { createApp } from "../server.mjs";
+import { openCeremony, startConversation } from "../conversations.mjs";
+
+const stateDir = mkdtempSync(join(tmpdir(), "mia-conversations-state-"));
+process.env.MIADI_MIA_COMPANION_STATE_DIR = stateDir;
+process.env.MIADI_MIA_COMPANION_PERSON_NAME = "Ada";
+const { createConversation, listConversations, parsePlace, placeKey, readConversation } = await import("../../scripts/companion-place.mjs");
+const { commitLine, composeWake, findEpisode, formatWake, personName, scanWorktree } = await import("../../scripts/mia-listen.mjs");
+const { companionSeats, wakePrompt } = await import("../../scripts/companion-wake.mjs");
+const { exchangeIn, keepRecords, takeRecord } = await import("../../scripts/companion-exchange.mjs");
+
+const EPISODE = "2026-12-16-episode-903-conversations-fixture";
+const OWN = "102cc0f1-d313-461e-878f-ca67ee592513";
+const THEIRS = "7f0c1a52-0a37-4a5e-9a39-3d8a4a1f2b11";
+const AT = new Date(2026, 11, 16, 10, 4);
+const WAV = (() => {
+  const data = Buffer.alloc(3200), head = Buffer.alloc(44);
+  head.write("RIFF", 0); head.writeUInt32LE(36 + data.length, 4); head.write("WAVEfmt ", 8);
+  head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22); head.writeUInt32LE(8000, 24);
+  head.writeUInt32LE(16000, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write("data", 36); head.writeUInt32LE(data.length, 40);
+  return Buffer.concat([head, data]);
+})();
+
+async function bridge({ words = "Hello Mia.", open = async () => THEIRS } = {}) {
+  const base = mkdtempSync(join(tmpdir(), "phone-conversations-"));
+  const chronicleRoot = join(base, "chronicle");
+  const root = join(chronicleRoot, EPISODE);
+  mkdirSync(join(root, "ceremonies", OWN), { recursive: true });
+  writeFileSync(join(root, "episode.yaml"), "episode: 903\n");
+  writeFileSync(join(root, "ceremonies", OWN, "notes.md"), "What Ada said in her ceremony.\n");
+  const config = resolveConfig({}, {
+    port: 8799, host: "127.0.0.1", takesDir: join(base, "takes"), driver: "file-import",
+    publicBaseUrl: "http://gaia.invalid", chronicleRoot, mwApiUrl: "http://wheel.invalid", language: "en",
+  });
+  const service = new CaptureService({
+    config, driver: new FileImportDriver(), joiner: new ConcatSegmentJoiner(),
+    transcriber: { name: "stub", async transcribe() { return { transcription: words, translation: words, model: "stub", language: "en" }; } },
+    registryClient: { register: async (record) => ({ success: true, id: record.id ?? "capture:stub" }) },
+  });
+  const started = [];
+  const app = createApp({
+    service, chronicleRoot, uploadsDir: join(base, "uploads"), repliesDir: join(base, "replies"), listenerDir: stateDir, recoverEveryMs: 0,
+    openCompanion: async ({ folder, takes }) => { started.push({ folder, takes }); return { state: "starting", takes }; },
+    newConversation: (input) => startConversation({ ...input, open, at: AT }),
+  });
+  const server = createServer(app);
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const url = `http://localhost:${server.address().port}`;
+  const json = async (path, init) => { const response = await fetch(url + path, init); return { status: response.status, ...(await response.json()) }; };
+  return {
+    base, chronicleRoot, root, url, started, json,
+    post: (path, body) => json(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+    send: (episode) => json(`/api/takes?episode=${encodeURIComponent(episode)}`, { method: "POST", headers: { "content-type": "audio/wav" }, body: WAV }),
+    close: () => new Promise((done) => { server.close(done); server.closeAllConnections(); }),
+  };
+}
+
+test("a conversation is named by its path, and a path that is not one is an episode or nothing", () => {
+  const path = `${EPISODE}/ceremonies/${THEIRS}/companion/2612161004-mia`;
+  assert.deepEqual(parsePlace(path), { episode: EPISODE, ceremony: THEIRS, conversation: "2612161004-mia" });
+  assert.equal(placeKey(path), `${THEIRS}.2612161004-mia`);
+  assert.equal(placeKey(EPISODE), EPISODE);
+  for (const bad of [EPISODE, `${path}/captures`, `${EPISODE}/ceremonies/../companion/2612161004-mia`, `${EPISODE}/ceremonies/${THEIRS}/companion/p1.jsonl`, "", null]) assert.equal(parsePlace(bad), null);
+});
+
+test("another person starts a conversation: their take, their words and their seat stay beside the episode's", async () => {
+  const b = await bridge();
+  try {
+    const made = await b.post("/api/conversations", { episode: EPISODE, person: "  Grace " });
+    assert.equal(made.success, true, JSON.stringify(made));
+    const path = `${EPISODE}/ceremonies/${THEIRS}/companion/2612161004-mia`;
+    assert.deepEqual(made.conversation, { path, id: "2612161004-mia", ceremony: THEIRS, people: ["Grace"] });
+    const folder = join(b.chronicleRoot, path);
+    assert.deepEqual(JSON.parse(readFileSync(join(folder, "conversation.json"), "utf8")).room, { kind: "episode", episode: EPISODE, ceremony: THEIRS });
+    assert.deepEqual(b.started, [], "starting a conversation starts no seat");
+    const listed = await b.json(`/api/conversations?episode=${EPISODE}`);
+    assert.deepEqual(listed.conversations.map((one) => [one.path, one.people]), [[EPISODE, []], [path, ["Grace"]]]);
+
+    const theirs = await b.send(path);
+    assert.equal(theirs.success, true, JSON.stringify(theirs));
+    assert.deepEqual(b.started, [{ folder: path, takes: [theirs.take] }], "the take brings that conversation's seat");
+    assert.equal(existsSync(join(b.root, "captures")), false, "nothing lands in the episode's own captures");
+    const message = JSON.parse(readFileSync(join(folder, "captures", theirs.take, "message.json"), "utf8"));
+    assert.deepEqual(message.payload.room, { kind: "episode", episode: EPISODE, ceremony: THEIRS });
+    assert.deepEqual(message.payload.companion, { id: "mia", conversation: "2612161004-mia" });
+    assert.equal(message.payload.voice.transcript.language, "en");
+    const thread = async (episode) => (await b.json(`/api/thread?episode=${encodeURIComponent(episode)}`)).items.map((item) => item.take);
+    assert.deepEqual([await thread(path), await thread(EPISODE)], [[theirs.take], []]);
+
+    // The listener started in that folder hears it, and the episode's does not.
+    const place = findEpisode(folder);
+    assert.deepEqual([place.root, place.folder, place.home, place.number], [folder, path, b.root, 903]);
+    const [take] = scanWorktree(place.root, place.folder);
+    assert.equal(take.ok, true, take.blocker);
+    assert.deepEqual(scanWorktree(b.root, EPISODE), []);
+    const participation = { participation_id: `${THEIRS}/p1`, ceremony_id: THEIRS, session_id: "s" };
+    assert.equal(exchangeIn(folder, participation.participation_id), "p1.jsonl");
+    assert.equal(exchangeIn(b.root, participation.participation_id), `ceremonies/${THEIRS}/companion/p1.jsonl`);
+    keepRecords(folder, participation.participation_id, [takeRecord(folder, take, participation, { via: "listener" })]);
+    assert.equal(existsSync(join(folder, "p1.jsonl")), true);
+    const wake = await composeWake(place, { settleMs: 0 });
+    const text = readFileSync(wake.wake.file, "utf8");
+    assert.match(text, /NEW TAKE FROM GRACE · episode 903 .*, conversation 2612161004-mia/);
+    assert.match(text, new RegExp(`This conversation is Grace's with Mia, in ceremony ${THEIRS}`));
+    assert.doesNotMatch(text, /What Ada said/, "another person's ceremony is not read out here");
+    assert.ok(text.includes(`--episode "${folder}"`), "the reply goes back to this conversation");
+    assert.match(wakePrompt(wake.wake, place), /FROM GRACE in episode 903, conversation 2612161004-mia/);
+    assert.equal(personName(), "Ada", "the host's person is unchanged after it");
+    assert.match(formatWake({ ...place, git: { upstream: "origin/main" } }, [take]), /add -- .*conversation\.json/);
+    assert.match(commitLine(findEpisode(b.root), { ...take, source: "origin/main" }), /Committed: yes/);
+
+    // The episode's own conversation goes on as before.
+    const own = await b.send(EPISODE);
+    assert.equal(existsSync(join(b.root, "captures", own.take, "capture.json")), true);
+    assert.deepEqual(await thread(EPISODE), [own.take]);
+    assert.deepEqual(listConversations(b.root).map((one) => one.id), ["2612161004-mia"]);
+  } finally { await b.close(); }
+});
+
+test("each seat is found by the folder it runs in", () => {
+  const path = `${EPISODE}/ceremonies/${THEIRS}/companion/2612161004-mia`;
+  const pane = (session, cwd) => ({ session, pane_id: "%1", agent: { state: "running", kind: "claude", cwd, session_id: session, status: "idle", argv: ["--plugin-dir", "mia-episode-companion"] } });
+  const seats = companionSeats([pane("episode-903-mia-companion", `/c/${EPISODE}`), pane("episode-903-2612161004-mia-companion", `/c/${path}`)], "/c", new Set([EPISODE, placeKey(path)]));
+  assert.deepEqual([...seats].map(([folder, [seat]]) => [folder, seat.session]), [[EPISODE, "episode-903-mia-companion"], [path, "episode-903-2612161004-mia-companion"]]);
+});
+
+test("a conversation without a name, in no episode, or that Miadi refuses, is not started", async () => {
+  const b = await bridge({ open: async () => { throw new Error("Miadi answered 503"); } });
+  try {
+    assert.equal((await b.post("/api/conversations", { episode: EPISODE, person: " " })).status, 400);
+    assert.equal((await b.post("/api/conversations", { episode: "2026-12-16-episode-999-none", person: "Grace" })).status, 404);
+    const refused = await b.post("/api/conversations", { episode: EPISODE, person: "Grace" });
+    assert.deepEqual([refused.status, refused.error], [502, "the conversation was not started: Miadi answered 503"]);
+    assert.deepEqual(listConversations(b.root), []);
+    assert.equal((await b.send(`${EPISODE}/ceremonies/${THEIRS}/companion/2612161004-mia`)).status, 404, "no take lands in a folder that is no conversation");
+  } finally { await b.close(); }
+  const root = mkdtempSync(join(tmpdir(), EPISODE));
+  createConversation(root, { ceremony: THEIRS, people: [{ name: "Grace" }], at: AT });
+  assert.throws(() => createConversation(root, { ceremony: THEIRS, people: [{ name: "Alan" }], at: AT }), /a moment ago/);
+  assert.throws(() => createConversation(root, { ceremony: "../..", people: [{ name: "Alan" }], at: AT }), /ceremony's folder/);
+});
+
+test("the ceremony is opened in the episode's main circle, with the service's own account", async () => {
+  const asked = [];
+  const answers = [{ main: { circle: { id: "circle:1:ab" } } }, { ceremony: { id: THEIRS } }];
+  const fetchImpl = async (url, init) => { asked.push({ url, ...init }); const body = answers.shift(); return { ok: true, json: async () => body }; };
+  assert.equal(await openCeremony({ episode: EPISODE, person: "Grace", env: { MIADI_ACCOUNT_TOKEN: "own", MIADI_API_URL: "http://miadi" }, fetchImpl }), THEIRS);
+  assert.deepEqual(asked.map((one) => one.url), [`http://miadi/api/chronicle/episodes/${EPISODE}/circle`, "http://miadi/api/circles/circle%3A1%3Aab/ceremonies"]);
+  assert.equal(asked[1].headers.authorization, "Bearer own");
+  assert.deepEqual(JSON.parse(asked[1].body), { type: "talking_circle", direction: "east", episode_path: EPISODE, intention: "Grace talks with Mia in this episode." });
+  await assert.rejects(openCeremony({ episode: EPISODE, person: "Grace", env: {}, fetchImpl }), /no Miadi account/);
+  await assert.rejects(openCeremony({ episode: EPISODE, person: "Grace", env: { MIADI_ACCOUNT_TOKEN: "own" }, fetchImpl: async () => ({ ok: true, json: async () => ({ main: null }) }) }), /no circle yet/);
+});
+
+function playwright() {
+  for (const from of [process.env.PHONE_CAPTURE_PLAYWRIGHT, fileURLToPath(new URL("..", import.meta.url))].filter(Boolean)) {
+    try { return createRequire(join(from, "package.json"))("@playwright/test"); } catch { /* next */ }
+  }
+  return null;
+}
+const pw = playwright();
+
+test("on the phone: someone else starts a conversation, records in it, and the episode's is one choice away", { skip: pw ? false : "no Playwright: set PHONE_CAPTURE_PLAYWRIGHT" }, async () => {
+  const b = await bridge();
+  const browser = await pw.webkit.launch();
+  try {
+    const context = await browser.newContext({ ...pw.devices["iPhone 13"] });
+    await context.addInitScript((wav) => {
+      const bytes = Uint8Array.from(atob(wav), (c) => c.charCodeAt(0));
+      Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }], getAudioTracks: () => [] }) }, configurable: true });
+      window.MediaRecorder = class {
+        static isTypeSupported() { return true; }
+        constructor() { this.mimeType = "audio/wav"; this.state = "inactive"; }
+        start() { this.state = "recording"; }
+        stop() { this.ondataavailable?.({ data: new Blob([bytes], { type: "audio/wav" }) }); this.state = "inactive"; setTimeout(() => this.onstop?.(), 10); }
+      };
+    }, WAV.toString("base64"));
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => { if (!/due to access control checks/.test(error.message)) errors.push(error.message); });
+    await page.goto(`${b.url}/?episode=${EPISODE}&play=0`);
+    const talk = page.locator("#talk");
+    await talk.waitFor();
+    assert.deepEqual(await talk.locator("option").allTextContents(), ["The episode's conversation", "Someone else… (start a conversation)"]);
+    await talk.selectOption("new");
+    await page.getByLabel("Name of the person who talks with Mia").fill("Grace");
+    await page.getByRole("button", { name: "Start", exact: true }).tap();
+    await page.getByText("Grace's conversation is open. The first recording starts Mia.").waitFor();
+    if (process.env.MESSAGE_SHOTS) await page.screenshot({ path: join(process.env.MESSAGE_SHOTS, "conversation.png") });
+    const path = `${EPISODE}/ceremonies/${THEIRS}/companion/2612161004-mia`;
+    assert.equal(new URL(page.url()).searchParams.get("episode"), path);
+    await page.reload();
+    await page.waitForFunction((at) => document.getElementById("talk").value === at, path);
+    assert.equal(await page.locator("#episode").inputValue(), EPISODE);
+    await page.locator("#record").tap();
+    await page.waitForFunction(() => document.getElementById("record").textContent === "Stop & send");
+    assert.match(await page.locator("#status").innerText(), /^Recording for Grace, Episode 903/);
+    assert.equal(await talk.isDisabled(), true, "a recording stays in its conversation");
+    await page.locator("#record").tap();
+    await page.waitForFunction(() => /is in the episode/.test(document.getElementById("resultHead").textContent));
+    await page.locator(".entry.take").waitFor();
+    assert.equal(readdirSync(join(b.chronicleRoot, path, "captures")).length, 1);
+    assert.equal(existsSync(join(b.root, "captures")), false);
+    await talk.selectOption(EPISODE);
+    await page.waitForFunction(() => !document.querySelector(".entry.take"));
+    assert.equal(new URL(page.url()).searchParams.get("episode"), EPISODE);
+    assert.deepEqual(errors, []);
+    assert.ok(readConversation(join(b.chronicleRoot, path)));
+  } finally { await browser.close(); await b.close(); }
+});

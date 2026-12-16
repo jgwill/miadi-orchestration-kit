@@ -24,6 +24,11 @@
   .listening.none { color:var(--gold); }
   .matches { margin-top:8px; display:flex; flex-direction:column; gap:6px; max-height:46vh; overflow:auto; }
   .matches[hidden] { display:none; }
+  .talk { margin-top:8px; }
+  .talk[hidden], .talk-new[hidden] { display:none; }
+  .talk-new { display:flex; gap:8px; margin-top:8px; }
+  .talk-new input { flex:1; min-width:0; min-height:44px; padding:8px 10px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font-size:1rem; }
+  .talk-new button { min-height:44px; padding:8px 12px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font-size:.9rem; }
   .matches button { min-height:48px; padding:10px 12px; text-align:left; border:1px solid var(--line); border-radius:11px; background:var(--panel); color:var(--ink); font-size:.92rem; }
   .matches button:active { background:#1b3129; }
   #filter { width:100%; min-height:44px; margin-bottom:8px; padding:8px 10px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font-size:.95rem; }
@@ -141,6 +146,15 @@
     <input id="filter" type="search" inputmode="search" placeholder="Filter by number or name" autocomplete="off">
     <select id="episode"><option value="">Loading episodes…</option></select>
     <div id="matches" class="matches" hidden></div>
+    <div id="talkRow" class="talk" hidden>
+      <label for="talk">Who is talking with Mia</label>
+      <select id="talk"></select>
+      <form id="talkNew" class="talk-new" hidden>
+        <input id="talkPerson" type="text" maxlength="60" autocomplete="name" placeholder="Name of the person" aria-label="Name of the person who talks with Mia">
+        <button id="talkStart" type="submit">Start</button>
+        <button id="talkCancel" type="button">Cancel</button>
+      </form>
+    </div>
     <div id="listening" class="listening"></div>
     <label id="startSeatRow" class="autoplay start-seat" hidden><input id="startSeat" type="checkbox" checked> Start my companion seat when I finish my recording</label>
     <a id="ask" class="ask" target="_blank" rel="noopener" hidden>Ask Mia to listen in the room →</a>
@@ -179,6 +193,19 @@
 (function () {
   "use strict";
   var select = document.getElementById("episode");
+  // Several people can each talk with Mia in one episode, each in a ceremony of its own (Episode 587, take
+  // 261216065021). `conversation` is the one this page is in: "" is the episode's own. place() is what
+  // every request names as its episode, so a take, a reply and the presence are that conversation's.
+  var talkRow = document.getElementById("talkRow");
+  var talk = document.getElementById("talk");
+  var talkNew = document.getElementById("talkNew");
+  var talkPerson = document.getElementById("talkPerson");
+  var talkStart = document.getElementById("talkStart");
+  var talkCancel = document.getElementById("talkCancel");
+  var conversation = "";
+  var talkers = {};
+  function episodeOf(path) { return String(path || "").split("/ceremonies/")[0]; }
+  function place() { return conversation || select.value; }
   var button = document.getElementById("record");
   var timer = document.getElementById("timer");
   var pauseButton = document.getElementById("pause");
@@ -327,7 +354,7 @@
   var OUT = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
 
   function roomUrl(episode, hash) {
-    return bases.room && episode ? bases.room + "/chronicle/" + encodeURIComponent(episode) + (hash || "") : "";
+    return bases.room && episode ? bases.room + "/chronicle/" + encodeURIComponent(episodeOf(episode)) + (hash || "") : "";
   }
 
   function loomUrl(doc) {
@@ -357,7 +384,7 @@
   // Under the presence line: the episode, its room and its drawings (lane U, U14: the page
   // was an island).
   function showLinks() {
-    var episode = select.value;
+    var episode = place();
     var room = roomUrl(episode, "");
     linksRow.textContent = "";
     if (!room) { linksRow.hidden = true; return; }
@@ -378,7 +405,7 @@
   }
 
   function showAsk() {
-    var href = presence && presence.state === "away" && !companionWakes(presence) ? roomUrl(select.value, "#diagrams") : "";
+    var href = presence && presence.state === "away" && !companionWakes(presence) ? roomUrl(place(), "#diagrams") : "";
     if (href) ask.setAttribute("href", href);
     ask.hidden = !href;
   }
@@ -494,7 +521,7 @@
     standing.textContent = markState(item);
     entry.appendChild(standing);
     var loom = loomUrl(item.doc);
-    var room = roomUrl(select.value, "#diagrams");
+    var room = roomUrl(place(), "#diagrams");
     if (loom || room) {
       var ways = document.createElement("div");
       ways.className = "mark-links";
@@ -655,7 +682,7 @@
       try {
         var answer = await (await fetch("api/companion/start", {
           method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ episode: select.value, take: take }),
+          body: JSON.stringify({ episode: place(), take: take }),
         })).json();
         replyNotice.textContent = answer.success ? companionLine(answer.companion).trim() : (answer.error || "Mia's seat did not start.");
       } catch (_) {
@@ -682,15 +709,15 @@
   function showListening(seen) {
     presence = seen || null;
     showAsk();
-    startSeatRow.hidden = !nobodyThere(seen) || !select.value;
+    startSeatRow.hidden = !nobodyThere(seen) || !place();
     if (startSeatRow.hidden) startSeat.checked = true;
-    if (!seen || !select.value) { listening.textContent = ""; listening.className = "listening"; return; }
+    if (!seen || !place()) { listening.textContent = ""; listening.className = "listening"; return; }
     var takes = (seen.takes || []).join(", ");
     listening.textContent = {
-      listening: "A session is listening on this episode.",
+      listening: conversation ? "Mia is listening in this conversation." : "A session is listening on this episode.",
       answering: "Mia is answering" + (takes ? " take " + takes : "") + ".",
       answered: "Mia has answered. The session is getting ready to listen again.",
-    }[seen.state] || "No session is listening on this episode. A take you record "
+    }[seen.state] || "No session is listening " + (conversation ? "in this conversation" : "on this episode") + ". A take you record "
       + (startSeat.checked ? "starts Mia's companion seat." : "waits here until one starts.");
     if (seen.state === "waking") {
       var held = heldBecause(seen.why);
@@ -720,11 +747,11 @@
   // where the person could not read it while speaking (take 261008074903). It is rebuilt only
   // when something new arrived, so reading is not disturbed.
   async function loadThread() {
-    var episode = select.value;
+    var episode = place();
     if (!episode) { thread.hidden = true; return; }
     try {
       var answer = await (await fetch("api/thread?episode=" + encodeURIComponent(episode) + "&include=marks")).json();
-      if (!answer.success || episode !== select.value) return;
+      if (!answer.success || episode !== place()) return;
       if (answer.presence) showListening(answer.presence);
       var items = answer.items || [];
       var there = answer.presence ? answer.presence.state + ":" + answer.presence.seat + ":" + (answer.presence.start ? answer.presence.start.state : "") : "";
@@ -889,7 +916,7 @@
     var row = document.createElement("div");
     row.className = "pictures";
     item.message.pictures.forEach(function (picture, index) {
-      var href = "api/takes/" + item.take + "/pictures/" + encodeURIComponent(picture.file) + "?episode=" + encodeURIComponent(select.value);
+      var href = "api/takes/" + item.take + "/pictures/" + encodeURIComponent(picture.file) + "?episode=" + encodeURIComponent(place());
       var link = document.createElement("a");
       link.setAttribute("href", href);
       link.setAttribute("target", "_blank");
@@ -924,7 +951,7 @@
   }
 
   async function retryTranscript(take, again, why) {
-    var episode = select.value;
+    var episode = place();
     again.disabled = true;
     again.textContent = "Transcribing…";
     why.textContent = "";
@@ -962,7 +989,7 @@
   // The page tells gaia while the microphone is open, so a seat that posts a reply learns
   // that the person is recording. The heartbeat keeps it true; silence lets it lapse.
   function tellRecorder(recording) {
-    var episode = select.value;
+    var episode = place();
     if (!episode) return;
     try {
       fetch("api/recorder", {
@@ -999,9 +1026,9 @@
   // Coming back later is a supported way to hear her: the latest reply is shown on open,
   // and a new one appears on its own while the page is open.
   async function loadLatestReply() {
-    if (!select.value || waiting) return;
+    if (!place() || waiting) return;
     try {
-      var found = await replies(select.value);
+      var found = await replies(place());
       if (!found.length) { if (!current) showReplyBox(false); return; }
       if (seen[found[0].id] || (current && current.id === found[0].id)) return; // a reply already seen never plays again by itself
       showReply(found[0], !!current);
@@ -1011,9 +1038,9 @@
   // The episode and the auto-play choice belong in the URL, so a reload, a bookmark or a
   // shared link comes back the way the person left it: ?episode=<folder>&play=1|0.
   function urlKeepsState() {
-    if (!select.value) return;
+    if (!place()) return;
     try {
-      history.replaceState(null, "", "?episode=" + encodeURIComponent(select.value) + "&play=" + (autoplay.checked ? "1" : "0"));
+      history.replaceState(null, "", "?episode=" + encodeURIComponent(place()) + "&play=" + (autoplay.checked ? "1" : "0"));
     } catch (_) {}
   }
 
@@ -1033,7 +1060,7 @@
     if (!saved) return false;
     try {
       var w = JSON.parse(saved);
-      if (!w.episode || w.episode !== select.value || Date.now() - w.since > WAIT_MS) { rememberWait(); return false; }
+      if (!w.episode || w.episode !== place() || Date.now() - w.since > WAIT_MS) { rememberWait(); return false; }
       waitForReply(w.episode, w.take, w.since);
       armTapToHold();
       return true;
@@ -1208,7 +1235,11 @@
 
   startSeat.addEventListener("change", function () { showListening(presence); });
 
-  select.addEventListener("change", function () {
+  select.addEventListener("change", function () { enter(select.value); });
+
+  // The page turns to one place: an episode, or a conversation in it.
+  function enter(path) {
+    conversation = path === episodeOf(path) ? "" : path;
     startSeat.checked = true;
     stopWaiting();
     rememberWait();
@@ -1218,7 +1249,7 @@
     showReplyBox(false);
     replyStatus.textContent = "";
     replyNotice.textContent = "";
-    remember("episode", select.value);
+    remember("episode", place());
     urlKeepsState();
     setState(state);
     say("");
@@ -1226,12 +1257,72 @@
     showLinks();
     loadLatestReply();
     loadThread();
+    loadTalkers();
+  }
+
+  function showTalkers(list) {
+    talk.textContent = "";
+    talkers = {};
+    var chosen = place();
+    list.concat([{ path: "new" }]).forEach(function (one) {
+      var option = document.createElement("option");
+      option.value = one.path;
+      var who = (one.people || []).join(", ");
+      option.textContent = one.path === "new" ? "Someone else… (start a conversation)" : who || "The episode's conversation";
+      if (who) talkers[one.path] = who;
+      if (one.path === chosen) option.selected = true;
+      talk.appendChild(option);
+    });
+    talk.value = chosen;
+    talkRow.hidden = false;
+  }
+
+  async function loadTalkers() {
+    var episode = select.value;
+    if (!episode) { talkRow.hidden = true; return; }
+    try {
+      var answer = await (await fetch("api/conversations?episode=" + encodeURIComponent(episode))).json();
+      if (!answer.success || episode !== select.value) return;
+      var gone = conversation && !answer.conversations.some(function (one) { return one.path === conversation; });
+      if (gone && !busy()) { enter(episode); say("That conversation is not on gaia. This is the episode's.", true); return; }
+      if (talkNew.hidden) showTalkers(answer.conversations);
+    } catch (_) { /* the page stays in the conversation it is in */ }
+  }
+
+  function closeTalkNew() { talkNew.hidden = true; talkPerson.value = ""; talk.value = place(); }
+
+  talk.addEventListener("change", function () {
+    if (talk.value === "new") { talkNew.hidden = false; talkPerson.focus(); return; }
+    talkNew.hidden = true;
+    enter(talk.value);
+  });
+  talkCancel.addEventListener("click", closeTalkNew);
+  talkNew.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    var person = talkPerson.value.trim();
+    if (!person) { talkPerson.focus(); return; }
+    talkStart.disabled = true;
+    say("Opening a ceremony for " + person + "…");
+    try {
+      var response = await fetch("api/conversations", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ episode: select.value, person: person }),
+      });
+      var answer = await response.json();
+      if (!answer.success) throw new Error(answer.error || "HTTP " + response.status);
+      closeTalkNew();
+      enter(answer.conversation.path);
+      say(person + "'s conversation is open. The first recording starts Mia.");
+    } catch (error) {
+      say(error.message, true);
+    }
+    talkStart.disabled = false;
   });
 
   // Keep looking while the page is open, and the moment it comes back to the front:
   // iOS stops timers in a backgrounded tab, which is how a reply was missed.
   setInterval(function () { if (document.visibilityState === "visible") { loadLatestReply(); loadThread(); } }, 10000);
-  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { loadLatestReply(); loadThread(); } });
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { loadLatestReply(); loadThread(); loadTalkers(); } });
 
   function say(text, isError) { status.textContent = text; status.className = "status" + (isError ? " error" : ""); }
   function remember(key, value) { try { localStorage.setItem(key, value); } catch (_) {} }
@@ -1288,14 +1379,7 @@
     showMatches("");
     showEpisodes(path);
     select.value = path;
-    remember("episode", path);
-    urlKeepsState();
-    setState(state);
-    say("");
-    showListening(null);
-    showLinks();
-    loadLatestReply();
-    loadThread();
+    enter(path);
   }
 
   function showEpisodes(chosen) {
@@ -1326,17 +1410,19 @@
       // episode would quietly aim the next take at whatever he recorded last.
       var chosen = new URLSearchParams(location.search).get("episode") || "";
       episodes = answer.episodes;
-      showEpisodes(chosen);
+      showEpisodes(episodeOf(chosen));
+      conversation = chosen === episodeOf(chosen) ? "" : chosen;
       setState("idle");
       if (!pickType()) say("This browser cannot record audio/mp4. Use Safari on the iPhone.", true);
-      else if (!select.value) say("Choose the episode this take belongs to.");
-      remember("episode", select.value);
+      else if (!place()) say("Choose the episode this take belongs to.");
+      remember("episode", place());
       var asked = askedToPlay(); // the link wins over what this browser remembers
       autoplay.checked = asked === null ? recall("autoplay") !== "0" : asked;
       remember("autoplay", autoplay.checked ? "1" : "0");
       urlKeepsState();
       if (!resumeWait()) loadLatestReply();
       loadThread();
+      loadTalkers();
       loadLinks();
       resumeKept().catch(function () {});
     } catch (error) {
@@ -1356,8 +1442,8 @@
       recording: "Stop & send", sending: "Sending…", retry: "Send again",
     }[next];
     button.classList.toggle("live", next === "recording");
-    button.disabled = !pickType() || !select.value || next === "loading" || next === "starting" || next === "sending";
-    select.disabled = next === "starting" || next === "recording" || next === "sending";
+    button.disabled = !pickType() || !place() || next === "loading" || next === "starting" || next === "sending";
+    select.disabled = talk.disabled = next === "starting" || next === "recording" || next === "sending";
     drawPause();
   }
 
@@ -1380,7 +1466,7 @@
     if (pausedAt) { pausedMs += Date.now() - pausedAt; pausedAt = 0; } else pausedAt = Date.now();
     drawPause();
     clock();
-    say(pausedAt ? "Paused. Nothing is recorded until you tap Resume." : "Recording for " + select.options[select.selectedIndex].textContent);
+    say(pausedAt ? "Paused. Nothing is recorded until you tap Resume." : "Recording for " + (talkers[conversation] ? talkers[conversation] + ", " : "") + select.options[select.selectedIndex].textContent);
     sendPart(); // gaia learns of it now, so it does not take the silence for a lost phone
   }
   if (pauseButton) pauseButton.addEventListener("click", togglePause);
@@ -1461,7 +1547,7 @@
     // Every slice is also kept in this page's storage until gaia has the take, so a page iOS reloads
     // or closes while recording still holds what it captured (Episode 587, take 261210220958).
     recorder.ondataavailable = function (event) { if (event.data && event.data.size) { chunks.push(event.data); keep.chunk(rec, chunks.length - 1, event.data); } };
-    keptRecord = { rec: rec, episode: select.value, mime: recorder.mimeType || pickType(), startedAt: new Date().toISOString() };
+    keptRecord = { rec: rec, episode: place(), mime: recorder.mimeType || pickType(), startedAt: new Date().toISOString() };
     keep.begin(keptRecord);
     // The recorder failing is not the recording failing: every second it captured is in
     // chunks, and most of it is already on gaia. Keep it, say why, and offer Send.
@@ -1496,7 +1582,7 @@
     rememberWait();
     replyStatus.textContent = "";
     setState("recording");
-    say("Recording for " + select.options[select.selectedIndex].textContent);
+    say("Recording for " + (talkers[conversation] ? talkers[conversation] + ", " : "") + select.options[select.selectedIndex].textContent);
   }
 
   // Stop, and take what the recorder has even if onstop never fires: a stuck recorder
@@ -1559,7 +1645,7 @@
     var controller = typeof AbortController === "function" ? new AbortController() : null;
     var guard = setTimeout(function () { if (controller) controller.abort(); }, PART_TIMEOUT_MS);
     try {
-      var response = await fetch("api/takes/part?episode=" + encodeURIComponent(select.value) + "&rec=" + rec + "&offset=" + sentBytes
+      var response = await fetch("api/takes/part?episode=" + encodeURIComponent(place()) + "&rec=" + rec + "&offset=" + sentBytes
         + (openMessage() ? "&message=" + openMessage() : "") + (pausedAt ? "&paused=1" : ""), {
         method: "POST",
         headers: { "content-type": (whole.type || "audio/mp4").split(";")[0] },
@@ -1624,7 +1710,7 @@
   function diagnose(kind, detail) {
     if (!recId) return;
     var body = JSON.stringify(Object.assign({
-      rec: recId, episode: select.value, kind: kind, at: new Date().toISOString(),
+      rec: recId, episode: place(), kind: kind, at: new Date().toISOString(),
       mime: (recorder && recorder.mimeType) || pickType(), visibility: document.visibilityState, agent: navigator.userAgent,
     }, detail || {}));
     try {
@@ -1642,7 +1728,7 @@
   async function send(blob, toEpisode) {
     setState("sending");
     clearResend();
-    var episode = toEpisode || pendingEpisode || select.value;
+    var episode = toEpisode || pendingEpisode || place();
     var rec = recId;
     var wasKept = resumed;
     resumed = false;
@@ -1881,14 +1967,14 @@
     recId = rec;
     sentBytes = held && typeof held.bytes === "number" ? held.bytes : 0;
     resumed = true;
-    if (!select.value) showEpisodes(item.record.episode);
+    if (!place()) { showEpisodes(episodeOf(item.record.episode)); conversation = item.record.episode === episodeOf(item.record.episode) ? "" : item.record.episode; loadTalkers(); }
     showLink("This page closed or reloaded during your recording of " + when(item.record.startedAt) + ". This phone kept " + kb(blob.size)
       + " of it" + (sentBytes ? " and gaia holds " + kb(sentBytes) : "") + ": sending it now.", false);
     send(blob, item.record.episode);
   }
 
   button.addEventListener("click", function () {
-    if (!select.value) { say("Choose the episode this take belongs to.", true); return; }
+    if (!place()) { say("Choose the episode this take belongs to.", true); return; }
     if (state === "recording") stop();
     else if (state === "retry" && pending) send(pending);
     else start();

@@ -214,11 +214,13 @@ fi
 
 # The session's own episode, when it sits inside one.
 episode=""
+conversation=""
 cwd="$(printf '%s' "$payload" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(JSON.parse(s).cwd||"")}catch{}})' 2>/dev/null)"
 cwd="${cwd:-$PWD}"
 dir="$cwd"
 while [ -n "$dir" ] && [ "$dir" != "/" ]; do
-  if [ -f "$dir/episode.yaml" ]; then episode="$(basename "$dir")"; break; fi
+  [ -z "$conversation" ] && [ -f "$dir/conversation.json" ] && conversation="$dir"
+  if [ -f "$dir/episode.yaml" ]; then episode="$(basename "$dir")${conversation#"$dir"}"; break; fi
   dir="$(dirname "$dir")"
 done
 link="$url/"

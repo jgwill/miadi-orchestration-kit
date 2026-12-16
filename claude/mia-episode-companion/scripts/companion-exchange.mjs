@@ -9,6 +9,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeF
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
 
+import { placeKey, readConversation } from "./companion-place.mjs";
 import { apiBase, call, isCompanionSeat, rootCeremony, tmuxSeat } from "./companion-participation.mjs";
 import { stateDir } from "./mia-listen.mjs";
 import { takeMessage } from "./take-message.mjs";
@@ -32,6 +33,12 @@ export function exchangePath(participationId) {
   return `ceremonies/${p.ceremony_id}/companion/p${p.n}.jsonl`;
 }
 
+/** The same, relative to the folder the seat's takes are in: a conversation's folder holds its own exchange. */
+export function exchangeIn(root, participationId) {
+  const path = exchangePath(participationId);
+  return readConversation(root) ? path.split("/").pop() : path;
+}
+
 // ---------- the seat's participation ----------
 //
 // Remembered per episode in the seat's state, beside what it heard: the SessionStart hook writes it when it
@@ -39,7 +46,7 @@ export function exchangePath(participationId) {
 // session (the capture service composing a wake) reads it to name the companion's ceremony.
 
 export function participationCachePath(episode) {
-  return join(stateDir(), `${episode.folder}.participation.json`);
+  return join(stateDir(), `${placeKey(episode.folder)}.participation.json`);
 }
 
 export function cachedParticipation(episode) {
@@ -69,7 +76,7 @@ export function rememberParticipation(episode, record) {
  */
 export async function seatParticipation(episode, { env = process.env, fetchImpl = fetch, tmux, timeoutMs = 5000, at = new Date() } = {}) {
   const sessionId = str(env.CLAUDE_CODE_SESSION_ID);
-  const ceremony = str(env.MIADI_MIA_COMPANION_CEREMONY);
+  const ceremony = str(env.MIADI_MIA_COMPANION_CEREMONY) || str(episode.conversation?.ceremony);
   const cached = cachedParticipation(episode);
   if (cached && sessionId && cached.session_id === sessionId && (!ceremony || cached.ceremony_id === ceremony)) {
     return { participation: cached, from: "cache" };
@@ -132,8 +139,8 @@ export function participationLine(found, episode) {
   const ep = episode?.number ? `Episode ${episode.number}` : "this episode";
   const p = found?.participation;
   if (!p) return `not in a ceremony: ${found?.none ?? "no participation"}. No exchange line is written.`;
-  const which = p.by === "launch" ? "named at launch" : `${ep}'s root ceremony`;
-  return `ceremony ${p.ceremony_id} (${which}${p.circle_id ? `, circle ${p.circle_id}` : ""}) · participation ${p.participation_id} · exchange ${exchangePath(p.participation_id)}`;
+  const which = episode?.conversation ? "this conversation's" : p.by === "launch" ? "named at launch" : `${ep}'s root ceremony`;
+  return `ceremony ${p.ceremony_id} (${which}${p.circle_id ? `, circle ${p.circle_id}` : ""}) · participation ${p.participation_id} · exchange ${exchangeIn(str(episode?.root), p.participation_id)}`;
 }
 
 // ---------- records ----------
@@ -234,7 +241,7 @@ export function readExchange(file) {
 
 /** Appends the records whose id the file does not hold yet. Returns { path, written, present }. */
 export function keepRecords(episodeRoot, participationId, records, { dryRun = false } = {}) {
-  const path = exchangePath(participationId);
+  const path = exchangeIn(episodeRoot, participationId);
   const file = join(episodeRoot, path);
   const held = new Set(readExchange(file).map((record) => record.id));
   const fresh = [];
@@ -259,7 +266,7 @@ export function keepRecords(episodeRoot, participationId, records, { dryRun = fa
 
 export function phoneCaptureReplies(episode, env = process.env) {
   const dir = str(env.MIADI_PHONE_CAPTURE_STATE_DIR) || join(str(env.XDG_STATE_HOME) || join(homedir(), ".local", "state"), "miadi-phone-capture");
-  return join(dir, "replies", `${episode.folder}.jsonl`);
+  return join(dir, "replies", `${placeKey(episode.folder)}.jsonl`);
 }
 
 export function readReplies(file) {

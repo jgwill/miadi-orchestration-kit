@@ -8,6 +8,7 @@
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 
+import { parsePlace, placeKey } from "../scripts/companion-place.mjs";
 import { companionSeats, wakeTarget } from "../scripts/companion-wake.mjs";
 import { findEpisode, holdForSeat, tidePanes } from "../scripts/mia-listen.mjs";
 
@@ -23,7 +24,9 @@ export function startState(folder) {
 // TIDE_ALLOW_NON_INTERACTIVE_RUN=1 on this one call, after the person sent a take or pressed Start.
 export function openSeat(episodeRoot, { tide = "tide", timeoutMs = 240_000 } = {}) {
   return new Promise((resolve) => {
-    execFile(tide, ["companion", "open", "--episode", episodeRoot, "--run", "--format", "json"],
+    // A conversation's folder opens its own seat, beside the episode's (tide 0.9.126).
+    const which = parsePlace(episodeRoot.split("/").slice(-5).join("/")) ? "--conversation" : "--episode";
+    execFile(tide, ["companion", "open", which, episodeRoot, "--run", "--format", "json"],
       { encoding: "utf8", timeout: timeoutMs, maxBuffer: 4 << 20, env: { ...process.env, TIDE_ALLOW_NON_INTERACTIVE_RUN: "1" } },
       (error, stdout, stderr) => {
         if (error) {
@@ -48,7 +51,7 @@ export async function startCompanion({ root, folder, takes = [], panes, open = o
     return startState(folder);
   }
   const listed = panes ?? tidePanes();
-  const seats = companionSeats(Array.isArray(listed) ? listed : [], root, new Set([folder])).get(folder) ?? [];
+  const seats = companionSeats(Array.isArray(listed) ? listed : [], root, new Set([placeKey(folder)])).get(folder) ?? [];
   // A seat the wake goes to is used. Helpers launched with the plugin in the episode folder, none of them the
   // companion, hear nothing: the companion is opened beside them.
   const target = seats.length ? wakeTarget(seats).seat ?? seats.find((seat) => /-mia-companion$/.test(seat.session)) : null;
