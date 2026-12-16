@@ -3,7 +3,8 @@
 Part of [`SPEC.md`](./SPEC.md). Drawing:
 [`two-devices-one-companion.sqdf.json`](./two-devices-one-companion.sqdf.json), a member of
 [`orpheus-episode-companion.sysdf.json`](./orpheus-episode-companion.sysdf.json).
-RISE 2.5.1. Status: **proposal**, 2026-12-16. Nothing here is built unless a row says so.
+RISE 2.5.1. Status: **in progress**, 2026-12-16. S2 and S10 are built (see Steps). The rest is proposed: a part
+is built only where a row says so.
 Asked for by Guillaume in take 261216063338 of Episode 587 (miadi-chronicle://587).
 
 ## Desired outcome
@@ -96,7 +97,7 @@ What they share is in packages of jgwill/Miadi:
 
 | layer | package | state |
 |---|---|---|
-| the message | `@miadi/companion-message` | 0.1.1 published. 0.2.0 is W5 |
+| the message | `@miadi/companion-message` | 0.2.0 published, with W5 |
 | pieces of the page | `<companion-extras>` in that package; `@miadi/companion-ui` for the conversation; the Record button and the pause, still written in the phone page | partly built |
 | the service | `@miadi/companion-service`, taken out of `phone-capture` | to write |
 | the seat's side: listen, reply, keep the exchange, status | `@miadi/companion-seat`, taken out of `scripts/mia-listen.mjs` and its neighbours | to write |
@@ -129,17 +130,21 @@ miadi-studio/<shelf>/<slug>/companion/<conversation>/                 a composit
 <episode>/ceremonies/<ceremony id>/companion/<conversation>/          an episode's conversation
     conversation.json     the companion, the people, the room, the seat's sessions in order
     p<n>.jsonl            the exchange, one file per seat that took part, as today
-    takes/<take>/         capture.json, message.json, pictures/, the transcription
+    captures/<take>/      capture.json, message.json, pictures/, the transcription
 ```
 
+- The folder of the recordings is named `captures/`, as in an episode. The listener, the page, the wake and
+  `@miadi/capture-service` then take a conversation's folder wherever they take an episode's, with no second
+  reader. Its id is its path under the chronicle root.
+- A finished conversation has `closed_at` in `conversation.json`. It stays readable and leaves the page's list.
 - One ceremony holds several conversations, with one companion or with several. Two people can each
   hold their own.
 - A composition related to an episode keeps its conversation in the composition. The episode's
   relation to the composition leads to it. Nothing is copied.
 - `material` is stored as the composition stores its clips today, not in the conversation. The
   exchange names it.
-- Existing `captures/` and `companion/p1.jsonl` stay where they are, and stay readable. New
-  conversations use the new place. This replaces the answer given to Q2 of
+- The episode's own conversation stays in `captures/` and `companion/p1.jsonl`, and goes on there. Each further
+  conversation uses the new place. This replaces the answer given to Q2 of
   `claude/mia-episode-companion/rispecs/companion-in-circle/03-companion-in-circle.spec.md`, which
   kept every take in `captures/`, because Guillaume asked for the takes to be in the ceremony.
 
@@ -150,12 +155,12 @@ miadi-studio/<shelf>/<slug>/companion/<conversation>/                 a composit
 | asked for | field | state |
 |---|---|---|
 | audio | `voice.recording` | 0.1.0 |
-| transcript | `voice.transcript`: `{ path, sha256, language }` | to add |
+| transcript | `voice.transcript`: `{ path, sha256, language }` | 0.2.0 |
 | typed note | `text` | 0.1.0 |
 | images | `pictures[]` | 0.1.0 |
-| episode, ceremony, composition | `room`: `{ kind: "episode", episode, ceremony }` or `{ kind: "composition", shelf, slug }`. `episode` stays at its place for an episode | to add |
-| companion, session | `companion`: `{ id, conversation, session }`. `session` is absent when the message starts the companion | to add |
-| what it is for | `purpose`: `message` or `material` | to add |
+| episode, ceremony, composition | `room`: `{ kind: "episode", episode, ceremony }` or `{ kind: "composition", shelf, slug }`. `episode` stays at its place for an episode | 0.2.0 |
+| companion, session | `companion`: `{ id, conversation, session }`. `session` is absent when the message starts the companion | 0.2.0 |
+| what it is for | `purpose`: `message` or `material` | 0.2.0 |
 
 ## W6. What happens in a composition is a stream of events
 
@@ -213,12 +218,17 @@ the same episode, and Orpheus holds a third about a composition.
   episode, its own seat and its own folder (W4). Two people with Mia are two seats of Mia.
 - **Seats run on one server or on several.** `conversation.json` names the host of its seat. The
   page reaches a conversation, never a host.
-- **The seat's name carries its conversation.** Today it is `episode-<n>-mia-companion`, so a second
-  one cannot start. `tide companion open` takes `--ceremony`, as D1 of
-  `companion-in-circle/03-companion-in-circle.spec.md` planned.
-- **The episode page lists the conversations** where "Show plan" is now: the ones I take part in, and
-  "Start a conversation", with the companion to choose. The person signs in with their own Miadi
-  account, so a conversation knows who speaks.
+- **The seat's name carries its conversation.** The episode's own seat is `episode-<n>-mia-companion`. A further
+  conversation's is `episode-<n>-<yymmddHHMM>-mia-companion`, opened with `tide companion open --conversation
+  <folder>` (ironsilk 0.9.126). This replaces the `--ceremony` that D1 of
+  `companion-in-circle/03-companion-in-circle.spec.md` planned, since one ceremony can hold several
+  conversations.
+- **The phone page lists the conversations** under "Who is talking with Mia", and starts one for another person
+  by name (mia-episode-companion 0.6.41 to 0.6.43). Starting one opens a ceremony in the episode's main circle,
+  with the service's own account. The first recording starts the seat.
+- **Not built:** the person signs in with their own Miadi account, so a conversation knows who speaks. Until
+  then it knows the name that was typed. The list in the episode room, and the companion to choose, wait for
+  S5 and S6.
 - **The speaker may be an agent.** The message's `actor.kind` already allows it.
 - A composition works the same way, and its conversation can be opened from the episode it is
   related to.
@@ -237,12 +247,13 @@ The episode room and the music studio are one application on the Android device,
 
 ## Steps
 
-Each step can be used when it ends.
+Each step can be used when it ends. S10 was built before S3: it needed no new package, and two people can use it
+now. S3 moves tested code afterwards.
 
 | code | step | done when | waits for |
 |---|---|---|---|
 | S1 | Test two phones, one of them the iPhone: a page that has joined starts recording on a message from gaia, with no tap | two recordings stored, with the measured difference; or the answer that Safari needs a tap each time | nothing |
-| S2 | `@miadi/companion-message` 0.2.0 (W5) | Mia's page sends it, and a reader of 0.1.0 still reads it | nothing |
+| S2, **done** 2026-12-16 | `@miadi/companion-message` 0.2.0 (W5) | Mia's page sends it, and a reader of 0.1.0 still reads it | nothing |
 | S3 | Take `@miadi/companion-seat` and `@miadi/companion-service` out of Mia's plugin | her tests pass unchanged, and she answers from them | S2 |
 | S4 | A conversation in a composition: folder, service, wake (W4) | a message sent from a composition is answered in it | S3 |
 | S5 | The plugin `orpheus-companion` for Claude Code, and its seat in tide | Orpheus answers with its own name and voice | S4 |
@@ -250,7 +261,7 @@ Each step can be used when it ends.
 | S7 | Stations and Record together (W2, W7) | the desired outcome's two phones | S1, S6 |
 | S8 | Processing jobs (W8) | one result made from both recordings | S5 |
 | S9 | The Codex plugin on the same packages | the same conversation, answered by Codex | S5 |
-| S10 | Several conversations in one episode (W9) | Guillaume and Jerry each talk with Mia in one episode, at the same time | S3 |
+| S10, **built** 2026-12-16 | Several conversations in one episode (W9). Tried in Episode 587 with a second conversation that Mia opened, answered by its own seat while the episode's own listened (ceremony `0409055d-b576-445e-bde7-c0870b912f2b`) | Guillaume and Jerry each talk with Mia in one episode, at the same time | Jerry and Guillaume |
 
 ## Not known yet
 
