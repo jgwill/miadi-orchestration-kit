@@ -1,0 +1,29 @@
+sequenceDiagram
+  actor p1 as Person
+  participant p2 as Orpheus page
+  participant p3 as Notes station
+  participant p4 as Voice station
+  participant p5 as Companion service
+  actor p6 as Orpheus
+  participant p7 as Processing
+  p1->>p3: 1 Join the composition on this phone
+  p1->>p4: 2 Join the composition on this phone
+  p1->>p2: 3 Press Record together
+  p2->>p5: 4 Ask for one group of recordings
+  p5->>p3: 5 Start, with the group's id
+  p5->>p4: 6 Start, with the group's id
+  p3-->>p5: 7 Recording since, with the clock difference
+  p4-->>p5: 8 Recording since, with the clock difference
+  p1->>p2: 9 Press Stop
+  p5->>p3: 10 Stop
+  p5->>p4: 11 Stop
+  p3->>p5: 12 Store the recording in the composition
+  p4->>p5: 13 Store the recording in the composition
+  p1->>p2: 14 Say what to make from both
+  p2->>p5: 15 Send the message: voice, typed words, pictures
+  p5->>p6: 16 Wake the seat with the message and the two recordings
+  p6->>p7: 17 Start the job on both recordings
+  p7->>p5: 18 Store the result in the composition's folder
+  p7-->>p6: 19 Finished, with the result's path
+  p6->>p5: 20 Reply with what was made and how
+  p5->>p2: 21 Show the reply and the result

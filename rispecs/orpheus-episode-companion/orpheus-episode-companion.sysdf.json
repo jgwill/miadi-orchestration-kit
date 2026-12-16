@@ -1,0 +1,25 @@
+{
+  "settings": {
+    "namespace": "jgwill.miadi-orchestration-kit",
+    "name": "OrpheusEpisodeCompanion",
+    "description": "The system of drawings of the Orpheus episode companion. Its specification is SPEC.md beside it."
+  },
+  "members": [
+    {
+      "path": "orpheus-episode-companion.erdf.json",
+      "notes": "the data the companion holds"
+    },
+    {
+      "path": "live-movement-interpretation.erdf.json",
+      "notes": "the live interpretation layer: movement to a trained model to a musical action, on the fly"
+    },
+    {
+      "path": "two-devices-one-companion.sqdf.json",
+      "notes": "two phones record one composition together, and the companion on the server makes a result from both"
+    }
+  ],
+  "actors": [
+    { "name": "Person", "kind": "person", "description": "Who sings, plays, speaks or writes" },
+    { "name": "Orpheus", "kind": "agent", "description": "The companion's seat, on a server" }
+  ]
+}

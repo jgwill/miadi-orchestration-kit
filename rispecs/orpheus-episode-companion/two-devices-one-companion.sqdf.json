@@ -1,0 +1,147 @@
+{
+  "settings": {
+    "namespace": "miadi.kit.companion",
+    "name": "two-devices-one-companion",
+    "description": "Two phones record one composition together. The companion on the server makes a result from both recordings and answers in the composition's conversation. Specified in 05-where-the-companion-runs.spec.md; not built."
+  },
+  "participants": [
+    {
+      "name": "Person",
+      "actor": "Person"
+    },
+    {
+      "name": "Orpheus page",
+      "service": "The composition page, open on the person's phone"
+    },
+    {
+      "name": "Notes station",
+      "service": "A phone that joined the composition and records the instrument"
+    },
+    {
+      "name": "Voice station",
+      "service": "A phone that joined the composition and records the singing"
+    },
+    {
+      "name": "Companion service",
+      "service": "@miadi/companion-service"
+    },
+    {
+      "name": "Orpheus",
+      "actor": "Orpheus"
+    },
+    {
+      "name": "Processing",
+      "service": "A job on the server"
+    }
+  ],
+  "messages": [
+    {
+      "from": "Person",
+      "to": "Notes station",
+      "label": "Join the composition on this phone"
+    },
+    {
+      "from": "Person",
+      "to": "Voice station",
+      "label": "Join the composition on this phone"
+    },
+    {
+      "from": "Person",
+      "to": "Orpheus page",
+      "label": "Press Record together"
+    },
+    {
+      "from": "Orpheus page",
+      "to": "Companion service",
+      "label": "Ask for one group of recordings"
+    },
+    {
+      "from": "Companion service",
+      "to": "Notes station",
+      "label": "Start, with the group's id"
+    },
+    {
+      "from": "Companion service",
+      "to": "Voice station",
+      "label": "Start, with the group's id"
+    },
+    {
+      "from": "Notes station",
+      "to": "Companion service",
+      "label": "Recording since, with the clock difference",
+      "reply": true
+    },
+    {
+      "from": "Voice station",
+      "to": "Companion service",
+      "label": "Recording since, with the clock difference",
+      "reply": true
+    },
+    {
+      "from": "Person",
+      "to": "Orpheus page",
+      "label": "Press Stop"
+    },
+    {
+      "from": "Companion service",
+      "to": "Notes station",
+      "label": "Stop"
+    },
+    {
+      "from": "Companion service",
+      "to": "Voice station",
+      "label": "Stop"
+    },
+    {
+      "from": "Notes station",
+      "to": "Companion service",
+      "label": "Store the recording in the composition"
+    },
+    {
+      "from": "Voice station",
+      "to": "Companion service",
+      "label": "Store the recording in the composition"
+    },
+    {
+      "from": "Person",
+      "to": "Orpheus page",
+      "label": "Say what to make from both"
+    },
+    {
+      "from": "Orpheus page",
+      "to": "Companion service",
+      "label": "Send the message: voice, typed words, pictures"
+    },
+    {
+      "from": "Companion service",
+      "to": "Orpheus",
+      "label": "Wake the seat with the message and the two recordings"
+    },
+    {
+      "from": "Orpheus",
+      "to": "Processing",
+      "label": "Start the job on both recordings"
+    },
+    {
+      "from": "Processing",
+      "to": "Companion service",
+      "label": "Store the result in the composition's folder"
+    },
+    {
+      "from": "Processing",
+      "to": "Orpheus",
+      "label": "Finished, with the result's path",
+      "reply": true
+    },
+    {
+      "from": "Orpheus",
+      "to": "Companion service",
+      "label": "Reply with what was made and how"
+    },
+    {
+      "from": "Companion service",
+      "to": "Orpheus page",
+      "label": "Show the reply and the result"
+    }
+  ]
+}

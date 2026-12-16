@@ -1,0 +1,263 @@
+# Where the companion runs, and how devices record for it
+
+Part of [`SPEC.md`](./SPEC.md). Drawing:
+[`two-devices-one-companion.sqdf.json`](./two-devices-one-companion.sqdf.json), a member of
+[`orpheus-episode-companion.sysdf.json`](./orpheus-episode-companion.sysdf.json).
+RISE 2.5.1. Status: **proposal**, 2026-12-16. Nothing here is built unless a row says so.
+Asked for by Guillaume in take 261216063338 of Episode 587 (miadi-chronicle://587).
+
+## Desired outcome
+
+Guillaume opens a composition in Orpheus, and the conversation about it opens with it. One phone
+records the notes they play. Another records them singing. They tell the companion what to do with
+both. The companion hears each recording when it is stored, makes the music or runs the processing
+that was asked for, puts the result in the composition's folder, and says what it made.
+
+It is reached when two phones record one composition at the same time, started by one press, and the
+composition's folder holds both recordings, how far apart they started, one result made from both,
+and the conversation that asked for it.
+
+## Current reality (observed 2026-12-16)
+
+| code | what exists | where |
+|---|---|---|
+| V1 | Mia's companion: a person records, types and adds pictures on a page. A service on gaia stores the message, wakes the seat, and gives the reply back to the page | `claude/mia-episode-companion/`, 0.6.38 |
+| V2 | One message for voice, typed words and pictures, as the event `companion.message.sent`. It names an episode and a take. It does not name a composition, a ceremony, a companion or a session | `@miadi/companion-message` 0.1.1, jgwill/Miadi |
+| V3 | A recording made where no companion listens starts Mia's | `phone-capture`, since 0.6.36 |
+| V4 | A companion's seat is one entry of a table in tide (`SEATS`). Mia is the only entry | jgwill/Miadi `runtime/tide-runtime/tide_runtime/companion.py` |
+| V5 | Orpheus is one app with the studio and the episode room. The composition page records in the browser and has no companion. The episode room has one | jgwill/eury branch `orpheus/one-app-261214`, not merged (jgwill/eury#26) |
+| V6 | Compositions are stored in `/srv/miadi/episodes/miadi-studio/<shelf>/<slug>/`, in the same git repository as the episodes. Guillaume: this is the place for now | `MIADI_STUDIO_DIR` |
+| V7 | A device can be told to record over HTTP: `@miadi/capture-client` drives `@miadi/capture-service`. The Termux driver has never run on a phone, and the client's control routes (`/api/recordings/*`) are not the service's (`/api/captures/*`) | both packages' READMEs |
+| V8 | ilex has 3656 MB of memory, 1272 MB available, and its disk is 94% used. One Claude Code session takes 120 to 420 MB there. On 2026-10-18 Android stopped the whole Termux app when memory was short, with every session in it | measured over ssh; jgwill/eury `docs/termux-device/heavy-jobs-and-memory.md` |
+| V9 | gaia has 64 GB of memory, 41 GB available. eury has 32 GB, 6 GB available. Both have fluidsynth, ffmpeg and abcm2ps. Neither has demucs or basic-pitch on its PATH | measured over ssh |
+| V10 | `bin/miacompanionyolo` starts Mia's companion on ilex for an episode. No recording answered by a seat on the phone is on record (step B4) | jgwill/eury#16 |
+
+## W1. The companion runs on a server, and gaia is the first
+
+Guillaume named two choices: the companion on the Android device, calling a server when it needs
+processing, or the companion on the server, reaching the devices. This specification takes the
+second.
+
+1. **It keeps running.** On ilex, a shortage of memory closes the companion together with the
+   recorder (V8).
+2. **One companion starts several devices.** Recording at the same time needs one place that knows
+   every device and tells them to start. A companion on one phone makes that phone necessary to
+   all the others.
+3. **The result is already where it belongs.** The composition's folder is on the server (V6). A
+   companion on the phone would send each recording out and bring each result back.
+
+gaia comes first because the folder, the message service and the free memory are there. The host is
+a setting of the conversation. eury can hold a companion the same way.
+
+**Without a network**, on the land, a device goes on recording and keeps what it recorded. The
+companion answers once the device reaches it again. A companion on the phone stays possible with
+the same plugin (V10), for a person who needs answers with no network.
+
+## W2. A device is a recording station
+
+A station is a device that has joined a composition and records for it. Two kinds, one contract:
+
+| kind | what it is | state |
+|---|---|---|
+| **page** | the Orpheus page open in the browser of any phone or computer. Nothing to install | recording in the page is built (V5). Being told to record is not |
+| **service** | `@miadi/capture-service` in Termux. It records with the page closed | built, never run on a phone (V7) |
+
+Pages come first, because they cover the iPhone and the Android phones alike.
+
+The contract of a station:
+
+- **It joins by its holder's act**, on that device, for one composition. The holder names it ("the
+  guitar", "my voice") and can leave at any time.
+- **It shows when it records**, and its holder can stop it there. The companion and the other
+  devices cannot start a device that has not joined.
+- **It keeps its recording until the server has stored it**, as the phone page does today.
+- **It says what happened**: ready, recording since, stored, or why it did not start.
+
+## W3. The interface and the plugin meet in a service
+
+Guillaume asked whether the companion connects directly to the interface. It does not. Three parts,
+each replaceable without the others:
+
+```
+page (Orpheus, the phone page)
+   │  messages, stations, replies
+companion service  ──  the folder, the events
+   │  wake, reply, results
+plugin (Claude Code first, Codex after)
+```
+
+- The **page** shows and records. It never knows which agent answers.
+- The **service** stores each message, keeps the stations, wakes the seat and holds the replies. It
+  is the part of `phone-capture` that is not about one page (V1).
+- The **plugin** gives one kind of agent its instructions and its listener. It holds no page and no
+  address of a page.
+
+What they share is in packages of jgwill/Miadi:
+
+| layer | package | state |
+|---|---|---|
+| the message | `@miadi/companion-message` | 0.1.1 published. 0.2.0 is W5 |
+| pieces of the page | `<companion-extras>` in that package; `@miadi/companion-ui` for the conversation; the Record button and the pause, still written in the phone page | partly built |
+| the service | `@miadi/companion-service`, taken out of `phone-capture` | to write |
+| the seat's side: listen, reply, keep the exchange, status | `@miadi/companion-seat`, taken out of `scripts/mia-listen.mjs` and its neighbours | to write |
+| one companion | a plugin with its persona, its skills and one entry in tide's `SEATS` | Mia's exists |
+
+Mia's companion moves onto the two new packages first. Her tests then prove that nothing was lost,
+before a second companion depends on them.
+
+## W4. A conversation belongs to a room, and a room is an episode or a composition
+
+Opening a composition shows its conversation. It starts nothing. The first message, or the first
+recording, starts the companion when none is listening, as V3 does for an episode.
+
+A recording has a **purpose**, chosen by where it is made:
+
+| purpose | made with | what the companion does |
+|---|---|---|
+| `message` | the Record button of the conversation | reads the words and answers |
+| `material` | the composition's recorder, or a station | reads what was stored and measures it. It answers when it was asked to do something with it |
+
+This is what lets one phone record singing for ten minutes while a person talks with the companion
+on another.
+
+### Where it is stored
+
+The same folder shape in both rooms. `<conversation>` is `<yymmddHHMM>-<companion>`:
+
+```
+miadi-studio/<shelf>/<slug>/companion/<conversation>/                 a composition's conversation
+<episode>/ceremonies/<ceremony id>/companion/<conversation>/          an episode's conversation
+    conversation.json     the companion, the people, the room, the seat's sessions in order
+    p<n>.jsonl            the exchange, one file per seat that took part, as today
+    takes/<take>/         capture.json, message.json, pictures/, the transcription
+```
+
+- One ceremony holds several conversations, with one companion or with several. Two people can each
+  hold their own.
+- A composition related to an episode keeps its conversation in the composition. The episode's
+  relation to the composition leads to it. Nothing is copied.
+- `material` is stored as the composition stores its clips today, not in the conversation. The
+  exchange names it.
+- Existing `captures/` and `companion/p1.jsonl` stay where they are, and stay readable. New
+  conversations use the new place. This replaces the answer given to Q2 of
+  `claude/mia-episode-companion/rispecs/companion-in-circle/03-companion-in-circle.spec.md`, which
+  kept every take in `captures/`, because Guillaume asked for the takes to be in the ceremony.
+
+## W5. The message says which room, which companion and which session
+
+`companion.message.sent` 0.2.0 adds four fields. A reader of 0.1.0 still finds what it knows.
+
+| asked for | field | state |
+|---|---|---|
+| audio | `voice.recording` | 0.1.0 |
+| transcript | `voice.transcript`: `{ path, sha256, language }` | to add |
+| typed note | `text` | 0.1.0 |
+| images | `pictures[]` | 0.1.0 |
+| episode, ceremony, composition | `room`: `{ kind: "episode", episode, ceremony }` or `{ kind: "composition", shelf, slug }`. `episode` stays at its place for an episode | to add |
+| companion, session | `companion`: `{ id, conversation, session }`. `session` is absent when the message starts the companion | to add |
+| what it is for | `purpose`: `message` or `material` | to add |
+
+## W6. What happens in a composition is a stream of events
+
+Each event has the fields of `MiadiEventEnvelope` and is one line on the host, as messages are
+today. The seat's listener reads them in order, and wakes for those that ask something of it.
+
+| event | written by | wakes the companion |
+|---|---|---|
+| `companion.message.sent` | the service | yes |
+| `station.joined`, `station.left` | the service | no |
+| `recording.started`, `recording.stopped` | the station, through the service | no |
+| `composition.take.stored` | the service | when an instruction in the conversation waits for it |
+| `processing.started`, `processing.finished`, `processing.failed` | the job | on finished and failed |
+| `composition.result.stored` | the job | no. The page shows it |
+
+A standing instruction ("each time I sing a verse, give me its notes") is kept in
+`conversation.json` with the person's words. It is what makes a stored take wake the companion.
+
+## W7. Record together
+
+1. The person presses **Record together** on one page, or asks the companion to.
+2. The service sends `start` to every station that joined, with one `group` id.
+3. Each station starts, and answers with the moment it started on its own clock and the difference
+   it measured with the service's clock.
+4. The page names the stations that record and the one that did not, with its reason. The others
+   go on.
+5. One **Stop** ends them all. Each recording is stored with `group`, `started_at` and
+   `offset_ms`.
+
+A group can hold stations of several compositions. Each recording goes to the composition its
+station joined.
+
+Browsers do not start at the same instant, so the recordings are aligned afterwards.
+`offset_ms` says how far apart they started and how it was measured: by the clocks first, then by
+the sound the recordings share, when they share one.
+
+## W8. Processing is a job on the server
+
+- A job names its inputs by sha256, the tool and its version, the host, when it started and ended,
+  and its output. A job asked twice on the same inputs gives the output that exists.
+- One heavy job at a time on a host. Others wait, and the page says so.
+- The tools are the packages [`SPEC.md`](./SPEC.md) names (F3, F4): `@miadi/ava8-measure`,
+  `@miadi/songbird`, `@miadi/jeremyai`, and `jamai-core` for separating and hearing a recording.
+  jamai-core gives 6 min 47 s to separate 140 s of sound. A job of that length reports while it runs.
+- What must answer in milliseconds stays off this path: the reflex tier of
+  [`04-live-movement-interpretation.spec.md`](./04-live-movement-interpretation.spec.md).
+
+## W9. Several people, several companions
+
+Added from Guillaume's take 261216065021. Today one companion answers in an episode, in one thread.
+The need: Guillaume talks with Mia from their phone while Jerry opens another conversation with Mia in
+the same episode, and Orpheus holds a third about a composition.
+
+- **A conversation is one person or group with one companion.** Each has its own ceremony in the
+  episode, its own seat and its own folder (W4). Two people with Mia are two seats of Mia.
+- **Seats run on one server or on several.** `conversation.json` names the host of its seat. The
+  page reaches a conversation, never a host.
+- **The seat's name carries its conversation.** Today it is `episode-<n>-mia-companion`, so a second
+  one cannot start. `tide companion open` takes `--ceremony`, as D1 of
+  `companion-in-circle/03-companion-in-circle.spec.md` planned.
+- **The episode page lists the conversations** where "Show plan" is now: the ones I take part in, and
+  "Start a conversation", with the companion to choose. The person signs in with their own Miadi
+  account, so a conversation knows who speaks.
+- **The speaker may be an agent.** The message's `actor.kind` already allows it.
+- A composition works the same way, and its conversation can be opened from the episode it is
+  related to.
+
+The episode room and the music studio are one application on the Android device, Orpheus
+(jgwill/eury#26). Guillaume asks for this as the direction, not as today's work.
+
+## What this answers in SPEC.md
+
+| code | question | recommendation |
+|---|---|---|
+| Q1 | Inside Mia's plugin, or its own? | Its own plugin, `claude/orpheus-companion`. Both depend on `@miadi/companion-seat` (W3) |
+| Q3 | Its name | `orpheus-companion`, the name Guillaume uses. It works in compositions and in episodes, so "episode" leaves the name |
+| Q4 | Who speaks on a music take | Orpheus, one voice in its own conversation. Work that JamAI or Mia did is credited to them in the reply |
+| Q2 | jgwill/miadi-orchestration-kit#44 | unchanged: Jerry and Guillaume settle it. Its method becomes the plugin's skills |
+
+## Steps
+
+Each step can be used when it ends.
+
+| code | step | done when | waits for |
+|---|---|---|---|
+| S1 | Test two phones, one of them the iPhone: a page that has joined starts recording on a message from gaia, with no tap | two recordings stored, with the measured difference; or the answer that Safari needs a tap each time | nothing |
+| S2 | `@miadi/companion-message` 0.2.0 (W5) | Mia's page sends it, and a reader of 0.1.0 still reads it | nothing |
+| S3 | Take `@miadi/companion-seat` and `@miadi/companion-service` out of Mia's plugin | her tests pass unchanged, and she answers from them | S2 |
+| S4 | A conversation in a composition: folder, service, wake (W4) | a message sent from a composition is answered in it | S3 |
+| S5 | The plugin `orpheus-companion` for Claude Code, and its seat in tide | Orpheus answers with its own name and voice | S4 |
+| S6 | The conversation on the composition page of Orpheus | Guillaume talks with Orpheus from a composition on the phone | S5, and jgwill/eury#26 merged |
+| S7 | Stations and Record together (W2, W7) | the desired outcome's two phones | S1, S6 |
+| S8 | Processing jobs (W8) | one result made from both recordings | S5 |
+| S9 | The Codex plugin on the same packages | the same conversation, answered by Codex | S5 |
+| S10 | Several conversations in one episode (W9) | Guillaume and Jerry each talk with Mia in one episode, at the same time | S3 |
+
+## Not known yet
+
+- Whether Safari on an iPhone starts a recording with no tap once the microphone was allowed, and
+  whether it goes on while the screen is locked. S1 answers.
+- Which processing Jerry means when they say that some of it cannot run on the phones. The one with a
+  measured time here is jamai-core's separation (W8). S8 starts with Jerry's list.
+- Whether the Termux driver records on ilex. It matters only for a station that works with its page
+  closed.
+- How closely two recordings can be aligned by the sound they share.

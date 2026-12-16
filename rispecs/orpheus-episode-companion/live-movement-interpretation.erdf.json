@@ -1,0 +1,417 @@
+{
+  "settings": {
+    "namespace": "jgwill.miadi-orchestration-kit",
+    "name": "LiveMovementInterpretation",
+    "description": "The interpretation layer of the Orpheus episode companion: movement frames go to a model trained on the person's gestures, its answers are joined to the movement they answered, and the musical agent turns each interpretation into a musical action while the body is still moving.",
+    "notes": "Drawn 2026-11-29 (RISE 2.3.0). MovementFrame, ModelOutput and Interpretation follow @miadi/movement-conductor: frame.ts, and interpret.ts added on jgwill/Miadi branch claude/orpheus-companion-specs-g7tg4b. TrainedModel names its provider (built-in kNN or DTW in @miadi/movement-interpretation, Wekinator over OSC, TensorFlow.js, Python, an agent) and its tier. Mapping and MusicalAction follow MappingEngine in @miadi/movement-interpretation. TrainingExample and the trained-model record are proposed."
+  },
+  "entities": [
+    {
+      "name": "Performer",
+      "description": "The person whose body moves. Their gestures are what the model learns.",
+      "attributes": [
+        {
+          "name": "name",
+          "type": "string",
+          "key": "pk"
+        }
+      ]
+    },
+    {
+      "name": "MovementSender",
+      "description": "A phone in Termux sending nine-channel frames (@miadi/termux-motion), with the sensors that backed each group.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "performer",
+          "type": "string",
+          "references": "Performer"
+        },
+        {
+          "name": "backing",
+          "type": "string",
+          "description": "FrameBacking: linear acceleration, calibrated gyro, attitude"
+        }
+      ]
+    },
+    {
+      "name": "MovementFrame",
+      "description": "Nine channels at one instant: acceleration, rotation rate, attitude.",
+      "attributes": [
+        {
+          "name": "at",
+          "type": "datetime",
+          "key": "pk"
+        },
+        {
+          "name": "sender",
+          "type": "string",
+          "references": "MovementSender"
+        },
+        {
+          "name": "values",
+          "type": "float[9]"
+        },
+        {
+          "name": "held",
+          "type": "boolean",
+          "description": "repeats its predecessor: the transport, not the body"
+        }
+      ]
+    },
+    {
+      "name": "MovementScore",
+      "description": "A recorded performance: a TLID-named take, JSONL with a summary sidecar.",
+      "attributes": [
+        {
+          "name": "tlid",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "sender",
+          "type": "string",
+          "references": "MovementSender"
+        },
+        {
+          "name": "held_ratio",
+          "type": "decimal"
+        }
+      ]
+    },
+    {
+      "name": "TrainedModel",
+      "description": "A provider taught the performer's gestures: built-in kNN or DTW, a Wekinator project, a TensorFlow.js or Python model. The output and gesture names are the person's.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "performer",
+          "type": "string",
+          "references": "Performer"
+        },
+        {
+          "name": "provider",
+          "type": "knn|dtw|wekinator|tfjs|python|agent"
+        },
+        {
+          "name": "tier",
+          "type": "reflex|phrase|composition"
+        },
+        {
+          "name": "output_labels",
+          "type": "string[]"
+        },
+        {
+          "name": "trained_at",
+          "type": "datetime"
+        }
+      ]
+    },
+    {
+      "name": "TrainingExample",
+      "description": "A span of a score with the outputs the person wants for it.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "model",
+          "type": "string",
+          "references": "TrainedModel"
+        },
+        {
+          "name": "score",
+          "type": "string",
+          "references": "MovementScore"
+        },
+        {
+          "name": "span",
+          "type": "string",
+          "description": "start and end in the score's own t"
+        },
+        {
+          "name": "targets",
+          "type": "float[]"
+        }
+      ]
+    },
+    {
+      "name": "ModelOutput",
+      "description": "One reading of a trained model: a label, named outputs, a confidence (Reading in @miadi/movement-interpretation, ModelOutput on /wek/outputs).",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "model",
+          "type": "string",
+          "references": "TrainedModel"
+        },
+        {
+          "name": "tier",
+          "type": "reflex|phrase|composition"
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "outputs",
+          "type": "json",
+          "nullable": true
+        },
+        {
+          "name": "at",
+          "type": "datetime"
+        },
+        {
+          "name": "late",
+          "type": "boolean",
+          "description": "came back after its tier's budget"
+        }
+      ]
+    },
+    {
+      "name": "Interpretation",
+      "description": "An answer joined to the newest new frame it answered: outputs, named outputs, frame age, stale.",
+      "attributes": [
+        {
+          "name": "sequence",
+          "type": "int",
+          "key": "pk"
+        },
+        {
+          "name": "output",
+          "type": "string",
+          "references": "ModelOutput"
+        },
+        {
+          "name": "frame",
+          "type": "string",
+          "references": "MovementFrame",
+          "nullable": true
+        },
+        {
+          "name": "frame_age_ms",
+          "type": "int",
+          "nullable": true
+        },
+        {
+          "name": "stale",
+          "type": "boolean"
+        }
+      ]
+    },
+    {
+      "name": "MusicalAgent",
+      "description": "The seat that decides what an interpretation does to the music: JamAI, Mia.",
+      "attributes": [
+        {
+          "name": "name",
+          "type": "string",
+          "key": "pk"
+        }
+      ]
+    },
+    {
+      "name": "Mapping",
+      "description": "A version of the rules from readings to actions, with its owner (MappingEngine).",
+      "attributes": [
+        {
+          "name": "version",
+          "type": "int",
+          "key": "pk"
+        },
+        {
+          "name": "owner",
+          "type": "string",
+          "references": "MusicalAgent"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "nullable": true
+        }
+      ]
+    },
+    {
+      "name": "MusicalAction",
+      "description": "What the music does now: strike, sustain, open a section, shift the register, change tempo.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "interpretation",
+          "type": "string",
+          "references": "Interpretation"
+        },
+        {
+          "name": "mapping",
+          "type": "string",
+          "references": "Mapping"
+        },
+        {
+          "name": "composition",
+          "type": "string",
+          "references": "Composition"
+        },
+        {
+          "name": "kind",
+          "type": "string"
+        },
+        {
+          "name": "phase",
+          "type": "once|start|release"
+        },
+        {
+          "name": "latency_ms",
+          "type": "int",
+          "description": "from frame to action"
+        }
+      ]
+    },
+    {
+      "name": "Composition",
+      "description": "The piece the actions play into.",
+      "attributes": [
+        {
+          "name": "ref",
+          "type": "string",
+          "key": "pk"
+        }
+      ]
+    },
+    {
+      "name": "ConsentEntry",
+      "description": "The person's grant or refusal to train a model on their body and to keep it.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "performer",
+          "type": "string",
+          "references": "Performer"
+        },
+        {
+          "name": "act",
+          "type": "string"
+        },
+        {
+          "name": "granted",
+          "type": "boolean"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "from": "Performer",
+      "to": "MovementSender",
+      "cardinality": "1:N",
+      "label": "carries"
+    },
+    {
+      "from": "MovementSender",
+      "to": "MovementFrame",
+      "cardinality": "1:N",
+      "label": "sends"
+    },
+    {
+      "from": "MovementSender",
+      "to": "MovementScore",
+      "cardinality": "1:N",
+      "label": "records"
+    },
+    {
+      "from": "MovementScore",
+      "to": "TrainingExample",
+      "cardinality": "1:N",
+      "label": "is cut into"
+    },
+    {
+      "from": "TrainedModel",
+      "to": "TrainingExample",
+      "cardinality": "1:N",
+      "label": "is trained on"
+    },
+    {
+      "from": "Performer",
+      "to": "TrainedModel",
+      "cardinality": "1:N",
+      "label": "is learned by"
+    },
+    {
+      "from": "TrainedModel",
+      "to": "ModelOutput",
+      "cardinality": "1:N",
+      "label": "answers with"
+    },
+    {
+      "from": "ModelOutput",
+      "to": "Interpretation",
+      "cardinality": "1:1",
+      "label": "becomes"
+    },
+    {
+      "from": "MovementFrame",
+      "to": "Interpretation",
+      "cardinality": "1:N",
+      "label": "grounds"
+    },
+    {
+      "from": "Interpretation",
+      "to": "MusicalAction",
+      "cardinality": "1:N",
+      "label": "is turned into"
+    },
+    {
+      "from": "MusicalAgent",
+      "to": "Mapping",
+      "cardinality": "1:N",
+      "label": "owns and replaces"
+    },
+    {
+      "from": "Mapping",
+      "to": "MusicalAction",
+      "cardinality": "1:N",
+      "label": "decides"
+    },
+    {
+      "from": "Composition",
+      "to": "MusicalAction",
+      "cardinality": "1:N",
+      "label": "is played by"
+    },
+    {
+      "from": "Performer",
+      "to": "ConsentEntry",
+      "cardinality": "1:N",
+      "label": "grants or refuses"
+    },
+    {
+      "from": "ConsentEntry",
+      "to": "TrainedModel",
+      "cardinality": "N:M",
+      "label": "covers"
+    }
+  ]
+}
