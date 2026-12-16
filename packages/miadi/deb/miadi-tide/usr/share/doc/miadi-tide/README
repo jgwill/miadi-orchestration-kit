@@ -86,7 +86,8 @@ Server
   companion that had answered and waited for a take comes back silent,
   whatever else it left running (ironsilk 0.9.121, jgwill/Miadi#1287).
   Another person's conversation with Mia in an episode has a seat of its own,
-  opened with `tide companion open --conversation` (ironsilk 0.9.126).
+  opened with `tide companion open --conversation` (ironsilk 0.9.126). With
+  `--seat orpheus` it is Orpheus's, the companion for music (ironsilk 0.9.127).
   Per-user settings go in a drop-in,
   ~/.config/systemd/user/tide-runtime.service.d/*.conf. A new ironsilk arrives
   in a new miadi-tide.
