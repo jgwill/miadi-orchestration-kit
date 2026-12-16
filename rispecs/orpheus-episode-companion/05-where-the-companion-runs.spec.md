@@ -3,8 +3,8 @@
 Part of [`SPEC.md`](./SPEC.md). Drawing:
 [`two-devices-one-companion.sqdf.json`](./two-devices-one-companion.sqdf.json), a member of
 [`orpheus-episode-companion.sysdf.json`](./orpheus-episode-companion.sysdf.json).
-RISE 2.5.1. Status: **in progress**, 2026-12-16. S2 and S10 are built (see Steps). The rest is proposed: a part
-is built only where a row says so.
+RISE 2.5.1. Status: **in progress**, 2026-12-16. S2, S3, S5 and S10 are built (see Steps). The rest is proposed: a
+part is built only where a row says so. "Current reality" is what was observed that morning, before them.
 Asked for by Guillaume in take 261216063338 of Episode 587 (miadi-chronicle://587).
 
 ## Desired outcome
@@ -93,18 +93,23 @@ plugin (Claude Code first, Codex after)
 - The **plugin** gives one kind of agent its instructions and its listener. It holds no page and no
   address of a page.
 
-What they share is in packages of jgwill/Miadi:
+Where each part is:
 
-| layer | package | state |
+| layer | where | state |
 |---|---|---|
 | the message | `@miadi/companion-message` | 0.2.0 published, with W5 |
 | pieces of the page | `<companion-extras>` in that package; `@miadi/companion-ui` for the conversation; the Record button and the pause, still written in the phone page | partly built |
-| the service | `@miadi/companion-service`, taken out of `phone-capture` | to write |
-| the seat's side: listen, reply, keep the exchange, status | `@miadi/companion-seat`, taken out of `scripts/mia-listen.mjs` and its neighbours | to write |
-| one companion | a plugin with its persona, its skills and one entry in tide's `SEATS` | Mia's exists |
+| the service | `phone-capture/` in `claude/mia-episode-companion`, one service for every companion | built |
+| the seat's side: listen, reply, keep the exchange, status | `scripts/` and the two hook scripts of the same folder | built |
+| what differs between companions: id, name, plugin, skill, voice, whether it hears the recording's sound | one entry in `scripts/companions.mjs` | built, for Mia and Orpheus |
+| one companion | a plugin with its persona and its skills, which links to that shared folder, and one entry in tide's `SEATS` | Mia's and Orpheus's exist |
 
-Mia's companion moves onto the two new packages first. Her tests then prove that nothing was lost,
-before a second companion depends on them.
+**No new npm package was made for the service and the seat's side.** Two packages were planned,
+`@miadi/companion-service` and `@miadi/companion-seat`. Both companions are plugins of this kit and are installed
+from the same commit, so one folder gives them the same code with nothing to publish between them. A package is
+made when something outside the kit needs that code: the composition page of Orpheus (S6) is the first that could.
+Two links are needed for a plugin to work once installed: `agents/`, `scripts/` and `decisions/` are linked as
+folders, because Claude Code does not load an agent from a linked file.
 
 ## W4. A conversation belongs to a room, and a room is an episode or a composition
 
@@ -223,12 +228,15 @@ the same episode, and Orpheus holds a third about a composition.
   <folder>` (ironsilk 0.9.126). This replaces the `--ceremony` that D1 of
   `companion-in-circle/03-companion-in-circle.spec.md` planned, since one ceremony can hold several
   conversations.
-- **The phone page lists the conversations** under "Who is talking with Mia", and starts one for another person
-  by name (mia-episode-companion 0.6.41 to 0.6.43). Starting one opens a ceremony in the episode's main circle,
-  with the service's own account. The first recording starts the seat.
+- **The phone page lists the conversations** under "Conversation", and starts one: the person's name, and the
+  companion they talk with, Mia or Orpheus (mia-episode-companion 0.6.41 to 0.6.45). Starting one opens a ceremony in
+  the episode's main circle, with the service's own account. The first recording starts the seat.
+- **What a companion made is heard where it is said.** A sound in a reply plays under its words, and a score or a
+  picture opens from a card. The service gives only the files a reply's cards name, inside the episode's folder.
+- **A seat that closed is resumed as itself** by the next recording, with what it knew (ironsilk 0.9.128).
 - **Not built:** the person signs in with their own Miadi account, so a conversation knows who speaks. Until
-  then it knows the name that was typed. The list in the episode room, and the companion to choose, wait for
-  S5 and S6.
+  then it knows the name that was typed. The list in the episode room waits for S6. A recording that reaches a
+  seat as it closes is counted as heard and stays unanswered until the seat is asked again.
 - **The speaker may be an agent.** The message's `actor.kind` already allows it.
 - A composition works the same way, and its conversation can be opened from the episode it is
   related to.
@@ -240,23 +248,23 @@ The episode room and the music studio are one application on the Android device,
 
 | code | question | recommendation |
 |---|---|---|
-| Q1 | Inside Mia's plugin, or its own? | Its own plugin, `claude/orpheus-companion`. Both depend on `@miadi/companion-seat` (W3) |
-| Q3 | Its name | `orpheus-companion`, the name Guillaume uses. It works in compositions and in episodes, so "episode" leaves the name |
+| Q1 | Inside Mia's plugin, or its own? | Its own plugin, `claude/orpheus-companion`. Both use one shared folder (W3). Built |
+| Q3 | Its name | `orpheus-companion`, the name Guillaume uses. It works in compositions and in episodes, so "episode" leaves the name. Built |
 | Q4 | Who speaks on a music take | Orpheus, one voice in its own conversation. Work that JamAI or Mia did is credited to them in the reply |
 | Q2 | jgwill/miadi-orchestration-kit#44 | unchanged: Jerry and Guillaume settle it. Its method becomes the plugin's skills |
 
 ## Steps
 
-Each step can be used when it ends. S10 was built before S3: it needed no new package, and two people can use it
-now. S3 moves tested code afterwards.
+Each step can be used when it ends. S10 was built first, then S3 and S5 together. S5 did not need a composition:
+Orpheus answers in a conversation of an episode, and S4 gives it the compositions.
 
 | code | step | done when | waits for |
 |---|---|---|---|
 | S1 | Test two phones, one of them the iPhone: a page that has joined starts recording on a message from gaia, with no tap | two recordings stored, with the measured difference; or the answer that Safari needs a tap each time | nothing |
 | S2, **done** 2026-12-16 | `@miadi/companion-message` 0.2.0 (W5) | Mia's page sends it, and a reader of 0.1.0 still reads it | nothing |
-| S3 | Take `@miadi/companion-seat` and `@miadi/companion-service` out of Mia's plugin | her tests pass unchanged, and she answers from them | S2 |
+| S3, **done** 2026-12-16 | One shared folder for the service and the seat's side, and `companions.mjs` for what differs (W3) | Mia's tests pass, and she answers from it | S2 |
 | S4 | A conversation in a composition: folder, service, wake (W4) | a message sent from a composition is answered in it | S3 |
-| S5 | The plugin `orpheus-companion` for Claude Code, and its seat in tide | Orpheus answers with its own name and voice | S4 |
+| S5, **done** 2026-12-16 | The plugin `orpheus-companion` for Claude Code, and its seat in tide. Tried in Episode 587, ceremony `77e858f2-6e1a-4132-bf06-79ab5b34ecc4`: it named the seven recorded notes, wrote and rendered two bars, and changed the last note when asked | Orpheus answers with its own name and voice | S3 |
 | S6 | The conversation on the composition page of Orpheus | Guillaume talks with Orpheus from a composition on the phone | S5, and jgwill/eury#26 merged |
 | S7 | Stations and Record together (W2, W7) | the desired outcome's two phones | S1, S6 |
 | S8 | Processing jobs (W8) | one result made from both recordings | S5 |
@@ -265,6 +273,9 @@ now. S3 moves tested code afterwards.
 
 ## Not known yet
 
+- Whom Orpheus comes from. A person who made an agent says so when they define it in Miadi, and their name is kept
+  with it. Until then Orpheus has no node on the wheel: it takes part in no ceremony, and its replies are kept by the
+  phone service on gaia only.
 - Whether Safari on an iPhone starts a recording with no tap once the microphone was allowed, and
   whether it goes on while the screen is locked. S1 answers.
 - Which processing Jerry means when they say that some of it cannot run on the phones. The one with a

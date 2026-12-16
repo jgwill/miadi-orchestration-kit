@@ -69,13 +69,12 @@ the watch, the render shell). The stridence figures the PR names as unverified s
 
 | code | question | who settles it |
 |---|---|---|
-| Q1 | Does the companion grow inside `claude/mia-episode-companion/`, or as its own plugin that depends on it? | Guillaume and Jerry |
 | Q2 | Does PR 44 merge as is and get consolidated after, or is it rebased onto the packages first? | Jerry (PR author) with Guillaume |
-| Q3 | Name of the plugin: `orpheus-episode-companion` is this folder's working name | Guillaume |
-| Q4 | Which persona speaks the reply on a music take: Mia, JamAI, or both in turn | Guillaume and Jerry |
 
-Recommended answers to Q1, Q3 and Q4, and where the companion runs, are in
-[`05-where-the-companion-runs.spec.md`](./05-where-the-companion-runs.spec.md) (2026-12-16).
+Q1, Q3 and Q4 are built as recommended on 2026-12-16: its own plugin, `claude/orpheus-companion`, where Orpheus
+speaks with its own voice in its own conversations. They can still be changed by Guillaume and Jerry. The reasons,
+and where the companion runs, are in
+[`05-where-the-companion-runs.spec.md`](./05-where-the-companion-runs.spec.md).
 
 The context sets to start a session on this work are in [`03-context-sets.md`](./03-context-sets.md).
 The live interpretation of movement is specified in [`04-live-movement-interpretation.spec.md`](./04-live-movement-interpretation.spec.md).
