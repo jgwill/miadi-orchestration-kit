@@ -28,6 +28,7 @@ import { addTranscript, announceMessage, DRAFT_ID, messageHandler, MessageDrafts
 import { startCompanion, startState } from "./companion-start.mjs";
 import { startConversation } from "./conversations.mjs";
 import { listConversations, parsePlace, placeKey, readConversation } from "../scripts/companion-place.mjs";
+import { COMPANIONS, companionById, DEFAULT_COMPANION } from "../scripts/companions.mjs";
 import { companionSeen, seatSeen, wakeAnswered } from "../scripts/companion-wake.mjs";
 import {
   CaptureService,
@@ -793,6 +794,12 @@ export function createApp({
   const voicing = new Map(); // reply id → in-flight synthesis, so two taps make one voice
   const recorders = new Map(); // episode → { recording, since, seen }
 
+  // Who answers in a place: its conversation's companion, else Mia.
+  function companionAt(episode) {
+    const found = parsePlace(episode) ? readConversation(join(chronicleRoot, episode)) : null;
+    return companionById(found?.companion) ?? DEFAULT_COMPANION;
+  }
+
   // Who is in the room, plus what the page needs where nobody listens: whether the last companion-wake
   // pass saw a Mia seat in the episode (it wakes it on a take), and a seat started from this page
   // (jgwill/miadi-orchestration-kit#193, phase 3).
@@ -875,7 +882,8 @@ export function createApp({
       if (seen.state !== "away" || seen.companion?.wakes === true) return null;
     }
     const started = await companionFor(episode, [take]);
-    log(`take ${take}: ${started.state === "starting" ? "Mia's seat is starting" : `Mia's seat: ${started.state}`}${started.session ? ` (${started.session})` : ""}${started.detail ? `, ${started.detail}` : ""}`);
+    const { name } = companionAt(episode);
+    log(`take ${take}: ${started.state === "starting" ? `${name}'s seat is starting` : `${name}'s seat: ${started.state}`}${started.session ? ` (${started.session})` : ""}${started.detail ? `, ${started.detail}` : ""}`);
     return started;
   }
 
@@ -892,20 +900,22 @@ export function createApp({
     const body = await readJson(req);
     episodeDir(chronicleRoot, body.episode);
     const takes = (Array.isArray(body.takes) ? body.takes : [body.take]).filter((take) => typeof take === "string" && /^\d{12}$/.test(take));
-    if (!takes.length) throw new Refusal(400, "name the take Mia's seat is started for");
+    if (!takes.length) throw new Refusal(400, "name the take the companion's seat is started for");
     return { success: true, episode: body.episode, companion: await companionFor(body.episode, takes) };
   }
 
-  // Who talks with Mia in this episode: its own conversation first, then the others, each with its presence.
+  // Who talks with a companion in this episode: its own conversation first, then the others, each with its presence.
+  const named = ({ id, name }) => ({ id, name });
   function listPlaces(url) {
     const episode = parsePlace(url.searchParams.get("episode"))?.episode ?? (url.searchParams.get("episode") || defaultEpisode);
     const root = episodeDir(chronicleRoot, episode);
     const shown = (path) => { const seen = presenceOf(path); return { state: seen.state, start: seen.start?.state ?? "" }; };
     return {
       success: true, episode,
+      companions: Object.values(COMPANIONS).map(named),
       conversations: [
-        { path: episode, people: [], presence: shown(episode) },
-        ...listConversations(root).map(({ path, id, people, ceremony, at }) => ({ path, id, ceremony, at, people: people.map((person) => person.name), presence: shown(path) })),
+        { path: episode, people: [], companion: named(DEFAULT_COMPANION), presence: shown(episode) },
+        ...listConversations(root).map(({ path, id, companion, people, ceremony, at }) => ({ path, id, ceremony, at, companion: named(companionById(companion)), people: people.map((person) => person.name), presence: shown(path) })),
       ],
     };
   }
@@ -916,15 +926,17 @@ export function createApp({
     if (parsePlace(episode)) throw new Refusal(400, "a conversation is started in an episode");
     const episodeRoot = episodeDir(chronicleRoot, episode);
     const person = typeof body.person === "string" ? body.person.replace(/\s+/g, " ").trim() : "";
-    if (!person || person.length > 60) throw new Refusal(400, "say who talks with Mia, in at most 60 characters");
+    const companion = body.companion === undefined ? DEFAULT_COMPANION : companionById(body.companion);
+    if (!companion) throw new Refusal(400, "no such companion");
+    if (!person || person.length > 60) throw new Refusal(400, `say who talks with ${companion.name}, in at most 60 characters`);
     let made;
     try {
-      made = await newConversation({ episodeRoot, episode, person, startedBy: String(req.headers["tailscale-user-login"] ?? ""), host: hostname() });
+      made = await newConversation({ episodeRoot, episode, person, companion, startedBy: String(req.headers["tailscale-user-login"] ?? ""), host: hostname() });
     } catch (error) {
       throw new Refusal(502, `the conversation was not started: ${error instanceof Error ? error.message : error}`);
     }
-    log(`conversation ${made.id} started in ${episode}, ceremony ${made.ceremony}`);
-    return { success: true, episode, conversation: { path: made.path, id: made.id, ceremony: made.ceremony, people: made.people.map((who) => who.name) } };
+    log(`conversation ${made.id} with ${companion.name} started in ${episode}, ceremony ${made.ceremony}`);
+    return { success: true, episode, conversation: { path: made.path, id: made.id, ceremony: made.ceremony, companion: named(companion), people: made.people.map((who) => who.name) } };
   }
 
   function recorderState(episode) {
@@ -975,7 +987,7 @@ export function createApp({
           voiced.push(...await Promise.all(parts.slice(at, at + VOICE_PARTS_AT_ONCE).map(({ text }) => voice.render({
             text,
             episode: reply.episode,
-            persona: "mia",
+            persona: companionAt(reply.episode).voice,
             lang: "en",
             source: "phone-capture",
             origin: moved ?? reply.origin,
@@ -1158,7 +1170,7 @@ export function createApp({
     return { success: true, ruling: ruling.id, decision: decision.id, verdict, agrees: ruling.agrees };
   }
 
-  // Mia's voice for one reply, through the Miadi voice layer (persona mia, bound to the
+  // The companion's voice for one reply, through the Miadi voice layer (its own persona, bound to the
   // episode, answering to the seat that wrote the words). Rendered once, then cached so
   // Safari gets byte ranges from a local file.
   async function voiceReply(id) {
@@ -1210,7 +1222,7 @@ export function createApp({
     const place = parsePlace(episode);
     let sent = drafts.store(folder, {
       ...(place
-        ? { room: { kind: "episode", episode: place.episode, ceremony: place.ceremony }, companion: { id: "mia", conversation: place.conversation } }
+        ? { room: { kind: "episode", episode: place.episode, ceremony: place.ceremony }, companion: { id: companionAt(episode).id, conversation: place.conversation } }
         : { episode }),
       take: stopped.tlid, draft: message, voice: { recording: stopped.filename },
       // A label for a drawing is kept with its example. It is not words for Mia to answer.

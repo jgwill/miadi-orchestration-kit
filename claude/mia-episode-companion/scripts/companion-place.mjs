@@ -15,6 +15,7 @@
 // state, where a slash cannot go.
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
+import { companionById } from "./companions.mjs";
 
 export const CONVERSATION_FILE = "conversation.json";
 export const CONVERSATION_SCHEMA = "miadi.companion-conversation.v1";
@@ -41,6 +42,8 @@ export function readConversation(dir) {
   try {
     const record = JSON.parse(readFileSync(join(dir, CONVERSATION_FILE), "utf8"));
     if (record?.schema !== CONVERSATION_SCHEMA || record.id !== place.conversation) return null;
+    // A companion this kit does not carry is nobody's to answer for: never read as Mia's.
+    if (!companionById(record.companion) || !place.conversation.endsWith(`-${record.companion}`)) return null;
     const people = (Array.isArray(record.people) ? record.people : [])
       .map((person) => ({ ...(line(person?.id, 200) ? { id: line(person.id, 200) } : {}), name: line(person?.name, 60) })).filter((person) => person.name);
     const closedAt = line(record.closed_at, 40); // set when its ceremony closed: it stays readable and leaves the list
@@ -66,6 +69,7 @@ export function listConversations(episodeRoot) {
 
 /** Writes a new conversation's folder and returns it as listConversations does. One a minute in a ceremony. */
 export function createConversation(episodeRoot, { ceremony, companion = "mia", people = [], host = "", startedBy = "", at = new Date() }) {
+  if (!companionById(companion)) throw new Error(`no companion named ${companion}`);
   const two = (n) => String(n).padStart(2, "0");
   const stamp = `${two(at.getFullYear() % 100)}${two(at.getMonth() + 1)}${two(at.getDate())}${two(at.getHours())}${two(at.getMinutes())}`;
   const id = `${stamp}-${companion}`;

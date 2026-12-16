@@ -10,6 +10,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
 
 import { placeKey, readConversation } from "./companion-place.mjs";
+import { companionOf } from "./companions.mjs";
 import { apiBase, call, isCompanionSeat, rootCeremony, tmuxSeat } from "./companion-participation.mjs";
 import { stateDir } from "./mia-listen.mjs";
 import { takeMessage } from "./take-message.mjs";
@@ -84,7 +85,9 @@ export async function seatParticipation(episode, { env = process.env, fetchImpl 
   // These two are not companion seats: they write nothing and keep quiet about it (D2).
   if (!sessionId) return { none: "no Claude session id in this process", quiet: true };
   const seat = tmux ?? tmuxSeat(env);
-  if (!isCompanionSeat({ tmux: seat.session, ceremony })) return { none: "not the episode's companion seat (tmux session not named *-mia-companion, no ceremony named)", quiet: true };
+  if (!isCompanionSeat({ tmux: seat.session, ceremony })) return { none: "not the episode's companion seat (tmux session not named for a companion, no ceremony named)", quiet: true };
+  const companion = companionOf(episode);
+  if (companion.node === "") return { none: `${companion.name} has no node on the wheel yet, so this conversation holds no participation of its own` };
   const token = str(env.MIADI_ACCOUNT_TOKEN);
   if (!token) return { none: "MIADI_ACCOUNT_TOKEN is not set, so the seat cannot ask Miadi for its participation" };
   const base = apiBase(env);

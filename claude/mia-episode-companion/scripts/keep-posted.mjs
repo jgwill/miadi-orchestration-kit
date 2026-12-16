@@ -27,6 +27,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isCompanionSeat, tmuxSeat } from "./companion-participation.mjs";
 import { placeKey } from "./companion-place.mjs";
+import { companionOfSession, DEFAULT_COMPANION } from "./companions.mjs";
 import { mask } from "./compact-gate.mjs";
 
 export const VERSION = "0.2.0";
@@ -456,7 +457,7 @@ export function advisoryText({ env = process.env, run, outcome, take, facts, epi
   ].join("\n");
 }
 
-const seatBy = (env, seat) => ["mia-companion " + hostname(), seat.session ? "tmux " + seat.session : "", env.CLAUDE_CODE_SESSION_ID ? "claude " + env.CLAUDE_CODE_SESSION_ID : ""].filter(Boolean).join(" · ");
+const seatBy = (env, seat) => [(companionOfSession(seat.session) ?? DEFAULT_COMPANION).id + "-companion " + hostname(), seat.session ? "tmux " + seat.session : "", env.CLAUDE_CODE_SESSION_ID ? "claude " + env.CLAUDE_CODE_SESSION_ID : ""].filter(Boolean).join(" · ");
 
 // The Stop hook's half. Resolves { advisory, outcome, run } when a note is advised, else { outcome? }. Never blocks
 // twice in a row: after a block (stop_hook_active) it only notes whether the advised note went out.

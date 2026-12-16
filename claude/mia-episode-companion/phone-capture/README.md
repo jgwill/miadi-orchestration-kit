@@ -72,9 +72,10 @@ tide (jgwill/miadi-orchestration-kit#193, phase 3; by itself since 0.6.36, Episo
 
 ## Several people in one episode
 
-`GET /api/conversations?episode=<folder>` lists who talks with Mia in an episode: its own conversation first
+`GET /api/conversations?episode=<folder>` lists the conversations of an episode: its own, with Mia, first
 (`path` is the episode's folder), then each further one with its `path`, its `people`, its ceremony and
-whether its seat listens. `POST /api/conversations {episode, person}` opens a ceremony in the episode's main
+whether its seat listens. `POST /api/conversations {episode, person, companion}` (`companion` is `mia` unless named, one of the answer's
+`companions`) opens a ceremony in the episode's main
 circle and answers the new conversation. It starts no seat. Every route that takes `episode` takes a
 conversation's `path` as well, and the page keeps it in its address. A take stored there names its ceremony and
 its conversation in `message.json` (`payload.room`, `payload.companion`). See the plugin's README.

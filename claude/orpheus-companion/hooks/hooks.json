@@ -1,0 +1,52 @@
+{
+  "description": "The seat hooks of Mia's companion, run for Orpheus: who the person is, the seat's participation in its ceremony, a listener that ended with an earlier process, the note given back after a compaction, and the end of a turn. scripts/, decisions/ and the two .sh files are links to claude/mia-episode-companion. The phone page is started by Mia's plugin.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "MIADI_COMPANION_NAME=Orpheus \"${CLAUDE_PLUGIN_ROOT}/hooks/person.sh\"",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/companion-participation.mjs\" join --hook",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "MIADI_COMPANION_NAME=Orpheus \"${CLAUDE_PLUGIN_ROOT}/hooks/listener.sh\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/compact-gate.mjs\" session-start",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/turn-end.mjs\" stop",
+            "timeout": 200
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -28,6 +28,7 @@ import {
   readExchange, readReplies, replyRecord, seatParticipation, takeRecord,
 } from "./companion-exchange.mjs";
 import { CONVERSATION_FILE, homeOf, personOf, placeKey, readConversation } from "./companion-place.mjs";
+import { companionOf } from "./companions.mjs";
 import { keepPostedAtWake } from "./keep-posted.mjs";
 import { messageLines, takeMessage, withMessage } from "./take-message.mjs";
 
@@ -1209,12 +1210,14 @@ function sessionsSituation(episode, origin, panes) {
 // A wake carries the takes, the marks, or both: one turn answers everything that arrived.
 export function formatWake(episode, takes, { rearm = true, canvas = [], marks = [], nextAct = {}, keepPosted = {}, participation = null, folded = [] } = {}) {
   const lines = [];
+  const companion = companionOf(episode);
+  const word = companion.id.toUpperCase(); // the heredoc's closing word
   const own = participation?.participation;
   const exchange = own ? exchangeIn(episode.root, own.participation_id) : "";
   if (takes.length) lines.push(`NEW TAKE${takes.length > 1 ? "S" : ""} FROM ${personName().toUpperCase()} · ${episodeLabel(episode)}`, "");
   if (episode.conversation) {
     lines.push(
-      `This conversation is ${possessive(personName())} with Mia, in ceremony ${episode.conversation.ceremony}. Another seat may hold the episode's own conversation, or another person's: answer this one, and say nothing here of what was said there.`,
+      `This conversation is ${possessive(personName())} with ${companion.name}, in ceremony ${episode.conversation.ceremony}. Another seat may hold the episode's own conversation, or another person's: answer this one, and say nothing here of what was said there.`,
       "",
     );
   }
@@ -1223,7 +1226,7 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
     lines.push(
       `take ${take.takeId} · transcribed ${take.capturedAt || "unknown"}${elsewhere}`,
       ...take.outputs.map((output) => `  ${output.language || "?"}: ${output.relativePath} sha256=${output.sha256}`),
-      `  audio (custody only, never read): ${take.sourceFilename || "unknown"}`,
+      `  audio (${companion.hearsSound ? `the words are below; measure the sound when it is music, on this host only` : "custody only, never read"}): ${take.sourceFilename || "unknown"}`,
       "",
       ...purposeLines(episode, take),
       ...recoveryLines(episode, take),
@@ -1261,7 +1264,7 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
     ...canvas,
     ...(takes.length ? [`This is ${personName()} speaking in the episode. Answer what they say; do not read it as a task list.`] : []),
     ...(marks.length ? [`This is ${personName()} marking ${marks.length > 1 ? "the episode's drawings" : "a drawing of the episode"}. Answer what they marked, in its thread; do not read it as a task list.`] : []),
-    `Turn budget (mia-episode-companion skill): this wake carries what an ordinary ${takes.length ? "take" : "mark"} needs.`,
+    `Turn budget (${companion.skill} skill): this wake carries what an ordinary ${takes.length ? "take" : "mark"} needs.`,
     `1. Hear from the wake. Read a file only if the ${what} names something the wake does not carry; at most two reads.`,
     `2. Draft backstage. Send only ${heard} and the exact draft to the developmental-editor agent, once.`,
     "3. Revise against each recommendation, short enough to say aloud.",
@@ -1269,16 +1272,16 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
   if (takes.length) {
     lines.push(
       "4. Jev check: pipe the revised return to jev-check (below), with one --fact per thing this turn did. Revise or keep each flag, saying why, backstage. A flag, or a check that cannot run, never blocks delivery.",
-      `  node "${JEV_CHECK}" check --episode "${episode.root}" ${takes.map((take) => `--take ${take.takeId}`).join(" ")} --draft - --fact "<what this turn did>" <<'MIA'`,
+      `  node "${JEV_CHECK}" check --episode "${episode.root}" ${takes.map((take) => `--take ${take.takeId}`).join(" ")} --draft - --fact "<what this turn did>" <<'${word}'`,
       "  <the revised return>",
-      "  MIA",
+      `  ${word}`,
       marks.length
         ? `5. In that same message: one Bash call that clears the stage, delivers the return (below), answers each mark with its one act (below), and runs the commit above if one is shown${then}`
         : `5. In that same message: one Bash call that delivers the return (below), then runs the commit above if one is shown${then}`,
-      `Deliver the return to ${possessive(personName())} phone page, which waits for it and can voice it as Mia:`,
-      `  node "${SCRIPT}" reply ${takes.at(-1).takeId} --episode "${episode.root}" <<'MIA'`,
+      `Deliver the return to ${possessive(personName())} phone page, which waits for it and can voice it as ${companion.name}:`,
+      `  node "${SCRIPT}" reply ${takes.at(-1).takeId} --episode "${episode.root}" <<'${word}'`,
       "  <the final return, exactly as given>",
-      "  MIA",
+      `  ${word}`,
     );
   } else {
     lines.push(

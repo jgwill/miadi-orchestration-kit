@@ -280,12 +280,13 @@ The skill `mia-correspondence` is Mia's turn for a mail, used first when Ava wri
 ## Several people in one episode
 
 Every episode has one conversation with Mia. Another person can have their own in the same episode, at the
-same time (Episode 587, take 261216065021: Jerry and Guillaume). On the phone page, **Who is talking with
-Mia** lists them, and "Someone else…" starts one: the service opens a ceremony in the episode's main circle
-with its own Miadi account (`MIADI_ACCOUNT_TOKEN`) and writes the conversation's folder:
+same time (Episode 587, take 261216065021: Jerry and Guillaume). It is with Mia, or with another companion of
+`scripts/companions.mjs`, such as [Orpheus](../orpheus-companion) for music. On the phone page,
+**Conversation** lists them, and "New conversation…" starts one: the service opens a ceremony in the episode's
+main circle with its own Miadi account (`MIADI_ACCOUNT_TOKEN`) and writes the conversation's folder:
 
 ```
-<episode>/ceremonies/<ceremony>/companion/<yyMMddHHmm>-mia/
+<episode>/ceremonies/<ceremony>/companion/<yyMMddHHmm>-<companion>/
   conversation.json   who talks, with which companion, in which ceremony
   p<n>.jsonl          the exchange of each seat that took part
   captures/<take>/    as in an episode
@@ -296,10 +297,18 @@ page no longer lists it.
 
 The folder is a place like an episode's (`scripts/companion-place.mjs`). Its id is its path under the
 chronicle root, and the page and the service take it wherever they take an episode's folder. Its first
-recording starts its seat, `episode-<N>-<yyMMddHHmm>-mia-companion`, which runs in that folder with its own
-listener (`tide companion open --conversation`, ironsilk 0.9.126). That seat calls the conversation's person
+recording starts its seat, `episode-<N>-<yyMMddHHmm>-<companion>-companion`, which runs in that folder with its own
+listener (`tide companion open --conversation`, ironsilk 0.9.126, and `--seat orpheus`, 0.9.127). That seat calls the conversation's person
 by their name, seats itself in that ceremony and does not read the other conversations' notes. The
 episode's drawings, room and files stay shared. A mark on a drawing goes to the episode's own seat.
+
+### Another companion
+
+A companion is one entry in `scripts/companions.mjs`: its id, name, plugin, skill and voice, whether it
+measures sound, and its node on the wheel. Its plugin links `scripts/`, `decisions/`, `hooks/person.sh`,
+`hooks/listener.sh` and the editor agent of this one, and sets `MIADI_COMPANION_NAME` in its hooks. It also needs
+an entry in tide's `SEATS` with its launcher alias, and a persona in `@miadi/voice`. A companion with no node
+writes no participation: a person says whom an agent comes from before Miadi holds it.
 
 ## Limits
 

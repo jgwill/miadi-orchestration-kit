@@ -37,7 +37,7 @@ The words used across the kit's skills, plugins and issues. Each entry says wher
 
 - **Team**: T1 to T7. Every terminal session belongs to one. Each has a human lead and an agent lead. [`teams/README.md`](../teams/README.md).
 - **Seat**: an agent session with a standing role, such as Mino, the witness team's `stcbot` seat. A seat with its own Miadi identity speaks in a circle in its own name.
-- **Companion**: an agent with a stated voice. Mia (`mia-episode-companion`), Miette (`miette`), Ava (`ava-companion`).
+- **Companion**: an agent with a stated voice. Mia (`mia-episode-companion`), Orpheus for music (`orpheus-companion`), Miette (`miette`), Ava (`ava-companion`).
 
 ## Methods
 

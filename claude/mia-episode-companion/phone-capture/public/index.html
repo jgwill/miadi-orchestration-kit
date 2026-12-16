@@ -26,8 +26,10 @@
   .matches[hidden] { display:none; }
   .talk { margin-top:8px; }
   .talk[hidden], .talk-new[hidden] { display:none; }
-  .talk-new { display:flex; gap:8px; margin-top:8px; }
-  .talk-new input { flex:1; min-width:0; min-height:44px; padding:8px 10px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font-size:1rem; }
+  .talk-new { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+  .talk-new select { flex:1; min-width:0; }
+  .talk-new select[hidden] { display:none; }
+  .talk-new input { flex:1 1 100%; min-width:0; min-height:44px; padding:8px 10px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font-size:1rem; }
   .talk-new button { min-height:44px; padding:8px 12px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font-size:.9rem; }
   .matches button { min-height:48px; padding:10px 12px; text-align:left; border:1px solid var(--line); border-radius:11px; background:var(--panel); color:var(--ink); font-size:.92rem; }
   .matches button:active { background:#1b3129; }
@@ -147,10 +149,11 @@
     <select id="episode"><option value="">Loading episodes…</option></select>
     <div id="matches" class="matches" hidden></div>
     <div id="talkRow" class="talk" hidden>
-      <label for="talk">Who is talking with Mia</label>
+      <label for="talk">Conversation</label>
       <select id="talk"></select>
       <form id="talkNew" class="talk-new" hidden>
-        <input id="talkPerson" type="text" maxlength="60" autocomplete="name" placeholder="Name of the person" aria-label="Name of the person who talks with Mia">
+        <input id="talkPerson" type="text" maxlength="60" autocomplete="name" placeholder="Name of the person" aria-label="Name of the person who talks">
+        <select id="talkWith" aria-label="Companion they talk with" hidden></select>
         <button id="talkStart" type="submit">Start</button>
         <button id="talkCancel" type="button">Cancel</button>
       </form>
@@ -185,15 +188,15 @@
   </section>
   <section id="thread" class="thread" hidden aria-live="polite"></section>
   <section id="rulings" class="rulings" hidden aria-live="polite"></section>
-  <label class="autoplay"><input id="autoplay" type="checkbox"> Play her reply when it arrives</label>
-  <small>Recorded on this phone, stored on gaia in the episode's captures, then heard by the session listening there. Your takes, your marks on the episode's drawings and Mia's replies stay here as one conversation, newest first. A reply that arrives while you record waits, silent, until you have sent your take. Keep the screen on while you speak.</small>
+  <label class="autoplay"><input id="autoplay" type="checkbox"> Play the reply when it arrives</label>
+  <small>Recorded on this phone, stored on gaia in the episode's captures, then heard by the session listening there. Your takes, your marks on the episode's drawings and the companion's replies stay here as one conversation, newest first. A reply that arrives while you record waits, silent, until you have sent your take. Keep the screen on while you speak.</small>
 </main>
 <script type="module" src="lib/companion-message/extras.js"></script>
 <script>
 (function () {
   "use strict";
   var select = document.getElementById("episode");
-  // Several people can each talk with Mia in one episode, each in a ceremony of its own (Episode 587, take
+  // Several people can each talk with a companion in one episode, each in a ceremony of its own (Episode 587, take
   // 261216065021). `conversation` is the one this page is in: "" is the episode's own. place() is what
   // every request names as its episode, so a take, a reply and the presence are that conversation's.
   var talkRow = document.getElementById("talkRow");
@@ -203,7 +206,15 @@
   var talkStart = document.getElementById("talkStart");
   var talkCancel = document.getElementById("talkCancel");
   var conversation = "";
+  var talkWith = document.getElementById("talkWith");
   var talkers = {};
+  // The companion of the conversation this page is in, and how the page speaks of it.
+  var withWhom = {};
+  function companion() {
+    var one = withWhom[place()];
+    if (!one || one.id === "mia") return { name: "Mia", She: "She", her: "her", Her: "Her", whom: "her" };
+    return { name: one.name, She: one.name, her: one.name + "'s", Her: one.name + "'s", whom: one.name };
+  }
   function episodeOf(path) { return String(path || "").split("/ceremonies/")[0]; }
   function place() { return conversation || select.value; }
   var button = document.getElementById("record");
@@ -554,7 +565,7 @@
       seen[reply.id] = true;
       unheard[reply.id] = true; // still New in the conversation if a tap empties the sequence
       if (!queued.some(function (r) { return r.id === reply.id; })) queued.push(reply);
-      replyNotice.textContent = "Mia replied again at " + when(reply.at) + ". It plays when this one ends.";
+      replyNotice.textContent = companion().name + " replied again at " + when(reply.at) + ". It plays when this one ends.";
       threadKey = "";
       loadThread();
       return;
@@ -565,7 +576,7 @@
     if (isNew && busy()) {
       unheard[reply.id] = true;
       if (!heldDuringTake.some(function (r) { return r.id === reply.id; })) heldDuringTake.push(reply);
-      replyNotice.textContent = "Mia replied at " + when(reply.at) + ". Read it just below. Her voice waits until you have sent your take.";
+      replyNotice.textContent = companion().name + " replied at " + when(reply.at) + ". Read it just below. " + companion().Her + " voice waits until you have sent your take.";
     }
     if (isNew && !busy()) {
       voicingId = null;
@@ -573,7 +584,7 @@
       replyAudio.removeAttribute("src");
       replyAudio.hidden = true;
     }
-    hearButton.textContent = reply.unvoiced ? "No voice" : "Hear Mia";
+    hearButton.textContent = reply.unvoiced ? "No voice" : "Hear " + companion().name;
     hearButton.disabled = !!reply.unvoiced;
     copyButton.textContent = "Copy";
     showReplyBox(true);
@@ -641,7 +652,7 @@
     seen[first.id] = true;
     showReplyBox(true);
     playReply();
-    replyNotice.textContent = queued.length ? queued.length + " more of her replies wait after this one." : "";
+    replyNotice.textContent = queued.length ? queued.length + " more of " + companion().her + " replies wait after this one." : "";
     return true;
   }
 
@@ -662,12 +673,13 @@
   }
 
   function companionLine(c) {
+    var who = companion();
     return {
-      starting: " Mia's seat is starting in this episode. She hears this take when it is ready.",
-      started: " Mia's seat started in this episode.",
-      used: " Mia's seat " + (c.session || "") + " is already in this episode. She hears it there.",
+      starting: " " + who.name + "'s seat is starting in this episode. " + who.She + " hears this take when it is ready.",
+      started: " " + who.name + "'s seat started in this episode.",
+      used: " " + who.name + "'s seat " + (c.session || "") + " is already in this episode. " + who.She + " hears it there.",
       held: " No seat was started: " + (c.detail || ""),
-      failed: " Mia's seat did not start: " + (c.detail || ""),
+      failed: " " + who.name + "'s seat did not start: " + (c.detail || ""),
     }[c && c.state] || "";
   }
 
@@ -676,8 +688,8 @@
     start.type = "button";
     start.className = "start-companion";
     start.innerHTML = PLAY + "<span>Start companion</span>";
-    start.title = "Start Mia's seat in this episode and hand it take " + take;
-    start.setAttribute("aria-label", "Start Mia's companion seat for take " + take);
+    start.title = "Start " + companion().name + "'s seat in this episode and hand it take " + take;
+    start.setAttribute("aria-label", "Start " + companion().name + "'s companion seat for take " + take);
     start.addEventListener("click", async function () {
       start.disabled = true;
       try {
@@ -685,9 +697,9 @@
           method: "POST", headers: { "content-type": "application/json" },
           body: JSON.stringify({ episode: place(), take: take }),
         })).json();
-        replyNotice.textContent = answer.success ? companionLine(answer.companion).trim() : (answer.error || "Mia's seat did not start.");
+        replyNotice.textContent = answer.success ? companionLine(answer.companion).trim() : (answer.error || companion().name + "'s seat did not start.");
       } catch (_) {
-        replyNotice.textContent = "Mia's seat did not start: gaia did not answer.";
+        replyNotice.textContent = companion().name + "'s seat did not start: gaia did not answer.";
         start.disabled = false;
         return;
       }
@@ -714,20 +726,21 @@
     if (startSeatRow.hidden) startSeat.checked = true;
     if (!seen || !place()) { listening.textContent = ""; listening.className = "listening"; return; }
     var takes = (seen.takes || []).join(", ");
+    var who = companion();
     listening.textContent = {
-      listening: conversation ? "Mia is listening in this conversation." : "A session is listening on this episode.",
-      answering: "Mia is answering" + (takes ? " take " + takes : "") + ".",
-      answered: "Mia has answered. The session is getting ready to listen again.",
+      listening: conversation ? who.name + " is listening in this conversation." : "A session is listening on this episode.",
+      answering: who.name + " is answering" + (takes ? " take " + takes : "") + ".",
+      answered: who.name + " has answered. The session is getting ready to listen again.",
     }[seen.state] || "No session is listening " + (conversation ? "in this conversation" : "on this episode") + ". A take you record "
-      + (startSeat.checked ? "starts Mia's companion seat." : "waits here until one starts.");
+      + (startSeat.checked ? "starts " + who.name + "'s companion seat." : "waits here until one starts.");
     if (seen.state === "waking") {
       var held = heldBecause(seen.why);
-      listening.textContent = "Mia's companion seat" + (seen.session ? " (" + seen.session + ")" : "") + " has not read "
-        + (takes ? "take " + takes : "your take") + " yet. It is typed to her when the seat is free"
+      listening.textContent = who.name + "'s companion seat" + (seen.session ? " (" + seen.session + ")" : "") + " has not read "
+        + (takes ? "take " + takes : "your take") + " yet. It is typed to " + who.whom + " when the seat is free"
         + (held ? ": now " + held : "") + ".";
     }
     if (seen.state === "away" && seen.start && seen.start.state === "starting") {
-      listening.textContent = "Mia's seat is starting in this episode. She hears your take when it is ready.";
+      listening.textContent = who.name + "'s seat is starting in this episode. " + who.She + " hears your take when it is ready.";
     } else if (companionWakes(seen)) {
       listening.textContent = "The episode's companion seat (" + seen.companion.session + ") is here with no listener running. A take you record wakes it.";
     }
@@ -739,8 +752,8 @@
     if (state === "away" && companionWakes(presence)) return "Waking the companion seat… ";
     if (state === "waking") return "Waiting for the companion seat to be free… ";
     if (state === "away") return "Waiting for a session to hear it… ";
-    if (state === "answering" && (presence.takes || []).indexOf(take) !== -1) return "Mia is answering… ";
-    return "Waiting for Mia… ";
+    if (state === "answering" && (presence.takes || []).indexOf(take) !== -1) return companion().name + " is answering… ";
+    return "Waiting for " + companion().name + "… ";
   }
 
   // One conversation: the person's takes and Mia's replies, newest first, right under the
@@ -800,7 +813,7 @@
       var who = document.createElement("div");
       who.className = "who";
       var name = document.createElement("strong");
-      name.textContent = mia ? "Mia" : "You";
+      name.textContent = mia ? companion().name : "You";
       who.appendChild(name);
       var meta = document.createElement("span");
       meta.textContent = (mia ? "" : "take " + item.take + " · ") + when(item.at);
@@ -810,7 +823,7 @@
         hear.type = "button";
         hear.textContent = unheard[item.id] ? "▶ New" : "▶";
         hear.addEventListener("click", function () {
-          if (busy()) { replyNotice.textContent = "Send your take first. Then tap ▶ to hear her."; return; }
+          if (busy()) { replyNotice.textContent = "Send your take first. Then tap ▶ to hear " + companion().whom + "."; return; }
           queued.length = 0;
           replyNotice.textContent = "";
           seen[item.id] = true;
@@ -1013,8 +1026,8 @@
     tellRecorder(false);
     var waitingIds = Object.keys(unheard);
     if (waitingIds.length) replyNotice.textContent = autoplay.checked
-      ? "Mia replied while you were recording. Her replies play as soon as your take is sent."
-      : "Mia replied while you were recording. Tap ▶ New in the conversation when you are ready.";
+      ? companion().name + " replied while you were recording. " + companion().Her + " replies play as soon as your take is sent."
+      : companion().name + " replied while you were recording. Tap ▶ New in the conversation when you are ready.";
   }
 
   async function replies(episode, take) {
@@ -1115,20 +1128,20 @@
         return;
       }
       replyStatus.textContent = waitingLabel(take) + Math.floor(elapsed / 60) + ":" + String(elapsed % 60).padStart(2, "0")
-        + (needsTap ? " · Tap anywhere once so her reply plays by itself." : "");
+        + (needsTap ? " · Tap anywhere once so " + companion().her + " reply plays by itself." : "");
     }
     waiting = { timer: setInterval(check, 4000) };
     check();
   }
 
   hearButton.addEventListener("click", function () {
-    if (busy()) { replyNotice.textContent = "Send your take first. Then tap Hear Mia."; return; }
+    if (busy()) { replyNotice.textContent = "Send your take first. Then tap Hear " + companion().name + "."; return; }
     queued.length = 0;
     playReply();
   });
 
   replyAudio.addEventListener("playing", function () {
-    hearButton.textContent = "Hear Mia";
+    hearButton.textContent = "Hear " + companion().name;
     hearButton.disabled = false;
   });
 
@@ -1182,7 +1195,7 @@
     if (replyAudio.loop === true || busy()) return;
     var next = queued.shift();
     if (!next) return;
-    replyNotice.textContent = queued.length ? queued.length + " more of her replies wait after this one." : "";
+    replyNotice.textContent = queued.length ? queued.length + " more of " + companion().her + " replies wait after this one." : "";
     showReply(next, false);
     playReply();
   });
@@ -1190,19 +1203,19 @@
   // The player only knows that the audio failed. The server knows why, so ask it.
   replyAudio.addEventListener("error", function () {
     voicingId = null;
-    hearButton.textContent = "Hear Mia";
+    hearButton.textContent = "Hear " + companion().name;
     hearButton.disabled = false;
     var src = replyAudio.getAttribute("src") || "";
     if (!current || src.indexOf("api/replies/") !== 0) return;
-    replyStatus.textContent = "Her voice could not be rendered.";
+    replyStatus.textContent = companion().Her + " voice could not be rendered.";
     var id = current.id;
     fetch("api/replies/" + id + "/voice", { method: "POST" })
       .then(function (response) { return response.json(); })
       .then(function (answer) {
         if (!current || current.id !== id) return;
         replyStatus.textContent = answer.success
-          ? "Her voice is ready now. Tap Hear Mia."
-          : "Her voice could not be rendered: " + answer.error;
+          ? companion().Her + " voice is ready now. Tap Hear " + companion().name + "."
+          : companion().Her + " voice could not be rendered: " + answer.error;
       })
       .catch(function () {});
   });
@@ -1247,6 +1260,7 @@
     current = null;
     unheard = {};
     threadKey = "";
+    result.hidden = true; // what it says of the last take is the conversation left
     showReplyBox(false);
     replyStatus.textContent = "";
     replyNotice.textContent = "";
@@ -1264,18 +1278,33 @@
   function showTalkers(list) {
     talk.textContent = "";
     talkers = {};
+    withWhom = {};
     var chosen = place();
     list.concat([{ path: "new" }]).forEach(function (one) {
       var option = document.createElement("option");
       option.value = one.path;
       var who = (one.people || []).join(", ");
-      option.textContent = one.path === "new" ? "Someone else… (start a conversation)" : who || "The episode's conversation";
+      option.textContent = one.path === "new" ? "New conversation…"
+        : (who || "The episode's conversation") + ", with " + one.companion.name;
+      if (one.companion) withWhom[one.path] = one.companion;
       if (who) talkers[one.path] = who;
       if (one.path === chosen) option.selected = true;
       talk.appendChild(option);
     });
     talk.value = chosen;
     talkRow.hidden = false;
+    if (!busy() && current && !current.unvoiced) hearButton.textContent = "Hear " + companion().name;
+  }
+
+  function showCompanions(list) {
+    talkWith.textContent = "";
+    list.forEach(function (one) {
+      var option = document.createElement("option");
+      option.value = one.id;
+      option.textContent = "with " + one.name;
+      talkWith.appendChild(option);
+    });
+    talkWith.hidden = list.length < 2;
   }
 
   async function loadTalkers() {
@@ -1286,7 +1315,7 @@
       if (!answer.success || episode !== select.value) return;
       var gone = conversation && !answer.conversations.some(function (one) { return one.path === conversation; });
       if (gone && !busy()) { enter(episode); say("That conversation is closed. This is the episode's.", true); return; }
-      if (talkNew.hidden) showTalkers(answer.conversations);
+      if (talkNew.hidden) { showTalkers(answer.conversations); showCompanions(answer.companions); }
     } catch (_) { /* the page stays in the conversation it is in */ }
   }
 
@@ -1307,13 +1336,14 @@
     try {
       var response = await fetch("api/conversations", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ episode: select.value, person: person }),
+        body: JSON.stringify({ episode: select.value, person: person, companion: talkWith.value || undefined }),
       });
       var answer = await response.json();
       if (!answer.success) throw new Error(answer.error || "HTTP " + response.status);
       closeTalkNew();
+      withWhom[answer.conversation.path] = answer.conversation.companion;
       enter(answer.conversation.path);
-      say(person + "'s conversation is open. The first recording starts Mia.");
+      say(person + "'s conversation is open. The first recording starts " + answer.conversation.companion.name + ".");
     } catch (error) {
       say(error.message, true);
     }
@@ -1774,12 +1804,12 @@
           + " Retry transcription is on the take below."
         : {
           listening: " The session listening there will hear it.",
-          answering: " Mia is answering an earlier take. She hears this one next.",
+          answering: " " + companion().name + " is answering an earlier take. " + companion().She + " hears this one next.",
           answered: " The session there hears it as soon as it listens again.",
-          waking: " An earlier take waits for the companion seat to be free. This one reaches her after it.",
+          waking: " An earlier take waits for the companion seat to be free. This one reaches " + companion().whom + " after it.",
         }[seen.state] || (companionWakes(seen)
-          ? " The episode's companion seat is woken for it, and her reply appears on this page."
-          : answer.companion ? "" : " No session is listening yet. It waits here, and her reply appears on this page when a session answers it.")));
+          ? " The episode's companion seat is woken for it, and " + companion().her + " reply appears on this page."
+          : answer.companion ? "" : " No session is listening yet. It waits here, and " + companion().her + " reply appears on this page when a session answers it.")));
       if (answer.supersedes) {
         resultHead.appendChild(document.createTextNode(" It holds the whole recording; take " + answer.supersedes + " held only the start gaia had received."));
       }

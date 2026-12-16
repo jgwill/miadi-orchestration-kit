@@ -41,6 +41,7 @@ import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isCompanionSeat, tmuxSeat } from "./companion-participation.mjs";
+import { companionOfSession, DEFAULT_COMPANION } from "./companions.mjs";
 
 export const VERSION = "0.1.2";
 const SCRIPT = fileURLToPath(import.meta.url);
@@ -365,7 +366,7 @@ function startTyper(env, sid, pane, argument) {
 
 // ---------- the hooks ----------
 
-const seatBy = (env, seat) => ["mia-companion " + hostname(), seat.session ? "tmux " + seat.session : "", env.CLAUDE_CODE_SESSION_ID ? "claude " + env.CLAUDE_CODE_SESSION_ID : ""].filter(Boolean).join(" · ");
+const seatBy = (env, seat) => [(companionOfSession(seat.session) ?? DEFAULT_COMPANION).id + "-companion " + hostname(), seat.session ? "tmux " + seat.session : "", env.CLAUDE_CODE_SESSION_ID ? "claude " + env.CLAUDE_CODE_SESSION_ID : ""].filter(Boolean).join(" · ");
 
 export function onStop(input, deps = {}) {
   const env = deps.env ?? process.env;

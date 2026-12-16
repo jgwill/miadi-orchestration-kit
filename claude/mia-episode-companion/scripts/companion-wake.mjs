@@ -23,6 +23,7 @@ import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homeOf, parsePlace, personOf, placeKey } from "./companion-place.mjs";
+import { companionOfCommand, companionOfSession } from "./companions.mjs";
 import { cancelWakeJob, composeWake, episodeNumber, findEpisode, listenerOf, markWakeHeard, personName, readWake, stateDir, tidePanes, writeWake } from "./mia-listen.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
@@ -43,8 +44,8 @@ export function companionFolders(dir = stateDir()) {
   }
 }
 
-// Each episode folder's Mia seats: a running claude whose folder is that episode's, launched with the
-// mia-episode-companion plugin or in a tmux session named for a companion.
+// Each episode folder's companion seats: a running claude whose folder is that episode's, launched with a
+// companion's plugin or in a tmux session named for a companion (companions.mjs).
 export function companionSeats(panes, root, folders) {
   const seats = new Map();
   const base = str(root).replace(/\/+$/, "");
@@ -59,7 +60,7 @@ export function companionSeats(panes, root, folders) {
     const folder = parsePlace(conversation) ? conversation : under[0];
     if (!folders.has(placeKey(folder))) continue;
     const argv = Array.isArray(agent.argv) ? agent.argv.join(" ") : "";
-    if (!argv.includes("mia-episode-companion") && !/mia-companion/.test(str(pane.session))) continue;
+    if (!companionOfCommand(argv) && !/mia-companion/.test(str(pane.session)) && !companionOfSession(pane.session)) continue;
     seats.set(folder, [...(seats.get(folder) ?? []), {
       session: str(pane.session), pane: str(pane.pane_id), sessionId: str(agent.session_id), status: str(agent.status),
     }]);
@@ -115,7 +116,7 @@ export function wakePrompt(wake, episode) {
 // named *-mia-companion. Otherwise none, and why.
 export function wakeTarget(seats) {
   if (seats.length === 1) return { seat: seats[0] };
-  const named = seats.filter((seat) => /-mia-companion$/.test(seat.session));
+  const named = seats.filter((seat) => companionOfSession(seat.session));
   if (named.length === 1) return { seat: named[0] };
   const all = seats.map((seat) => seat.session).join(", ");
   return {

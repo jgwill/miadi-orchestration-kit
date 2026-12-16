@@ -11,6 +11,7 @@ import { hostname } from "node:os";
 import { fileURLToPath } from "node:url";
 
 import { rememberParticipation } from "./companion-exchange.mjs";
+import { companionOf, companionOfSession } from "./companions.mjs";
 import { findEpisode } from "./mia-listen.mjs";
 
 const USAGE = `usage: companion-participation.mjs <command>
@@ -23,7 +24,6 @@ const USAGE = `usage: companion-participation.mjs <command>
 Env: MIADI_ACCOUNT_TOKEN (the seat's own token), MIADI_API_URL (default http://127.0.0.1:3335),
      MIADI_MIA_COMPANION_CEREMONY (a ceremony the launch names), TMUX_PANE.`;
 
-const COMPANION_SESSION = /-mia-companion$/;
 const str = (value) => (typeof value === "string" ? value.trim() : "");
 
 export function apiBase(env = process.env) {
@@ -44,7 +44,7 @@ export function tmuxSeat(env = process.env, { session = "", run = execFileSync }
 // A seat is the episode's companion when its tmux session is named for it (the wake's own rule,
 // companion-wake.mjs wakeTarget) or when its launch names the ceremony it serves.
 export function isCompanionSeat({ tmux = "", ceremony = "" } = {}) {
-  return Boolean(ceremony) || COMPANION_SESSION.test(tmux);
+  return Boolean(ceremony) || Boolean(companionOfSession(tmux));
 }
 
 // The episode's root ceremony in the answer of GET /api/chronicle/episodes/<n>/wheel: the one the
@@ -66,6 +66,9 @@ export function participationBody({ sessionId, episode, tmux = {}, origin, at = 
   session.resume_command = `cd ${episode.root} && claude --resume ${sessionId}`;
   const body = { session, role: "companion", origin, state: "Joined", joined_at: str(joinedAt) || at.toISOString() };
   if (tmux.team) body.session_type = `${tmux.team} on claude`;
+  // A companion with no account of its own here: Miadi keeps both who speaks and which account wrote it.
+  const { node } = companionOf(episode);
+  if (node) body.speaks_as = node;
   return body;
 }
 
@@ -86,8 +89,10 @@ export async function call(base, path, token, { method = "GET", body, fetchImpl 
 // Returns { state: written|present|skipped|refused, ... } and never throws for a refusal it can name.
 export async function join({ episode, sessionId, tmux = {}, ceremony = "", env = process.env, fetchImpl = fetch, dryRun = false, at = new Date(), joinedAt = "" }) {
   if (!episode) return { state: "skipped", why: "not in an episode folder" };
-  if (!isCompanionSeat({ tmux: tmux.session, ceremony })) return { state: "skipped", why: "not the episode's companion seat (tmux session not named *-mia-companion, no ceremony named)" };
+  if (!isCompanionSeat({ tmux: tmux.session, ceremony })) return { state: "skipped", why: "not the episode's companion seat (tmux session not named for a companion, no ceremony named)" };
   if (!sessionId) return { state: "refused", why: "no Claude session id" };
+  const companion = companionOf(episode);
+  if (companion.node === "") return { state: "refused", why: `${companion.name} has no node on the wheel yet, and is never written as another agent` };
   const token = str(env.MIADI_ACCOUNT_TOKEN);
   if (!token) return { state: "refused", why: "MIADI_ACCOUNT_TOKEN is not set; the seat signs only with its own token" };
   const base = apiBase(env);
