@@ -1024,7 +1024,7 @@ export function createApp({
     const nextAct = cleanNextAct(body.next_act);
     if (nextAct) reply.next_act = nextAct;
     mkdirSync(repliesDir, { recursive: true });
-    appendFileSync(join(repliesDir, `${reply.episode}.jsonl`), `${JSON.stringify(reply)}\n`, { mode: 0o600 });
+    appendFileSync(join(repliesDir, `${placeKey(reply.episode)}.jsonl`), `${JSON.stringify(reply)}\n`, { mode: 0o600 });
     if (reply.take || reply.mark) await settleWake(reply.episode);
     // Told to the seat that posts: while the person records, the reply shows on his page and
     // waits in silence until he has sent his take.

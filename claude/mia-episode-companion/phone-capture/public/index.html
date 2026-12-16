@@ -406,6 +406,7 @@
 
   function showAsk() {
     var href = presence && presence.state === "away" && !companionWakes(presence) ? roomUrl(place(), "#diagrams") : "";
+    if (conversation) href = ""; // the room opens the episode's own seat; a recording opens this one
     if (href) ask.setAttribute("href", href);
     ask.hidden = !href;
   }

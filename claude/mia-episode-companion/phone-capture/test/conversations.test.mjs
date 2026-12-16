@@ -98,6 +98,14 @@ test("another person starts a conversation: their take, their words and their se
     const thread = async (episode) => (await b.json(`/api/thread?episode=${encodeURIComponent(episode)}`)).items.map((item) => item.take);
     assert.deepEqual([await thread(path), await thread(EPISODE)], [[theirs.take], []]);
 
+    // Mia answers there, and a thumb stays with the answer. (The first live trial's reply was refused.)
+    const said = await b.post("/api/replies", { episode: path, take: theirs.take, text: "I hear you, Grace." });
+    assert.equal(said.success, true, JSON.stringify(said));
+    const replies = async (episode) => (await b.json(`/api/replies?episode=${encodeURIComponent(episode)}`)).replies;
+    assert.equal((await b.post(`/api/replies/${said.id}/feedback`, { value: "up" })).success, true);
+    assert.deepEqual((await replies(path)).map((one) => [one.text, one.feedback]), [["I hear you, Grace.", "up"]]);
+    assert.deepEqual(await replies(EPISODE), []);
+
     // The listener started in that folder hears it, and the episode's does not.
     const place = findEpisode(folder);
     assert.deepEqual([place.root, place.folder, place.home, place.number], [folder, path, b.root, 903]);
