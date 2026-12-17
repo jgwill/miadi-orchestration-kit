@@ -74,6 +74,18 @@ docker run --rm -e DEBIAN_FRONTEND=noninteractive -v "$debs:/tmp/debs:ro" -v "$t
     echo "miadi-config knows the identity names"
     { miadi-config check 2>/dev/null || true; } | grep -q "^note     no person on this account"
     echo "miadi-config check says when no person is bound"
+    { miadi-config check 2>/dev/null || true; } | grep -q "missing: miadi-config onboard walks through them"
+    echo "a failing check names miadi-config onboard"
+    { miadi-config onboard </dev/null 2>&1 || true; } | grep -q "not with sudo"
+    echo "onboard refuses root"
+    useradd -m onboarder
+    { su onboarder -c "miadi-config onboard </dev/null" 2>&1 || true; } | grep -q "needs a terminal"
+    echo "onboard refuses without a terminal"
+    yes "" | head -n 30 | su onboarder -c "script -qec \"miadi-config onboard\" /dev/null" > /tmp/onboard.out 2>&1 || true
+    grep -q "^\[7/7\] " /tmp/onboard.out
+    grep -q "^onboard: [0-9]* changed" /tmp/onboard.out
+    test ! -e /home/onboarder/.miadi/person.env
+    echo "onboard walks its seven steps at a terminal, and an empty token writes no person.env"
     who=$(mktemp -d); install -d -m 700 "$who/.miadi"
     printf "MIADI_ACCOUNT_PERSON=node:human:1:a\nMIADI_ACCOUNT_TOKEN=t-1\nPATH=/nowhere\n" > "$who/.miadi/person.env"
     test "$(env -i HOME="$who" PATH="$PATH" bash -uc ". /usr/share/miadi/env.sh; echo \$MIADI_ACCOUNT_PERSON \$MIADI_ACCOUNT_TOKEN \$PATH")" = "node:human:1:a t-1 $PATH"

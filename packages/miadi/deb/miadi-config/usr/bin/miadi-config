@@ -15,6 +15,8 @@ usage: miadi-config [command]
   set NAME VALUE    write this host's value into miadi.env (needs root)
   unset NAME        remove this host's value from miadi.env (needs root)
   check             what this host is missing
+  onboard           walk what check finds, at a terminal, asking before each change
+                    (run it as yourself: it calls sudo for the steps that need root)
   tailnet [USER]    make USER Tailscale's operator, so phone-capture serves https on the
                     tailnet (needs root; default MIADI_TAILSCALE_OPERATOR, else who ran sudo)
   settings          every known setting and what it does
@@ -152,11 +154,11 @@ unset_value() {
 	echo "$1 removed from $file"
 }
 
-# identity <token name>: who the Miadi app says that token names, as "<state>\t<detail>".
-# state: person, refused, unanswered, unchecked. The token goes only to https or to this
-# machine, through curl's stdin so ps cannot show it, and is never printed.
+# identity <token name>: who the Miadi app says that token names, as "<state>\t<detail>", and for
+# a person "\t<person id>" after it. state: person, refused, unanswered, unchecked. The token goes
+# only to https or to this machine, through curl's stdin so ps cannot show it, and is never printed.
 identity() {
-	local token=${!1:-} base answer code name
+	local token=${!1:-} base answer code name id
 	command -v curl >/dev/null && command -v jq >/dev/null || { printf 'unchecked\tcurl and jq are needed to ask the app\n'; return; }
 	for base in "${MIADI_WEB_URL:-http://127.0.0.1:3335}" "${MIADI_URL_BASE_INTERNAL:-}"; do
 		base=${base%/}
@@ -166,7 +168,8 @@ identity() {
 		case $code in
 			200)
 				name=$(jq -r '.person.name // empty' <<<"${answer%$'\n'*}" 2>/dev/null || true)
-				if [ -n "$name" ]; then printf 'person\t%s, checked at %s\n' "$name" "$base"; else printf 'refused\t%s named no person\n' "$base"; fi
+				id=$(jq -r '.person.id // empty' <<<"${answer%$'\n'*}" 2>/dev/null || true)
+				if [ -n "$name" ]; then printf 'person\t%s, checked at %s\t%s\n' "$name" "$base" "$id"; else printf 'refused\t%s named no person\n' "$base"; fi
 				return ;;
 			401 | 403) printf 'refused\t%s refused it\n' "$base"; return ;;
 		esac
@@ -222,9 +225,9 @@ check() {
 	fi
 	# Who a person at this account's terminal is: the rule tan and miadi-chronicle apply.
 	# An account with no person is normal for a service, so it is a note, not a miss.
-	local state detail
+	local state detail _id
 	if [ -n "${MIADI_PERSON_TOKEN:-}" ]; then
-		IFS=$'\t' read -r state detail < <(identity MIADI_PERSON_TOKEN)
+		IFS=$'\t' read -r state detail _id < <(identity MIADI_PERSON_TOKEN)
 		case $state in
 			person) echo "ok       a person at this terminal is $detail (MIADI_PERSON_TOKEN)" ;;
 			refused) miss "MIADI_PERSON_TOKEN: $detail: make a new token on the app's /me page" ;;
@@ -232,7 +235,7 @@ check() {
 		esac
 	fi
 	if [ -n "${MIADI_ACCOUNT_TOKEN:-}" ]; then
-		IFS=$'\t' read -r state detail < <(identity MIADI_ACCOUNT_TOKEN)
+		IFS=$'\t' read -r state detail _id < <(identity MIADI_ACCOUNT_TOKEN)
 		case $state in
 			person) echo "ok       this Unix account acts for $detail (MIADI_ACCOUNT_TOKEN)" ;;
 			refused) miss "MIADI_ACCOUNT_TOKEN: $detail: make a new token on the app's /me page and write it to ~/.miadi/person.env" ;;
@@ -264,7 +267,185 @@ check() {
 		if [ "$(readlink -f "$tui")" = "$(readlink -f /usr/bin/plannotator-tui)" ]; then echo "ok       plannotator-tui is the packaged one"
 		else miss "$tui comes before the packaged plannotator-tui on PATH, so what miadi-tide installs does not run: remove that copy"; fi
 	fi
-	[ "$missing" -eq 0 ] || { echo "$missing missing"; return 1; }
+	[ "$missing" -eq 0 ] || { echo "$missing missing: miadi-config onboard walks through them at a terminal"; return 1; }
+}
+
+# onboard: what check finds, walked at a terminal by the person it is for, one step at a time
+# (jgwill/miadi-orchestration-kit#256). Each step says what it found and asks before it changes
+# anything. A step already done asks nothing, so it can run again. It runs as the person: a step
+# that needs root goes through sudo, which asks for itself.
+onboard() {
+	[ "$(id -u)" != 0 ] || die "run onboard as yourself, not with sudo: it sets up your account, and calls sudo for the steps that need root"
+	{ [ -t 0 ] && [ -t 1 ]; } || die "onboard asks questions, so it needs a terminal. miadi-config check lists the same steps"
+	set +eu
+	. "$ENV_SH" >/dev/null 2>&1
+	set -eu
+	local me=${USER:-$(id -un)} n=0 total=7 changed=0 left=0
+	_ob_step() { n=$((n + 1)); printf '\n[%d/%d] %s\n' "$n" "$total" "$1"; }
+	_ob_ok() { printf '  ok   %s\n' "$*"; }
+	_ob_say() { printf '  %s\n' "$*"; }
+	# _ob_ask QUESTION [y|n]: yes or no; Enter takes the default, end of input is no
+	_ob_ask() {
+		local def=${2:-y} hint='[Y/n]' a
+		[ "$def" = y ] || hint='[y/N]'
+		read -r -p "  $1 $hint " a || a=n
+		case ${a:-$def} in [Yy]*) return 0 ;; *) left=$((left + 1)); return 1 ;; esac
+	}
+	# _ob_run CMD...: show it, run it, and say so when it fails; the walk goes on either way
+	_ob_run() {
+		printf '  $ %s\n' "$*"
+		if "$@"; then changed=$((changed + 1)); else printf '  that failed (exit %d), and the walk goes on\n' $?; left=$((left + 1)); fi
+	}
+	echo "miadi-config onboard: what this host and this account ($me) still need, one step at a time."
+	echo "Enter takes the answer in capitals. Ctrl-C stops, and running it again starts where it is."
+
+	_ob_step "This host's paths ($file)"
+	local key val want
+	for key in MIADI_SRC MIADI_DATA_DIR MIADI_CHRONICLE_ROOT MIADI_REPOS_ROOT MIADI_ORCHESTRATION_KIT_ROOT MIADI_STORIES_ROOT; do
+		val=${!key-}
+		if [ "$key" = MIADI_SRC ]; then
+			if [ -e "$val/package.json" ]; then _ob_ok "$key=$val"; continue; fi
+			_ob_say "$key=$val has no package.json"
+		else
+			if [ -d "$val" ]; then _ob_ok "$key=$val"; continue; fi
+			_ob_say "$key=$val is not a directory"
+		fi
+		sed -n "s/^$key  *\(.*\)/    \1/p" "$SETTINGS"
+		read -r -p "  $key on this host (Enter leaves it): " want || want=
+		if [ -n "$want" ]; then _ob_run sudo miadi-config set "$key" "$want"; else left=$((left + 1)); fi
+	done
+
+	_ob_step "Who this account acts for (~/.miadi/person.env)"
+	local state detail pid ob_token ask_token=y front=${MIADI_PUBLIC_URL:-${MIADI_URL_BASE:-https://miadi.sanctuaireagentique.com}}
+	local penv="$HOME/.miadi/person.env" tmp
+	if [ -n "${MIADI_ACCOUNT_TOKEN:-}" ]; then
+		IFS=$'\t' read -r state detail pid < <(identity MIADI_ACCOUNT_TOKEN)
+		case $state in
+			person) _ob_ok "this account acts for $detail"; ask_token= ;;
+			refused) _ob_say "MIADI_ACCOUNT_TOKEN: $detail" ;;
+			*) _ob_say "MIADI_ACCOUNT_TOKEN is set and unchecked: $detail"; ask_token=n ;;
+		esac
+	elif [ -n "${MIADI_PERSON_TOKEN:-}" ]; then
+		_ob_ok "MIADI_PERSON_TOKEN names who this shell acts for. The account has no token of its own"
+		ask_token=n
+	else
+		_ob_say "no person: marks made with tan are unsigned, and miadi-chronicle reads you as a visitor"
+	fi
+	if [ -n "$ask_token" ] && _ob_ask "write this account's token now?" "$ask_token"; then
+		_ob_say "make a token on $front/me, then paste it here. It is not shown"
+		read -r -s -p "  token: " ob_token || ob_token=
+		echo
+		if [ -n "$ob_token" ]; then
+			pid=
+			IFS=$'\t' read -r state detail pid < <(identity ob_token)
+			case $state in
+				person) _ob_ok "the token names $detail" ;;
+				refused) _ob_say "$detail, so nothing is written: make a new token on $front/me"; ob_token=; left=$((left + 1)) ;;
+				*) _ob_say "the token could not be checked ($detail), so it is written as given" ;;
+			esac
+		else
+			left=$((left + 1))
+		fi
+		if [ -n "$ob_token" ]; then
+			[ -n "$pid" ] || read -r -p "  your person id on the wheel (on $front/me; Enter leaves it out): " pid || pid=
+			install -d -m 700 "$HOME/.miadi"
+			tmp=$(mktemp "$HOME/.miadi/.person.env.XXXXXX")
+			{
+				[ ! -r "$penv" ] || grep -vE '^(MIADI_ACCOUNT_PERSON|MIADI_ACCOUNT_TOKEN)=' "$penv" || true
+				[ -z "$pid" ] || printf 'MIADI_ACCOUNT_PERSON=%s\n' "$pid"
+				printf 'MIADI_ACCOUNT_TOKEN=%s\n' "$ob_token"
+			} >"$tmp"
+			chmod 600 "$tmp"
+			mv "$tmp" "$penv"
+			export MIADI_ACCOUNT_TOKEN=$ob_token
+			[ -z "$pid" ] || export MIADI_ACCOUNT_PERSON=$pid
+			_ob_ok "written to $penv (mode 600). A new login shell reads it"
+			changed=$((changed + 1))
+		fi
+	fi
+
+	_ob_step "Clickable Miadi addresses, Terminator and tmux (miadi-terminal)"
+	local line name
+	if command -v miadi-terminal >/dev/null; then
+		# The status is read on fd 3, so each question still reads the terminal.
+		while IFS= read -r line <&3; do
+			name=${line%%:*}
+			case $line in
+				*': enabled') _ob_ok "$name" ;;
+				*': not enabled'*)
+					_ob_say "$name is not enabled"
+					if _ob_ask "enable $name?"; then _ob_run miadi-terminal enable "$name"; fi ;;
+			esac
+		done 3< <(miadi-terminal status 2>/dev/null | grep -E '^[a-z]+: ' || true)
+	else
+		_ob_say "miadi-terminal is not installed: sudo apt install miadi-terminal"
+	fi
+
+	_ob_step "Agents come back after a reboot or a crash (tide)"
+	local unit off=
+	if ! command -v tide >/dev/null || [ ! -e /usr/lib/systemd/user/tide-agents-return.timer ] \
+		|| ! systemctl --user show-environment >/dev/null 2>&1; then
+		_ob_say "tide or a systemd user manager is not here: nothing to do"
+	elif ! systemctl --user is-enabled tmux-server.service >/dev/null 2>&1; then
+		_ob_say "tmux does not come back at boot for $me (miadi-terminal enable restore), so tide has nothing to bring back"
+	else
+		for unit in tide-runtime.service tide-agents-return.timer; do
+			systemctl --user is-enabled "$unit" >/dev/null 2>&1 || off="$off $unit"
+		done
+		if [ -z "$off" ]; then
+			_ob_ok "tide-runtime.service and tide-agents-return.timer are on"
+		else
+			_ob_say "off:$off"
+			_ob_say "what the timer would bring back now (tide agents return, a dry run):"
+			timeout 60 tide agents return 2>&1 | sed 's/^/    /' || true
+			# shellcheck disable=SC2086 # one word per unit
+			if _ob_ask "turn on$off?"; then _ob_run systemctl --user enable --now $off; fi
+		fi
+	fi
+
+	_ob_step "Claude Code session capture (miadi-session-observability)"
+	local settings="$HOME/.claude/settings.json"
+	if ! command -v claude >/dev/null; then
+		_ob_say "Claude Code is not installed for $me: nothing to do"
+	else
+		if [ -r "$settings" ] && grep -q '"miadi-session-observability@[^"]*": *true' "$settings"; then
+			_ob_ok "the plugin is on"
+		elif _ob_ask "install the plugin that writes each session's binding line, which restore and the inventory read?"; then
+			claude plugin marketplace list --json 2>/dev/null | grep -q '"name": *"miadi-orchestration-kit"' \
+				|| _ob_run claude plugin marketplace add jgwill/miadi-orchestration-kit
+			_ob_run claude plugin install miadi-session-observability@miadi-orchestration-kit
+		fi
+		if [ -r "$settings" ] && grep -q 'claude_hooks/[a-z_]*_hook\.sh' "$settings"; then
+			_ob_say "$settings still runs hooks wired by hand (claude_hooks/*_hook.sh): remove those \"hooks\" entries, since the plugin captures every event"
+			left=$((left + 1))
+		fi
+	fi
+
+	_ob_step "The kit's plugins in every harness $me uses (miadi-kit)"
+	if command -v miadi-kit >/dev/null; then
+		if _ob_ask "update them now (miadi-kit update)?"; then _ob_run miadi-kit update; fi
+	else
+		_ob_say "miadi-kit is not installed: sudo apt install miadi-kit"
+	fi
+
+	_ob_step "phone-capture on the tailnet (tailscale operator)"
+	local op
+	if ! command -v tailscale >/dev/null; then
+		_ob_say "tailscale is not installed: nothing to do"
+	else
+		op=$(tailnet_current)
+		if [ "$op" = "$me" ]; then
+			_ob_ok "tailscale operator: $me"
+		elif [ -n "$op" ]; then
+			_ob_say "the operator is $op, so phone-capture serves from $op's sessions. sudo miadi-config tailnet $me moves it to you"
+		elif _ob_ask "make $me tailscale's operator, so phone-capture serves https on the tailnet (sudo)?"; then
+			_ob_run sudo miadi-config tailnet "$me"
+		fi
+	fi
+
+	printf '\nmiadi-config check\n'
+	check || true
+	printf '\nonboard: %d changed, %d left as they were. A step already done asks nothing the next time.\n' "$changed" "$left"
 }
 
 # report: what a person reporting a problem pastes into an issue, as Markdown. Nothing secret:
@@ -342,6 +523,7 @@ case $cmd in
 	set) set_value "$@" ;;
 	unset) unset_value "$@" ;;
 	check) check ;;
+	onboard) onboard ;;
 	tailnet) tailnet "$@" ;;
 	settings) cat "$SETTINGS" ;;
 	report) report "$@" ;;

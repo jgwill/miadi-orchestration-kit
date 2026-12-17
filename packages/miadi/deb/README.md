@@ -70,6 +70,7 @@ miadi-config get MIADI_DATA_DIR           # one resolved value, for scripts
 sudo miadi-config set MIADI_SRC /a/src/Miadi
 sudo miadi-config unset MIADI_SRC
 miadi-config check                        # what this host is missing
+miadi-config onboard                      # the same, walked at a terminal: asks before each change (0.2.15)
 miadi-config settings                     # what each setting does
 miadi-config report                       # what to paste into an issue: versions, sources, check, units (0.2.8)
 miadi-config report --url install         # the same, as a link to the issue form, filled in (or music, question)
@@ -77,6 +78,27 @@ miadi-config report --url install         # the same, as a link to the issue for
 
 `miadi.env` stays the same file from 0.1.x on. A host that edited it keeps its
 edits through the upgrade without a prompt.
+
+### Onboarding a person (0.2.15)
+
+`miadi-config onboard` is the command an agent recommends to a person on a Miadi
+host. Run it as yourself at a terminal. It walks what `check` finds in seven
+steps, asks before each change, and calls `sudo` only for a step that needs root:
+
+1. this host's paths in `miadi.env` (`MIADI_SRC` and the data directories)
+2. who this account acts for: paste a token made on the app's `/me` page. The
+   token is checked against the app and written to `~/.miadi/person.env`, mode
+   600, with the person id the app answers. A refused token is not written
+3. the `miadi-terminal` integrations that are present and not enabled
+4. `tide-runtime.service` and `tide-agents-return.timer` when tmux comes back at
+   boot, after a dry run of what the timer would bring back now
+5. the Claude Code capture plugin, `miadi-session-observability`
+6. `miadi-kit update`
+7. the tailscale operator, for phone-capture
+
+A step already done prints `ok` and asks nothing, so it can run again. It ends
+with `miadi-config check`, and a failing `check` names it.
+Ref: jgwill/miadi-orchestration-kit#256.
 
 Termux cannot install Ubuntu packages. There, set `MIADI_ETC` and source
 `miadi-config/usr/share/miadi/env.sh` from this checkout.
@@ -196,7 +218,8 @@ choose that person by one rule:
    `~/.miadi/person.env`.
 
 An account approved in the app's `/admin` is bound when it is approved. To bind your
-own, make a token on the app's `/me` page and write the file, plain `KEY=VALUE` with no
+own, run `miadi-config onboard`, which asks for the token, checks it and writes the file.
+By hand: make a token on the app's `/me` page and write the file, plain `KEY=VALUE` with no
 quotes, mode 600:
 
 ```bash

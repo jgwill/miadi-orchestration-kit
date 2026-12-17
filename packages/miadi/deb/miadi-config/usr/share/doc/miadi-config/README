@@ -8,6 +8,9 @@ miadi-config — the MIADI_* settings of a Miadi host
 A value in the environment wins over miadi.env, which wins over the defaults.
 Run `miadi-config help` for the command.
 
+A person on this host runs `miadi-config onboard` at a terminal, as themselves:
+it walks what `miadi-config check` finds and asks before each change.
+
 Optional X11/KDE laptop mirror (needs x11-xserver-utils and systemd):
   miadi-mirror-monitor --install-autostart     as the desktop user
   systemctl --user status mirror-monitor.timer
