@@ -91,6 +91,8 @@ Server
   A conversation can also be about a composition of the studio (ironsilk 0.9.129).
   A seat is resumed as itself, never as another agent that had signed its pane
   (ironsilk 0.9.128).
+  A boot cut short while tmux restores its sessions no longer makes the next one
+  close those not yet back (ironsilk 0.9.130, jgwill/Miadi#1312).
   Per-user settings go in a drop-in,
   ~/.config/systemd/user/tide-runtime.service.d/*.conf. A new ironsilk arrives
   in a new miadi-tide.
