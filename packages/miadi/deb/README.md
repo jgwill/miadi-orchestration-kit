@@ -85,10 +85,13 @@ edits through the upgrade without a prompt.
 host. Run it as yourself at a terminal. It walks what `check` finds in seven
 steps, asks before each change, and calls `sudo` only for a step that needs root:
 
-1. this host's paths in `miadi.env` (`MIADI_SRC` and the data directories)
-2. who this account acts for: paste a token made on the app's `/me` page. The
-   token is checked against the app and written to `~/.miadi/person.env`, mode
-   600, with the person id the app answers. A refused token is not written
+1. this host's paths in `miadi.env` (`MIADI_SRC` and the data directories), each with
+   its source, and any of them changed on request (0.2.16). A value your shell sets
+   wins over `miadi.env`, and onboard says so when it writes one
+2. who this account acts for, after saying what the three names are (0.2.16):
+   paste a token made on the app's `/me` page. The token is checked against the
+   apps this host names and written to `~/.miadi/person.env`, mode 600, with the
+   person id the app answers. A token every app refuses is not written
 3. the `miadi-terminal` integrations that are present and not enabled
 4. `tide-runtime.service` and `tide-agents-return.timer` when tmux comes back at
    boot, after a dry run of what the timer would bring back now
@@ -227,6 +230,11 @@ install -d -m 700 ~/.miadi
 install -m 600 /dev/null ~/.miadi/person.env
 printf 'MIADI_ACCOUNT_PERSON=%s\nMIADI_ACCOUNT_TOKEN=%s\n' '<person id>' '<token>' > ~/.miadi/person.env
 ```
+
+A person is a `human` node on the chronicle wheel, and `MIADI_ACCOUNT_PERSON` is its id.
+The token is kept hashed by the app it was made on (`MIADI_IDENTITY_DIR`), never on the
+wheel, so another app refuses it. `check` and `onboard` ask every app this host names,
+`MIADI_API_URL` first, and take the first that knows the person (0.2.16).
 
 `env.sh` loads that file in every login shell, and the review loop reads it when the
 shell has no token. Log in again, then:

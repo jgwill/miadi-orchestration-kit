@@ -157,24 +157,30 @@ unset_value() {
 # identity <token name>: who the Miadi app says that token names, as "<state>\t<detail>", and for
 # a person "\t<person id>" after it. state: person, refused, unanswered, unchecked. The token goes
 # only to https or to this machine, through curl's stdin so ps cannot show it, and is never printed.
+# Every app this host names is asked, the clients' (MIADI_API_URL) first, and the first that knows
+# the person answers: a token is kept by the app it was made on, and another app refuses it. hu
+# runs an app of its own on 127.0.0.1:3335 that keeps no tokens, and it refused every token made on
+# gaia's before the clients' app was asked (jgwill/miadi-orchestration-kit#256).
 identity() {
-	local token=${!1:-} base answer code name id
+	local token=${!1:-} base answer code name id refused= seen=' '
 	command -v curl >/dev/null && command -v jq >/dev/null || { printf 'unchecked\tcurl and jq are needed to ask the app\n'; return; }
-	for base in "${MIADI_WEB_URL:-http://127.0.0.1:3335}" "${MIADI_URL_BASE_INTERNAL:-}"; do
+	for base in "${MIADI_API_URL:-}" "${MIADI_WEB_URL:-http://127.0.0.1:3335}" "${MIADI_URL_BASE_INTERNAL:-}" "${MIADI_PUBLIC_URL:-}"; do
 		base=${base%/}
 		case $base in https://* | http://127.0.0.1 | http://127.0.0.1:* | http://localhost | http://localhost:*) ;; *) continue ;; esac
+		case $seen in *" $base "*) continue ;; esac
+		seen="$seen$base "
 		answer=$(printf 'header = "Authorization: Bearer %s"\n' "$token" | curl -sS -m 4 -K - -w '\n%{http_code}' "$base/api/identity/me" 2>/dev/null || true)
 		code=${answer##*$'\n'}
 		case $code in
 			200)
 				name=$(jq -r '.person.name // empty' <<<"${answer%$'\n'*}" 2>/dev/null || true)
 				id=$(jq -r '.person.id // empty' <<<"${answer%$'\n'*}" 2>/dev/null || true)
-				if [ -n "$name" ]; then printf 'person\t%s, checked at %s\t%s\n' "$name" "$base" "$id"; else printf 'refused\t%s named no person\n' "$base"; fi
-				return ;;
-			401 | 403) printf 'refused\t%s refused it\n' "$base"; return ;;
+				if [ -n "$name" ]; then printf 'person\t%s, checked at %s\t%s\n' "$name" "$base" "$id"; return; fi
+				refused="$refused, $base named no person" ;;
+			401 | 403) refused="$refused, $base" ;;
 		esac
 	done
-	printf 'unanswered\tno Miadi app answered\n'
+	if [ -n "$refused" ]; then printf 'refused\trefused by %s\n' "${refused#, }"; else printf 'unanswered\tno Miadi app answered\n'; fi
 }
 
 check() {
@@ -300,22 +306,58 @@ onboard() {
 	echo "Enter takes the answer in capitals. Ctrl-C stops, and running it again starts where it is."
 
 	_ob_step "This host's paths ($file)"
-	local key val want
-	for key in MIADI_SRC MIADI_DATA_DIR MIADI_CHRONICLE_ROOT MIADI_REPOS_ROOT MIADI_ORCHESTRATION_KIT_ROOT MIADI_STORIES_ROOT; do
-		val=${!key-}
-		if [ "$key" = MIADI_SRC ]; then
-			if [ -e "$val/package.json" ]; then _ob_ok "$key=$val"; continue; fi
-			_ob_say "$key=$val has no package.json"
-		else
-			if [ -d "$val" ]; then _ob_ok "$key=$val"; continue; fi
-			_ob_say "$key=$val is not a directory"
-		fi
-		sed -n "s/^$key  *\(.*\)/    \1/p" "$SETTINGS"
+	_ob_say "Where this host keeps the Miadi source, its data and the repositories agents work in."
+	_ob_say "The source of each value: env (your shell sets it, and it wins), miadi.env, or default."
+	local key val want src paths="MIADI_SRC MIADI_DATA_DIR MIADI_CHRONICLE_ROOT MIADI_REPOS_ROOT MIADI_ORCHESTRATION_KIT_ROOT MIADI_STORIES_ROOT"
+	# _ob_path KEY: offer a new value for KEY, written to miadi.env through sudo
+	_ob_path() {
+		local key=$1 want src
+		src=$(show "$key" | awk '{print $1}')
+		sed -n "s/^$key  *\(.*\)/    $key: \1/p" "$SETTINGS"
 		read -r -p "  $key on this host (Enter leaves it): " want || want=
-		if [ -n "$want" ]; then _ob_run sudo miadi-config set "$key" "$want"; else left=$((left + 1)); fi
+		if [ -z "$want" ]; then left=$((left + 1)); return; fi
+		_ob_run sudo miadi-config set "$key" "$want"
+		if [ "$src" = env ]; then
+			_ob_say "your shell sets $key itself, and that value still wins over $file:"
+			_ob_say "change it where your shell sets it (grep -rn $key ~/.bashrc and the files it reads)"
+		fi
+	}
+	for key in $paths; do
+		val=${!key-}
+		src=$(show "$key" | awk '{print $1}')
+		if [ "$key" = MIADI_SRC ]; then
+			if [ -e "$val/package.json" ]; then _ob_ok "$key=$val ($src)"; continue; fi
+			_ob_say "$key=$val ($src) has no package.json"
+		else
+			if [ -d "$val" ]; then _ob_ok "$key=$val ($src)"; continue; fi
+			_ob_say "$key=$val ($src) is not a directory"
+		fi
+		_ob_path "$key"
 	done
+	if _ob_ask "change one of these paths?" n; then
+		read -r -p "  which one (for example MIADI_STORIES_ROOT): " want || want=
+		want=${want^^}
+		[[ -z $want || $want == MIADI_* ]] || want=MIADI_$want
+		case " $paths " in
+			*" $want "*) _ob_path "$want" ;;
+			*) _ob_say "${want:-nothing} is not one of them: sudo miadi-config set NAME VALUE sets any MIADI_* value" ;;
+		esac
+	else
+		left=$((left - 1))
+	fi
 
 	_ob_step "Who this account acts for (~/.miadi/person.env)"
+	cat <<'EOF'
+  A person in Miadi is a human node on the chronicle medicine wheel. Your token proves you are
+  that person: you make it on the app's /me page, the app keeps it hashed on its own host, and
+  it is never written on the wheel. With it, tan signs your marks with your name and
+  miadi-chronicle reads as you. Three names hold this, all in your account, never in miadi.env:
+    MIADI_ACCOUNT_TOKEN   secret: who this Unix account acts for, in ~/.miadi/person.env (mode 600)
+    MIADI_ACCOUNT_PERSON  your node's id on the wheel, beside it. Not secret: session records carry it
+    MIADI_PERSON_TOKEN    secret: who one shell acts for, set in a file that shell reads. When an
+                          agent and a person share this account, the agent holds the account token
+                          and the person exports this one. It wins over the account token
+EOF
 	local state detail pid ob_token ask_token=y front=${MIADI_PUBLIC_URL:-${MIADI_URL_BASE:-https://miadi.sanctuaireagentique.com}}
 	local penv="$HOME/.miadi/person.env" tmp
 	if [ -n "${MIADI_ACCOUNT_TOKEN:-}" ]; then
