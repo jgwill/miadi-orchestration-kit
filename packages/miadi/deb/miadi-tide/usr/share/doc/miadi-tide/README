@@ -92,7 +92,8 @@ Server
   A seat is resumed as itself, never as another agent that had signed its pane
   (ironsilk 0.9.128).
   A boot cut short while tmux restores its sessions no longer makes the next one
-  close those not yet back (ironsilk 0.9.130, jgwill/Miadi#1312).
+  close those not yet back (ironsilk 0.9.130, jgwill/Miadi#1312). A session is closed
+  only when tide saw it alive under that tmux server and then gone (ironsilk 0.9.131).
   Per-user settings go in a drop-in,
   ~/.config/systemd/user/tide-runtime.service.d/*.conf. A new ironsilk arrives
   in a new miadi-tide.
