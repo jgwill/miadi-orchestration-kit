@@ -42,7 +42,7 @@ with it depends on you publishing it." A change to a package is finished when al
 2. Commit and push.
 3. Build with `bash build.sh <package>`.
 4. Run `bash test-install.sh dist/...` in a clean ubuntu:22.04.
-5. Publish in dependency order (README.md, "Build, test, install"), with the token in
+5. Publish in dependency order with `bash apt-publish.sh dist/...` (README.md, "Build, test, install"), with the token in
    `~/.config/sanctuaire-apt.env`.
 6. Install on gaia: `sudo apt-get install --no-install-recommends <package>`.
    A package that serves the Miadi web app, such as `miadi-server`, is not installed on a host that

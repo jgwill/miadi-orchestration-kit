@@ -32,7 +32,7 @@ if [[ "$(dpkg-deb -f "$out" Package)" != miadi-retext ||
 fi
 
 if [[ "${1:-}" == --publish ]]; then
-	publish=${APT_PUBLISH:-/workspace/repos/miadisabelle/mia-parallel-code/scripts/apt-publish.sh}
+	publish=${APT_PUBLISH:-$here/apt-publish.sh}
 	bash "$publish" "$out" "$url" >&2
 fi
 

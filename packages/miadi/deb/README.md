@@ -696,14 +696,14 @@ installs through apt with the published repository beside the kit's build,
 covers the upgrade from the published version, and opens a shell in a clean
 host (`shell.sh`).
 
-Publishing to `apt.sanctuaireagentique.com` uses `scripts/apt-publish.sh` from
-miadisabelle/mia-parallel-code, which needs the repository's signing key and
+Publishing to `apt.sanctuaireagentique.com` uses this folder's `apt-publish.sh`
+(checked by `tests/apt-publish.sh`), which needs the repository's signing key and
 `APT_PUBLISH_TOKEN`. It takes one `.deb` per run. Bump `Version:` in each
 `DEBIAN/control`, build, and publish the dependencies before `miadi`, so the
 index never lists a `miadi` whose dependency is missing:
 
 ```bash
-publish=/workspace/repos/miadisabelle/mia-parallel-code/scripts/apt-publish.sh
+publish=./apt-publish.sh   # on gaia as mia, whose account holds the token and the key
 bash "$publish" dist/miadi-config_<version>_all.deb
 bash "$publish" dist/miadi-perms_<version>_all.deb    # after miadi-config, before the miadi that depends on it
 bash "$publish" dist/miadi-node_<version>_amd64.deb   # before the two halves that run on it
