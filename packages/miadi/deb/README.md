@@ -342,6 +342,39 @@ settings and directories, not the runtime.
 script) and `PANE_WRITE_GUARD_SRC`, and caches builds under `MIADI_DEB_CACHE`
 (`~/.cache/miadi-deb`).
 
+### Enroll a remote cockpit worker
+
+On the worker, install `miadi-tide` from the Miadi apt repository and run
+`tide service install --now` as the account that owns the tmux sessions.
+`tide doctor --require-daemon` and `tide operator terminals --format json`
+verify the service and its host/user-stamped inventory. Install and configure
+OpenSSH according to the host's policy, and verify an authenticated connection
+from the factory service account with its known-hosts entry already established.
+
+In the factory's identity administration, add the worker's `{host, user}` to
+the existing person's local accounts. For example, HU contributes `jgi@hu`
+alongside `jgi@gaia`. Configure `MIADI_TIDE_SSH_ACCOUNTS=jgi@hu` in the factory
+server's systemd user unit environment (space- or comma-separated for multiple
+workers), then reload the unit and restart the factory. Check the connection
+as the factory service account:
+
+```bash
+ssh -o BatchMode=yes -o StrictHostKeyChecking=yes jgi@hu 'hostname -s; id -un; tide doctor --require-daemon'
+```
+
+The host and user reported over SSH must match the wheel account and the
+configuration. The cockpit uses the registered person's existing own,
+full-trust and witness relations when listing, reading or steering existing
+sessions. A citation such as `miadi-tmux://jgi@hu/work` opens the associated
+cockpit account. Remove the account from the allowlist to discontinue access.
+The worker only needs Tide, tmux and SSH for this increment.
+
+On Termux, `miadi-tide` and tmux are already packaged. Android can report
+`localhost` and an application UID-derived user, so enrollment requires a
+stable logical device identity tied to its authenticated endpoint. This part
+is tracked in jgwill/medicine-wheel#208. See also jgwill/Miadi#1313 and
+jgwill/miadi-orchestration-kit#260.
+
 ## miadi-kit
 
 Run as the account whose plugins should move:
