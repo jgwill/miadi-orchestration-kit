@@ -11,6 +11,10 @@ Named 2026-09-28, the morning gaia rebooted, in the witness session `mino-260928
 - A team's section below is kept current by its agent lead.
 - `teams/teams.json` is the same list for machines: each team's sessions, folders and name patterns. The session-observability plugin reads it to put each session's team in its binding line (jgwill/miadi-orchestration-kit#56). Change both together.
 
+## An assembly with its own teams
+
+The G.Music Assembly runs its own teams (A1 to A6) on eury, beside T1 to T9. Its launchers, `asgo` (Claude), `asgox` (Codex) and `asgoh` (Hermes), are the npm package `@gmusicassembly/asgo`, written in `Gerico1007/assembly-teams`. A machine that wants them installs `miadi-assembly`. They read `~/.config/assembly/teams.json`, never `teams/teams.json`, and start their seats through the `mct` the package pins (jgwill/miadi-orchestration-kit#213).
+
 ## Teams in the wheel's terms
 
 The kit depends on the medicine wheel as data, in one direction (jgwill/miadi-orchestration-kit#215, Episode 592).
