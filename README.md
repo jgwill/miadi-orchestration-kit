@@ -118,6 +118,7 @@ sudo apt update && sudo apt install miadi
 | `miadi-terminal` | clickable `miadi-chronicle:`, `miadi-circle:` and `miadi-ceremony:` references in the desktop, Terminator, tmux and Termux, and the tmux restore layer |
 | `miadi-chronicle-client` | `inquiry-weave`, `passages`, `mkepisode` and the chronicle MCP servers, run by a private Node 24 (`miadi-node`) |
 | `miadi-chronicle-server` | the capture service, transcription, the hooks and `plan-insight-register` |
+| `miadi-assembly` | `asgo`, `asgox` and `asgoh`: start a team's agent seat in tmux with Claude, Codex or Hermes, from an assembly's own team table. Not part of `miadi` |
 | `miadi-perms` | group read and write on the shared session capture |
 | `miadi-music` | ABC to MIDI, audio, engraved pages and score videos for an album or an episode |
 | `miadi-film` | the assistant editor, with the `miadi-film` command and the `miadi-film` MCP server |
