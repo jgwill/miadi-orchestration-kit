@@ -303,6 +303,12 @@ sudo add-apt-repository -y ppa:deadsnakes/ppa && sudo apt update
 sudo apt install miadi-tide
 ```
 
+`/etc/profile.d/miadi-tide-line.sh` (conffile) loads `/usr/share/miadi-tide/shell/line.bash` in each
+interactive bash inside tmux. That shell then hands tide its unsent line when tide asks, so a draft
+comes back word for word after a reboot, whatever the pane's size was (ironsilk 0.9.132, jgwill/Miadi#1319).
+A shell started before the install is read from its screen until it starts again. `tide drafts check`
+says which drafts were `verified` by their shell. The Termux build does not load it.
+
 The daemon observes one user's tmux, so it is a user unit that each user turns on.
 `tide service install --now` enables the packaged units, `tide-runtime.service`,
 `tide-store-prune.timer` and `tide-agents-return.timer`; `miadi-terminal enable restore` enables

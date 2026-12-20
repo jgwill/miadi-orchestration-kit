@@ -1,5 +1,5 @@
 Package: miadi-tide
-Version: 0.1.83
+Version: 0.1.84
 Section: misc
 Priority: optional
 Architecture: amd64
@@ -18,6 +18,9 @@ Description: The tide review loop and runtime on a Miadi host
  Ubuntu 24.04, python3.12-venv from the deadsnakes PPA on 22.04. The
  @miadi/tide and @miadi/tide-contract sources are in
  /usr/share/miadi-tide/node/.
+ .
+ /etc/profile.d/miadi-tide-line.sh has each interactive bash in tmux hand tide
+ its unsent line, so a draft comes back word for word after a reboot.
  .
  Client: tide, tan, plannotator-tmux-review, plannotator-tui, @miadi/tide.
  Server: `tide daemon`, as the user units tide-runtime.service,

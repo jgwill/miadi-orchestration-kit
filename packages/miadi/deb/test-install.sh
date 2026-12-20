@@ -330,6 +330,12 @@ PY
       tmux kill-server
     "
     echo "tan-style delivery: marked, guarded by the packaged guard, typed into the pane"
+
+    # A draft from a login shell: the shell hands its line over, and the next server gets it back whole
+    # (jgwill/Miadi#1319). A file drives it, because this whole script is one quoted argument.
+    test "$(sh -c ". /etc/profile.d/miadi-tide-line.sh; echo quiet")" = quiet
+    install -m 0755 /tmp/tests/tide-draft-handover.sh /tmp/tide-draft-handover.sh
+    su annotator -s /bin/bash -c "bash /tmp/tide-draft-handover.sh"
     test "$(stat -c %a /srv/miadi/tide/reviews) $(stat -c %a /srv/miadi/tide/annotations)" = "1777 1777" && echo "postinst made the review loop folders, sticky and open to every user"
     if dpkg -s miadi-config >/dev/null 2>&1; then
       su - annotator -s /bin/bash -c "printf \"# Reply\\n\\nKept.\\n\" > \$HOME/kept.md && plannotator-tui --annotate-block \$HOME/kept.md 1 \"kept in the data root\" >/dev/null"

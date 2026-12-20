@@ -5,6 +5,8 @@
 #     runtime/plannotator-tui pin (the submodule commit, not the fork's main)
 #   - /usr/lib/miadi-tide/: the review script, its pane-write guard, and the
 #     daemon store's pruner (run by tide-store-prune.timer)
+#   - /usr/share/miadi-tide/shell/line.bash: the shell's side of a draft, from
+#     runtime/tide-runtime, loaded by /etc/profile.d/miadi-tide-line.sh
 #   - /usr/share/miadi-tide/wheels/: ironsilk from runtime/tide-runtime and the
 #     dependency wheels pinned in miadi-tide.constraints.txt, cp311-cp313
 #   - /usr/share/miadi-tide/node/@miadi/{tide,tide-contract}: what `pnpm pack`
@@ -72,6 +74,7 @@ for v in 3.11 3.12 3.13; do
 		-r <(grep -v '^#' "$here/miadi-tide.constraints.txt")
 done
 chmod 0644 "$share/wheels"/*
+install -D -m 0644 "$MIADI_SRC/runtime/tide-runtime/tide_runtime/shell/line.bash" "$share/shell/line.bash"
 
 # 4. the @miadi/tide sources, as they would be published
 for p in tide-contract tide; do
