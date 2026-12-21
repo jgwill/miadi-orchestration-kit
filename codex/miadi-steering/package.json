@@ -1,6 +1,6 @@
 {
   "name": "miadi-steering-codex",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "The steering inbox of a Codex CLI session (jgwill/Miadi#942)."

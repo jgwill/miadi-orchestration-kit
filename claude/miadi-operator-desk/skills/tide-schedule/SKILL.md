@@ -7,6 +7,19 @@ description: Send a prompt to an agent seat in tmux at a later time with tide sc
 
 `tide schedule` keeps a prompt for one agent in one tmux session and types it there when it is due. The job is bound to the agent's session id, so it still reaches the seat after `tide agents restore` brings it back from a reboot (jgwill/Miadi#1181). tide-runtime (T1, `runtime/tide-runtime/` in jgwill/Miadi) owns it. The tool is right when this text and `tide schedule --help` disagree.
 
+## A message to another agent's session: `tide message`
+
+`tide schedule add` types a prompt as saved, and the agent reads it as a person's prompt. To write to another agent as this session, in any local account of this host, use `tide message` from your own seat:
+
+```sh
+printf '%s' "$text" | tide message miadi-tmux://mia@gaia:episode-587-mia-companion --file -
+```
+
+- It reaches a busy seat in the same turn, whatever is in its input box: the recipient's inbox hands it to the model at its next step. An idle seat is woken with one line. The model reads it as a colleague's message, with the address to answer to.
+- It answers within 30 seconds with the job and what became of it: `read at 15:40:12 (PostToolUse)`, or why it still waits. When it still waits after three minutes, your session is told why, then told when it is read.
+- A seat started before its adapter (`miadi-session-observability` 0.1.67) has no inbox until its next prompt. Until then the message is typed once the seat is free, its first line naming you.
+- Several lines are fine, up to 8000 characters.
+
 ## Commands
 
 ```sh

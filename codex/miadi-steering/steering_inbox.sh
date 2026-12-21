@@ -5,7 +5,12 @@
 event="${1:-}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 version="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$here/package.json" | head -1)"
-root="${MIADI_STEERING_DIR:-${MIADI_FACTORY_DIR:-/srv/miadi/factory}/steering}"
+# One root per account, the rule of steeringRoot in steering_inbox.mjs.
+root="${MIADI_STEERING_DIR:-}"
+if [ -z "$root" ]; then
+  factory="${MIADI_FACTORY_DIR:-/srv/miadi/factory}"
+  if [ -O "$factory" ]; then root="$factory/steering"; else root="$HOME/.miadi/steering"; fi
+fi
 input="$(cat)"
 # The top-level session_id: inside a nested string its quotes are escaped, so this cannot match there.
 [[ "$input" =~ \"session_id\"[[:space:]]*:[[:space:]]*\"([0-9a-zA-Z-]{8,64})\" ]] || exit 0
@@ -21,7 +26,9 @@ case "$event" in
         stop) seat idle ;;
         user-prompt-submit | post-tool-use) seat busy ;;
       esac
-      exit 0
+      # A session that started before this adapter registers at its next prompt.
+      [ "$event" = user-prompt-submit ] || exit 0
+      if [ -f "$dir/adapter.json" ] && [[ "$(< "$dir/adapter.json")" == *'"accepts"'* ]]; then exit 0; fi
     fi
     seat busy
     ;;

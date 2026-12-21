@@ -60,7 +60,10 @@ jgwill/miadi-orchestration-kit#56. The README says how to install it and how tea
 - `hooks/steering_inbox.sh`, `hooks/steering_inbox.mjs` and `tests/steering-inbox.test.mjs`: the
   session's steering inbox (0.1.34, and the turn-end watcher 0.1.35, jgwill/Miadi#930), 24 checks. `@miadi/connector` drops a person's
   correction in `<factory>/steering/<session_id>/pending/`, and these hooks present it to the model
-  at its next continuation in the same turn. Its own entries in `hooks.json`, so the capture scripts
+  at its next continuation in the same turn. Since 0.1.67 every account has a root (`~/.miadi/steering`
+  where it does not own the factory folder), a session that started before its adapter registers at its
+  next prompt, and `tide message` drops a colleague's message there, read as an agent's and never as a
+  person's word (jgwill/Miadi#942). Its own entries in `hooks.json`, so the capture scripts
   stay unchanged. The contract is at the top of the `.mjs`.
 - `hooks/workspace_clone_guard.sh` and `tests/workspace-clone-guard.sh`: the workspace clone
   guard (0.1.13), 21 checks. A separate PreToolUse entry in `hooks.json`.
