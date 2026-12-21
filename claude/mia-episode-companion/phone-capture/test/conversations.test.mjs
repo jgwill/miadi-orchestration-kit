@@ -208,7 +208,8 @@ test("a conversation with Orpheus: its own seat, its own voice, and a wake that 
 });
 
 test("a conversation about a composition: no ceremony, its takes beside the piece, and Orpheus proposed first", async () => {
-  const b = await bridge({ words: "Hello Orpheus.", open: async () => { throw new Error("no ceremony is opened for a composition"); } });
+  const voiced = [];
+  const b = await bridge({ words: "Hello Orpheus.", voice: { render: async (asked) => { voiced.push(asked); return Buffer.from("mp3"); } }, open: async () => { throw new Error("no ceremony is opened for a composition"); } });
   const PIECE = "miadi-studio/aureon/ava900", path = `${PIECE}/companion/2612161004-orpheus`;
   try {
     assert.deepEqual(parsePlace(path), { composition: PIECE, shelf: "aureon", slug: "ava900", conversation: "2612161004-orpheus" });
@@ -262,11 +263,15 @@ test("a conversation about a composition: no ceremony, its takes beside the piec
     assert.deepEqual([mine.participation_id, (await seat("s-2")).participation.participation_id, (await seat("s-1")).participation.participation_id], ["2612161004-orpheus/p1", "2612161004-orpheus/p2", "2612161004-orpheus/p1"]);
     assert.equal(seatNumber(folder, "s-2"), 2);
     const [take] = scanWorktree(place.root, place.folder);
-    const said = await b.post("/api/replies", { episode: path, take: sent.take, text: "I hear D minor.", related: [relatedCard("the theme=theme.mid", place, { MIADI_URL_BASE_INTERNAL: "http://room" })] });
+    const origin = { user: "u", host: "h", cwd: folder, multiplexer: "tmux", session: "composition-ava900-2612161004-orpheus-companion", pane: "%1", occupantId: "s-1" };
+    const said = await b.post("/api/replies", { episode: path, take: sent.take, text: "I hear D minor.", origin, related: [relatedCard("the theme=theme.mid", place, { MIADI_URL_BASE_INTERNAL: "http://room" })] });
     keepRecords(folder, mine.participation_id, [takeRecord(folder, take, mine, { via: "listener" }), replyRecord(folder, { id: said.id, take: sent.take, text: "I hear D minor." }, mine, { via: "reply" })]);
     const kept = readExchange(join(folder, "p1.jsonl"));
     assert.deepEqual(kept.map((one) => [one.kind, one.conversation_id, "ceremony_id" in one]), [["take", "2612161004-orpheus", false], ["reply", "2612161004-orpheus", false]]);
     assert.match((await join_({ episode: place, sessionId: "s-1", tmux: { session: "composition-ava900-2612161004-orpheus-companion" }, env: { MIADI_ACCOUNT_TOKEN: "own" }, fetchImpl: never })).why, /no ceremony/);
+
+    // Its voice names the piece. The voice layer refuses a composition where it takes an episode.
+    assert.deepEqual(voiced.map((one) => [one.persona, "episode" in one, one.metadata]), [["orpheus", false, { composition: "aureon/ava900", conversation: "2612161004-orpheus" }]]);
 
     // A card opens a file of the piece on the page itself; one the page cannot show is refused while it can be changed.
     const card = await fetch(`${b.url}/api/replies/${said.id}/files/0`);

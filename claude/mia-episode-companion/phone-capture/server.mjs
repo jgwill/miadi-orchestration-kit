@@ -1046,11 +1046,16 @@ export function createApp({
         // the canvas plays it while that step is lit; the reply's audio joins them in order.
         const sections = reply.steps?.length ? reply.steps.map((step) => step.say) : [reply.text];
         const parts = sections.flatMap((section, index) => voiceParts(speakable(section)).map((text) => ({ text, index })));
+        // The voice layer binds a voice to an episode's folder, and refuses any other name there.
+        const piece = parsePlace(reply.episode);
+        const about = piece?.composition
+          ? { metadata: { composition: `${piece.shelf}/${piece.slug}`, conversation: piece.conversation } }
+          : { episode: reply.episode };
         const voiced = [];
         for (let at = 0; at < parts.length; at += VOICE_PARTS_AT_ONCE) {
           voiced.push(...await Promise.all(parts.slice(at, at + VOICE_PARTS_AT_ONCE).map(({ text }) => voice.render({
             text,
-            episode: reply.episode,
+            ...about,
             persona: companionAt(reply.episode).voice,
             lang: "en",
             source: "phone-capture",
