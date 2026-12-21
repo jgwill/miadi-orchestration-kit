@@ -365,8 +365,9 @@ export function limitHolds(pane, now = Date.now()) {
   const ahead = (at.getTime() - from + 86_400_000) % 86_400_000;
   return ahead > 0 && ahead <= 5 * 3_600_000 + 600_000;
 }
-// Claude Code shows "esc to interrupt" under the box while a turn runs.
-export const busyPane = (pane) => /esc to interrupt/i.test(str(pane).split("\n").slice(-4).join("\n"));
+// Claude Code shows "esc to interrupt" under the box while a turn runs, and its spinner ("✽ Coalescing… (4m 1s") above
+// it, which is what a pane too small for the lines under the box still shows.
+export const busyPane = (pane) => /esc to interrupt/i.test(str(pane).split("\n").slice(-4).join("\n")) || /^(?:·|✢|✳|✶|✻|✽|\*) [^ …]+…/m.test(str(pane));
 async function pressAndReadBack({ pane, tmux, sleep }) {
   tmux(["send-keys", "-t", pane, "Enter"]);
   for (let i = 0; i < 20; i++) {

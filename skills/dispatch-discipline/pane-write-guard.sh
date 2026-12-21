@@ -62,10 +62,31 @@ else
   }
 fi
 
-# Extract the region BETWEEN the last two horizontal rules.
+# Extract the region BETWEEN the last two horizontal rules. A pane as small as a phone with its keyboard
+# open cuts the lower rule, or the box itself: until 2026-12-21 that read as an empty box, and this guard
+# answered clear over a person's words (jgwill/Miadi#850). A box out of sight is held, never clear.
+if printf '%s\n' "$PANE" | grep -q '^›'; then
+  # Codex has no horizontal-rule composer. Its last › row is the live input;
+  # the native placeholder proves emptiness. Blank/unknown prompts stay held.
+  INPUT=$(printf '%s\n' "$PANE" | awk '/^›/ { input = $0 } END { print input }' \
+    | sed 's/^›[[:space:]]*//; s/[[:space:]]*$//')
+  if [ "$INPUT" = 'Ask Codex to do anything' ]; then
+    INPUT=''
+  elif [ -z "$INPUT" ]; then
+    INPUT='Codex composer has no visible empty-input placeholder'
+  fi
+else
 INPUT=$(printf '%s\n' "$PANE" | awk '
-  { line[NR] = $0; if ($0 ~ /[─━]{10,}/) rule[++r] = NR }
+  { line[NR] = $0; if ($0 ~ /[─━]{10,}/) rule[++r] = NR; if ($0 !~ /^[[:space:]]*$/) last = NR }
   END {
+    if (r && line[rule[r] + 1] ~ /^[[:space:]]*❯\302\240/) {
+      for (i = rule[r] + 1; i <= NR; i++) print line[i]
+      exit
+    }
+    if (r && (r < 2 || line[rule[r-1] + 1] !~ /^[[:space:]]*❯/) && (rule[r] == last || line[rule[r]] ~ /↑ [0-9]+ more/)) {
+      print "(the pane is too small to show its input box: what it holds is out of sight)"
+      exit
+    }
     if (r < 2) exit
     for (i = rule[r-1] + 1; i < rule[r]; i++) print line[i]
   }
@@ -76,6 +97,7 @@ INPUT=$(printf '%s\n' "$PANE" | awk '
   | grep -viE 'bypass permissions|esc to interrupt|shift\+tab|for agents|^/rc$|ctrl\+' \
   | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' \
   | grep -v '^$')
+fi
 
 if [ -n "$INPUT" ]; then
   say "COMPOSING  $TARGET has text at its prompt — someone is writing."
