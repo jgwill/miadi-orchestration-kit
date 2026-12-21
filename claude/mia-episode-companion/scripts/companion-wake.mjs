@@ -13,7 +13,8 @@
 // mode) and confirms it arrived. A wake is handed once, and no other is composed while its job waits or
 // while the seat answers it, so one take gets one reply. Its takes become heard when tide has typed it or the
 // seat answered them, never while it is held, so a listener re-armed meanwhile hears them (and the wake is
-// withdrawn).
+// withdrawn). A take that was heard and never answered, because the seat stopped in the middle of its turn,
+// is given back once the seat has waited at its prompt (returnOwed in mia-listen.mjs).
 //
 //   companion-wake.mjs tick [--root <chronicle root>]   one pass, one JSON line per seat
 //   companion-wake.mjs run  [--interval <sec>=30]       the loop phone-capture runs
@@ -24,13 +25,17 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { folderOf, homeOf, personOf, placeAt, placeKey } from "./companion-place.mjs";
 import { companionOfCommand, companionOfSession } from "./companions.mjs";
-import { cancelWakeJob, composeWake, episodeNumber, findEpisode, listenerOf, markWakeHeard, personName, readWake, stateDir, tidePanes, writeWake } from "./mia-listen.mjs";
+import { cancelWakeJob, composeWake, episodeNumber, findEpisode, listenerOf, markWakeHeard, personName, readWake, returnOwed, stateDir, tidePanes, writeWake } from "./mia-listen.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
 // The statuses of a tide schedule job that may still type into the pane. "submitted" has typed it.
 const OPEN_JOB = new Set(["pending", "dispatching"]);
 // The statuses of a job that typed the wake, or may have ("uncertain": tide never types twice after it).
 const TYPED_JOB = new Set(["submitted", "received", "uncertain"]);
+
+// A claude waiting at its prompt: "shell" is one with a background command running, as its listener is. tide's
+// `updated_at` is when that status began.
+const QUIET = new Set(["idle", "shell"]);
 
 const str = (value) => (typeof value === "string" ? value : "");
 
@@ -63,6 +68,7 @@ export function companionSeats(panes, root, folders) {
     if (!companionOfCommand(argv) && !/mia-companion/.test(str(pane.session)) && !companionOfSession(pane.session)) continue;
     seats.set(folder, [...(seats.get(folder) ?? []), {
       session: str(pane.session), pane: str(pane.pane_id), sessionId: str(agent.session_id), status: str(agent.status),
+      quietSince: QUIET.has(agent.status) ? Number(agent.updated_at) || 0 : 0,
     }]);
   }
   return seats;
@@ -103,6 +109,11 @@ export function wakePrompt(wake, episode) {
   const what = takes ? `NEW TAKE${takes > 1 ? "S" : ""}` : `NEW MARK${marks > 1 ? "S" : ""}`;
   const name = personOf(episode) || personName();
   const where = `${episode.composition ? `the composition ${episode.composition.shelf}/${episode.composition.slug}` : `episode ${episodeNumber(episode) ?? homeOf(episode).folder}`}${episode.conversation ? `, conversation ${episode.conversation.id}` : ""}`;
+  if (takes && wake.late?.length === takes) {
+    return `UNANSWERED TAKE${takes > 1 ? "S" : ""} FROM ${name.toUpperCase()} in ${where}. ${name} recorded ${takes > 1 ? "them" : "it"} on the phone page, a companion here heard ${takes > 1 ? "them" : "it"}, `
+      + `and no reply reached the page, so the capture service gives ${takes > 1 ? "them" : "it"} back. The wake is in ${wake.file}. Read that file whole, answer it as you `
+      + "answer a listener's wake, then re-arm the listener if none runs.";
+  }
   const did = takes
     ? `${name} recorded ${takes > 1 ? `${takes} takes` : "a take"} on the phone page for the companion of ${where}`
     : `${name} left ${marks > 1 ? `${marks} marks` : "a mark"} on the phone page for the companion of ${where}`;
@@ -163,7 +174,7 @@ export function companionSeen(folder, now = Date.now()) {
 export async function wakeTick({
   root = process.env.MIADI_CHRONICLE_ROOT, panes, folders, schedule = scheduleWake, status = jobStatus,
   compose = composeWake, at = () => new Date(), starting = () => false, answered = () => false, cancel = cancelJob,
-  listening = (episode) => listenerOf(episode)?.state === "listening", heard = markWakeHeard,
+  listening = (episode) => listenerOf(episode)?.state === "listening", heard = markWakeHeard, giveBack = returnOwed,
 } = {}) {
   if (!root) return [{ skipped: "no MIADI_CHRONICLE_ROOT" }];
   const listed = panes ?? tidePanes();
@@ -233,6 +244,9 @@ export async function wakeTick({
       const heardAt = typed ? heard(episode, handed, { beat: !answered(folder, handed), at: at() }) : undefined;
       writeWake(episode, { ...handed, state: ["received", "submitted"].includes(now) ? now : `closed:${now}`, closedAt: at().toISOString(), ...(heardAt ? { heardAt } : {}) });
     }
+    // What the seat heard and never answered is unheard again: its listener gives it, or the wake below.
+    const back = giveBack(episode, { quietSince: seat.quietSince, now: at().getTime(), answered: (take) => answered(folder, { takes: [take], marks: [] }) });
+    if (back.length) results.push({ folder, seat: seat.session, back });
     const { wake, reason, again } = await compose(episode, { seatIdle: seat.status === "idle" });
     if (!wake) {
       results.push({ folder, seat: seat.session, nothing: reason });
@@ -275,7 +289,7 @@ export function wakeLogger(log) {
         said.set(key, why);
         continue;
       }
-      if (record.handed || record.cancelled || said.has(key)) log(`[companion-wake] ${JSON.stringify(record)}`);
+      if (record.handed || record.cancelled || record.back || said.has(key)) log(`[companion-wake] ${JSON.stringify(record)}`);
       said.delete(key);
     }
     for (const key of [...said.keys()]) {

@@ -221,6 +221,32 @@ test("a held wake whose takes the seat answered in its own turn is cancelled, ne
   assert.equal(lines.length, 1, "a cancel is logged");
 });
 
+test("a pass gives back what the seat heard and never answered, for a seat waiting at its prompt", async () => {
+  const asked = [];
+  const since = Date.parse("2026-01-01T00:00:00.000Z");
+  const pane = (status) => { const one = seat("episode-900-mia-companion", join(ROOT, FOLDER)); return { ...one, agent: { ...one.agent, status, updated_at: since } }; };
+  writeFileSync(join(process.env.MIADI_MIA_COMPANION_STATE_DIR, `${FOLDER}.wake.json`), "{}");
+  const scheduled = [];
+  const options = {
+    root: ROOT, folders: new Set([FOLDER]),
+    giveBack: (episode, { quietSince, answered }) => { asked.push([quietSince, answered("260101000030"), answered("260101000031")]); return quietSince ? ["260101000030"] : []; },
+    answered: (folder, wake) => wake.takes.includes("260101000031"),
+    compose: async () => ({ wake: { version: 1, state: "pending", file: wakeFile, takes: ["260101000030"], marks: [], late: ["260101000030"] } }),
+    schedule: (target, text) => { scheduled.push(text); return "job30"; },
+    status: () => "pending",
+  };
+  const [back, handed] = await wakeTick({ ...options, panes: [pane("shell")] });
+  assert.deepEqual([back.back, handed.handed], [["260101000030"], "job30"]);
+  assert.match(scheduled[0], /^UNANSWERED TAKE FROM .* in episode 900\. .* no reply reached the page, so the capture service gives it back\. The wake is in /);
+  assert.doesNotMatch(scheduled[0], /\n|No listener ran/);
+  writeFileSync(join(process.env.MIADI_MIA_COMPANION_STATE_DIR, `${FOLDER}.wake.json`), "{}");
+  await wakeTick({ ...options, panes: [pane("busy")], compose: async () => ({ reason: "nothing unheard" }) });
+  assert.deepEqual(asked, [[since, false, true], [0, false, true]], "the seat's quiet time is tide's, and a seat at work has none");
+  const lines = [];
+  wakeLogger((line) => lines.push(line))([{ folder: FOLDER, back: ["260101000030"] }]);
+  assert.equal(lines.length, 1, "the journal says it");
+});
+
 test("a wake is answered when every take and mark it carries has a reply", () => {
   const wake = { takes: ["261207124555", "261207124700"], marks: ["m-1"] };
   assert.equal(wakeAnswered(wake, [{ take: "261207124555" }]), false);

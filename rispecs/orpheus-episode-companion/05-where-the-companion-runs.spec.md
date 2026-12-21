@@ -235,9 +235,7 @@ the same episode, and Orpheus holds a third about a composition.
   picture opens from a card. The service gives only the files a reply's cards name, inside the episode's folder.
 - **A seat that closed is resumed as itself** by the next recording, with what it knew (ironsilk 0.9.128).
 - **Not built:** the person signs in with their own Miadi account, so a conversation knows who speaks. Until
-  then it knows the name that was typed. The list in the episode room waits for S6. A recording that reaches a
-  seat as it closes is counted as heard and stays unanswered until the seat is asked again.
-- **The speaker may be an agent.** The message's `actor.kind` already allows it.
+  then it knows the name that was typed. The list in the episode room waits for S6.- **The speaker may be an agent.** The message's `actor.kind` already allows it.
 - **A composition works the same way** (S4). The page lists the compositions after the episodes. No ceremony is
   opened, the takes are registered on the wheel with `composition: "<shelf>/<slug>"`, and the exchange stays in the
   conversation's folder. The seat is `composition-<shelf>-<slug>-<yymmddHHMM>-<companion>-companion` (ironsilk
@@ -273,12 +271,15 @@ composition: Orpheus answered in a conversation of an episode first, and S4 gave
 | S9 | The Codex plugin on the same packages | the same conversation, answered by Codex | S5 |
 | S10, **built** 2026-12-16 | Several conversations in one episode (W9). Tried in Episode 587 with a second conversation that Mia opened, answered by its own seat while the episode's own listened (ceremony `0409055d-b576-445e-bde7-c0870b912f2b`) | Guillaume and Jerry each talk with Mia in one episode, at the same time | Jerry and Guillaume |
 
-## Found by the trials, not built yet
+## Found by the trials, and built
 
 - **A recording can be heard and never answered.** The seat counts it as heard when it wakes. When the seat then
-  stops, because it closes or because its account reached a usage limit, nothing brings the recording back. In the
-  trial of S4 the answer came five days later, when Mia asked for it. A recording is finished when it is answered,
-  and a seat that resumes needs to be told which ones are not.
+  stops, because it closes or because its account reached a usage limit, nothing brought the recording back. In the
+  trial of S4 the answer came five days later, when Mia asked for it. Since mia-episode-companion 0.6.48 a recording
+  is finished when it is answered. A seat that has waited at its prompt for 15 minutes with a recording it heard and
+  did not answer is given that recording again, with the date it was first heard. The capture service does it, so a
+  seat that comes back after a restart needs no one to ask. Each return waits twice as long as the one before, up to
+  four hours. A seat that answered some other way says so with `mia-listen heard <take>`.
 
 ## Not known yet
 

@@ -1104,6 +1104,78 @@ test("a reply to a take marks it heard, so a held wake never brings it back", ()
   assert.match(run(fx, ["status", "--no-fetch"]).stdout, /unheard: none/);
 });
 
+// A seat that stopped between hearing a take and answering it (jgwill/miadi-orchestration-kit#181).
+const HOUR = 3600 * 1000;
+async function giveBack(fx, options) {
+  const before = process.env.MIADI_MIA_COMPANION_STATE_DIR;
+  process.env.MIADI_MIA_COMPANION_STATE_DIR = fx.state;
+  try {
+    const { findEpisode, returnOwed } = await import("./mia-listen.mjs");
+    return returnOwed(findEpisode(fx.episodeRoot), options);
+  } finally {
+    if (before === undefined) delete process.env.MIADI_MIA_COMPANION_STATE_DIR; else process.env.MIADI_MIA_COMPANION_STATE_DIR = before;
+  }
+}
+const owedIn = (fx) => JSON.parse(readFileSync(join(fx.state, `${FOLDER}.json`), "utf8")).owed ?? [];
+
+test("a take heard and never answered comes back once the seat has waited, and says it was heard before", async () => {
+  const fx = fixture();
+  run(fx, ["status"]);
+  writeTake(fx.episodeRoot, "260101000020", "Can you hear me, after all this time?\n");
+  const first = run(fx, ["await", "--no-fetch", "--timeout", "20", "--interval", "5"]);
+  assert.match(first.stdout, /^NEW TAKE FROM ADA/);
+  assert.doesNotMatch(first.stdout, /heard before/);
+  assert.match(run(fx, ["status", "--no-fetch"]).stdout, /heard, no reply yet: 260101000020 \(heard \d{4}-\d\d-\d\d \d\d:\d\d UTC\)/);
+
+  const now = Date.now();
+  assert.deepEqual(await giveBack(fx, { quietSince: 0, now: now + 9 * HOUR }), [], "a seat at work is left alone");
+  assert.deepEqual(await giveBack(fx, { quietSince: now, now: now + 60_000 }), [], "a turn that ended a minute ago may still be answering");
+  assert.deepEqual(await giveBack(fx, { quietSince: now, now: now + 16 * 60_000 }), ["260101000020"]);
+  assert.deepEqual(await giveBack(fx, { quietSince: now, now: now + 9 * HOUR }), [], "given back and not heard yet: never twice");
+  assert.match(run(fx, ["status", "--no-fetch"]).stdout, /unheard: 260101000020/);
+
+  const again = run(fx, ["await", "--no-fetch", "--timeout", "20", "--interval", "5"]);
+  assert.match(again.stdout, /^UNANSWERED TAKE FROM ADA/);
+  assert.match(again.stdout, /heard before, on .* UTC, and no reply to it reached the phone page/);
+  assert.match(again.stdout, /Can you hear me, after all this time\?/);
+  assert.match(run(fx, ["status", "--no-fetch"]).stdout, /given back 1 time\)/);
+  const later = Date.now();
+  assert.deepEqual(await giveBack(fx, { quietSince: later, now: later + 16 * 60_000 }), [], "the second return waits twice as long");
+  assert.deepEqual(await giveBack(fx, { quietSince: later, now: later + 31 * 60_000 }), ["260101000020"]);
+  assert.equal(run(fx, ["heard", "260101000020", "--no-fetch"]).code, 0);
+  assert.deepEqual(owedIn(fx), [], "marked heard by the seat: no reply is owed");
+  assert.match(run(fx, ["status", "--no-fetch"]).stdout, /unheard: none/);
+});
+
+test("where no listener runs, the take given back is in the capture service's wake", async () => {
+  const fx = fixture();
+  run(fx, ["status"]);
+  writeTake(fx.episodeRoot, "260101000021", "Said before the usage limit.\n");
+  assert.equal(run(fx, ["await", "--no-fetch", "--timeout", "20", "--interval", "5"]).code, 0);
+  const now = Date.now();
+  assert.deepEqual(await giveBack(fx, { quietSince: now, now: now + HOUR }), ["260101000021"]);
+  const beat = join(fx.state, `${FOLDER}.listening.json`);
+  writeFileSync(beat, JSON.stringify({ ...JSON.parse(readFileSync(beat, "utf8")), at: new Date(now - HOUR).toISOString() }));
+  const wake = JSON.parse(run(fx, ["wake", "--no-fetch"]).stdout);
+  assert.deepEqual(wake.takes, ["260101000021"]);
+  assert.deepEqual(JSON.parse(readFileSync(join(fx.state, `${FOLDER}.wake.json`), "utf8")).late, ["260101000021"]);
+  assert.match(readFileSync(wake.file, "utf8"), /^\(Heard before and never answered[^\n]*\n\nUNANSWERED TAKE FROM ADA/);
+});
+
+test("a take with a reply is owed nothing, and a spoken label never was", async () => {
+  const fx = fixture();
+  run(fx, ["status"]);
+  writeTake(fx.episodeRoot, "260101000022", "Answered on the page.\n");
+  assert.equal(run(fx, ["await", "--no-fetch", "--timeout", "20", "--interval", "5"]).code, 0);
+  const now = Date.now();
+  assert.deepEqual(await giveBack(fx, { quietSince: now, now: now + HOUR, answered: (take) => take === "260101000022" }), []);
+  assert.deepEqual(owedIn(fx), []);
+  writeTake(fx.episodeRoot, "260101000023", "This is the third wave.\n");
+  writeFileSync(join(fx.episodeRoot, "captures", "260101000023", "purpose.json"), JSON.stringify({ purpose: "labelling" }));
+  assert.equal(run(fx, ["await", "--no-fetch", "--timeout", "20", "--interval", "5"]).code, 0);
+  assert.deepEqual(owedIn(fx), []);
+});
+
 test("a wake phone-capture closed as answered leaves nothing to wake", () => {
   const fx = fixture();
   run(fx, ["status"]);

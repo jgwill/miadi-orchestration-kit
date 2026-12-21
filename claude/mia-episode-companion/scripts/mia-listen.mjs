@@ -1238,13 +1238,14 @@ function sessionsSituation(episode, origin, panes) {
 }
 
 // A wake carries the takes, the marks, or both: one turn answers everything that arrived.
-export function formatWake(episode, takes, { rearm = true, canvas = [], marks = [], nextAct = {}, keepPosted = {}, participation = null, folded = [] } = {}) {
+export function formatWake(episode, takes, { rearm = true, canvas = [], marks = [], nextAct = {}, keepPosted = {}, participation = null, folded = [], late = {} } = {}) {
   const lines = [];
   const companion = companionOf(episode);
   const word = companion.id.toUpperCase(); // the heredoc's closing word
   const own = participation?.participation;
   const exchange = own ? exchangeIn(episode.root, own.participation_id) : "";
-  if (takes.length) lines.push(`NEW TAKE${takes.length > 1 ? "S" : ""} FROM ${personName().toUpperCase()} · ${episodeLabel(episode)}`, "");
+  const allLate = takes.length > 0 && takes.every((take) => late[take.takeId]);
+  if (takes.length) lines.push(`${allLate ? "UNANSWERED" : "NEW"} TAKE${takes.length > 1 ? "S" : ""} FROM ${personName().toUpperCase()} · ${episodeLabel(episode)}`, "");
   if (episode.composition) {
     lines.push(
       `This conversation is ${possessive(personName())} with ${companion.name}, about this composition. Another conversation about it may be another person's: answer this one, and say nothing here of what was said there.`,
@@ -1264,6 +1265,11 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
       ...take.outputs.map((output) => `  ${output.language || "?"}: ${output.relativePath} sha256=${output.sha256}`),
       `  audio (${companion.hearsSound ? `the words are below; measure the sound when it is music, on this host only` : "custody only, never read"}): ${take.sourceFilename || "unknown"}`,
       "",
+      ...(late[take.takeId] ? [
+        `  heard before, on ${utcMinute(late[take.takeId])}, and no reply to it reached the phone page: the turn that heard it stopped before answering. It may have done part of the work, so look before doing it again. Answer it now, and say it comes late.`,
+        `  If your answer went out without its id, do not answer twice: node "${SCRIPT}" heard ${take.takeId} --episode "${episode.root}"`,
+        "",
+      ] : []),
       ...purposeLines(episode, take),
       ...recoveryLines(episode, take),
       ...spokenAtLines(episode, take),
@@ -1396,6 +1402,71 @@ function markTakesHeard(episode, takeIds, scan = scanAll(episode, { fetch: false
   return keys.length;
 }
 
+// ---------- heard and never answered ----------
+//
+// A seat can stop between hearing a take and answering it. On 2026-12-16 a seat met its usage limit in the
+// middle of its turn: the take was counted heard, so nothing brought it back, and it stayed unanswered for five
+// days (jgwill/miadi-orchestration-kit#181). So a take is owed a reply from the moment a wake gives it. A reply
+// to it, or `heard`, settles that. What is still owed once the seat has waited at its prompt for a while becomes
+// unheard again (returnOwed, asked by the capture service): the listener gives it once more, or the service's own
+// wake where none runs. Each return waits twice as long as the one before, up to four hours, because a seat still
+// at its limit hears the take and cannot answer it. One return answers every take of its wake, so a wake's takes
+// are owed together. A spoken label for an example asks for no answer, and is never owed.
+
+export const RETURN_WITHIN_MS = 4 * 3600 * 1000;
+export const RETURNS_MAX = 40;
+
+export function owedOf(state) {
+  return Array.isArray(state?.owed) ? state.owed.filter((one) => Array.isArray(one?.takes) && Array.isArray(one?.keys)) : [];
+}
+
+// The takes a wake gives, owed from now. A take given again keeps when it was first heard and how often it came back.
+function owe(state, takes, keys, at) {
+  if (!takes.length) return owedOf(state);
+  const again = owedOf(state).filter((one) => one.takes.some((take) => takes.includes(take)));
+  return [
+    ...owedOf(state).filter((one) => !again.includes(one)),
+    { takes, keys, at, first: again.map((one) => one.first ?? one.at).sort()[0] ?? at, returns: Math.max(0, ...again.map((one) => one.returns ?? 0)) },
+  ];
+}
+
+function settleOwed(episode, takeIds) {
+  const state = loadState(episode);
+  const owed = owedOf(state);
+  const left = owed.filter((one) => !one.takes.some((take) => takeIds.includes(take)));
+  if (left.length !== owed.length) saveState(episode, { ...state, owed: left });
+}
+
+// The takes given back and not heard again yet, each with when it was first heard.
+function lateOf(state) {
+  return Object.fromEntries(owedOf(state).filter((one) => one.back).flatMap((one) => one.takes.map((take) => [take, one.first ?? one.at])));
+}
+
+const utcMinute = (iso) => `${String(iso).slice(0, 16).replace("T", " ")} UTC`;
+
+// Makes unheard again what the seat heard and never answered. `quietSince`: since when the seat waits at its
+// prompt (0 while it works). `answered(take)`: a reply to it is on the phone page. Returns the takes given back.
+export function returnOwed(episode, { quietSince = 0, now = Date.now(), answered = () => false } = {}) {
+  const state = loadState(episode);
+  const owed = owedOf(state);
+  if (!owed.length) return [];
+  const back = [];
+  const left = [];
+  for (const one of owed) {
+    if (one.takes.some((take) => answered(take))) continue;
+    const returns = one.returns ?? 0;
+    const wait = Math.min(ANSWERING_STALE_MS * 2 ** returns, RETURN_WITHIN_MS);
+    const due = quietSince > 0 && now - Math.max(quietSince, Date.parse(one.at) || 0) >= wait;
+    if (one.back || returns >= RETURNS_MAX || !due) { left.push(one); continue; }
+    back.push(one);
+    left.push({ ...one, returns: returns + 1, back: new Date(now).toISOString() });
+  }
+  if (!back.length && left.length === owed.length) return [];
+  const keys = new Set(back.flatMap((one) => one.keys));
+  saveState(episode, { ...state, delivered: state.delivered.filter((key) => !keys.has(key)), owed: left });
+  return back.flatMap((one) => one.takes);
+}
+
 // What a wake carries becomes heard when tide has typed it into the seat, or when the seat answered it, never
 // when it is written: a wake tide holds (the seat at its usage limit, no live binding for its pane) leaves its
 // takes unheard, so a listener re-armed meanwhile hears them (Episode 587, take 261207130423). `beat`: typed and
@@ -1413,7 +1484,13 @@ export function markWakeHeard(episode, wake, { beat = false, at = new Date() } =
   } else if (takes.length) {
     markTakesHeard(episode, takes);
   }
-  if (beat) writeBeat(episode, { state: "answering", takes, ...(marks.length ? { marks } : {}), since: at.toISOString() });
+  if (beat) {
+    const state = loadState(episode);
+    const scan = scanAll(episode, { fetch: false });
+    const asking = scan.takes.filter((take) => takes.includes(take.takeId) && !purposeLines(episode, take).length);
+    if (state && asking.length) saveState(episode, { ...state, owed: owe(state, takes, wake.keys ?? asking.map((take) => take.key), at.toISOString()) });
+    writeBeat(episode, { state: "answering", takes, ...(marks.length ? { marks } : {}), since: at.toISOString() });
+  }
   return at.toISOString();
 }
 
@@ -1481,6 +1558,8 @@ export async function composeWake(episode, { settleMs = STABILITY_POLL_MS, wait 
   // Nothing is marked heard here (markWakeHeard): the keys say what tide's typing makes heard. A start it
   // folds is among the keys, so it is heard with the wake.
   const takes = [...new Set(answer.map((take) => take.takeId))];
+  const late = lateOf(state);
+  const lateTakes = takes.filter((take) => late[take]);
   const canvas = await canvasContext(process.env, { skip: marks.map((mark) => mark.id), episode: episode.root, marksOnly: !answer.length });
   const remembered = cachedParticipation(episode);
   const keeping = startKeepPosted(episode, answer, remembered ? { participation: remembered } : null);
@@ -1489,9 +1568,11 @@ export async function composeWake(episode, { settleMs = STABILITY_POLL_MS, wait 
   const before = talking;
   talking = personOf(episode); // the capture service writes wakes for several conversations, one at a time
   const text = [
-    `(No listener ran here when this arrived: the capture service hands you the wake the listener would have given.)`,
+    lateTakes.length && lateTakes.length === takes.length
+      ? "(Heard before and never answered: the capture service gives it back.)"
+      : "(No listener ran here when this arrived: the capture service hands you the wake the listener would have given.)",
     "",
-    formatWake(episode, answer, { marks, canvas, nextAct, keepPosted, folded, participation: remembered ? { participation: remembered, from: "cache" } : null }),
+    formatWake(episode, answer, { marks, canvas, nextAct, keepPosted, folded, late, participation: remembered ? { participation: remembered, from: "cache" } : null }),
   ].join("\n");
   talking = before;
   const dir = join(stateDir(), "wakes");
@@ -1502,6 +1583,7 @@ export async function composeWake(episode, { settleMs = STABILITY_POLL_MS, wait 
   return { wake: writeWake(episode, {
     version: 1, state: "pending", file, takes, keys: ready.map((take) => take.key),
     marks: marks.map((mark) => mark.id), markKeys: marks.map((mark) => mark.key), composedAt: at().toISOString(),
+    ...(lateTakes.length ? { late: lateTakes } : {}),
   }) };
 }
 
@@ -1535,6 +1617,12 @@ function wakeStatusLines(wake) {
   return [`capture service wake: ${where} · ${carried}`];
 }
 
+function owedStatusLine(state) {
+  const owed = owedOf(state);
+  if (!owed.length) return [];
+  return [`heard, no reply yet: ${owed.map((one) => `${one.takes.join(", ")} (heard ${utcMinute(one.first ?? one.at)}${one.returns ? `, given back ${one.returns} time${one.returns === 1 ? "" : "s"}` : ""})`).join("; ")}`];
+}
+
 function ceremonyStatusLine(episode, seat) {
   if (seat?.participation) {
     const lines = readExchange(join(episode.root, exchangeIn(episode.root, seat.participation.participation_id))).length;
@@ -1562,6 +1650,7 @@ function printStatus(episode, state, scan, created, marks, seat = null) {
       const whole = wholeTakeOf(episode, take, new Set(scan.takes.map((valid) => valid.takeId)));
       return `${take.takeId} (${take.source}${whole ? `; the start of take ${whole}, rides with the next wake` : ""})`;
     }).join(", ") : "none"}`,
+    ...owedStatusLine(state),
     ...wakeStatusLines(readWake(episode)),
     ...scan.blockers.map((result) => `waiting: ${result.takeId}@${result.source}: ${result.blocker}`),
     ...scan.warnings.map((warning) => `warning: ${warning}`),
@@ -1598,7 +1687,7 @@ const USAGE = `usage: mia-listen.mjs <command> [--episode <dir>] [--no-fetch]
                       waits on an agent (smcraft Spec 83), print them as one wake, exit 0
                       [--interval <sec>=20] [--timeout <sec>=0 (none)] → exit 4 on timeout
   show <take-id>      print a take as a wake without marking it heard
-  heard <take-id>     mark a take heard without printing it
+  heard <take-id>     mark a take heard without printing it; no reply is owed to it any more
   wake                for the capture service, when no listener runs: write the wake that await would
                       print to a file, print {file, takes, marks}; its takes stay unheard until tide
                       types it or a reply answers them; a wake not yet handed is given again, never a
@@ -1986,6 +2075,7 @@ async function answerMark(episode, takeId, mark, text, related, given) {
   } catch (error) {
     undelivered = message(error);
   }
+  if (answer && takeId) settleOwed(episode, [takeId]);
   const thread = answerInThread(mark, words);
   const keptLine = await keepInExchange(episode, (participation) => {
     const reply = answer ? replyRecord(episode.root, { id: answer.id, take: takeId ?? null, text, related, steps, origin: answer.posted.origin, mark: { id: mark.id, doc: mark.doc } }, participation, { via: "reply" }) : null;
@@ -2142,6 +2232,7 @@ async function main() {
       const present = listenerOf(episode);
       const next = present?.state === "answering" ? beatAfterReply(present, { take: takeId, reply: answer.id }) : null;
       if (next) writeBeat(episode, next);
+      if (takeId) settleOwed(episode, [takeId]);
       console.log(`mia-listen: reply${takeId ? ` to ${takeId}` : ""} delivered to the phone page (${answer.id})${answer.steps ? `, with ${answer.steps} step${answer.steps === 1 ? "" : "s"} for the canvas` : ""}`);
       if (answer.recording) console.log(`mia-listen: ${Person()} is recording right now. The reply is on their page, silent, and waits until they have sent their take.`);
       if (answer.unvoiced) console.error(`mia-listen: ${Person()} can read it but not hear it: ${answer.unvoiced}`);
@@ -2176,6 +2267,7 @@ async function main() {
       return 0;
     }
     markTakesHeard(episode, [takeId], scan);
+    settleOwed(episode, [takeId]);
     console.log(`mia-listen: ${takeId} marked heard`);
     const keptLine = await keepInExchange(episode, (participation) => takeLines(episode, [takeId], participation, "heard", scan));
     if (keptLine) console.log(keptLine);
@@ -2244,6 +2336,10 @@ async function main() {
 
     if (answer.length || (marks.length && !holdMarks)) {
       state.delivered = [...new Set([...state.delivered, ...ready.map((take) => take.key)])];
+      const late = lateOf(state);
+      if (answer.some((take) => !purposeLines(episode, take).length)) {
+        state.owed = owe(state, [...new Set(answer.map((take) => take.takeId))], ready.map((take) => take.key), new Date().toISOString());
+      }
       state.marksHeard = [...new Set([...heardMarks(state), ...marks.map((mark) => mark.key)])];
       saveState(episode, state);
       woke = true;
@@ -2270,7 +2366,7 @@ async function main() {
         if (keptLine) console.error(keptLine);
       }
       const keepPosted = await keeping;
-      console.log(formatWake(episode, answer, { marks, canvas, nextAct, keepPosted, participation, folded }));
+      console.log(formatWake(episode, answer, { marks, canvas, nextAct, keepPosted, participation, folded, late }));
       return 0;
     }
     if (Date.now() >= deadline) {
