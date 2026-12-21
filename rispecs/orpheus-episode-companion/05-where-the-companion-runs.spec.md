@@ -279,7 +279,8 @@ composition: Orpheus answered in a conversation of an episode first, and S4 gave
   is finished when it is answered. A seat that has waited at its prompt for 15 minutes with a recording it heard and
   did not answer is given that recording again, with the date it was first heard. The capture service does it, so a
   seat that comes back after a restart needs no one to ask. Each return waits twice as long as the one before, up to
-  four hours. A seat that answered some other way says so with `mia-listen heard <take>`.
+  four hours. While a usage limit holds the seat, it waits: Claude Code, or tide, has the seat go on at the reset first
+  (jgwill/Miadi#850). A seat that answered some other way says so with `mia-listen heard <take>`.
 
 ## Not known yet
 

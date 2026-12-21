@@ -1130,6 +1130,7 @@ test("a take heard and never answered comes back once the seat has waited, and s
   const now = Date.now();
   assert.deepEqual(await giveBack(fx, { quietSince: 0, now: now + 9 * HOUR }), [], "a seat at work is left alone");
   assert.deepEqual(await giveBack(fx, { quietSince: now, now: now + 60_000 }), [], "a turn that ended a minute ago may still be answering");
+  assert.deepEqual(await giveBack(fx, { quietSince: now, now: now + 16 * 60_000, held: () => true }), [], "the usage limit holds: the seat goes on by itself at the reset");
   assert.deepEqual(await giveBack(fx, { quietSince: now, now: now + 16 * 60_000 }), ["260101000020"]);
   assert.deepEqual(await giveBack(fx, { quietSince: now, now: now + 9 * HOUR }), [], "given back and not heard yet: never twice");
   assert.match(run(fx, ["status", "--no-fetch"]).stdout, /unheard: 260101000020/);

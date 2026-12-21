@@ -155,6 +155,30 @@ export function scheduleWake(seat, text, { tide = "tide", at = new Date() } = {}
   return job;
 }
 
+// Whether a usage limit keeps this seat from answering. At the reset Claude Code has the seat go on by itself, or tide
+// does (ironsilk 0.9.136, jgwill/Miadi#850): a wake typed before that would end that wait. True while tide watches the
+// seat to continue it, or while the account's five hours or week are used up. A tide without `usage` holds nothing.
+export function limitHolds(seat, { tide = "tide", now = Date.now() } = {}) {
+  const ask = (...args) => {
+    try {
+      return execFileSync(tide, ["usage", ...args], { encoding: "utf8", timeout: 45_000, stdio: ["ignore", "pipe", "ignore"] });
+    } catch {
+      return "";
+    }
+  };
+  const watched = ask("continue", "status").split("\n").some((line) => {
+    const [session, state] = line.split(/ {2,}/);
+    return session === seat.session && state === "pending";
+  });
+  if (watched) return true;
+  try {
+    const claude = JSON.parse(ask("--json")).subscriptions.find((one) => one.program === "claude");
+    return claude.windows.some((window) => ["5h", "week"].includes(window.name) && window.used_percent >= 100 && Date.parse(window.resets_at) > now);
+  } catch {
+    return false;
+  }
+}
+
 // The episodes the last pass found a Mia seat in, for the phone page: true or false, or null when no
 // pass ran in the last two minutes (the loop is off, or tide did not answer).
 let lastSeats = null;
@@ -174,7 +198,7 @@ export function companionSeen(folder, now = Date.now()) {
 export async function wakeTick({
   root = process.env.MIADI_CHRONICLE_ROOT, panes, folders, schedule = scheduleWake, status = jobStatus,
   compose = composeWake, at = () => new Date(), starting = () => false, answered = () => false, cancel = cancelJob,
-  listening = (episode) => listenerOf(episode)?.state === "listening", heard = markWakeHeard, giveBack = returnOwed,
+  listening = (episode) => listenerOf(episode)?.state === "listening", heard = markWakeHeard, giveBack = returnOwed, limited = limitHolds,
 } = {}) {
   if (!root) return [{ skipped: "no MIADI_CHRONICLE_ROOT" }];
   const listed = panes ?? tidePanes();
@@ -245,7 +269,7 @@ export async function wakeTick({
       writeWake(episode, { ...handed, state: ["received", "submitted"].includes(now) ? now : `closed:${now}`, closedAt: at().toISOString(), ...(heardAt ? { heardAt } : {}) });
     }
     // What the seat heard and never answered is unheard again: its listener gives it, or the wake below.
-    const back = giveBack(episode, { quietSince: seat.quietSince, now: at().getTime(), answered: (take) => answered(folder, { takes: [take], marks: [] }) });
+    const back = giveBack(episode, { quietSince: seat.quietSince, now: at().getTime(), answered: (take) => answered(folder, { takes: [take], marks: [] }), held: () => limited(seat) });
     if (back.length) results.push({ folder, seat: seat.session, back });
     const { wake, reason, again } = await compose(episode, { seatIdle: seat.status === "idle" });
     if (!wake) {

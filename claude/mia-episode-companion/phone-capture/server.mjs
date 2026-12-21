@@ -25,6 +25,7 @@ import { fileURLToPath } from "node:url";
 import { Readable } from "node:stream";
 import { sayExtras } from "@miadi/companion-message";
 import { addTranscript, announceMessage, DRAFT_ID, messageHandler, MessageDrafts, pictureHeaders, readTakeMessage, takePicture } from "@miadi/companion-message/node";
+import { buildOnDisk } from "./build.mjs";
 import { startCompanion, startState } from "./companion-start.mjs";
 import { startConversation } from "./conversations.mjs";
 import { folderOf, homeId, listCompositions, listConversations, parseComposition, parsePlace, placeKey, readComposition, readConversation, STUDIO } from "../scripts/companion-place.mjs";
@@ -42,11 +43,7 @@ import {
 } from "@miadi/capture-service";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
-// The code this process is running. ensure.sh hashes the same three files, in the same
-// order, and restarts an idle service whose build differs from what is on disk.
-const BUILD = createHash("sha256")
-  .update(Buffer.concat(["server.mjs", "public/index.html", "package-lock.json"].map((file) => readFileSync(join(HERE, file)))))
-  .digest("hex");
+const BUILD = buildOnDisk(HERE); // the code this process is running
 const MAX_BYTES = 200 * 1024 * 1024;
 const EPISODE_NAME = /^\d{4}-\d{2}-\d{2}-episode-(\d+)-[a-z0-9-]+$/;
 // Only containers the Chronicle already gitignores may enter a bundle

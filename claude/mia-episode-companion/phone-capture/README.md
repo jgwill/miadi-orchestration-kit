@@ -148,9 +148,10 @@ latest reply for the selected episode.
   the binding line (`<root>/data/terminal_bindings.jsonl`) to the pane the restore
   resumed it in, and is voiced there only when that pane is live
   (jgwill/miadi-orchestration-kit#72).
-- **Updates reach the running service.** `/api/health` reports a build hash of
-  `server.mjs`, `public/index.html` and `package-lock.json`. `ensure.sh` restarts an idle
-  service whose hash differs from disk, and reinstalls when the lockfile changed.
+- **Updates reach the running service.** `/api/health` reports a build hash of the page, the
+  service, the plugin's `scripts/*.mjs` it imports and `package-lock.json` (`build.mjs`).
+  `ensure.sh` restarts an idle service whose hash differs from disk, and reinstalls when the
+  lockfile changed.
 
 ## A reply that walks the canvas (smcraft Spec 84)
 

@@ -221,6 +221,27 @@ test("a held wake whose takes the seat answered in its own turn is cancelled, ne
   assert.equal(lines.length, 1, "a cancel is logged");
 });
 
+test("a seat the usage limit stopped is left to go on by itself at the reset (jgwill/Miadi#850)", async () => {
+  const { limitHolds } = await import("./companion-wake.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "companion-wake-usage-"));
+  const now = Date.parse("2026-01-01T12:00:00.000Z");
+  const tide = (name, watched, used, resets) => {
+    const path = join(dir, name);
+    const answer = JSON.stringify({ subscriptions: [{ program: "codex", windows: [{ name: "5h", used_percent: 100, resets_at: "2026-01-02T00:00:00+00:00" }] }, { program: "claude", windows: [{ name: "5h", used_percent: used, resets_at: resets }, { name: "week (Opus)", used_percent: 100, resets_at: "2026-01-03T00:00:00+00:00" }] }] });
+    writeFileSync(path, `#!/bin/sh\nif [ "$2" = continue ]; then printf 'on\\n${watched}\\n'; else echo '${answer}'; fi\n`);
+    chmodSync(path, 0o755);
+    return path;
+  };
+  const one = { session: "episode-900-mia-companion" };
+  const soon = "2026-01-01T14:00:00+00:00";
+  assert.equal(limitHolds(one, { now, tide: tide("free", "another-seat  pending  ", 40, soon) }), false);
+  assert.equal(limitHolds(one, { now, tide: tide("watched", "episode-900-mia-companion  pending  waiting", 40, soon) }), true);
+  assert.equal(limitHolds(one, { now, tide: tide("done", "episode-900-mia-companion  settled  ", 40, soon) }), false);
+  assert.equal(limitHolds(one, { now, tide: tide("used", "", 100, soon) }), true);
+  assert.equal(limitHolds(one, { now, tide: tide("reset", "", 100, "2026-01-01T11:00:00+00:00") }), false);
+  assert.equal(limitHolds(one, { now, tide: join(dir, "absent") }), false, "a tide without usage holds nothing");
+});
+
 test("a pass gives back what the seat heard and never answered, for a seat waiting at its prompt", async () => {
   const asked = [];
   const since = Date.parse("2026-01-01T00:00:00.000Z");

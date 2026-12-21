@@ -136,8 +136,8 @@ if answering; then
   health="$(curl -s -m 2 "http://127.0.0.1:$port/api/health")"
   running_build="$(printf '%s' "$health" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const h=JSON.parse(s);process.stdout.write([h.build||"",h.pid||"",h.capture?.state||""].join("|"))}catch{}})')"
   IFS="|" read -r build pid cstate <<<"$running_build"
-  disk_build="$(cat "$here/server.mjs" "$here/public/index.html" "$here/package-lock.json" | sha256sum | cut -d' ' -f1)"
-  if [ -n "$pid" ] && [ "$build" != "$disk_build" ] && [ "$cstate" = "idle" ]; then
+  disk_build="$(node "$here/build.mjs" 2>/dev/null)"
+  if [ -n "$pid" ] && [ -n "$disk_build" ] && [ "$build" != "$disk_build" ] && [ "$cstate" = "idle" ]; then
     echo "--- $(date -Is) ensure.sh restarting phone-capture pid $pid for build ${disk_build:0:12}" >>"$log"
     if unit_enabled; then
       systemctl --user restart "$unit"

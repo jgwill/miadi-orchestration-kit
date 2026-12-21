@@ -99,7 +99,8 @@ A take that was heard and got no reply comes back by itself (0.6.49). When its s
 for 15 minutes (`tide agents list`: `idle`, or `shell` with a background command running, and since when),
 phone-capture makes the take unheard again. The seat's listener gives it, or the service's own wake where none
 runs, as `UNANSWERED TAKE FROM <NAME>` with the time it was first heard. The next return waits 30 minutes, then
-one hour, up to four hours. `reply <take>` and `heard <take>` end it, and `status` lists what is owed.
+one hour, up to four hours. While a usage limit holds the seat, nothing is given back: Claude Code or tide has it go
+on at the reset first (`tide usage`, jgwill/Miadi#850). `reply <take>` and `heard <take>` end it, and `status` lists what is owed.
 
 ## The Jev check before a reply
 

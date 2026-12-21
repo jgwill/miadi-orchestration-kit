@@ -1445,23 +1445,21 @@ function lateOf(state) {
 const utcMinute = (iso) => `${String(iso).slice(0, 16).replace("T", " ")} UTC`;
 
 // Makes unheard again what the seat heard and never answered. `quietSince`: since when the seat waits at its
-// prompt (0 while it works). `answered(take)`: a reply to it is on the phone page. Returns the takes given back.
-export function returnOwed(episode, { quietSince = 0, now = Date.now(), answered = () => false } = {}) {
+// prompt (0 while it works). `answered(take)`: a reply to it is on the phone page. `held()`: the usage limit holds, asked
+// only when something is due. Returns the takes given back.
+export function returnOwed(episode, { quietSince = 0, now = Date.now(), answered = () => false, held = () => false } = {}) {
   const state = loadState(episode);
   const owed = owedOf(state);
   if (!owed.length) return [];
-  const back = [];
-  const left = [];
-  for (const one of owed) {
-    if (one.takes.some((take) => answered(take))) continue;
+  const open = owed.filter((one) => !one.takes.some((take) => answered(take)));
+  const due = open.filter((one) => {
     const returns = one.returns ?? 0;
     const wait = Math.min(ANSWERING_STALE_MS * 2 ** returns, RETURN_WITHIN_MS);
-    const due = quietSince > 0 && now - Math.max(quietSince, Date.parse(one.at) || 0) >= wait;
-    if (one.back || returns >= RETURNS_MAX || !due) { left.push(one); continue; }
-    back.push(one);
-    left.push({ ...one, returns: returns + 1, back: new Date(now).toISOString() });
-  }
-  if (!back.length && left.length === owed.length) return [];
+    return !one.back && returns < RETURNS_MAX && quietSince > 0 && now - Math.max(quietSince, Date.parse(one.at) || 0) >= wait;
+  });
+  const back = due.length && !held() ? due : [];
+  if (!back.length && open.length === owed.length) return [];
+  const left = open.map((one) => (back.includes(one) ? { ...one, returns: (one.returns ?? 0) + 1, back: new Date(now).toISOString() } : one));
   const keys = new Set(back.flatMap((one) => one.keys));
   saveState(episode, { ...state, delivered: state.delivered.filter((key) => !keys.has(key)), owed: left });
   return back.flatMap((one) => one.takes);
