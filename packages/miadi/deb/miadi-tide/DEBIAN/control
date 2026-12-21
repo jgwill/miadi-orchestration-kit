@@ -1,5 +1,5 @@
 Package: miadi-tide
-Version: 0.1.85
+Version: 0.1.86
 Section: misc
 Priority: optional
 Architecture: amd64
@@ -25,6 +25,7 @@ Description: The tide review loop and runtime on a Miadi host
  Client: tide, tan, plannotator-tmux-review, plannotator-tui, @miadi/tide.
  Server: `tide daemon`, as the user units tide-runtime.service,
  tide-store-prune.timer and tide-agents-return.timer (brings back a session
- cut mid-work while tmux keeps running, and answers the trust prompt of a
+ cut mid-work while tmux keeps running, and answers the trust prompt and the
+ "Resume this conversation?" dialog of a
  session tide relaunched), off until a user enables them: `tide service
  install --now` or `miadi-terminal enable restore` turns on all three.
