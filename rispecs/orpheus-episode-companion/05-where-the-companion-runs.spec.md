@@ -238,8 +238,10 @@ the same episode, and Orpheus holds a third about a composition.
   then it knows the name that was typed. The list in the episode room waits for S6. A recording that reaches a
   seat as it closes is counted as heard and stays unanswered until the seat is asked again.
 - **The speaker may be an agent.** The message's `actor.kind` already allows it.
-- A composition works the same way, and its conversation can be opened from the episode it is
-  related to.
+- **A composition works the same way** (S4). The page lists the compositions after the episodes. No ceremony is
+  opened, the takes are registered on the wheel with `composition: "<shelf>/<slug>"`, and the exchange stays in the
+  conversation's folder. The seat is `composition-<shelf>-<slug>-<yymmddHHMM>-<companion>-companion` (ironsilk
+  0.9.129). Opening the conversation from an episode the piece is related to is not built.
 
 The episode room and the music studio are one application on the Android device, Orpheus
 (jgwill/eury#26). Guillaume asks for this as the direction, not as today's work.
@@ -255,15 +257,15 @@ The episode room and the music studio are one application on the Android device,
 
 ## Steps
 
-Each step can be used when it ends. S10 was built first, then S3 and S5 together. S5 did not need a composition:
-Orpheus answers in a conversation of an episode, and S4 gives it the compositions.
+Each step can be used when it ends. S10 was built first, then S3 and S5 together, then S4. S5 did not need a
+composition: Orpheus answered in a conversation of an episode first, and S4 gave it the compositions.
 
 | code | step | done when | waits for |
 |---|---|---|---|
 | S1 | Test two phones, one of them the iPhone: a page that has joined starts recording on a message from gaia, with no tap | two recordings stored, with the measured difference; or the answer that Safari needs a tap each time | nothing |
 | S2, **done** 2026-12-16 | `@miadi/companion-message` 0.2.0 (W5) | Mia's page sends it, and a reader of 0.1.0 still reads it | nothing |
 | S3, **done** 2026-12-16 | One shared folder for the service and the seat's side, and `companions.mjs` for what differs (W3) | Mia's tests pass, and she answers from it | S2 |
-| S4 | A conversation in a composition: folder, service, wake (W4) | a message sent from a composition is answered in it | S3 |
+| S4, **done** 2026-12-21 | A conversation in a composition: folder, service, wake (W4). Tried on `miadi-studio/aureon/ava005`, conversation `2612161511-orpheus`: Orpheus read the piece's two MIDI files, wrote and rendered a two-bar line, sent both as cards, and changed nothing in the piece | a message sent from a composition is answered in it | S3 |
 | S5, **done** 2026-12-16 | The plugin `orpheus-companion` for Claude Code, and its seat in tide. Tried in Episode 587, ceremony `77e858f2-6e1a-4132-bf06-79ab5b34ecc4`: it named the seven recorded notes, wrote and rendered two bars, and changed the last note when asked | Orpheus answers with its own name and voice | S3 |
 | S6 | The conversation on the composition page of Orpheus | Guillaume talks with Orpheus from a composition on the phone | S5, and jgwill/eury#26 merged |
 | S7 | Stations and Record together (W2, W7) | the desired outcome's two phones | S1, S6 |
@@ -271,11 +273,18 @@ Orpheus answers in a conversation of an episode, and S4 gives it the composition
 | S9 | The Codex plugin on the same packages | the same conversation, answered by Codex | S5 |
 | S10, **built** 2026-12-16 | Several conversations in one episode (W9). Tried in Episode 587 with a second conversation that Mia opened, answered by its own seat while the episode's own listened (ceremony `0409055d-b576-445e-bde7-c0870b912f2b`) | Guillaume and Jerry each talk with Mia in one episode, at the same time | Jerry and Guillaume |
 
+## Found by the trials, not built yet
+
+- **A recording can be heard and never answered.** The seat counts it as heard when it wakes. When the seat then
+  stops, because it closes or because its account reached a usage limit, nothing brings the recording back. In the
+  trial of S4 the answer came five days later, when Mia asked for it. A recording is finished when it is answered,
+  and a seat that resumes needs to be told which ones are not.
+
 ## Not known yet
 
 - Whom Orpheus comes from. A person who made an agent says so when they define it in Miadi, and their name is kept
-  with it. Until then Orpheus has no node on the wheel: it takes part in no ceremony, and its replies are kept by the
-  phone service on gaia only.
+  with it. Until then Orpheus has no node on the wheel: it takes part in no ceremony, and its replies are kept in the
+  conversation's folder.
 - Whether Safari on an iPhone starts a recording with no tap once the microphone was allowed, and
   whether it goes on while the screen is locked. S1 answers.
 - Which processing Jerry means when they say that some of it cannot run on the phones. The one with a
