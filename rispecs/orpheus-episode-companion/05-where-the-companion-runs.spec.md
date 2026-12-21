@@ -275,7 +275,7 @@ composition: Orpheus answered in a conversation of an episode first, and S4 gave
 
 - **A recording can be heard and never answered.** The seat counts it as heard when it wakes. When the seat then
   stops, because it closes or because its account reached a usage limit, nothing brought the recording back. In the
-  trial of S4 the answer came five days later, when Mia asked for it. Since mia-episode-companion 0.6.48 a recording
+  trial of S4 the answer came five days later, when Mia asked for it. Since mia-episode-companion 0.6.49 a recording
   is finished when it is answered. A seat that has waited at its prompt for 15 minutes with a recording it heard and
   did not answer is given that recording again, with the date it was first heard. The capture service does it, so a
   seat that comes back after a restart needs no one to ask. Each return waits twice as long as the one before, up to

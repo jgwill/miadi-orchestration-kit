@@ -95,7 +95,7 @@ The first listen on an episode takes every existing take as its baseline, so not
 wakes the session. After that, takes recorded while no session was listening are unheard,
 and the next `/mia-listen` wakes on them at once.
 
-A take that was heard and got no reply comes back by itself (0.6.48). When its seat has waited at its prompt
+A take that was heard and got no reply comes back by itself (0.6.49). When its seat has waited at its prompt
 for 15 minutes (`tide agents list`: `idle`, or `shell` with a background command running, and since when),
 phone-capture makes the take unheard again. The seat's listener gives it, or the service's own wake where none
 runs, as `UNANSWERED TAKE FROM <NAME>` with the time it was first heard. The next return waits 30 minutes, then
