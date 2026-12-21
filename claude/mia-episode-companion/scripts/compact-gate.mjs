@@ -19,6 +19,8 @@
 //   type           The typer, started detached by stop. Waits until the pane guard answers clear,
 //                  types "/compact <argument naming the note>" in small chunks, checks the input box
 //                  holds exactly that, presses Enter, reads the pane back for "Compacting conversation".
+//                  A screen with no input box is waited out, never read as an empty box. While the usage
+//                  limit holds it waits for the reset and then sends. One typer per seat at a time.
 //   context        Prints the measure: node compact-gate.mjs context --transcript <jsonl> [--pane %N]
 //
 // Only the episode's companion seat runs it (tmux session *-mia-companion, or a ceremony named at
@@ -35,7 +37,7 @@
 // - A PreCompact hook cannot add instructions to the compaction (its hookSpecificOutput is refused).
 //   The /compact argument reaches the compaction as custom_instructions, so the note is named there,
 //   kept short (a long one sent at once arrived as pasted text on 2026-12-07), and given back after.
-import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync, accessSync, constants as fsConstants } from "node:fs";
+import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, statSync, unlinkSync, writeFileSync, accessSync, constants as fsConstants } from "node:fs";
 import { homedir, hostname, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -43,7 +45,7 @@ import { fileURLToPath } from "node:url";
 import { isCompanionSeat, tmuxSeat } from "./companion-participation.mjs";
 import { companionOfSession, DEFAULT_COMPANION } from "./companions.mjs";
 
-export const VERSION = "0.1.2";
+export const VERSION = "0.1.3";
 const SCRIPT = fileURLToPath(import.meta.url);
 export const MODEL_DOC = resolve(dirname(SCRIPT), "..", "decisions", "when-to-compact.dmdf.json");
 export const AUTO_BUFFER = 33_000;
@@ -322,6 +324,47 @@ export function inputRegion(pane) {
 // what it typed, and a command of its own left in the box is sent as it stands, not typed again.
 export const GATE_COMMAND = "/compact Keep open threads, unanswered takes, running tasks.";
 const norm = (s) => str(s).replace(/\s+/g, " ").trim();
+const bare = (s) => str(s).replace(/\s+/g, ""); // the box wraps where it likes, inside a word too
+// The box holds one or more of the gate's own commands and nothing else. Words a person added keep it theirs.
+const STAGED = new RegExp("^(?:" + bare(GATE_COMMAND).replace(/[/.]/g, "\\$&") + "Note[\\w~/.-]+?isgivenbackafter\\.)+$");
+export const isStaged = (box) => STAGED.test(bare(box));
+// What the input box holds: "" when it is empty, null when the screen does not show the whole box: a dialog, or a pane
+// as small as a phone with its keyboard open, where the box's lower edge is cut. Measured on gaia, 2026-12-21, on
+// episode-587-mia-companion at 12:14 and 13:09: the box read "" while it held an earlier /compact, the pane guard
+// answered clear, and both commands stayed there, unsent, until the usage limit reset. At 117x6 and under, a box
+// holding text reads that way. Text seen above a cut edge is returned: it is there, and may be all of it.
+export function readBox(pane) {
+  const lines = str(pane).split("\n");
+  const rules = [];
+  lines.forEach((l, i) => { if (/[─━]{10,}/.test(l)) rules.push(i); });
+  const cut = lines[(rules.at(-1) ?? lines.length) + 1] ?? "";
+  if (/^\s*❯\u00a0/.test(cut)) return norm(lines.slice(rules.at(-1) + 1).join("\n").replace(/^\s*❯/, "")) || null;
+  if (rules.length < 2 || !/^\s*❯/.test(lines[rules.at(-2) + 1] ?? "")) return null;
+  return inputRegion(pane);
+}
+// Claude Code says under the box that the account's usage limit holds, and when it resets ("Usage limit reached · limit
+// resets 2:30pm"): a /compact sent before that is refused. The line can stay on the screen past the reset, so the time
+// it gives decides. A time with no date is at most five hours ahead: one further off has passed today.
+const RESET_MARGIN_MS = 45_000; // measured on 2026-12-21: sent 46 seconds after the minute it named, it compacted
+export function limitHolds(pane, now = Date.now()) {
+  const lines = str(pane).split("\n");
+  const last = lines.reduce((at, l, i) => (/[─━]{10,}/.test(l) ? i : at), -1);
+  const foot = last < 0 ? "" : lines.slice(last + 1).join("\n");
+  if (!/usage limit reached/i.test(foot)) return false;
+  const m = foot.match(/resets\s+(?:([A-Z][a-z]{2})\s+(\d{1,2}),?\s+)?(\d{1,2})(?::(\d{2}))?\s*([ap])m/i);
+  if (!m) return true;
+  const from = now - RESET_MARGIN_MS;
+  const at = new Date(from);
+  at.setHours((Number(m[3]) % 12) + (m[5].toLowerCase() === "p" ? 12 : 0), Number(m[4] ?? 0), 0, 0);
+  if (m[1]) {
+    const month = "janfebmaraprmayjunjulaugsepoctnovdec".indexOf(m[1].toLowerCase()) / 3;
+    at.setMonth(month, Number(m[2]));
+    if (at.getTime() < from - 180 * 86_400_000) at.setFullYear(at.getFullYear() + 1);
+    return from < at.getTime();
+  }
+  const ahead = (at.getTime() - from + 86_400_000) % 86_400_000;
+  return ahead > 0 && ahead <= 5 * 3_600_000 + 600_000;
+}
 // Claude Code shows "esc to interrupt" under the box while a turn runs.
 export const busyPane = (pane) => /esc to interrupt/i.test(str(pane).split("\n").slice(-4).join("\n"));
 async function pressAndReadBack({ pane, tmux, sleep }) {
@@ -332,32 +375,65 @@ async function pressAndReadBack({ pane, tmux, sleep }) {
   }
   return false;
 }
-export async function typeCompact({ pane, argument, guard, tmux, sleep, maxWaitMs = 120_000, stepMs = 1000, settleMs = 8000, settleStepMs = 250 }) {
+export async function typeCompact({ pane, argument, guard, tmux, sleep, now = Date.now, onWait = () => {}, maxWaitMs = 120_000, noBoxWaitMs = 1_800_000, limitWaitMs = 6 * 3_600_000, stepMs = 1000, limitStepMs = 5000, settleMs = 120_000, settleStepMs = 250 }) {
   const text = "/compact " + argument;
   const capture = () => tmux(["capture-pane", "-p", "-t", pane]);
-  let waited = 0;
-  // Ours, left in the box by an earlier run: wait while the seat works, then send it.
-  if (norm(inputRegion(capture())).startsWith(GATE_COMMAND)) {
-    while (busyPane(capture()) && waited < maxWaitMs) { await sleep(stepMs); waited += stepMs; }
-    if (busyPane(capture())) return { typed: false, why: "a staged /compact of the gate's, and the seat stayed busy", waited_ms: waited };
-    const seen = await pressAndReadBack({ pane, tmux, sleep });
-    return { typed: true, seen, staged: true, waited_ms: waited };
+  const waits = { busy: 0, "no-box": 0, limit: 0 };
+  const most = { busy: maxWaitMs, "no-box": noBoxWaitMs, limit: limitWaitMs };
+  const said = { busy: "the seat stayed busy", "no-box": "the screen showed no input box", limit: "the usage limit still holds" };
+  const total = () => waits.busy + waits["no-box"] + waits.limit;
+  let staged = false;
+  // Until the box is on the screen, free, and requests go through.
+  for (;;) {
+    const screen = capture();
+    const box = readBox(screen);
+    staged = box !== null && isStaged(box);
+    let why = busyPane(screen) ? "busy" : limitHolds(screen, now()) ? "limit" : box === null ? "no-box" : null;
+    if (!staged) {
+      const code = guard(pane);
+      if (code === 3) return { typed: false, why: "no pane", waited_ms: total() };
+      if (code === 1 && box !== null) return { typed: false, why: "someone is composing in the pane", waited_ms: total() };
+      if (code === 2) why ??= "busy";
+      else if (code > 3) return { typed: false, why: "guard exit " + code, waited_ms: total() };
+    }
+    if (!why) break;
+    if (waits[why] >= most[why]) return { typed: false, why: said[why] + (staged ? ", a /compact of the gate's is left in the box" : ""), waited_ms: total() };
+    if (waits[why] === 0) onWait(why);
+    const step = why === "limit" ? limitStepMs : stepMs;
+    await sleep(step);
+    waits[why] += step;
   }
-  let code = guard(pane);
-  while (code === 2 && waited < maxWaitMs) { await sleep(stepMs); waited += stepMs; code = guard(pane); }
-  if (code !== 0) return { typed: false, why: { 1: "someone is composing in the pane", 2: "the seat stayed busy", 3: "no pane" }[code] ?? "guard exit " + code, waited_ms: waited };
+  // Ours, left in the box by an earlier run: sent as it stands.
+  if (staged) {
+    const seen = await pressAndReadBack({ pane, tmux, sleep });
+    return { typed: true, seen, staged: true, waited_ms: total() };
+  }
   // "--" ends tmux's options: a chunk can start with "-" (the note's name holds "compact-gate-").
   for (let i = 0; i < text.length; i += CHUNK) { tmux(["send-keys", "-t", pane, "-l", "--", text.slice(i, i + CHUNK)]); await sleep(80); }
-  // The box can take a moment to show what was typed: read it until it matches, for settleMs at most.
-  let box = "";
-  for (let t = 0; t <= settleMs; t += settleStepMs) {
+  // The box can take a while to show what was typed: read it until it matches, for settleMs at most.
+  let box = null;
+  // A box out of sight (null) is waited for longer: the command is in it, and nothing else says so.
+  for (let t = 0; t <= (box === null ? noBoxWaitMs : settleMs); t += settleStepMs) {
     await sleep(t === 0 ? 400 : settleStepMs);
-    box = inputRegion(capture());
-    if (norm(box) === norm(text)) break;
+    box = readBox(capture());
+    if (box !== null && bare(box) === bare(text)) break;
   }
-  if (norm(box) !== norm(text)) return { typed: false, why: "the input box does not hold exactly the command, Enter not pressed", box: clip(box, 200), waited_ms: waited };
+  if (box === null || bare(box) !== bare(text)) return { typed: false, why: "the input box does not hold exactly the command, Enter not pressed", box: box === null ? null : clip(box, 200), waited_ms: total() };
   const seen = await pressAndReadBack({ pane, tmux, sleep });
-  return { typed: true, seen, waited_ms: waited };
+  return { typed: true, seen, waited_ms: total() };
+}
+// One typer per seat: a second one, started by a later Stop while the first still waits, leaves the box to it.
+export function takeTyper(sid, env = process.env, pid = process.pid, alive = (p) => { try { process.kill(p, 0); return true; } catch { return false; } }) {
+  const lock = join(stateDir(env), safeId(sid) + ".typer");
+  mkdirSync(stateDir(env), { recursive: true, mode: 0o700 });
+  for (let i = 0; i < 2; i++) {
+    try { writeFileSync(lock, String(pid), { flag: "wx", mode: 0o600 }); return () => { try { unlinkSync(lock); } catch {} }; } catch {}
+    let holder = 0;
+    try { holder = Number(readFileSync(lock, "utf8")); } catch {}
+    if (holder && holder !== pid && alive(holder)) return null;
+    try { unlinkSync(lock); } catch {}
+  }
+  return null;
 }
 function startTyper(env, sid, pane, argument) {
   const child = spawn(process.execPath, [SCRIPT, "type", "--session", sid, "--pane", pane, "--argument", argument], { detached: true, stdio: "ignore", env });
@@ -481,7 +557,13 @@ async function cli() {
     const env = process.env;
     const tmux = (args) => { try { return execFileSync("tmux", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 }); } catch { return ""; } };
     const guard = (pane) => spawnSync(guardPath(env), [pane, "--quiet"], { stdio: "ignore", timeout: 10_000 }).status ?? 3;
-    const result = await typeCompact({ pane: String(a.pane), argument: String(a.argument), guard, tmux, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) });
+    const release = takeTyper(String(a.session), env);
+    if (!release) { act(env, { session_id: String(a.session), act: "not-typed", typed: false, why: "another typer already waits for this seat" }); return 0; }
+    let result;
+    try {
+      result = await typeCompact({ pane: String(a.pane), argument: String(a.argument), guard, tmux, sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+        onWait: (why) => { if (why !== "busy") act(env, { session_id: String(a.session), act: "typer-waits", for: why === "limit" ? "the usage limit to reset" : "the input box to show" }); } });
+    } finally { release(); }
     const state = loadState(String(a.session), env);
     if (state.pending) { state.pending.typed = { at: new Date().toISOString(), ...result }; if (!result.typed) delete state.pending.typer_started; }
     saveState(state, env);

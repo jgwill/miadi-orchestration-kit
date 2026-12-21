@@ -134,7 +134,10 @@ about its work (jgwill/miadi-orchestration-kit#187).
 4. On `compact_now`, or once the note is written, a detached typer waits until `pane-write-guard.sh` answers
    clear, types `/compact <argument naming the note>` in 12-character chunks, checks the input box holds exactly
    that, presses Enter and reads the pane back for "Compacting conversation". It never types while someone
-   composes.
+   composes. A screen that does not show the whole box (a dialog, or a pane as small as a phone with its keyboard
+   open) is waited out for 30 minutes, never taken for an empty box. While the account's usage limit holds, the
+   typer waits for the reset time printed under the box and sends then, so the seat compacts before it continues.
+   One typer waits per seat.
 5. A SessionStart hook (matcher `compact`) gives the compacted seat its note and the facts the gate read
    (decision id, the person's last request, background tasks), once.
 

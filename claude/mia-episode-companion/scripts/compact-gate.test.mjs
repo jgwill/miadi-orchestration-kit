@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { bars, compactArgument, inputRegion, measure, MODEL_DOC, onSessionStart, onStop, paneReadout, texts, typeCompact, loadState, CHUNK, GATE_COMMAND } from "./compact-gate.mjs";
+import { bars, compactArgument, inputRegion, measure, MODEL_DOC, onSessionStart, onStop, paneReadout, texts, typeCompact, loadState, CHUNK, GATE_COMMAND, isStaged, limitHolds, readBox, takeTyper } from "./compact-gate.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./compact-gate.mjs", import.meta.url));
 const base = mkdtempSync(join(tmpdir(), "compact-gate-"));
@@ -208,6 +208,93 @@ test("a /compact the gate left in the box is sent as it stands, after the seat's
   assert.deepEqual({ typed: r.typed, staged: r.staged, seen: r.seen }, { typed: true, staged: true, seen: true });
   assert.equal(f.calls.filter((c) => c[3] === "-l").length, 0);
   assert.equal(f.calls.filter((c) => c[3] === "Enter").length, 1);
+});
+
+// 2026-12-21, episode-587-mia-companion: right after the Stop hooks the screen showed no box while it held a /compact.
+const GATE_1 = GATE_COMMAND + " Note 84d6f01c-2612211713.md is given back after.";
+const GATE_2 = GATE_COMMAND + " Note 84d6f01c-2612211808.md is given back after.";
+function screens(list, { box = "" } = {}) {
+  const calls = [];
+  let i = 0, sent = false;
+  const tmux = (args) => {
+    calls.push(args);
+    if (args[0] === "send-keys" && args[3] === "-l") { box += args[5]; return ""; }
+    if (args[0] === "send-keys" && args[3] === "Enter") { sent = true; box = ""; return ""; }
+    const foot = list[Math.min(i++, list.length - 1)];
+    if (foot === null) return "\n\n\n";
+    return ["─".repeat(30), "❯ " + box, "─".repeat(30), foot, sent ? "Compacting conversation…" : ""].join("\n");
+  };
+  return { calls, tmux, guard: () => 0, sleep: async () => {}, enters: () => calls.filter((c) => c[3] === "Enter").length, typedKeys: () => calls.filter((c) => c[3] === "-l").length };
+}
+
+test("a screen with no input box is waited out, and nothing is typed into it", async () => {
+  assert.equal(readBox("\n\n"), null);
+  assert.equal(readBox(["─".repeat(30), " Trust this folder?", " ❯ No, exit"].join("\n")), null);
+  assert.equal(readBox(PANE()), "");
+  const f = screens([null, null, null, "  ⏵⏵ bypass permissions on"]);
+  const waits = [];
+  const r = await typeCompact({ pane: "%1", argument: "Keep threads.", ...f, onWait: (w) => waits.push(w) });
+  assert.deepEqual({ typed: r.typed, seen: r.seen, waits }, { typed: true, seen: true, waits: ["no-box"] });
+  const never = screens([null]);
+  const n = await typeCompact({ pane: "%1", argument: "Keep threads.", ...never });
+  assert.equal(n.typed, false);
+  assert.equal(never.typedKeys() + never.enters(), 0);
+});
+
+// Claude Code 2.1.353 in panes of 117x8, 117x5 and 40x8, the command typed: what tmux showed.
+test("a box whose lower edge is cut by a small pane is never read as empty", () => {
+  const rule = "─".repeat(117);
+  assert.ok(isStaged(readBox(["", rule, "❯\u00a0" + GATE_1].join("\n"))));
+  assert.ok(isStaged(readBox(["", "─".repeat(60), "❯\u00a0" + GATE_1.slice(0, 50), "  " + GATE_1.slice(50), ""].join("\n"))));
+  assert.equal(readBox([" ▝▝   ▝▝   /repo", "", "", rule].join("\n")), null);
+  assert.equal(readBox(["", "─── ↑ 1 more ───────────────────────", "  unanswered takes, running tasks.", "  Note 84d6f01c-2612211713.md is given"].join("\n")), null);
+  assert.equal(readBox(["", rule, "❯\u00a0"].join("\n")), null);
+  assert.equal(readBox(["● A rule in a reply:", "─".repeat(40), "  words", rule, "❯\u00a0a person's words"].join("\n")), "a person's words");
+});
+
+test("a /compact behind a screen with no box is found once the box shows, and is sent once, not typed again", async () => {
+  const f = screens([null, null, "  ⏵⏵ bypass permissions on"], { box: GATE_1 });
+  const r = await typeCompact({ pane: "%1", argument: "Keep threads.", ...f });
+  assert.deepEqual({ typed: r.typed, staged: r.staged }, { typed: true, staged: true });
+  assert.deepEqual([f.typedKeys(), f.enters()], [0, 1]);
+});
+
+test("only the gate's own commands count as staged, one or several, wrapped anywhere", () => {
+  assert.ok(isStaged(GATE_1));
+  assert.ok(isStaged(GATE_1 + GATE_2));
+  assert.ok(isStaged(GATE_1.replace("2612211713", "26122 11713")));
+  assert.ok(!isStaged(GATE_1 + " and keep the survey thread"));
+  assert.ok(!isStaged(GATE_1 + " also this " + GATE_2));
+  assert.ok(!isStaged("") && !isStaged(GATE_COMMAND));
+});
+
+test("the usage limit holds until the time under the box, whatever the line still says after it", () => {
+  const at = (h, m, s = 0) => new Date(2026, 11, 21, h, m, s).getTime();
+  const foot = (words) => ["─".repeat(30), "❯ ", "─".repeat(30), "  ⚠ Usage limit reached · limit resets " + words, "    Continuing automatically"].join("\n");
+  assert.equal(limitHolds(foot("2:30pm"), at(13, 9)), true);
+  assert.equal(limitHolds(foot("2:30pm"), at(14, 30, 10)), true);
+  assert.equal(limitHolds(foot("2:30pm"), at(14, 31)), false);
+  assert.equal(limitHolds(foot("12:30am"), at(23, 0)), true);
+  assert.equal(limitHolds(foot("Dec 26, 8pm"), at(14, 31)), true);
+  assert.equal(limitHolds(foot("Dec 20, 8pm"), at(14, 31)), false);
+  assert.equal(limitHolds(PANE("", "● Usage limit reached · limit resets 2:30pm"), at(13, 9)), false);
+});
+
+test("the typer waits for the reset, then sends what it left in the box", async () => {
+  let clock = new Date(2026, 11, 21, 14, 0).getTime();
+  const f = screens(["  ⚠ Usage limit reached · limit resets 2:30pm · clau.de/wrap-up"], { box: GATE_1 + GATE_2 });
+  const r = await typeCompact({ pane: "%1", argument: "Keep threads.", ...f, now: () => clock, sleep: async (ms) => { clock += ms; } });
+  assert.deepEqual({ typed: r.typed, staged: r.staged }, { typed: true, staged: true });
+  assert.ok(r.waited_ms >= 30 * 60_000 && r.waited_ms < 32 * 60_000, String(r.waited_ms));
+  assert.deepEqual([f.typedKeys(), f.enters()], [0, 1]);
+});
+
+test("one typer per seat, and a dead one's place is taken", () => {
+  const env = envFor();
+  const release = takeTyper("s-lock", env, 111, () => true);
+  assert.equal(typeof release, "function");
+  assert.equal(takeTyper("s-lock", env, 222, () => true), null);
+  assert.equal(typeof takeTyper("s-lock", env, 333, () => false), "function");
 });
 
 test("a person's text in the box is never sent", async () => {
