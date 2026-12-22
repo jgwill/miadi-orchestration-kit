@@ -1,0 +1,11 @@
+{
+  "name": "@gmusicassembly/asgo",
+  "version": "0.1.0",
+  "description": "Start a team's agent seat in tmux: asgo (Claude), asgox (Codex), asgoh (Hermes). Built on mct (@miadi/chronicle-tui).",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "asgo": "npm/asgo.js", "asgox": "npm/asgox.js", "asgoh": "npm/asgoh.js", "assembly-install": "npm/assembly-install.js" },
+  "files": ["npm", "shell", "bin", "agents", "skills", "systemd", "decisions", "teams", "config.example", "TESTED.md", "!**/__pycache__", "!**/*.bak*"],
+  "engines": { "node": ">=22" },
+  "dependencies": { "@miadi/chronicle-tui": "0.28.1" }
+}

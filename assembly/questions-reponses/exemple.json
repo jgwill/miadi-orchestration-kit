@@ -1,0 +1,43 @@
+{
+  "plan": "mon-plan",
+  "titre": "Questions sur mon plan",
+  "intro": [
+    "Choisis ton nom, puis réponds sous la question. Les réponses sont visibles à toutes les personnes qui ont ce lien."
+  ],
+  "fil": "A2-nom-de-la-session-qui-demande",
+  "collaborateurs": [
+    { "id": "william", "nom": "William" },
+    { "id": "mia", "nom": "Mia" },
+    { "id": "gerico", "nom": "Gérico" }
+  ],
+  "notify": {
+    "destinataire": "sugi",
+    "agent": "salix",
+    "destinataires": {
+      "sugi": { "config": "~/.config/assembly/config" }
+    }
+  },
+  "page": { "dossier": "questions", "nom": "mon-plan" },
+  "webhook": {
+    "adresse": "https://gmusicassembly.com",
+    "origine": "https://media.gmusicassembly.com",
+    "limite_par_heure": 30
+  },
+  "questions": [
+    {
+      "id": "Q1",
+      "titre": "Le sujet en quelques mots",
+      "a": "William",
+      "texte": "La question, mot pour mot ?",
+      "precision": "Facultatif : un mot expliqué, un contexte."
+    },
+    {
+      "id": "Q2",
+      "titre": "Une question sans formulaire",
+      "a": "Sugi",
+      "texte": "Une question montrée sur la page, mais qui se règle ailleurs ?",
+      "note": "Facultatif : où et avec qui elle se règle.",
+      "formulaire": false
+    }
+  ]
+}

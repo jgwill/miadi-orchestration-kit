@@ -10,6 +10,7 @@ Guides, served raw at the same paths on the docs site:
 - [`docs/glossary.md`](docs/glossary.md): episode, vessel, receipt, wheel, ceremony, circle, seat, binding line, screenwalk, tide.
 - [`docs/machine-setup-and-recovery.md`](docs/machine-setup-and-recovery.md): set up a Miadi host, and bring agents back after a reboot or a crash.
 - [`docs/adding-to-the-kit.md`](docs/adding-to-the-kit.md): where a plugin, skill or package goes, the plugin rules, releasing a change.
+- [`assembly/docs/KIT-INTEGRATION.md`](assembly/docs/KIT-INTEGRATION.md): the optional G.Music Assembly team layer, its personal-data boundary, installation, and ask-to-archive flow.
 
 - Docs site: `https://docs.miadi-orchestration-kit.jgwill.com`
 - Repository: `https://github.com/jgwill/miadi-orchestration-kit`
@@ -31,6 +32,7 @@ Some plugins, skills, or packages may move between the two repositories. When so
 | `claude/mia-episode-companion` | `@miadi/capture`, `capture-client`, `capture-service`, `episode-capture`, `transcription`, `episodic-memory-schema`, `node-service-kit`, `voice`, `voice-client` |
 | `claude/miadi-session-orchestrator` | the `@miadi/plan-insight` pipeline |
 | `pi/miadi-pi-network` | publishes its own `@miadi/pi-network` hub from this repository |
+| `assembly/` | pins `@miadi/chronicle-tui` 0.28.1 for the Assembly launch wrappers; personal team identity and configuration remain outside the repository |
 | `packages/miadi/deb` | apt packages for a Miadi host and client: `miadi`, `miadi-config`, `miadi-terminal`, `miadi-tide`; they call the Miadi server's `GET /api/chronicle/open` and read `MIADI_*` settings |
 
 ## Apt packages
@@ -119,6 +121,7 @@ Per-host authoring rules: [`claude/AGENTS.md`](claude/AGENTS.md), [`codex/AGENTS
 | `mcp-remote-qmd` | companion agents reaching remote QMD over SSH | `skills/mcp-remote-qmd/` |
 | `use-design-bundle-integration-kit` | conducting a design-bundle integration wave | `skills/use-design-bundle-integration-kit/` |
 | `miadi-mightyeagle-issue-263` | the issue-263 security-remediation first wave | `skills/miadi-mightyeagle-issue-263/` |
+| `asgo`, `asgox`, `asgoh` | optional G.Music Assembly seats on Claude Code, Codex, or Hermes; install and trace rules | [`assembly/docs/KIT-INTEGRATION.md`](assembly/docs/KIT-INTEGRATION.md) |
 
 Hosts set `MIADI_ORCHESTRATION_KIT_ROOT` to their checkout of this repository.
 

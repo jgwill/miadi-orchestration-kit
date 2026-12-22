@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# assembly-install [--dry-run]: put this checkout in force on this host.
+#
+# What it does, each step idempotent:
+#   1. seeds the personal team table and words in ~/.config/assembly/ from
+#      teams/*.example.* when they are missing, and expands ~ in the table's
+#      folders in full for mct; a personal table is never overwritten;
+#   2. links the commands of bin/ into ~/.local/bin, so the watcher, the bell and
+#      the manifest tools run this checkout and not an old copy;
+#   3. copies two skills into ~/.hermes/skills/assembly/: assembly-hermes-seat, which
+#      every asgoh seat preloads (Hermes refuses an unknown preloaded skill), and
+#      email-notify, so a Hermes seat knows how to tell Sugi its work is done;
+#   4. checks the team agents installed in ~/.claude/agents (asgo-agents check),
+#      or, with no config yet, says where its template is.
+#
+# A file it replaces is kept beside itself as <name>.bak-<yymmddHHMM>. It never
+# edits ~/.bashrc: the line that sources shell/asgo.sh is the person's own.
+# Exit 0: done (or planned). 1: a step failed.
+set -u
+here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+dry=0
+case "${1:-}" in
+  --dry-run) dry=1 ;;
+  "") ;;
+  -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  *) echo "assembly-install: usage: assembly-install [--dry-run]" >&2; exit 2 ;;
+esac
+stamp=$(date +%y%m%d%H%M)
+say() { echo "assembly-install: $*"; }
+do_() { if [ $dry -eq 1 ]; then say "would: $*"; else "$@"; fi; }
+
+# 1. The personal team table and words. The repo holds examples only, so
+#    no one's folders are committed; what is personal stays personal.
+config_dir="$HOME/.config/assembly"
+table="$config_dir/teams.json"
+words="$config_dir/README.md"
+do_ mkdir -p "$config_dir"
+if [ -f "$table" ]; then
+  # Normalize only: mct compares folders in full, so expand ~ in place.
+  # The values are the person's own and are kept.
+  rendered=$("$here/bin/asgo-teams" render) || { say "asgo-teams render failed"; exit 1; }
+  if [ "$(cat "$table")" = "$rendered" ]; then
+    say "table: same ($table) [personal, kept]"
+  else
+    do_ cp -p "$table" "$table.bak-$stamp"
+    if [ $dry -eq 1 ]; then say "would: expand ~ in $table (personal values kept)"
+    else printf '%s\n' "$rendered" > "$table" && chmod 660 "$table" && say "table: folders expanded in full ($table) [personal values kept]"; fi
+  fi
+else
+  rendered=$(ASSEMBLY_TEAMS_TABLE="$here/teams/teams.example.json" "$here/bin/asgo-teams" render) \
+    || { say "asgo-teams render of the example failed"; exit 1; }
+  if [ $dry -eq 1 ]; then say "would: seed $table from teams/teams.example.json"
+  else printf '%s\n' "$rendered" > "$table" && chmod 660 "$table" && say "table: seeded from teams/teams.example.json ($table) - edit it, it is yours"; fi
+fi
+if [ -L "$words" ]; then
+  # The words used to live in the repo behind this link; make them personal.
+  if [ $dry -eq 1 ]; then say "would: replace the link $words by a personal copy of its target"
+  else cp -L "$words" "$words.tmp-$stamp" && mv "$words.tmp-$stamp" "$words" && say "words: made personal ($words)"; fi
+elif [ -f "$words" ]; then
+  say "words: same ($words) [personal, kept]"
+else
+  if [ $dry -eq 1 ]; then say "would: seed $words from teams/README.example.md"
+  else cp "$here/teams/README.example.md" "$words" && say "words: seeded from teams/README.example.md ($words) - edit it, it is yours"; fi
+fi
+
+# 2. The commands.
+bin="$HOME/.local/bin"
+link() {  # link <target> <link path>
+  local target=$1 path=$2
+  if [ -L "$path" ] && [ "$(readlink -f "$path")" = "$(readlink -f "$target")" ]; then
+    say "link: same ($path)"; return 0
+  fi
+  if [ -e "$path" ] || [ -L "$path" ]; then do_ mv "$path" "$path.bak-$stamp"; fi
+  do_ ln -s "$target" "$path"
+  [ $dry -eq 1 ] || say "link: $path -> $target"
+}
+do_ mkdir -p "$bin"
+for cmd in asgo-notify asgo-watch asgo-trace asco-launch email-notify assembly-manifest assembly-launch asgo-hermes-mcp; do
+  link "$here/bin/$cmd" "$bin/$cmd"
+done
+link "$here/bin/email-notify" "$bin/sugi-notify"   # the name it had until 2026-11-29
+
+# 3. The Hermes skills, copied: Hermes warns on a skill whose real path is
+# outside ~/.hermes/skills, so a link would warn at every asgoh launch. A replaced
+# copy is kept outside the skills tree, where Hermes would read it as a second skill.
+skills="${HERMES_HOME:-$HOME/.hermes}/skills/assembly"
+keep="$HOME/.local/state/assembly-teams/replaced"
+for name in assembly-hermes-seat email-notify; do
+  copy="$skills/$name"
+  if [ -d "$copy" ] && [ ! -L "$copy" ] && diff -rq "$here/skills/$name" "$copy" >/dev/null 2>&1; then
+    say "skill: same ($copy)"; continue
+  fi
+  if [ -e "$copy" ] || [ -L "$copy" ]; then
+    do_ mkdir -p "$keep"
+    do_ mv "$copy" "$keep/$name.$stamp"
+  fi
+  do_ mkdir -p "$skills"
+  do_ cp -r "$here/skills/$name" "$copy"
+  [ $dry -eq 1 ] || say "skill: copied ($copy)"
+done
+
+# 4. The team agents. They are filled from the config, which is the person's to write.
+config="${ASSEMBLY_TEAMS_CONFIG:-$HOME/.config/assembly/config}"
+if [ ! -f "$config" ]; then
+  say "config: missing. Next: cp $here/config.example $config, then fill it in"
+elif [ $dry -eq 0 ]; then
+  "$here/bin/asgo-agents" check || say "agents: a copy differs; asgo installs it at the next launch, or stops on a hand edit"
+fi
+exit 0
