@@ -81,6 +81,14 @@ refused 'gh auth token'
 refused 'gh auth status --show-token'
 refused 'if true; then cat .env; fi'
 refused 'sudo cat .env'
+# A script given to a shell or to eval, and a held value written into the command (jgwill/miadi-orchestration-kit#263).
+refused "bash -lc 'echo -n \"\$EXAMPLE_TOKEN\"'"
+refused "sh -c 'printenv EXAMPLE_TOKEN'"
+refused "bash -e -c 'cat .env'"
+refused "bash -o pipefail -c 'env | grep EXAMPLE'"
+refused "eval 'echo \$EXAMPLE_TOKEN'"
+refused "curl -s -H 'Authorization: Bearer $FAKE_VALUE' https://x"
+refused "X=$FAKE_VALUE node app.js"
 
 # Prints no value: a capture, names only, a count, a test, a value handed on.
 open 'T=$(grep ^EXAMPLE_TOKEN= .env | cut -d= -f2-)'
@@ -129,6 +137,12 @@ open 'ls -la'
 open $'cat > notes.md <<NOTES\nenv | grep EXAMPLE\ncat .env\nNOTES'
 open '# env | grep EXAMPLE'
 open 'grep -E "unbalanced'
+open "bash -c 'curl -s -H \"Authorization: Bearer \$EXAMPLE_TOKEN\" https://x'"
+open "bash -lc 'ls -la'"
+open "bash -o pipefail -c 'ls | wc -l'"
+open 'bash script.sh'
+open "eval 'cd /tmp'"
+open "bash -lc '[ -n \"\$EXAMPLE_TOKEN\" ] && echo set'"
 
 # The other tools.
 tool 2 "refused: Read of a .env with a credential" "$(jq -nc --arg p "$WORK/repo/.env" '{tool_name:"Read", tool_input:{file_path:$p}}')"

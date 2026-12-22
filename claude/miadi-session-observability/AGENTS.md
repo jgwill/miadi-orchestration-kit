@@ -50,7 +50,9 @@ jgwill/miadi-orchestration-kit#56. The README says how to install it and how tea
   session, 19 checks.
 - `hooks/secret_print_guard.sh`, `hooks/secret_print_guard.py` and `tests/secret-print-guard.sh`:
   refuses a call that would print a credential, by running its own filters over fake values
-  (0.1.32), 87 checks. A separate PreToolUse entry in `hooks.json`.
+  (0.1.32). Since 0.1.68 it also reads the script a shell runs with `-c` or `eval` runs, and
+  refuses a command whose text carries a held credential's value
+  (jgwill/miadi-orchestration-kit#263), 100 checks. A separate PreToolUse entry in `hooks.json`.
 - `hooks/secret_exposure_alert.sh` and `tests/secret-exposure-alert.sh`: reports a credential
   that got past the guard (0.1.29), 41 checks.
 - `hooks/tmux_server_guard.sh` and `tests/tmux-server-guard.sh`: a Bash command that ends the

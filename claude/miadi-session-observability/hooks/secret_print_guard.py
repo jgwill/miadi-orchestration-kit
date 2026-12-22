@@ -13,6 +13,12 @@ nothing), `cut -d= -f1 .env`, `env | grep -o '^MIADI_[A-Z_]*'`, `grep -c`, `grep
 `[ -n "$X" ]`, `${#X}`, `curl -H "... $X"`, and `echo "$X" | gh auth login --with-token`, which
 hands the value to another program. A .env with no credential in it can be read whole.
 
+Earned 2026-12-22 (jgwill/miadi-orchestration-kit#263). `bash -lc 'echo -n "$X_TOKEN"'` printed
+a token: the guard read only the outer command, where the $ sits in single quotes. A script given
+to a shell with -c, or to eval, is now read as a command of its own. The seat then pasted the
+value into later commands, and a command's text is recorded before it runs, so a command that
+carries a held value is refused whatever it prints.
+
 Anything it cannot judge falls open: secret_exposure_alert.sh reports what got past.
 """
 import glob
@@ -46,6 +52,10 @@ SHOWN = {"tee", "less", "more", "strings", "xxd", "od", "hexdump", "base64", "jq
 READERS = RUN | SHOWN - {"tee"}
 PATTERN_FIRST = GREPS | {"sed", "awk", "gawk"}
 PREFIXES = {"if", "then", "else", "elif", "do", "while", "until", "!", "time", "{", "}", "sudo", "nice", "command", "exec"}
+SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
+SHELL_OPTION_WITH_VALUE = {"-o", "+o", "-O", "+O", "--rcfile", "--init-file"}
+HELD_MIN = 16  # A shorter value matches ordinary text too often to refuse on.
+CARRIED = "\x02"  # Marks a refusal for a value written into the command, which takes another hint.
 
 
 def is_credential_name(name):
@@ -208,17 +218,55 @@ def file_words(prog, args):
     return words[1:] if prog in PATTERN_FIRST and not explicit else words
 
 
-def source_of(args, cwd):
+def shell_script(rest):
+    """The script a shell runs with -c (alone or in a group such as -lc), else None."""
+    seen_c, skip_next = False, False
+    for a in rest:
+        if skip_next:
+            skip_next = False
+        elif a in SHELL_OPTION_WITH_VALUE:
+            skip_next = True
+        elif a.startswith("-") and len(a) > 1 and a != "--":
+            seen_c = seen_c or (not a.startswith("--") and "c" in a[1:])
+        else:
+            return a if seen_c else None
+    return None
+
+
+def script_prints(script, cwd, label, depth):
+    """(label, fake text) for what a script string prints when a shell or eval runs it. The $ the outer
+    shell left alone in single quotes is expanded by the shell that runs the script."""
+    if depth > 3:
+        return None
+    script = script.replace(QUOTED_DOLLAR, "$").replace("\\$", "$")
+    texts = []
+    for stages in pipelines(script):
+        first = strip_prefixes(stages[0])
+        if first[:1] == ["cd"] and len(first) > 1:
+            cwd = os.path.join(cwd, os.path.expandvars(os.path.expanduser(first[1])))
+            continue
+        found = pipeline_text(stages, cwd, depth + 1)
+        if found:
+            texts.append(found[1])
+    return (label, "".join(texts)) if texts else None
+
+
+def source_of(args, cwd, depth=0):
     """(what the stage is, the fake text it would print) when the stage emits credentials."""
     args = strip_prefixes(args)
     if not args:
         return None
     prog, rest = os.path.basename(args[0]), args[1:]
+    if prog in SHELLS:
+        script = shell_script(rest)
+        return script_prints(script, cwd, f"{prog} -c", depth) if script is not None else None
+    if prog == "eval":
+        return script_prints(" ".join(rest), cwd, "eval", depth) if rest else None
     if prog == "env":
         words = [a for a in rest if a not in ("-0", "--null")]
         while words and (words[0].startswith("-") or ASSIGNMENT.match(words[0])):
             words = words[1:]
-        return source_of(words, cwd) if words else ("env", fake_env())
+        return source_of(words, cwd, depth) if words else ("env", fake_env())
     if prog == "printenv":
         names = [a for a in rest if not a.startswith("-")]
         if not names:
@@ -303,9 +351,10 @@ def named(label, text):
     return f"{label} would print {shown}"
 
 
-def pipeline_prints(stages, cwd):
+def pipeline_text(stages, cwd, depth=0):
+    """(label, the fake text that reaches the output) for a pipeline that emits credentials, else None."""
     for index, stage in enumerate(stages):
-        found = source_of(stage, cwd)
+        found = source_of(stage, cwd, depth)
         if found:
             break
     else:
@@ -326,7 +375,19 @@ def pipeline_prints(stages, cwd):
             text = run_filter(args, text, cwd)
         elif prog not in SHOWN:
             return None  # Handed to another program, not to the output.
-    return named(label, text) if SEEN in text else None
+    return (label, text)
+
+
+def pipeline_prints(stages, cwd):
+    found = pipeline_text(stages, cwd)
+    return named(*found) if found and SEEN in found[1] else None
+
+
+def held_values_in(text):
+    """The names of the credentials this environment holds whose value is written in the text."""
+    return sorted(n for n, v in os.environ.items()
+                  if is_credential_name(n) and len(v) >= HELD_MIN and not v.startswith(("/", "~", "."))
+                  and not re.search(r"\s", v) and v in text)
 
 
 def refusal(payload):
@@ -343,6 +404,10 @@ def refusal(payload):
         return named(f"reading {path.rsplit('/', 1)[-1]}", text) if SEEN in text else None
     if tool != "Bash":
         return None
+    held = held_values_in(tool_input.get("command") or "")
+    if held:
+        shown = ", ".join("$" + n for n in held[:3]) + (f" and {len(held) - 3} more" if len(held) > 3 else "")
+        return CARRIED + f"the command carries the value of {shown}"
     for stages in pipelines(tool_input.get("command") or ""):
         first = strip_prefixes(stages[0])
         if first[:1] == ["cd"] and len(first) > 1:
@@ -361,6 +426,12 @@ def main():
         return 0
     if not reason:
         return 0
+    if reason.startswith(CARRIED):
+        sys.stderr.write(
+            f"secret-print-guard: refused, {reason[len(CARRIED):]}: the command text is recorded before it runs.\n"
+            "Name it, never paste it: curl -H \"Authorization: Bearer $X\", with X read from the environment.\n"
+        )
+        return 2
     sys.stderr.write(
         f"secret-print-guard: refused, {reason}.\n"
         "Names only: env | cut -d= -f1, cut -d= -f1 .env. Is it set: [ -n \"$X\" ] && echo set. "
