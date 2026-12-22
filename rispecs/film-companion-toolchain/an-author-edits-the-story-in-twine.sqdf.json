@@ -1,0 +1,103 @@
+{
+  "settings": {
+    "namespace": "Miadi.FilmCompanionToolchain",
+    "name": "AnAuthorEditsTheStoryInTwine",
+    "description": "A person opens the generated story in the Twine editor, changes the words of a passage and a link, and hands the file back. The words come home to the manifest, the link does not, and a new build starts from the corrected manifest. Nothing in it is built."
+  },
+  "participants": [
+    {
+      "name": "Author",
+      "actor": "CompanionAuthor",
+      "description": "Works in Twine, with a mouse."
+    },
+    {
+      "name": "Twine",
+      "actor": "TwineEditor",
+      "description": "The unmodified editor."
+    },
+    {
+      "name": "Toolchain",
+      "service": "the companion commands",
+      "description": "Reads the file as text. Runs nothing in it."
+    }
+  ],
+  "messages": [
+    {
+      "from": "Toolchain",
+      "to": "Author",
+      "label": "a story that opens in Twine, and the receipt it came with",
+      "carries": "BuildReceipt"
+    },
+    {
+      "from": "Author",
+      "to": "Twine",
+      "label": "open the story, rewrite a passage, move a link"
+    },
+    {
+      "from": "Twine",
+      "to": "Author",
+      "label": "the published file",
+      "reply": true
+    },
+    {
+      "from": "Author",
+      "to": "Toolchain",
+      "label": "this is what I changed",
+      "carries": "EditedStory"
+    },
+    {
+      "from": "Toolchain",
+      "to": "Author",
+      "label": "two passages have new words. One link changed: links are written in the manifest",
+      "carries": "EditedStory",
+      "reply": true
+    },
+    {
+      "from": "Author",
+      "to": "Toolchain",
+      "label": "take the words: the manifest has a new version",
+      "carries": "CompanionSource"
+    },
+    {
+      "from": "Toolchain",
+      "to": "Author",
+      "label": "lint passed",
+      "event": "LintPassed",
+      "machine": "CompanionBuild",
+      "state": "Linted",
+      "reply": true
+    },
+    {
+      "from": "Toolchain",
+      "to": "Author",
+      "label": "it still matches its film and cues",
+      "event": "ManifestChecked",
+      "machine": "CompanionBuild",
+      "state": "Checked",
+      "reply": true
+    },
+    {
+      "from": "Toolchain",
+      "to": "Author",
+      "label": "Twee and HTML, from the new version",
+      "event": "StoryCompiled",
+      "machine": "CompanionBuild",
+      "state": "Compiled",
+      "reply": true
+    }
+  ],
+  "fragments": [
+    {
+      "kind": "alt",
+      "label": "the file came back with a script",
+      "after": 3,
+      "messages": [
+        {
+          "from": "Toolchain",
+          "to": "Author",
+          "label": "refused: a script this build did not write, in passage p-loan. The file was read and not opened"
+        }
+      ]
+    }
+  ]
+}

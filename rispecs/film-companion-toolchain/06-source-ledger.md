@@ -1,0 +1,70 @@
+# 06 Source ledger
+
+> Every source this family drew on, what it supports and how far it is trusted. Every observation made on the way, numbered when it was seen, and what became of it. All readings are of 2026-12-22 unless a row says otherwise. This repository was read at `6395078`, jgwill/Miadi at `4c5c003e`. The codes S and OB are local to this folder.
+
+**Confidence.** *High*: read or measured directly for this work, on the surface that decides. *Medium*: read through one step, a description or another person's report. *Low*: relayed or produced by a machine and not checked.
+
+Upstream repositories were read through GitHub's API. No upstream file was downloaded or installed.
+
+## Sources
+
+| | source | supports | confidence |
+|---|---|---|---|
+| S1 | jgwill/miadi-orchestration-kit#257 and its comment of 2026-12-18 | the outcome, the work packages, the tests, the proposals P1 to P3 | high for what is asked. Its survey of the host `hu` (2026-12-17): medium, that host was not visited |
+| S2 | jgwill/Miadi#1309 and `rispecs/film-companion/` in jgwill/Miadi, written in the same session | the manifest, the checks, the viewer, the frame | high |
+| S3 | `https://llms.jgwill.com/llms-rise-framework.txt`, version 2.5.1 of 2026-12-06 | the phases, the files, the citation gate | high |
+| S4 | `klembot/twinejs` at 2.12.1, `4ebcce6a`, and its `repair-story.ts` | GPL-3.0, the Chapbook 2.3.1 file it carries (blob `8b0e3729`, 158,285 bytes), and what the editor does with a format it lacks | high for the source. The editor was not opened |
+| S5 | `klembot/chapbook` at 2.3.1, `6192d1ce`, its state source and its guides on custom inserts, on continuity and on JavaScript in passages | MIT, how an insert is defined, when the state is saved, what a passage can run | high |
+| S6 | `iftechfoundation/twine-specs` at `74b3d895`: Twee 3 v3.0.2, HTML output, story formats | the story's identifier and data, the shape of a format, how versions of a format replace each other | high |
+| S7 | `tmedwards/tweego` at v2.1.1, `81d1d717`, `formats.go`, its releases and its branches | BSD-2-Clause, how a format is read and chosen, what a release lists, the dates of the last work | high |
+| S8 | the compiler installed on gaia, in the home folder of one account: version text, SHA-256 `7270b882…1d833066`, its list of formats, the shell's environment, the owner of `/etc/miadi` | what one host has | high, for gaia |
+| S9 | a scratch trial on gaia with that compiler: a two-passage story asked to compile with Chapbook 2.3.1, then with a format of a few lines in a separate folder, twice, then turned back into Twee | the refusal, the separate folder, equal bytes, the way back | high for this version on this host |
+| S10 | `skills/miadi-chronicle-to-twine/SKILL.md` and `skills/miadi-chronicle-twine-style-signature/SKILL.md` | how an episode's book is made, the donor file, the Harlowe collisions | high |
+| S11 | jgwill/Miadi `packages/passages/`, its rispecs, and `passages --help` on gaia | sketch and validate, the stamp, the contracts that name `tweego` | high |
+| S12 | `packages/miadi/deb/`: `AGENTS.md`, `README.md`, `LICENSE`, `build.sh`, and the control file of `miadi-chronicle-client` 0.1.8 | how a package is tested and published, what the client holds, the MIT licence of the kit's packages | high |
+| S13 | jgwill/Miadi `.gitmodules`, `runtime/*.miadi-pin`, `skills/miadi-submodules/SKILL.md` | the convention for someone else's source | high |
+| S14 | `claude/miadi-chronicle-episode-kit/skills/`, `codex/miadi-chronicle-episode-kit/skills/`, `AGENTS.md`, and the links of `~/.agents/skills` on gaia | how a skill reaches each harness | high |
+| S15 | jgwill/Miadi `packages/story-format/package.json`, 0.1.0 | what that package is | high |
+| S16 | `videlais/extwee`, its description, licence and latest release | an alternative compiler exists and is maintained | medium. Its output was not tried |
+| S17 | WHATWG HTML, web storage | a document with an opaque origin gets a `SecurityError` | high. Seen in two browser engines by the other family |
+| S18 | six runs of `smcx decide` on [`companion-renderer.dmdf.json`](./companion-renderer.dmdf.json) with made-up inputs, written to a scratch ledger | each rule gives its outcome | high for the table. It says nothing of a renderer |
+| S19 | the formulation of 2026-11-30, as relayed by the session brief | that an earlier text exists. No rule rests on it | low. The original was not found on gaia |
+| S20 | walk 2612050753, Episode 257 (miadi-chronicle://257), its registration | that the walk exists and is an ancestor by the brief. No rule rests on it | low. Its headings were read by a machine, marked unverified |
+| S21 | the published stories of the library on gaia, counted by the format each names | Harlowe for nearly all, Chapbook for one | high, for gaia. Only the format was read |
+| S22 | GitHub's repository records | the licence reported for each repository | high for what GitHub reports |
+| S23 | search for `tweego`, `storyFormat(`, `chapbook` and `companion-toolchain` over this repository, this folder excepted | one skill, `miadi-chronicle-to-twine`, names one of them. No lock, format or companion build | high for this repository |
+
+## Observations
+
+| | observed | became |
+|---|---|---|
+| OB1 | Asked for Chapbook 2.3.1, the compiler on gaia stops with exit code 1 and lists the formats it has | used: 01, 02, SPEC |
+| OB2 | The compiler takes the greatest version it finds with the same major number | used: 02, 03, the fourth scenario of SPEC |
+| OB3 | The compiler takes a format's description from the text of its file, as JSON, without running it | used: 04 |
+| OB4 | A format in a folder named by `TWEEGO_PATH` compiles, and the installed ones are still listed | used: 03, 04, SPEC |
+| OB5 | Two runs on the same story gave the same digest | used: 04, SPEC |
+| OB6 | A page turned back into Twee has the same words, with a size and a zoom added | used: 07, read-back |
+| OB7 | Text that looks like Harlowe code goes through the compiler unchanged | used: 04, the text rule and a fixture |
+| OB8 | The release files of Tweego are listed with a size and without a digest | used: 03, V6 |
+| OB9 | Tweego's last release is of 2020-02-25, the last commit of `master` of 2021-02-16, of `develop` of 2024-06-15 | used: 03 |
+| OB10 | Twine 2.12.1 carries the Chapbook 2.3.1 file in its own repository | used: 03, the pin's `taken_from` |
+| OB11 | Two routes build an episode's book, a donor file and a compiler. Neither records the engine's digest | used: 01, SPEC |
+| OB12 | On gaia and on `hu`, the command `twine` uploads Python packages | used: 07, the doctor |
+| OB13 | Twine lists the HTML files of its Stories folder when it starts | used: H8, a companion is never written there |
+| OB14 | `@miadi/story-format` is not a Twine story format | used: 01 |
+| OB15 | Chapbook saves its state in the browser unless told otherwise | used: 04 |
+| OB16 | A Chapbook insert's name holds a space, and an insert is defined before the passage that uses it | used: 04 |
+| OB17 | Twine replaces an older minor version of a format by a newer one | used: 04, the version rule |
+| OB18 | GitHub reports no licence for this repository, while its package folder and one Twine skill declare MIT | used: H9 |
+| OB19 | One published story of the library on gaia already names Chapbook | used: K9 and DR5, a new Chapbook is not placed among the installed formats |
+| OB20 | The package rule says finishing is publishing, and the issue says no release without the owner's approval | used: 08 |
+| OB21 | `rispecs/README.md` describes packets with `03-specify.md`, `04-export.md` and `05-source-ledger.md` | parked: this folder uses the names of RISE 2.5.1. The text of the index is for the kit's keepers |
+| OB22 | `TWEEGO_PATH` is not set on gaia | used: 03 |
+| OB23 | `rispecs/` had 32 warnings of the layout checker before this folder existed | parked: other folders, out of scope. The counts are in STATUS |
+| OB24 | GitHub reports no licence for the Twine specifications | used: 03, cited and never copied |
+| OB25 | A second compiler, Extwee, released a version on 2026-11-20 | used: 03 |
+| OB26 | The record of a decision that asks no question still names the transport `engine` | parked: a label of that tool, in jgwill/smcraft. Nothing was sent |
+| OB27 | Twine 2.12.1 gives a story another format when it lacks the one asked for, and says so only in its console | used: 03, 07, read-back |
+| OB28 | Chapbook runs what follows a `[JavaScript]` line in a passage | used: 04, the lint of a returned story and a fixture |
+
+Balance: 28 observed, 25 used, 3 parked, 0 dropped.

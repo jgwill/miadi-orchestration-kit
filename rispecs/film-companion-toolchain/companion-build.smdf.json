@@ -1,0 +1,193 @@
+{
+  "stateMachine": {
+    "settings": {
+      "namespace": "Miadi.FilmCompanionToolchain",
+      "name": "CompanionBuild",
+      "asynchronous": false,
+      "objects": [
+        {
+          "instance": "build",
+          "class": "Build"
+        },
+        {
+          "instance": "lock",
+          "class": "ToolchainLock"
+        },
+        {
+          "instance": "source",
+          "class": "CompanionSource"
+        }
+      ]
+    },
+    "events": [
+      {
+        "name": "Toolchain",
+        "events": [
+          {
+            "id": "LintPassed",
+            "description": "No script, no address outside the manifest, no markup outside the grammar."
+          },
+          {
+            "id": "CheckRefused",
+            "description": "A check or the compiler refused. The refusal names the check, the place, what was expected and what was found."
+          },
+          {
+            "id": "ManifestChecked",
+            "description": "Checks C1 to C13 of the Film Companion family passed."
+          },
+          {
+            "id": "StoryCompiled",
+            "description": "Twee, HTML and track were written in one run from the same manifest, in the run's own folder."
+          },
+          {
+            "id": "ParityHeld",
+            "description": "The Twee, the HTML and the manifest carry the same passages, links, times and digest."
+          },
+          {
+            "id": "ReceiptWritten",
+            "description": "The receipt binds the film, the cues, the manifest, the lock, the Twee, the HTML and the track, with the result of each check and test."
+          }
+        ]
+      },
+      {
+        "name": "People",
+        "events": [
+          {
+            "id": "SourceCorrected",
+            "description": "An author changed the manifest."
+          },
+          {
+            "id": "SourceOrLockChanged",
+            "description": "The manifest, the cue file or the lock is not the one the receipt names."
+          },
+          {
+            "id": "CompanionHandedOver",
+            "description": "The files and the receipt were given to the Film Companion side."
+          }
+        ]
+      }
+    ],
+    "state": {
+      "name": "Root",
+      "states": [
+        {
+          "name": "Scaffolded",
+          "kind": "normal",
+          "description": "A manifest exists, started from a cue file with empty passages. An author fills it.",
+          "transitions": [
+            {
+              "event": "LintPassed",
+              "nextState": "Linted"
+            },
+            {
+              "event": "CheckRefused",
+              "nextState": "Refused"
+            }
+          ]
+        },
+        {
+          "name": "Refused",
+          "kind": "normal",
+          "description": "Nothing is written from this manifest. The author sees the check, the place, the expected and the found.",
+          "transitions": [
+            {
+              "event": "SourceCorrected",
+              "nextState": "Scaffolded"
+            }
+          ]
+        },
+        {
+          "name": "Linted",
+          "kind": "normal",
+          "description": "The manifest is safe to turn into a page.",
+          "transitions": [
+            {
+              "event": "ManifestChecked",
+              "nextState": "Checked"
+            },
+            {
+              "event": "CheckRefused",
+              "nextState": "Refused"
+            }
+          ]
+        },
+        {
+          "name": "Checked",
+          "kind": "normal",
+          "description": "The manifest matches its film and its cue file.",
+          "transitions": [
+            {
+              "event": "StoryCompiled",
+              "nextState": "Compiled",
+              "condition": "lock.complete == true"
+            },
+            {
+              "event": "CheckRefused",
+              "nextState": "Refused"
+            },
+            {
+              "event": "SourceOrLockChanged",
+              "nextState": "Scaffolded"
+            }
+          ]
+        },
+        {
+          "name": "Compiled",
+          "kind": "normal",
+          "description": "A Twee source, an HTML file and a track exist in the run's own folder. They are not trusted to match yet.",
+          "transitions": [
+            {
+              "event": "ParityHeld",
+              "nextState": "InStep",
+              "condition": "build.lock_sha256 == lock.sha256 && build.manifest_sha256 == source.manifest_sha256"
+            },
+            {
+              "event": "CheckRefused",
+              "nextState": "Refused"
+            }
+          ]
+        },
+        {
+          "name": "InStep",
+          "kind": "normal",
+          "description": "Source and rendering say the same thing. The browser tests run on it.",
+          "transitions": [
+            {
+              "event": "ReceiptWritten",
+              "nextState": "Proved"
+            },
+            {
+              "event": "CheckRefused",
+              "nextState": "Refused"
+            },
+            {
+              "event": "SourceOrLockChanged",
+              "nextState": "Scaffolded"
+            }
+          ]
+        },
+        {
+          "name": "Proved",
+          "kind": "normal",
+          "description": "The receipt exists and the files are in place together. It can be handed over.",
+          "transitions": [
+            {
+              "event": "CompanionHandedOver",
+              "nextState": "HandedOver"
+            },
+            {
+              "event": "SourceOrLockChanged",
+              "nextState": "Scaffolded"
+            }
+          ]
+        },
+        {
+          "name": "HandedOver",
+          "kind": "final",
+          "description": "The companion belongs to the Film Companion side, in its state Rendered. A later change is another build.",
+          "transitions": []
+        }
+      ]
+    }
+  }
+}

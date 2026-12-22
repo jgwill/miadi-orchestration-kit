@@ -1,0 +1,56 @@
+{
+  "settings": {
+    "namespace": "Miadi.FilmCompanionToolchain",
+    "name": "FilmCompanionToolchain",
+    "description": "The system of rispecs/film-companion-toolchain: what the toolchain holds, the life of a build, the life of an install on a host, the choice of the renderer, and two scenarios. Its specification is SPEC.md beside it.",
+    "notes": "Capability miadi-capability://jgwill/miadi-orchestration-kit/skill/miadi-film-companion, stage specified. The companion itself is drawn in rise://jgwill/Miadi/rispecs/film-companion/film-companion.sysdf.json. 2026-12-22, jgwill/miadi-orchestration-kit#257."
+  },
+  "members": [
+    {
+      "path": "film-companion-toolchain.erdf.json",
+      "notes": "role: data. The lock, the pins, the formats, the source, the builds, the receipts and the hosts."
+    },
+    {
+      "path": "companion-build.smdf.json",
+      "notes": "role: companion-build. One build, from a manifest to a companion handed over."
+    },
+    {
+      "path": "host-install.smdf.json",
+      "notes": "role: host-install. What one host receives, by its owner's agreement."
+    },
+    {
+      "path": "companion-renderer.dmdf.json",
+      "notes": "role: companion-renderer. Which renderer builds the first companion, from measures."
+    },
+    {
+      "path": "a-fresh-host-builds-a-companion.sqdf.json",
+      "notes": "role: a-fresh-host-builds-a-companion."
+    },
+    {
+      "path": "an-author-edits-the-story-in-twine.sqdf.json",
+      "notes": "role: an-author-edits-the-story-in-twine."
+    }
+  ],
+  "actors": [
+    {
+      "name": "HostOwner",
+      "kind": "person",
+      "description": "Answers for a machine and what is installed on it."
+    },
+    {
+      "name": "CompanionAuthor",
+      "kind": "person",
+      "description": "Writes the companion with the film's authors, in a text file or in Twine."
+    },
+    {
+      "name": "Agent",
+      "kind": "agent",
+      "description": "Claude Code or Codex on a host, often without a screen."
+    },
+    {
+      "name": "TwineEditor",
+      "kind": "external",
+      "description": "Twine 2, as its authors publish it."
+    }
+  ]
+}

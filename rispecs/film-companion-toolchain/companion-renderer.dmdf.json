@@ -1,0 +1,150 @@
+{
+  "settings": {
+    "namespace": "Miadi.FilmCompanionToolchain",
+    "name": "CompanionRenderer",
+    "description": "Which renderer builds the first companion: a Chapbook extension, a page generated without a story engine, or a story format of our own.",
+    "notes": "Drawn 2026-12-22 for jgwill/miadi-orchestration-kit#257, which asks for an evidence-based choice. It has no question for an engine: every input is measured on the fixtures by the tests of 04. Not run yet.",
+    "version": "0.1.1"
+  },
+  "inputs": [
+    {
+      "name": "all_measured",
+      "type": "boolean",
+      "entity": "RendererCandidate",
+      "description": "The required measures were taken for the three candidates in the engines named."
+    },
+    {
+      "name": "source_opens_in_twine",
+      "type": "boolean",
+      "entity": "RendererCandidate",
+      "description": "At least one candidate's Twee opened in the pinned editor and came back with the same passages. Whether one candidate does is part of its own result."
+    },
+    {
+      "name": "chapbook_passes",
+      "type": "boolean",
+      "entity": "RendererCandidate",
+      "description": "The Chapbook extension passed every required measure."
+    },
+    {
+      "name": "native_passes",
+      "type": "boolean",
+      "entity": "RendererCandidate",
+      "description": "The generated page passed every required measure."
+    },
+    {
+      "name": "standalone_passes",
+      "type": "boolean",
+      "entity": "RendererCandidate",
+      "description": "The format of our own passed every required measure."
+    }
+  ],
+  "knowledge": [
+    {
+      "name": "Measures",
+      "kind": "source",
+      "ref": "rise://jgwill/miadi-orchestration-kit/rispecs/film-companion-toolchain/04-format-and-compiler.spec.md",
+      "description": "The required measures, ME1 to ME10, and how each is taken."
+    },
+    {
+      "name": "IssueAsk",
+      "kind": "authority",
+      "description": "jgwill/miadi-orchestration-kit#257: a proposed extension, and an evidence-based choice of whether a distinct format is warranted. No fork of the editor just for a format."
+    },
+    {
+      "name": "PersonsWord",
+      "kind": "authority",
+      "description": "The word of the person who answers for the kit on the renderer kept."
+    }
+  ],
+  "decisions": [
+    {
+      "name": "renderer",
+      "logic": {
+        "kind": "table",
+        "hit": "first",
+        "rules": [
+          {
+            "when": "a measure is missing",
+            "if": "all_measured == false",
+            "then": "measure_again"
+          },
+          {
+            "when": "no candidate gives a story a person could edit in Twine",
+            "if": "source_opens_in_twine == false",
+            "then": "hold_for_person"
+          },
+          {
+            "when": "the smallest extension does everything asked",
+            "if": "chapbook_passes == true",
+            "then": "chapbook_extension"
+          },
+          {
+            "when": "the engine is in the way and a plain page is enough",
+            "if": "native_passes == true",
+            "then": "native_html"
+          },
+          {
+            "when": "only a format of our own passes",
+            "if": "standalone_passes == true",
+            "then": "standalone_format"
+          },
+          {
+            "when": "otherwise",
+            "if": "otherwise",
+            "then": "hold_for_person"
+          }
+        ],
+        "failure": {
+          "then": "measure_again",
+          "description": "An input that could not be read is a measure to take again."
+        }
+      },
+      "requires": [
+        "all_measured",
+        "source_opens_in_twine",
+        "chapbook_passes",
+        "native_passes",
+        "standalone_passes"
+      ],
+      "knowledge": [
+        "Measures"
+      ],
+      "authority": [
+        "IssueAsk"
+      ],
+      "outcomes": [
+        "chapbook_extension",
+        "native_html",
+        "standalone_format",
+        "measure_again",
+        "hold_for_person"
+      ]
+    },
+    {
+      "name": "kept_renderer",
+      "logic": {
+        "kind": "person",
+        "who": "the person who answers for the kit, who reads the table of measures beside the outcome",
+        "description": "A format of our own is kept only by this decision, because someone maintains it afterwards. The latest one is in force."
+      },
+      "requires": [
+        "renderer"
+      ],
+      "authority": [
+        "PersonsWord"
+      ],
+      "outcomes": [
+        "chapbook_extension",
+        "native_html",
+        "standalone_format",
+        "measure_again"
+      ]
+    }
+  ],
+  "rulings": {
+    "ledger": "~/.miadi/decisions/companion-renderer.jsonl",
+    "snapshot": "companion-renderer.ledger.jsonl",
+    "key": "decision_id",
+    "decision": "kept_renderer"
+  }
+}

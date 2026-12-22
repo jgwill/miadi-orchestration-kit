@@ -1,0 +1,149 @@
+{
+  "stateMachine": {
+    "settings": {
+      "namespace": "Miadi.FilmCompanionToolchain",
+      "name": "HostInstallLife",
+      "asynchronous": false,
+      "objects": [
+        {
+          "instance": "install",
+          "class": "HostInstall"
+        },
+        {
+          "instance": "lock",
+          "class": "ToolchainLock"
+        }
+      ]
+    },
+    "events": [
+      {
+        "name": "Installer",
+        "events": [
+          {
+            "id": "PlanShown",
+            "description": "The files, their digests, their places and what is left alone were shown to the owner."
+          },
+          {
+            "id": "FilesPlaced",
+            "description": "Every file was placed after its digest was compared."
+          },
+          {
+            "id": "DoctorPassed",
+            "description": "The doctor found the lock and the host in agreement, and the stories already there unchanged."
+          },
+          {
+            "id": "DoctorRefused",
+            "description": "The doctor found a difference and named it."
+          },
+          {
+            "id": "PreviousRestored",
+            "description": "The files of the earlier lock are back."
+          }
+        ]
+      },
+      {
+        "name": "Owner",
+        "events": [
+          {
+            "id": "OwnerApproved",
+            "description": "The person who answers for the host agreed to the plan."
+          },
+          {
+            "id": "OwnerDeclined",
+            "description": "They declined."
+          }
+        ]
+      }
+    ],
+    "state": {
+      "name": "Root",
+      "states": [
+        {
+          "name": "Planned",
+          "kind": "normal",
+          "description": "Nothing on the host has changed.",
+          "transitions": [
+            {
+              "event": "PlanShown",
+              "nextState": "Shown"
+            }
+          ]
+        },
+        {
+          "name": "Shown",
+          "kind": "normal",
+          "description": "The owner is looking at the plan.",
+          "transitions": [
+            {
+              "event": "OwnerApproved",
+              "nextState": "Approved"
+            },
+            {
+              "event": "OwnerDeclined",
+              "nextState": "Declined"
+            }
+          ]
+        },
+        {
+          "name": "Approved",
+          "kind": "normal",
+          "description": "The owner agreed to this plan and to no other.",
+          "transitions": [
+            {
+              "event": "FilesPlaced",
+              "nextState": "Placed",
+              "condition": "install.approved == true && lock.complete == true"
+            }
+          ]
+        },
+        {
+          "name": "Placed",
+          "kind": "normal",
+          "description": "The tools are on the host and not yet relied on.",
+          "transitions": [
+            {
+              "event": "DoctorPassed",
+              "nextState": "Ready"
+            },
+            {
+              "event": "DoctorRefused",
+              "nextState": "Failing"
+            }
+          ]
+        },
+        {
+          "name": "Failing",
+          "kind": "normal",
+          "description": "Something differs from the lock, or an earlier story changed.",
+          "transitions": [
+            {
+              "event": "PreviousRestored",
+              "nextState": "Planned"
+            }
+          ]
+        },
+        {
+          "name": "Ready",
+          "kind": "normal",
+          "description": "An agent on this host can build a companion.",
+          "transitions": [
+            {
+              "event": "PlanShown",
+              "nextState": "Shown"
+            },
+            {
+              "event": "PreviousRestored",
+              "nextState": "Planned"
+            }
+          ]
+        },
+        {
+          "name": "Declined",
+          "kind": "final",
+          "description": "The host stays as it was.",
+          "transitions": []
+        }
+      ]
+    }
+  }
+}
