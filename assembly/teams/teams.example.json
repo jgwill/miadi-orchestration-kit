@@ -1,0 +1,94 @@
+{
+ "teams": [
+  {
+   "agent_lead": "JamAI",
+   "agent": "jamai",
+   "folders": [
+    "~/assembly/atelier",
+    "~/assembly/recordings"
+   ],
+   "human_lead": "your-name",
+   "id": "A1",
+   "level": "your music",
+   "name": "Atelier",
+   "name_patterns": [
+    "^atelier-"
+   ]
+  },
+  {
+   "agent_lead": "Salix",
+   "agent": "salix",
+   "folders": [
+    "~/assembly/forest"
+   ],
+   "human_lead": "your-name",
+   "id": "A2",
+   "level": "your devices",
+   "name": "Forest and machines",
+   "name_patterns": [
+    "^forest-"
+   ]
+  },
+  {
+   "agent_lead": "Aureon",
+   "agent": "aureon",
+   "codex": {
+    "sandbox": "read-only"
+   },
+   "folders": [
+    "~/assembly/voice"
+   ],
+   "human_lead": "your-name",
+   "id": "A3",
+   "level": "how the work reaches you",
+   "name": "Voice and home",
+   "name_patterns": [
+    "^voice-"
+   ]
+  },
+  {
+   "agent_lead": "Nyro",
+   "agent": "nyro",
+   "folders": [
+    "~/assembly/memory"
+   ],
+   "human_lead": "your-name",
+   "id": "A4",
+   "level": "what the Assembly remembers",
+   "name": "Memory and decisions",
+   "name_patterns": [
+    "^nyro-"
+   ]
+  },
+  {
+   "agent_lead": "Synth",
+   "agent": "synth",
+   "folders": [
+    "~"
+   ],
+   "human_lead": "your-name",
+   "id": "A5",
+   "level": "finding things in the computer",
+   "name": "Archive analysis",
+   "name_patterns": [
+    "^A5-",
+    "^archive-"
+   ]
+  },
+  {
+   "agent_lead": "Populus",
+   "agent": "populus",
+   "folders": [
+    "~/studio-berceuse"
+   ],
+   "human_lead": "your-name",
+   "id": "A6",
+   "level": "your films",
+   "name": "Film",
+   "name_patterns": [
+    "^A6-",
+    "^film-"
+   ]
+  }
+ ]
+}

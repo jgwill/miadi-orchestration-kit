@@ -1,0 +1,16 @@
+{
+  "settings": {
+    "namespace": "assembly.teams",
+    "name": "route-a-turn",
+    "description": "Where the work a seat hands on at the end of its turn goes: the decision model decides, its act table returns one event, and the event moves the machine RouteATurn. First seat: A6 Film (Populus). It draws the RoutingDecision Episode 583 (miadi-chronicle://583) proposes, for the Assembly's teams."
+  },
+  "members": [
+    {
+      "path": "route-a-turn.dmdf.json"
+    },
+    {
+      "path": "route-a-turn.smdf.json"
+    }
+  ],
+  "actors": []
+}

@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""assembly-manifest: read one launch manifest, check it, and give what a runner needs.
+
+Usage:
+  assembly-manifest validate <manifest.json>   the manifest checked and filled in, as JSON
+  assembly-manifest mcp <manifest.json>        the MCP config that gives a Claude or Codex
+                                               seat its Hermes tools, as JSON
+
+One manifest describes one launch, declaratively and without credentials:
+
+  {
+    "version": 1,
+    "session": "forest-contract",          1 to 80 of A-Z a-z 0-9 . _ -
+    "team": "A2",                           a team of the personal table
+    "agent": "salix",                       optional; must be the team's agent
+    "workdir": "~/assembly/forest",         optional; the team's folder by default
+    "runner": "hermes",                     claude | codex | hermes
+    "model": "default",                     optional; one plain word
+    "prompt_template": "agent-body",        optional; the team agent's persona
+    "hermes": {
+      "toolsets": ["terminal", "file"],     a Hermes seat's toolsets (runner hermes)
+      "mcp_tools": ["web_search"]           Hermes tools lent to a Claude or Codex seat,
+    },                                      each in asgo-hermes-mcp's whitelist
+    "jev": {"mode": "disabled"}             the only mode until Jev exists on this host
+  }
+
+A key that names a credential (token, secret, password, api key) anywhere in
+the manifest refuses it: credentials stay where their owner keeps them.
+
+Exit 0: valid. Exit 1: refused, with the reason on stderr. Exit 2: usage.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+TEAMS = os.path.join(HERE, "asgo-teams")
+HERMES_MCP = os.path.join(HERE, "asgo-hermes-mcp")
+
+KEYS = {"version", "session", "team", "agent", "workdir", "runner", "model",
+        "prompt_template", "hermes", "jev"}
+RUNNERS = ("claude", "codex", "hermes")
+NAME = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
+WORD = re.compile(r"^[A-Za-z0-9._:/-]{1,80}$")
+TOOLSET = re.compile(r"^[A-Za-z0-9_-]+$")
+SECRET = re.compile(r"token|secret|passw|api[_-]?key|credential", re.IGNORECASE)
+
+
+class Refused(Exception):
+    pass
+
+
+def teams(*args):
+    r = subprocess.run([TEAMS] + list(args), stdout=subprocess.PIPE,
+                       stderr=subprocess.DEVNULL, text=True)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def secret_keys(value, path=""):
+    if isinstance(value, dict):
+        for k, v in value.items():
+            here = "%s.%s" % (path, k) if path else str(k)
+            if SECRET.search(str(k)):
+                yield here
+            yield from secret_keys(v, here)
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            yield from secret_keys(v, "%s[%d]" % (path, i))
+
+
+def names(value, what, pattern):
+    if value is None:
+        return []
+    if not isinstance(value, list) or not all(isinstance(v, str) and pattern.match(v) for v in value):
+        raise Refused("%s must be a list of plain names" % what)
+    return list(value)
+
+
+def validate(doc):
+    if not isinstance(doc, dict):
+        raise Refused("the manifest must be a JSON object")
+    found = list(secret_keys(doc))
+    if found:
+        raise Refused("a manifest holds no credential; remove %s" % ", ".join(found))
+    unknown = sorted(set(doc) - KEYS)
+    if unknown:
+        raise Refused("unknown keys: %s" % ", ".join(unknown))
+    if doc.get("version") != 1:
+        raise Refused("version must be 1")
+    session = doc.get("session")
+    if not isinstance(session, str) or not NAME.match(session):
+        raise Refused("session must be 1 to 80 of A-Z a-z 0-9 . _ -")
+    team = doc.get("team")
+    ids = (teams("ids") or "").split()
+    if team not in ids:
+        raise Refused("team must be one of %s" % " ".join(ids))
+    agent = teams("agent", team)
+    if doc.get("agent", agent) != agent:
+        raise Refused("team %s's agent is %s, not %s" % (team, agent, doc.get("agent")))
+    home = teams("home", team)
+    workdir = os.path.expanduser(str(doc.get("workdir") or home))
+    if not os.path.isabs(workdir):
+        raise Refused("workdir must be an absolute path (or start with ~)")
+    runner = doc.get("runner")
+    if runner not in RUNNERS:
+        raise Refused("runner must be one of %s" % ", ".join(RUNNERS))
+    model = doc.get("model", "default")
+    if not isinstance(model, str) or not WORD.match(model):
+        raise Refused("model must be one plain word")
+    template = doc.get("prompt_template", "agent-body")
+    if template != "agent-body":
+        raise Refused("prompt_template: only agent-body exists (the team agent's persona)")
+    hermes = doc.get("hermes") or {}
+    if not isinstance(hermes, dict) or set(hermes) - {"toolsets", "mcp_tools"}:
+        raise Refused("hermes holds only toolsets and mcp_tools")
+    toolsets = names(hermes.get("toolsets"), "hermes.toolsets", TOOLSET)
+    mcp_tools = names(hermes.get("mcp_tools"), "hermes.mcp_tools", TOOLSET)
+    if mcp_tools:
+        r = subprocess.run([HERMES_MCP, "--check", "--tools", ",".join(mcp_tools)],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        if r.returncode != 0:
+            raise Refused("hermes.mcp_tools: %s" % r.stderr.strip())
+        mcp_tools = json.loads(r.stdout)["tools"]
+    jev = doc.get("jev") or {"mode": "disabled"}
+    if not isinstance(jev, dict) or jev.get("mode") != "disabled" or set(jev) != {"mode"}:
+        raise Refused("jev: only {\"mode\": \"disabled\"}; no Jev is installed on this host")
+    return {
+        "version": 1,
+        "session": session,
+        "team": team,
+        "agent": agent,
+        "workdir": workdir,
+        "runner": runner,
+        "model": model,
+        "prompt_template": template,
+        "hermes": {"toolsets": toolsets, "mcp_tools": mcp_tools},
+        "jev": {"mode": "disabled"},
+    }
+
+
+def mcp(m):
+    """Hermes tools for a Claude or Codex seat, in that runner's own config shape."""
+    tools = m["hermes"]["mcp_tools"]
+    if m["runner"] == "hermes" or not tools:
+        servers = {}
+    else:
+        servers = {"assembly-hermes": {"command": HERMES_MCP,
+                                       "args": ["--tools", ",".join(tools)]}}
+    # Claude Code's --mcp-config reads mcpServers; Codex's config reads mcp_servers.
+    return {"mcpServers": servers} if m["runner"] == "claude" else {"mcp_servers": servers}
+
+
+def load(path):
+    try:
+        with open(path) as fh:
+            return json.load(fh)
+    except (OSError, ValueError) as exc:
+        raise Refused("cannot read %s: %s" % (path, exc))
+
+
+def main(argv):
+    if len(argv) != 2 or argv[0] not in ("validate", "mcp"):
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    try:
+        m = validate(load(argv[1]))
+    except Refused as exc:
+        print("assembly-manifest: %s" % exc, file=sys.stderr)
+        return 1
+    print(json.dumps(m if argv[0] == "validate" else mcp(m), indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

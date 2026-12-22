@@ -1,0 +1,575 @@
+#!/usr/bin/env python3
+"""route-a-turn: at the end of a seat's turn, decide where the work it hands on goes.
+
+Claude Code runs it as a Stop hook (`route-a-turn hook`, the hook's JSON on stdin). It reads the
+seat's last reply and the briefs it wrote in that turn, lists the Assembly's running sessions, and
+runs the decision model decisions/route-a-turn.dmdf.json with smcx (one Jev request, one ledger
+line in ~/.miadi/decisions/route-a-turn.jsonl). The model's `act` outcome is the event of the
+machine decisions/route-a-turn.smdf.json, and this script does what that event says:
+
+  back_to_seat   block the stop once, and tell the seat to write one relay block per piece of work
+  start          mode launch only, and only under Gérico's standing rule: start the team's session
+                 with asgo, the brief as its first read. In mode propose (the default) it proposes
+  propose        a line on Gérico's screen: which team, which brief, the run's id
+  propose_relay  the same, naming that a running session holds the work
+  hold           a line on Gérico's screen, nothing else
+  ask            the question the turn leaves with Gérico goes to the open-question model (Mia episode
+                 companion, jgwill/miadi-orchestration-kit): when the seat may settle it (a reversible
+                 detail of the work, or a record that answers it), the stop is blocked once and the seat
+                 decides and says why; otherwise it waits for Gérico. Either way it is a card on the
+                 decision desk, ~/.miadi/route-a-turn/desk/index.html, and a question for Gérico rings Sugi
+  nothing        nothing
+
+Nothing here may stop a seat because of its own failure: every error ends with exit 0 and a line in
+~/.miadi/route-a-turn/errors.log.
+
+Switches:
+  ~/.miadi/route-a-turn.off      exists: do nothing at all (guard G8 of the brief-relay design)
+  MIADI_ROUTE_TEAMS              teams whose seats are routed, default "A6"
+  MIADI_ROUTE_MODE               propose (default) or launch
+  MIADI_BRIEF_DEPTH              how many automatic starts lead to this seat, default 0
+  MIADI_SMCX                     the smcx binary, default smcx on PATH
+  MIADI_ROUTE_ANSWERS            a JSON answers file in place of the engine (tests)
+  MIADI_OPEN_QUESTION_ANSWERS    the same for the open-question model; MIADI_OPEN_QUESTION_LEDGER its ledger
+  MIADI_OPEN_QUESTION_DOC        the open-question model, default the kit checkout, then the plugin cache
+  MIADI_ROUTE_ALERT              0: a question for Gérico rings nobody (default 1: email-notify --type alert)
+  MIADI_ROUTE_LEDGER             where the run's line goes, default the model's rulings.ledger (tests)
+  MIADI_ROUTE_STATE              where acts.jsonl and errors.log go, default ~/.miadi/route-a-turn
+
+The standing rule is Gérico's, in ~/.config/assembly/teams.json:
+  "relay": {"may_launch": {"A6": ["A1", "A4"]}, "words": "<his words>", "date": "<yyyy-mm-dd>"}
+Without it every rule_aN is 0 and `start` cannot happen.
+
+Usage:
+  route-a-turn hook                       Stop hook, JSON on stdin
+  route-a-turn run --turn FILE [--seat NAME] [--brief PATH]... [--dry]
+  route-a-turn card --seat S --question Q --status S [--answer A] [--link L]... [--audio A]...
+  route-a-turn desk                       render the decision desk again
+"""
+import argparse
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HOME = Path.home()
+HERE = Path(__file__).resolve().parent
+DOC = Path(os.environ.get("MIADI_ROUTE_DOC", HERE.parent / "decisions" / "route-a-turn.dmdf.json"))
+STATE = Path(os.environ.get("MIADI_ROUTE_STATE", HOME / ".miadi" / "route-a-turn"))
+OFF = HOME / ".miadi" / "route-a-turn.off"
+REGISTRY = HOME / ".miadi" / "session-registry.jsonl"
+TEAMS = Path(os.environ.get("ASSEMBLY_TEAMS_FILE", HOME / ".config" / "assembly" / "teams.json"))
+BRIEFS = HOME / ".agents" / "briefs"
+MAX_TURN = 48000
+REDIRECT = re.compile(r"(?:>>?|\btee\s+(?:-a\s+)?)\s*([^\s;|&<>]+\.md)")
+
+
+def log_error(msg):
+    STATE.mkdir(parents=True, exist_ok=True)
+    with open(STATE / "errors.log", "a") as f:
+        f.write(time.strftime("%Y-%m-%dT%H:%M:%S") + " " + msg + "\n")
+
+
+def teams_table():
+    try:
+        return json.loads(TEAMS.read_text())
+    except Exception:
+        return {}
+
+
+def team_of(session, table):
+    team = None
+    if REGISTRY.exists():
+        for line in REGISTRY.read_text().splitlines():
+            try:
+                o = json.loads(line)
+            except Exception:
+                continue
+            if o.get("session") == session and o.get("team"):
+                team = o["team"]
+    if team:
+        return team
+    for t in table.get("teams", []):
+        for pat in t.get("name_patterns", []):
+            if re.search(pat, session or ""):
+                return t["id"]
+    return None
+
+
+def tmux_session():
+    pane = os.environ.get("TMUX_PANE")
+    if not pane:
+        return None
+    r = subprocess.run(["tmux", "display-message", "-p", "-t", pane, "#S"], capture_output=True, text=True)
+    return r.stdout.strip() or None
+
+
+def situation(seat, seat_team, table):
+    r = subprocess.run(["tmux", "ls", "-F", "#{session_name}\t#{session_created}\t#{?session_attached,attached,detached}"],
+                       capture_output=True, text=True)
+    rows = []
+    names = {t["id"]: f'{t["id"]} {t.get("name", "")} ({t.get("agent_lead", "")})' for t in table.get("teams", [])}
+    for line in r.stdout.splitlines():
+        parts = line.split("\t")
+        if len(parts) < 3:
+            continue
+        name, created, att = parts
+        team = team_of(name, table)
+        if not team:
+            continue
+        rows.append(f"- {name}, {names.get(team, team)}, started {time.strftime('%Y-%m-%d %H:%M', time.localtime(int(created)))}, {att}")
+    head = [f"Seat that wrote the turn: {seat} ({names.get(seat_team, seat_team)}).",
+            f"Time: {time.strftime('%Y-%m-%d %H:%M %Z')}.",
+            "Assembly sessions running now (tmux name, team, start, attached). A name says what the session was started for:"]
+    return "\n".join(head + rows)
+
+
+def last_turn(transcript):
+    """The assistant text after the person's last prompt, and the brief files written in that turn."""
+    lines = Path(transcript).read_text().splitlines()
+    texts, written = [], []
+    for line in reversed(lines):
+        try:
+            o = json.loads(line)
+        except Exception:
+            continue
+        if o.get("type") == "user":
+            c = o.get("message", {}).get("content")
+            if isinstance(c, str) or (isinstance(c, list) and any(b.get("type") == "text" for b in c)):
+                if not (isinstance(c, list) and all(b.get("type") == "tool_result" for b in c)):
+                    break
+        if o.get("type") != "assistant":
+            continue
+        for b in reversed(o.get("message", {}).get("content") or []):
+            if b.get("type") == "text":
+                texts.append(b["text"])
+            elif b.get("type") == "tool_use" and b.get("name") in ("Write", "Edit"):
+                p = b.get("input", {}).get("file_path", "")
+                if p.startswith(str(BRIEFS)) and p.endswith(".md") and p not in written:
+                    written.append(p)
+            elif b.get("type") == "tool_use" and b.get("name") == "Bash":
+                cmd = b.get("input", {}).get("command", "")
+                for m in REDIRECT.finditer(cmd):
+                    p = os.path.expanduser(m.group(1).strip("'\"").replace("$HOME", str(HOME)))
+                    if p.startswith(str(BRIEFS)) and p not in written:
+                        written.append(p)
+    return "\n\n".join(reversed(texts)), list(reversed(written))
+
+
+def compose_turn(text, briefs):
+    out = []
+    for p in briefs:
+        try:
+            body = Path(p).read_text()
+        except Exception:
+            continue
+        out.append(f"The seat wrote this brief in its turn, at {p}:\n\n{body}\n")
+    out.append("The seat's last reply:\n\n" + text)
+    s = "\n".join(out)
+    return s[-MAX_TURN:] if len(s.encode()) > MAX_TURN else s
+
+
+def relay_block(path):
+    """The relay block at the head of a brief (DESIGN-BRIEF-AUTO.md, section 3), or None.
+
+    Read without a YAML library: `relay: 1`, `next: none` or a list of `- team: A1` / `team: A4` lines,
+    and `wait: ...`. A seat target (`seat:`) is left to brief-relay."""
+    try:
+        text = Path(path).read_text()
+    except Exception:
+        return None
+    m = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    if not m or not re.search(r"^relay:\s*1\s*$", m.group(1), re.M):
+        return None
+    head = m.group(1)
+    teams = re.findall(r"^\s*-?\s*team:\s*(A[145])\b", head, re.M)
+    wait = re.search(r"^wait:\s*(.+)$", head, re.M)
+    return {"teams": teams, "wait": wait.group(1).strip().strip('"') if wait else None}
+
+
+def standing_rule(table, seat_team):
+    may = (table.get("relay") or {}).get("may_launch", {}).get(seat_team or "", [])
+    return {f"rule_a{n}": int(f"A{n}" in may) for n in (1, 4, 5)}
+
+
+def decide(turn_text, situ, rule, depth, subject, by, dry=False):
+    STATE.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%d%H%M%S")
+    tf, sf = STATE / f"turn-{stamp}.txt", STATE / f"situation-{stamp}.txt"
+    tf.write_text(turn_text)
+    sf.write_text(situ)
+    smcx = shutil.which(os.environ.get("MIADI_SMCX", "smcx")) or str(HOME / ".npm-global" / "bin" / "smcx")
+    args = [smcx, "--doc", str(DOC), "decide", f"turn=@{tf}", f"situation=@{sf}",
+            *(f"{k}={v}" for k, v in rule.items()), f"depth={depth}", "--subject", subject, "--by", by, "--json"]
+    if os.environ.get("MIADI_ROUTE_ANSWERS"):
+        args += ["--answers", os.environ["MIADI_ROUTE_ANSWERS"]]
+    if os.environ.get("MIADI_ROUTE_LEDGER"):
+        args += ["--ledger", os.environ["MIADI_ROUTE_LEDGER"]]
+    if dry:
+        args.append("--dry")
+    env = dict(os.environ)
+    if "JEV_AI_API_KEY" not in env:
+        try:
+            m = re.search(r'^\s*(?:export\s+)?JEV_AI_API_KEY\s*=\s*["\']?([^"\'\s#]+)', (HOME / ".env").read_text(), re.M)
+            if m:
+                env["JEV_AI_API_KEY"] = m.group(1)
+        except Exception:
+            pass
+    r = subprocess.run(args, capture_output=True, text=True, env=env, timeout=90)
+    try:
+        tf.unlink()
+        sf.unlink()
+    except Exception:
+        pass
+    if dry:
+        return {"dry": True, "out": r.stdout + r.stderr}
+    j = json.loads(r.stdout)
+    line = j.get("line") or {}
+    return {"id": line.get("id"), "outcomes": line.get("outcomes") or {}, "problems": j.get("problems")}
+
+
+def acted_before(brief, team):
+    p = STATE / "acts.jsonl"
+    if not p.exists():
+        return False
+    for line in p.read_text().splitlines():
+        try:
+            o = json.loads(line)
+        except Exception:
+            continue
+        if o.get("brief") == brief and o.get("team") == team and o.get("act") == "start":
+            return True
+    return False
+
+
+def record(act):
+    STATE.mkdir(parents=True, exist_ok=True)
+    with open(STATE / "acts.jsonl", "a") as f:
+        f.write(json.dumps(act, ensure_ascii=False) + "\n")
+
+
+def launch(team, brief, seat, run_id, depth, table):
+    words = (table.get("relay") or {}).get("words", "")
+    date = (table.get("relay") or {}).get("date", "")
+    stem = Path(brief).stem.lower().replace("_", "-")
+    name = f"{stem}-{time.strftime('%y%m%d%H%M')}"
+    primer = (f"Lis {brief} en entier d'abord, puis fais ce qu'il demande.\n\n"
+              f"Lancé par route-a-turn depuis {seat}, run {run_id}, profondeur {depth + 1}, "
+              f"règle de Gérico du {date} : « {words} ».\n"
+              "Ne pousse rien, ne publie rien, ne fusionne rien sans le mot de Gérico.")
+    cmd = f"asgo {shlex.quote(team)} {shlex.quote(name)} {shlex.quote(primer)}"
+    env = dict(os.environ, MIADI_BRIEF_DEPTH=str(depth + 1))
+    r = subprocess.run(["bash", "-ic", cmd], capture_output=True, text=True, env=env, timeout=120)
+    return name, r.returncode
+
+
+# ── A question the turn leaves with Gérico: does the seat settle it, or does it reach a person? ──────────────
+
+KIT = Path("/workspace/repos/jgwill/miadi-orchestration-kit/claude/mia-episode-companion/decisions/open-question.dmdf.json")
+SETTLED = {"apply_the_record", "agent_answers", "agent_answers_person_reviews"}
+STATUS = {"apply_the_record": "settled by the seat from the record", "agent_answers": "settled by the seat, for review",
+          "agent_answers_person_reviews": "settled by the seat, Gérico reviews", "defer": "can wait",
+          "person_answers": "waiting for Gérico"}
+
+
+def open_question_doc():
+    if os.environ.get("MIADI_OPEN_QUESTION_DOC"):
+        return Path(os.environ["MIADI_OPEN_QUESTION_DOC"])
+    if KIT.exists():
+        return KIT
+    cached = sorted((HOME / ".claude/plugins/cache/miadi-orchestration-kit/mia-episode-companion").glob("*/decisions/open-question.dmdf.json"))
+    return cached[-1] if cached else KIT
+
+
+def question_text(text):
+    """The lines of the turn that ask something, else its end."""
+    lines = [l.strip() for l in text.splitlines()[-40:] if "?" in l and len(l.strip()) > 12]
+    return "\n".join(lines[-4:]) if lines else text[-800:]
+
+
+def seat_records(seat):
+    primers = sorted(p for p in (HOME / ".miadi" / "primers").glob(f"{seat}-*.md"))
+    try:
+        return primers[-1].read_text()[:20000] if primers else "No record beyond the turn."
+    except Exception:
+        return "No record beyond the turn."
+
+
+def smcx_decide(doc, files, subject, by, answers_env, ledger_env):
+    STATE.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%d%H%M%S")
+    paths = []
+    for name, value in files.items():
+        p = STATE / f"{name}-{stamp}.txt"
+        p.write_text(value)
+        paths.append((name, p))
+    smcx = shutil.which(os.environ.get("MIADI_SMCX", "smcx")) or str(HOME / ".npm-global" / "bin" / "smcx")
+    args = [smcx, "--doc", str(doc), "decide", *(f"{n}=@{p}" for n, p in paths), "--subject", subject, "--by", by, "--json"]
+    if os.environ.get(answers_env):
+        args += ["--answers", os.environ[answers_env]]
+    if os.environ.get(ledger_env):
+        args += ["--ledger", os.environ[ledger_env]]
+    env = dict(os.environ)
+    if "JEV_AI_API_KEY" not in env:
+        try:
+            m = re.search(r'^\s*(?:export\s+)?JEV_AI_API_KEY\s*=\s*["\']?([^"\'\s#]+)', (HOME / ".env").read_text(), re.M)
+            if m:
+                env["JEV_AI_API_KEY"] = m.group(1)
+        except Exception:
+            pass
+    r = subprocess.run(args, capture_output=True, text=True, env=env, timeout=90)
+    for _, p in paths:
+        p.unlink(missing_ok=True)
+    line = (json.loads(r.stdout).get("line") or {})
+    return line.get("id"), (line.get("outcomes") or {})
+
+
+def add_card(card):
+    STATE.mkdir(parents=True, exist_ok=True)
+    with open(STATE / "questions.jsonl", "a") as f:
+        f.write(json.dumps(card, ensure_ascii=False) + "\n")
+    render_desk()
+
+
+def answer_or_reach(text, seat, rid, hook, by):
+    q = question_text(text)
+    try:
+        qid, outs = smcx_decide(open_question_doc(), {"question": q, "records": seat_records(seat), "work": text[-MAX_TURN:]},
+                                f"question left by {seat}", by, "MIADI_OPEN_QUESTION_ANSWERS", "MIADI_OPEN_QUESTION_LEDGER")
+    except Exception as e:
+        log_error(f"open-question: {e}")
+        qid, outs = None, {}
+    who = outs.get("who_answers") or "person_answers"
+    card = {"at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "seat": seat, "question": q, "route_run": rid,
+            "open_question_run": qid, "who_answers": who, "status": STATUS.get(who, "waiting for Gérico")}
+    if who in SETTLED and not hook.get("stop_hook_active"):
+        add_card(card)
+        print(json.dumps({"decision": "block", "reason": (
+            f"route-a-turn {rid}, open-question {qid} = {who} (not from Gérico): this question is yours to settle. "
+            "Choose, say why in one sentence, apply it, and end the turn. It is listed on the decision desk "
+            f"({STATE / 'desk' / 'index.html'}) for Gérico's review, and he can reverse it.")}, ensure_ascii=False))
+        return 0
+    add_card(card)
+    if who == "defer":
+        print(json.dumps({"systemMessage": f"route-a-turn {rid}: the question can wait (open-question {qid}). It is on the decision desk."},
+                         ensure_ascii=False))
+        return 0
+    if os.environ.get("MIADI_ROUTE_ALERT", "1") != "0" and shutil.which("email-notify"):
+        subprocess.run(["email-notify", "--type", "alert", "--project", "decision-desk", "--agent", "route-a-turn",
+                        "--session", seat, "--summary", f"{seat} asks Gérico: {q[:400]}",
+                        "--instruction", f"Tell Gérico. The question is on the decision desk, {STATE / 'desk' / 'index.html'}."],
+                       capture_output=True, text=True, timeout=60)
+    print(json.dumps({"systemMessage": f"route-a-turn {rid}: this question is Gérico's (open-question {qid}). It is on the decision desk and Sugi is told."},
+                     ensure_ascii=False))
+    return 0
+
+
+def render_desk():
+    """One page, newest question first. Local until someone publishes it."""
+    import html
+    rows = []
+    p = STATE / "questions.jsonl"
+    if p.exists():
+        for line in p.read_text().splitlines():
+            try:
+                rows.append(json.loads(line))
+            except Exception:
+                pass
+    cards = []
+    for c in reversed(rows):
+        mine = c.get("status", "").startswith("settled")
+        links = "".join(f'<li><a href="{html.escape(l)}">{html.escape(Path(l).name or l)}</a></li>' for l in c.get("links", []))
+        audio = "".join(f'<audio controls preload="none" src="{html.escape(a)}"></audio>' for a in c.get("audio", []))
+        cards.append(
+            f'<article class="{"mine" if mine else "yours"}"><p class="status">{html.escape(c.get("status", ""))}</p>'
+            f'<h2>{html.escape(c.get("question", ""))}</h2>'
+            + (f'<p class="answer">{html.escape(c["answer"])}</p>' if c.get("answer") else "")
+            + audio + (f"<ul>{links}</ul>" if links else "")
+            + f'<p class="meta">{html.escape(c.get("seat", ""))} · {html.escape(c.get("at", ""))} · route {html.escape(str(c.get("route_run")))} · '
+            f'open-question {html.escape(str(c.get("open_question_run")))} → {html.escape(c.get("who_answers", ""))}</p></article>')
+    page = f"""<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow"><title>Décisions · Assemblée</title>
+<style>
+body{{font:16px/1.5 system-ui,sans-serif;margin:0;background:#f6f4ef;color:#222}}
+main{{max-width:46rem;margin:0 auto;padding:1.5rem}}
+h1{{font-size:1.4rem}} h2{{font-size:1.05rem;margin:.3rem 0}}
+article{{background:#fff;border-left:6px solid #b8860b;padding:1rem;margin:1rem 0;border-radius:4px}}
+article.mine{{border-left-color:#5a7d5a}}
+.status{{font-size:.8rem;text-transform:uppercase;letter-spacing:.05em;color:#555;margin:0}}
+.answer{{background:#eef3ee;padding:.5rem}} .meta{{font-size:.75rem;color:#777}} audio{{width:100%;margin:.4rem 0}}
+</style></head><body><main>
+<h1>🎬 Décisions de l'Assemblée</h1>
+<p>Chaque question qu'un siège laisse à la fin de son tour. Vert : le siège l'a tranchée, tu peux la renverser. Or : elle t'attend.</p>
+{''.join(cards) or '<p>Aucune question.</p>'}
+<p class="meta">Écrit par route-a-turn, {time.strftime('%Y-%m-%d %H:%M')}.</p>
+</main></body></html>"""
+    (STATE / "desk").mkdir(parents=True, exist_ok=True)
+    (STATE / "desk" / "index.html").write_text(page)
+    return STATE / "desk" / "index.html"
+
+
+def card_cli(argv):
+    ap = argparse.ArgumentParser(prog="route-a-turn card")
+    ap.add_argument("--seat", required=True)
+    ap.add_argument("--question", required=True)
+    ap.add_argument("--status", required=True)
+    ap.add_argument("--answer")
+    ap.add_argument("--who-answers", default="")
+    ap.add_argument("--open-question-run")
+    ap.add_argument("--route-run")
+    ap.add_argument("--link", action="append", default=[])
+    ap.add_argument("--audio", action="append", default=[])
+    a = ap.parse_args(argv)
+    card = {"at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "seat": a.seat, "question": a.question, "status": a.status,
+            "who_answers": a.who_answers, "open_question_run": a.open_question_run, "route_run": a.route_run,
+            "links": a.link, "audio": a.audio}
+    if a.answer:
+        card["answer"] = a.answer
+    add_card(card)
+    print(STATE / "desk" / "index.html")
+    return 0
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "card":
+        return card_cli(sys.argv[2:])
+    if len(sys.argv) > 1 and sys.argv[1] == "desk":
+        print(render_desk())
+        return 0
+    ap = argparse.ArgumentParser()
+    ap.add_argument("verb", choices=["hook", "run"])
+    ap.add_argument("--turn")
+    ap.add_argument("--seat")
+    ap.add_argument("--brief", action="append", default=[])
+    ap.add_argument("--dry", action="store_true")
+    a = ap.parse_args()
+
+    if OFF.exists():
+        return 0
+    table = teams_table()
+    hook = {}
+    if a.verb == "hook":
+        try:
+            hook = json.loads(sys.stdin.read() or "{}")
+        except Exception:
+            hook = {}
+        seat = tmux_session() or ""
+        try:
+            text, briefs = last_turn(hook.get("transcript_path", ""))
+        except Exception as e:
+            log_error(f"transcript: {e}")
+            return 0
+    else:
+        seat = a.seat or tmux_session() or "manual"
+        text, briefs = Path(a.turn).read_text(), a.brief
+
+    seat_team = team_of(seat, table)
+    routed = os.environ.get("MIADI_ROUTE_TEAMS", "A6").split()
+    if a.verb == "hook" and seat_team not in routed:
+        return 0
+    if not text.strip():
+        return 0
+
+    depth = int(os.environ.get("MIADI_BRIEF_DEPTH", "0") or 0)
+    rule = standing_rule(table, seat_team)
+    by = f"route-a-turn {seat}"
+    mode = os.environ.get("MIADI_ROUTE_MODE", "propose")
+
+    # A brief whose author declared its route (relay block) is not sent to the engine: the author knows.
+    declared = [(p, relay_block(p)) for p in briefs]
+    declared = [(p, b) for p, b in declared if b]
+    if declared:
+        lines = []
+        for p, b in declared:
+            for team in b["teams"] or [None]:
+                entry = {"at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "seat": seat, "run": "relay-block",
+                         "brief": p, "team": team, "mode": mode, "wait": b["wait"]}
+                if team is None:
+                    entry["act"] = "nothing"
+                elif b["wait"]:
+                    entry["act"] = "hold"
+                    lines.append(f"{team} for {Path(p).name} waits: {b['wait']}")
+                elif rule.get(f"rule_a{team[1:]}") == 1 and mode == "launch" and depth < 2 and not acted_before(p, team):
+                    name, code = launch(team, p, seat, "relay-block", depth, table)
+                    entry.update({"act": "start", "started": name, "exit": code})
+                    lines.append(f"{team} started as {name} on {Path(p).name} (exit {code})")
+                else:
+                    entry["act"] = "propose"
+                    lines.append(f"a new {team} session for {Path(p).name} is proposed; one word to {seat} starts it")
+                record(entry)
+        if lines:
+            print(json.dumps({"systemMessage": "route-a-turn (relay block): " + "; ".join(lines) + "."}, ensure_ascii=False))
+        return 0
+
+    try:
+        res = decide(compose_turn(text, briefs), situation(seat, seat_team, table), rule, depth,
+                     f"end of a turn of {seat}", by, dry=a.dry)
+    except Exception as e:
+        log_error(f"decide: {e}")
+        return 0
+    if a.dry:
+        print(res["out"])
+        return 0
+
+    act = res["outcomes"].get("act")
+    route = res["outcomes"].get("route")
+    rid = res.get("id")
+    team = {"new_a1": "A1", "new_a4": "A4", "new_a5": "A5"}.get(route)
+    brief = briefs[0] if briefs else None
+    mode = os.environ.get("MIADI_ROUTE_MODE", "propose")
+    entry = {"at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "seat": seat, "run": rid, "route": route, "act": act,
+             "team": team, "brief": brief, "mode": mode}
+
+    if act == "back_to_seat" and not hook.get("stop_hook_active"):
+        record(entry)
+        print(json.dumps({"decision": "block", "reason": (
+            f"route-a-turn {rid} (not from Gérico): this turn hands on work and its route is not declared. "
+            "For each piece of work another session must do, put a relay block at the head of its brief in "
+            f"{BRIEFS}/<folder>/ (relay: 1, from: {seat}, next: [team: A1|A4|A5, say: one line]), "
+            "one brief per team, then end the turn. Do not ask Gérico to carry it.")}, ensure_ascii=False))
+        return 0
+
+    if act == "start" and team and brief and mode == "launch" and depth < 2 and not acted_before(brief, team):
+        name, code = launch(team, brief, seat, rid, depth, table)
+        entry.update({"started": name, "exit": code})
+        record(entry)
+        print(json.dumps({"systemMessage": f"route-a-turn {rid}: {team} started as {name} on {brief} (exit {code})."},
+                         ensure_ascii=False))
+        return 0
+
+    if act in ("start", "propose") and team:
+        record(entry)
+        why = "under your standing rule, mode propose" if act == "start" else "no standing rule covers it"
+        print(json.dumps({"systemMessage": f"route-a-turn {rid}: a new {team} session for {brief or 'the work handed on'} "
+                          f"is proposed ({why}). One word to {seat} starts it."}, ensure_ascii=False))
+        return 0
+
+    if act == "ask" and route == "ask_person":
+        record(entry)
+        return answer_or_reach(text, seat, rid, hook, by)
+
+    if act in ("propose", "propose_relay", "hold", "ask"):
+        record(entry)
+        say = {"propose": "work is handed on and its team is unclear",
+               "propose_relay": "a running session holds the work handed on",
+               "hold": "the work handed on waits for your answer",
+               "ask": "this turn asks you a choice that is yours"}[act]
+        print(json.dumps({"systemMessage": f"route-a-turn {rid}: {say}."}, ensure_ascii=False))
+        return 0
+
+    record(entry)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception as e:
+        log_error(f"main: {e}")
+        sys.exit(0)

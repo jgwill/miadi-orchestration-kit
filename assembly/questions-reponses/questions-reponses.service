@@ -1,0 +1,18 @@
+[Unit]
+Description=Questions-réponses : webhook des pages de questions (127.0.0.1:8652, route /questions-reponses/ du mux)
+Documentation=file://%h/salix/questions-reponses/README.md
+After=network.target
+
+[Service]
+Type=simple
+# Une copie installée par installer.sh, jamais le dossier de travail.
+ExecStart=%h/.local/lib/questions-reponses/questions-reponses service --port 8652
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

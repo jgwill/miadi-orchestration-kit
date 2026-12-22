@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+"""asgo-notify: record an Assembly session handle and PUSH-notify by email.
+
+Called by asgo (source=asgo), by asgo-watch (source=watcher), or manually.
+Appends one deduped JSON line to ~/.miadi/session-registry.jsonl and emails
+the same payload to the recipient named in the local config.
+
+Local config (never committed): $ASSEMBLY_TEAMS_CONFIG, else
+~/.config/assembly/config, KEY=VALUE lines, see config.example:
+  ASSEMBLY_NOTIFY_TO   the address that receives the notifications
+  ASSEMBLY_HOST_LABEL  the host name written in the payload (default: hostname)
+With no recipient configured, the payload is queued in the outbox.
+
+Mail transport (chosen 2026-11-28): msmtp, configured by ~/.msmtprc,
+sending via the `mail` front-end (sendmail -> msmtp). If msmtp is not
+configured yet, the payload is queued in ~/.miadi/asgo-outbox.jsonl instead
+and flushed by a later run once the config exists. No credentials and no
+address live in this script.
+
+FAIL-SILENT BY DESIGN: any error is logged to ~/.miadi/asgo-notify.log and
+the script still exits 0, so a notification problem can never break or
+delay an asgo launch.
+"""
+import argparse
+import fcntl
+import getpass
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+from datetime import datetime
+
+REGISTRY = os.path.expanduser("~/.miadi/session-registry.jsonl")
+OUTBOX = os.path.expanduser("~/.miadi/asgo-outbox.jsonl")
+LOG = os.path.expanduser("~/.miadi/asgo-notify.log")
+MSMTPRC = os.path.expanduser("~/.msmtprc")
+CONFIG = os.environ.get("ASSEMBLY_TEAMS_CONFIG") or os.path.expanduser(
+    "~/.config/assembly/config")
+
+
+def load_config(path=CONFIG):
+    """KEY=VALUE lines; # starts a comment; quotes around a value are dropped."""
+    conf = {}
+    try:
+        with open(path) as fh:
+            for line in fh:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                value = value.strip()
+                if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                    value = value[1:-1]
+                conf[key.strip()] = value
+    except FileNotFoundError:
+        pass
+    return conf
+
+
+_CONF = load_config()
+TO_ADDR = _CONF.get("ASSEMBLY_NOTIFY_TO", "").strip()
+HOST_LABEL = _CONF.get("ASSEMBLY_HOST_LABEL", "").strip() or socket.gethostname()
+
+
+def log(msg):
+    try:
+        os.makedirs(os.path.dirname(LOG), exist_ok=True)
+        with open(LOG, "a") as fh:
+            fh.write("%s %s\n" % (datetime.now().astimezone().isoformat(
+                timespec="seconds"), msg))
+    except Exception:
+        pass
+
+
+def _read_jsonl(path):
+    rows = []
+    try:
+        with open(path) as fh:
+            for line in fh:
+                line = line.strip()
+                if line:
+                    try:
+                        rows.append(json.loads(line))
+                    except Exception:
+                        continue
+    except FileNotFoundError:
+        pass
+    return rows
+
+
+def _dedup_key(payload):
+    """Claude sessions dedup by name; Codex by thread; Hermes by launch source."""
+    if payload.get("tool") == "codex" and payload.get("thread_id"):
+        return "codex:" + str(payload["thread_id"])
+    if payload.get("tool") == "hermes" and payload.get("hermes_session_source"):
+        return "hermes:" + str(payload["hermes_session_source"])
+    return "session:" + str(payload.get("session"))
+
+
+def append_registry(payload):
+    """Append payload if its dedup key is new. Returns True if appended."""
+    os.makedirs(os.path.dirname(REGISTRY), exist_ok=True)
+    with open(REGISTRY, "a+") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        fh.seek(0)
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                if _dedup_key(json.loads(line)) == _dedup_key(payload):
+                    return False
+            except Exception:
+                continue
+        fh.seek(0, os.SEEK_END)
+        fh.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+        return True
+
+
+def queue_outbox(payload):
+    known = {_dedup_key(r) for r in _read_jsonl(OUTBOX)}
+    if _dedup_key(payload) in known:
+        return False
+    os.makedirs(os.path.dirname(OUTBOX), exist_ok=True)
+    with open(OUTBOX, "a") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        fh.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+    return True
+
+
+def msmtp_configured():
+    if not TO_ADDR:
+        return False
+    return bool(shutil.which("msmtp")) and (
+        os.path.isfile(MSMTPRC) or os.path.isfile("/etc/msmtprc"))
+
+
+def send_payload(payload):
+    """Send one payload via mail/msmtp. Raises on failure."""
+    if payload.get("tool") == "codex":
+        human = ("Codex thread created on %s: %s (team %s, thread %s, "
+                 "source %s)" % (payload.get("host", HOST_LABEL),
+                                 payload["session"],
+                                 payload.get("team", ""),
+                                 payload.get("thread_id", ""),
+                                 payload.get("source", "")))
+        subject = "[asgox] %s" % payload["session"]
+    elif payload.get("tool") == "hermes":
+        human = ("Hermes Assembly seat launched on %s: %s (team %s, agent %s, "
+                 "Hermes source %s, Hermes session %s)" % (
+                     payload.get("host", HOST_LABEL), payload["session"],
+                     payload.get("team", ""), payload.get("agent", ""),
+                     payload.get("hermes_session_source", ""),
+                     payload.get("hermes_session_id", "pending")))
+        subject = "[asgoh] %s" % payload["session"]
+    else:
+        human = ("Assembly session launched on %s: %s (team %s, agent %s, "
+                 "source %s)" % (payload.get("host", HOST_LABEL),
+                                 payload["session"], payload.get("team", ""),
+                                 payload.get("agent", ""),
+                                 payload.get("source", "")))
+        subject = "[asgo] %s" % payload["session"]
+    body = human + "\n\n" + json.dumps(payload, indent=2,
+                                       ensure_ascii=False) + "\n"
+    mail_bin = shutil.which("mail")
+    if mail_bin:
+        proc = subprocess.run(
+            [mail_bin, "-s", subject, TO_ADDR],
+            input=body.encode("utf-8"),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90)
+        if proc.returncode != 0:
+            raise RuntimeError("mail exit %d: %s" % (
+                proc.returncode,
+                proc.stderr.decode("utf-8", "replace").strip()[:300]))
+        return "mail/msmtp"
+    raw = ("To: %s\nSubject: %s\nContent-Type: text/plain;"
+           " charset=utf-8\n\n%s" % (TO_ADDR, subject, body))
+    proc = subprocess.run(
+        [shutil.which("msmtp"), "-t"],
+        input=raw.encode("utf-8"),
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90)
+    if proc.returncode != 0:
+        raise RuntimeError("msmtp exit %d: %s" % (
+            proc.returncode,
+            proc.stderr.decode("utf-8", "replace").strip()[:300]))
+    return "msmtp -t"
+
+
+def flush_outbox():
+    """Send every queued payload if msmtp is configured. Returns count."""
+    if not msmtp_configured():
+        return 0
+    rows = _read_jsonl(OUTBOX)
+    if not rows:
+        return 0
+    sent, kept = 0, []
+    for payload in rows:
+        try:
+            send_payload(payload)
+            sent += 1
+            log("outbox flushed for %s" % payload.get("session"))
+        except Exception as exc:
+            log("outbox flush FAILED for %s: %s"
+                % (payload.get("session"), exc))
+            kept.append(payload)
+    with open(OUTBOX, "w") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        for payload in kept:
+            fh.write(json.dumps(payload, ensure_ascii=False) + "\n")
+    return sent
+
+
+def deliver(payload):
+    """Send now if possible, else queue in the pending outbox."""
+    if not msmtp_configured():
+        queue_outbox(payload)
+        log("queued in outbox for %s (%s)" % (
+            payload.get("session"),
+            "no ASSEMBLY_NOTIFY_TO in %s" % CONFIG if not TO_ADDR
+            else "msmtp not configured"))
+        return
+    try:
+        via = send_payload(payload)
+        log("email sent for %s via %s" % (payload.get("session"), via))
+    except Exception as exc:
+        queue_outbox(payload)
+        log("email FAILED for %s (%s); queued in outbox"
+            % (payload.get("session"), exc))
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="asgo-notify")
+    ap.add_argument("--session")
+    ap.add_argument("--team", default="")
+    ap.add_argument("--agent", default="")
+    ap.add_argument("--cwd", default="")
+    ap.add_argument("--source", default="asgo")
+    ap.add_argument("--tool", default="claude", choices=["claude", "codex", "hermes"],
+                    help="which runner created the handle (default claude)")
+    ap.add_argument("--claude-session-id", default="",
+                    help="the Claude session id asgo chose for the seat")
+    ap.add_argument("--thread-id", default="",
+                    help="Codex thread id (the handle when --tool codex)")
+    ap.add_argument("--hermes-session-id", default="",
+                    help="Hermes session id when the runner can observe it")
+    ap.add_argument("--hermes-session-source", default="",
+                    help="stable Hermes --source correlation key")
+    ap.add_argument("--test", action="store_true")
+    ap.add_argument("--registry-only", action="store_true",
+                    help="append to registry without sending or queueing")
+    ap.add_argument("--flush-outbox", action="store_true",
+                    help="only try to flush the pending outbox, then exit")
+    ap.add_argument("--json-stdin", action="store_true",
+                    help="read a JSON payload from stdin instead of flags")
+    args = ap.parse_args()
+
+    if args.flush_outbox:
+        flush_outbox()
+        return 0
+
+    if args.json_stdin:
+        payload = json.load(sys.stdin)
+    else:
+        if not args.session:
+            log("no session given, nothing to do")
+            return 0
+        payload = {
+            "session": args.session,
+            "team": args.team,
+            "agent": args.agent,
+            "cwd": args.cwd,
+            "host": HOST_LABEL,
+            "started_at": datetime.now().astimezone().isoformat(
+                timespec="seconds"),
+            "launched_by": getpass.getuser(),
+            "remote_name": args.session,
+            "source": args.source,
+            "tool": args.tool,
+        }
+        if args.tool == "codex" and args.thread_id:
+            payload["thread_id"] = args.thread_id
+        if args.tool == "claude" and args.claude_session_id:
+            payload["claude_session_id"] = args.claude_session_id
+            # remote_name stays the session name: mct --remote opens Remote
+            # Control under that name (--remote-control <session>). It was
+            # overwritten with --thread-id, which asgo never passes, so every
+            # Claude line read "" (29 lines on eury by 2026-12-12).
+        if args.tool == "hermes":
+            if args.hermes_session_source:
+                payload["hermes_session_source"] = args.hermes_session_source
+            if args.hermes_session_id:
+                payload["hermes_session_id"] = args.hermes_session_id
+        if args.test:
+            payload["test"] = True
+
+    try:
+        appended = append_registry(payload)
+    except Exception as exc:  # registry failure must not propagate
+        log("registry append FAILED for %s: %s" % (payload.get("session"),
+                                                   exc))
+        appended = False
+
+    if not appended:
+        log("skip %s: already in registry" % payload.get("session"))
+        flush_outbox()
+        return 0
+
+    log("registered %s source=%s" % (payload.get("session"),
+                                     payload.get("source")))
+    if args.registry_only:
+        log("registry-only for %s (no email)" % payload.get("session"))
+        return 0
+    deliver(payload)
+    flush_outbox()
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception as exc:  # last-resort fail-silent
+        try:
+            log("fatal (swallowed): %s" % exc)
+        except Exception:
+            pass
+        sys.exit(0)

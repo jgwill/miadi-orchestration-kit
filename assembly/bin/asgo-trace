@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""asgo-trace: everything eury knows about one Assembly session, as one JSON.
+
+Usage:
+  asgo-trace <session>            the trace, JSON on stdout
+  asgo-trace <session> --no-text  the same, without the origin prompt's words
+
+Prototype by Nyro (A4), 2026-12-12, a4-asgo-flow-traceability-261212.
+Proposed home: Gerico1007/assembly-teams bin/asgo-trace. Standard library only.
+
+Reads, never writes:
+  ~/.miadi/session-registry.jsonl         the launch line (asgo-notify)
+  ~/.miadi/primers/<session>-<utc>.md     the first message, and its .sent marker
+  ~/.claude/projects/*/<claude id>.jsonl  the Remote Control link (bridge_status)
+  ~/.agents/briefs/<session>/ and <team folder>/<session>/: BRIEF*, RAPPORT*, origin-prompt.json
+  tmux                                    whether the session is alive
+
+The origin prompt is read from the primer: the section whose heading
+contains "origin prompt". Inside it, a fenced block, else a blockquote,
+else the first paragraph (straight quotes around it dropped) is the
+verbatim text; the rest of the section is kept as reading notes.
+
+What eury cannot know is left null under "brain": the side chat, the
+archive and the published pages. The brain that opened them fills them in.
+
+Exit 0 with a trace, 1 when the session is in no registry line and no
+primer, 2 on usage.
+"""
+import glob
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+REGISTRY = os.path.join(HOME, ".miadi", "session-registry.jsonl")
+PRIMERS = os.path.join(HOME, ".miadi", "primers")
+PROJECTS = os.path.join(HOME, ".claude", "projects")
+BRIEFS = os.path.join(HOME, ".agents", "briefs")
+SCHEMA = "assembly.session-trace.v1"
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def registry_lines(session):
+    rows = []
+    try:
+        with open(REGISTRY) as fh:
+            for n, line in enumerate(fh, 1):
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if str(row.get("session", "")).lower() == session.lower():
+                    row["_line"] = n
+                    rows.append(row)
+    except FileNotFoundError:
+        pass
+    return rows
+
+
+def primers(session):
+    pat = re.compile(r"^%s-(\d{14})\.md$" % re.escape(session), re.IGNORECASE)
+    out = []
+    for path in sorted(glob.glob(os.path.join(PRIMERS, "*.md"))):
+        m = pat.match(os.path.basename(path))
+        if m:
+            out.append((m.group(1), path))
+    return out
+
+
+def origin_block(text):
+    """(verbatim, notes, heading) from the primer's origin prompt section, or None."""
+    m = re.search(r"^(#{1,6})[^\n]*origin prompt[^\n]*\n(.*?)(?=^#{1,6} |\Z)",
+                  text, flags=re.M | re.S | re.I)
+    if not m:
+        return None
+    heading = text[m.start():text.index("\n", m.start())].strip()
+    body = m.group(2).strip("\n")
+    fence = re.search(r"^```[^\n]*\n(.*?)\n```", body, flags=re.M | re.S)
+    if fence:
+        verbatim = fence.group(1)
+        notes = (body[:fence.start()] + body[fence.end():]).strip()
+        return verbatim, notes, heading
+    lines = body.split("\n")
+    if lines and lines[0].startswith(">"):
+        quoted = []
+        while lines and lines[0].startswith(">"):
+            quoted.append(re.sub(r"^> ?", "", lines.pop(0)))
+        return "\n".join(quoted), "\n".join(lines).strip(), heading
+    paras = re.split(r"\n\s*\n", body.strip())
+    first = paras[0].strip()
+    if len(first) >= 2 and first[0] == first[-1] == '"':
+        first = first[1:-1]
+    return first, "\n\n".join(paras[1:]).strip(), heading
+
+
+def transcript(claude_id):
+    if not claude_id:
+        return None
+    paths = glob.glob(os.path.join(PROJECTS, "*", claude_id + ".jsonl"))
+    if not paths:
+        return {"path": None, "remote_url": None}
+    path = paths[0]
+    url = first_ts = last_ts = None
+    with open(path, errors="replace") as fh:
+        for line in fh:
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            ts = row.get("timestamp")
+            if ts:
+                first_ts = first_ts or ts
+                last_ts = ts
+            if url is None and row.get("subtype") == "bridge_status" and row.get("url"):
+                url = row["url"]
+    return {"path": path, "remote_url": url, "first_at": first_ts, "last_at_when_read": last_ts}
+
+
+def brief_folders(cwd, session, team):
+    """Folders named after the session, in the briefs root and the team folder.
+
+    A report goes to ~/.agents/briefs/<session>/ whatever the team (A1's
+    Ariane report did), and a team's own work may sit in its folder too.
+    """
+    names = {session.lower()}
+    if team and session.lower().startswith(team.lower() + "-"):
+        names.add(session[len(team) + 1:].lower())
+    roots = []
+    for root in (BRIEFS, cwd):
+        if root and os.path.isdir(root) and os.path.realpath(root) not in [os.path.realpath(r) for r in roots]:
+            roots.append(root)
+    out = []
+    for root in roots:
+        for entry in sorted(os.listdir(root)):
+            full = os.path.join(root, entry)
+            if os.path.isdir(full) and entry.lower() in names:
+                files = sorted(f for f in os.listdir(full)
+                               if re.match(r"(BRIEF|RAPPORT|REPORT).*\.md$|origin-prompt\.json$", f, re.I))
+                out.append({"path": full, "files": files})
+    return out
+
+
+def alive(session):
+    try:
+        return subprocess.run(["tmux", "has-session", "-t", "=" + session],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              timeout=10).returncode == 0
+    except Exception:
+        return None
+
+
+def trace(session, with_text=True):
+    rows = registry_lines(session)
+    found = primers(session)
+    if not rows and not found:
+        return None
+    reg = dict(rows[0]) if rows else {}
+    line_no = reg.pop("_line", None)
+    name = reg.get("session") or session
+    primer = None
+    origin = {"present": False}
+    if found:
+        stamp, path = found[0]
+        raw = open(path, "rb").read()
+        sent = None
+        if os.path.exists(path + ".sent"):
+            sent = open(path + ".sent").read().strip() or None
+        primer = {"path": path, "utc_stamp": stamp, "sha256": sha256(raw),
+                  "bytes": len(raw), "sent": sent, "count": len(found)}
+        block = origin_block(raw.decode("utf-8", "replace"))
+        if block:
+            verbatim, notes, heading = block
+            origin = {"present": True, "carrier": "primer", "heading": heading,
+                      "sha256": sha256(verbatim.encode("utf-8")),
+                      "chars": len(verbatim), "has_reading_notes": bool(notes)}
+            if with_text:
+                origin["text"] = verbatim
+                origin["reading_notes"] = notes or None
+    claude = transcript(reg.get("claude_session_id"))
+    return {
+        "schema": SCHEMA,
+        "session": name,
+        "team": reg.get("team"),
+        "agent": reg.get("agent"),
+        "tool": reg.get("tool"),
+        "host": reg.get("host"),
+        "launch": {
+            "started_at": reg.get("started_at"),
+            "source": reg.get("source"),
+            "launched_by": reg.get("launched_by"),
+            "cwd": reg.get("cwd"),
+            "registry_line": line_no,
+            "registry_lines_for_name": len(rows),
+        },
+        "handles": {
+            "claude_session_id": reg.get("claude_session_id"),
+            "remote_name": reg.get("remote_name") or (name if reg.get("tool") == "claude" else None),
+            "remote_name_as_registered": reg.get("remote_name"),
+            "remote_url": claude.get("remote_url") if claude else None,
+            "codex_thread_id": reg.get("thread_id"),
+            "hermes_session_source": reg.get("hermes_session_source"),
+        },
+        "first_message": primer,
+        "origin_prompt": origin,
+        "transcript": claude,
+        "folders": brief_folders(reg.get("cwd"), name, reg.get("team")),
+        "alive": alive(name),
+        "brain": {"side_chat": None, "archive": None, "pages": []},
+    }
+
+
+def main(argv):
+    args = [a for a in argv if not a.startswith("--")]
+    flags = {a for a in argv if a.startswith("--")}
+    if len(args) != 1 or flags - {"--no-text"}:
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    t = trace(args[0], with_text="--no-text" not in flags)
+    if t is None:
+        print("asgo-trace: no registry line and no primer for %s" % args[0], file=sys.stderr)
+        return 1
+    print(json.dumps(t, indent=1, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
