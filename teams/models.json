@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "about": "The Claude models a session may start on, for mct (mct models, the Code Mode question) and the Tide cockpit (New session, the companion openers). Both read this file at each use: add a line here, commit and push, and the model is offered on this host with no publish and no build (jgwill/Miadi#1338). The order is the order they are offered in, and the first one the account can run is the default of a Code Mode seat. An id is Claude Code's --model id; check that it answers with: claude -p ok --model <id>. A line whose id is not claude-<family>-<version> is skipped. mct models shows what was read.",
+  "models": [
+    { "id": "claude-fable-5-2", "name": "Fable 5.2" },
+    { "id": "claude-opus-5-6", "name": "Opus 5.6" },
+    { "id": "claude-sonnet-5-6", "name": "Sonnet 5.6" },
+    { "id": "claude-haiku-5-5", "name": "Haiku 5.5" },
+    { "id": "claude-opus-5-5", "name": "Opus 5.5" },
+    { "id": "claude-sonnet-5-5", "name": "Sonnet 5.5" }
+  ]
+}
