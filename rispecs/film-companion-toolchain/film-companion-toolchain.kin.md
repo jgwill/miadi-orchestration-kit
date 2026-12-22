@@ -34,3 +34,4 @@ The specification of the tools that turn a film companion's manifest into a Twee
 ## Harmony
 
 - **2026-12-22** Written from jgwill/miadi-orchestration-kit#257 with the Film Companion family, in one session (Episode 596, miadi-chronicle://596). Read at `6395078`. Nothing is built, installed or downloaded. Each family names the other from its first version.
+- **2026-12-22, 18:45** Corrected by Guillaume, with the Film Companion family: v4 of the Episode 583 film was watched and validated by him on 2026-12-15. The order of work no longer waits for it.

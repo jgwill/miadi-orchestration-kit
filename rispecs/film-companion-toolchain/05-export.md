@@ -26,7 +26,7 @@ The pull request that builds this is a draft until L5 is done, as jgwill/miadi-o
 
 ## Order
 
-L1, then L2, then L3. L4 and L5 can run side by side after L3. L6 is last. The other family's first step, a person who says they watched v4 of the Episode 583 film, comes before L4.
+L1, then L2, then L3. L4 and L5 can run side by side after L3. L6 is last. The other family's first step is done: v4 of the Episode 583 film was watched and validated by Guillaume on 2026-12-15 (corrected 2026-12-22). Nothing about that film's version holds L4.
 
 ## Checked before it is relied on
 

@@ -12,7 +12,7 @@ An agent that has never seen a companion reads one short skill, asks the host wh
 
 | command | what it does | writes |
 |---|---|---|
-| `companion discover [<episode>]` | lists the films of the episodes the caller may open, their version, digest, cue files, and whether someone said they watched them | nothing |
+| `companion discover [<episode>]` | lists the films of the episodes the caller may open, their version, digest, cue files, and who is recorded as having watched them. An empty record is given as "no record", never as "not watched" | nothing |
 | `companion scaffold <film folder>` | starts a manifest from the cue file: windows, phrases, and one concept per named shape with the phrase during which it appears, with every passage empty and every claim without a status | `companion.json`, when there is none |
 | `companion lint <manifest>` | LN1 to LN8 | nothing |
 | `companion check <manifest>` | C1 to C13, on the film and cue files. Asks the platform for the episode's audience | the answer about the audience, with its date, beside the manifest |

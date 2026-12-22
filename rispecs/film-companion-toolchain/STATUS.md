@@ -61,6 +61,12 @@ Run on 2026-12-22, before the pull request. A second agent, which had not writte
 
 The numbered observations balance: 28 observed, 25 used, 3 parked, 0 dropped ([`06-source-ledger.md`](./06-source-ledger.md)). Every `[S…]` and `[OB…]` used is defined, checked by a script. No secret, private address or walk content is in the folder. The corrected text was read again by its authoring session and not by the second agent.
 
+## Corrections
+
+**2026-12-22, 18:45, from Guillaume.** The order in [`05-export.md`](./05-export.md) named, as a step still to come, a person who says they watched v4 of the Episode 583 film. Guillaume had watched it and validated it on 2026-12-15, verdict great. Jerry's own watching is a separate matter and is still awaited. The other family's `STATUS.md` holds the whole correction.
+
+The cause is an empty field read as a fact. So `companion discover` answers "no record" where a film's sheet has none, and never "not watched" ([`07`](./07-agent-skills-and-doctor.spec.md)).
+
 ## Open
 
 - H5 to H10, in [`SPEC.md`](./SPEC.md).
