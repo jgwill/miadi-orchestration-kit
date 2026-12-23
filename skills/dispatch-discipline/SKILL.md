@@ -137,6 +137,10 @@ Branch on the **exit code**, never on whether it printed something. Its first ve
 
 > **Verify hardest what cannot be undone.** Scrutiny scales with consequence, never with how easy a claim is to measure. In the same turn that produced the failure above, the successor challenged three of its predecessor's *factual* claims and ran the command behind each — then took the one **irreversible** instruction entirely on faith. A wrong claim costs a re-measurement; a wrong act costs the thing itself.
 
+## 5c. Which launch alias
+
+`teams/launches.json` in this kit says which alias is for what, and the plugins each one loads. In short: `claudeyolochronicle` for one mission, `miadia2` for a session on a team (`mct new` and `mctgo` use it), `miacompanionyolo` for Mia as a person's companion. All three carry the server skills. A plain `claude` carries none of them, except what the account installed. A running session takes new plugins at its next start.
+
 ## 6. A dispatched lane is followed, or it is not dispatched
 
 (From MINO §3c, at William's word: *"I am anxious that we'll open these lanes and no follow up which leaves unfinished work I have to micro-manage."* That is the coordinator's obligation, not his.)

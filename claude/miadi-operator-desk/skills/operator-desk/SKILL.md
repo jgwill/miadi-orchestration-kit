@@ -72,6 +72,6 @@ None yet. The first two questions are in the ledger.
 - `teams/README.md`, section T7. `teams/teams.json`.
 - `claude/miadi-session-observability/skills/session-continuity/SKILL.md`, section Teams (T1): how the binding line finds a session's team.
 - `claude/miadi-session-observability/skills/codex-setup/SKILL.md` (T1): setting up Codex on an account so its sessions are observed, which future ceremonies require (Guillaume, 2026-11-14). The skill marks which steps are the person's.
-- `skills/tide-schedule/SKILL.md` in this plugin (T1 owns tide): scheduling a prompt for a seat, and tide's other doors.
+- `tide-schedule` (T1 owns tide): writing to another session, scheduling a prompt for a seat, and tide's other doors. Its text is at the kit's root, `skills/tide-schedule/SKILL.md`, since 2026-12-22, and the server plugin links it too.
 - `skills/repository-capabilities/SKILL.md` in this plugin: what a repository provides, its `.miadi/capabilities.jsonl`, and how to write it.
 - jgwill/miadi-orchestration-kit#71

@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "about": "Which launch alias is for what, and the kit plugins each one loads, once each. The aliases are in jgwill/Miadi scripts/fn_miadi.sh, and scripts/fn_miadi-launches.test.sh there fails when an alias and its line here differ. A plugin is its folder name under claude/. Add a launch in both places. A launch in `same_as` is another name for the one it points to. This is also the data an agent that chooses the plugins of a session will read (the @stcgoal note in fn_miadi.sh): that agent does not exist yet.",
+  "issue": "jgwill/Miadi#1267",
+  "launches": [
+    {
+      "name": "claudeyolochronicle",
+      "for": "A server agent with one mission: an episode, a repository, a service. Start here when no other line fits.",
+      "plugins": ["miadi-chronicle-episode-kit"]
+    },
+    {
+      "name": "miadia2",
+      "for": "A session on a team. `mct new` and `mctgo` use it (MIADI_TEAM_LAUNCH). It adds the drawings, the witness, the companions, the Deep Diver and the operator desk.",
+      "plugins": ["miadi-chronicle-episode-kit", "miadi-stateloom", "miadi-witness", "mia-episode-companion", "miadi-deepdiver", "miadi-operator-desk", "ava-companion"]
+    },
+    {
+      "name": "miacompanionyolo",
+      "for": "Mia as a person's companion in one episode, with her memory (Honcho). `tide companion open` uses it.",
+      "plugins": ["miadi-chronicle-episode-kit", "mia-episode-companion"]
+    },
+    {
+      "name": "orpheuscompanionyolo",
+      "for": "Orpheus, the companion for music, in one conversation of an episode, with memory. `tide companion open --seat orpheus` uses it.",
+      "plugins": ["miadi-chronicle-episode-kit", "orpheus-companion"]
+    },
+    {
+      "name": "claudeyolochroniclehoncho",
+      "for": "A server agent that reads and writes Honcho memory.",
+      "plugins": ["miadi-chronicle-episode-kit"]
+    },
+    {
+      "name": "claudemietteinsight",
+      "for": "Miette's plan insight seat. The plugin miette-plan-insight starts it, and is installed in the account.",
+      "plugins": ["miadi-chronicle-episode-kit"]
+    },
+    {
+      "name": "claudeyolochroniclemiacompanion",
+      "for": "Mia as companion without Honcho.",
+      "plugins": ["miadi-chronicle-episode-kit", "mia-episode-companion"]
+    },
+    {
+      "name": "claudeyolomiacompanion",
+      "for": "Mia as companion with no chronicle tools.",
+      "plugins": ["mia-episode-companion"]
+    }
+  ],
+  "same_as": {
+    "miadicp2": "miadia2",
+    "miadiclaudeallplugins2": "miadia2",
+    "miadia": "miadia2",
+    "miadicp": "miadia2",
+    "miadiclaudeallplugins": "miadia2",
+    "claudeyolochroniclehonchomiacompanion": "miacompanionyolo",
+    "claudeyolochroniclemiette": "claudeyolochronicle"
+  }
+}
