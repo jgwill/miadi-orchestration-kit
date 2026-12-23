@@ -57,3 +57,14 @@ MIADI_ACCOUNT_TOKEN              secret, the person this Unix account acts for; 
 MIADI_ACCOUNT_PERSON             the wheel id of the person this Unix account acts for, beside MIADI_ACCOUNT_TOKEN in ~/.miadi/person.env; session binding lines record it
 MIADI_API_TOKEN_WRITER           secret, read and write; kept in ~/.env or the service's env file, never in miadi.env
 MIADI_API_TOKEN_READER           secret, read only; kept in ~/.env or the service's env file, never in miadi.env
+
+# Read by @miadi/media-door, on the host that serves media.sanctuaireagentique.com (miadi-media-door.service, miadi-media, jgwill/Miadi#1218)
+MIADI_MEDIA_STATE                the door's records, shares and providers (default /srv/miadi/factory/media)
+MIADI_MEDIA_PROVIDERS            the providers and placement rules (default $MIADI_MEDIA_STATE/providers.json); each provider's credentials are named by its credential_ref and kept in a service's own env file, never here
+MIADI_MEDIA_DOOR_URL             the media host's public base: the links the door gives, and the short address the app's Film card shows (default https://media.sanctuaireagentique.com)
+MIADI_MEDIA_DOOR_PORT            where the door listens on 127.0.0.1 (default 3371)
+MIADI_MEDIA_DOOR_INTERNAL_URL    where the app's /media/* rewrite reaches the door (default http://127.0.0.1:3371); empty turns the rewrite off
+MIADI_MEDIA_APP_URL              the app's public base, for links to an episode's page and to sign in (default https://miadi.sanctuaireagentique.com)
+MIADI_MEDIA_SIGNED_IN_URL        the door under the app's host, where the sign-in hand-off reads the app's cookie (default https://miadi.sanctuaireagentique.com/media)
+MIADI_MEDIA_SESSION_HOURS        how long the media host's own sign-in lasts (default 8)
+MIADI_MEDIA_READ_SECONDS         how long a provider read URL lives (default 300); a film paused longer than this does not resume
