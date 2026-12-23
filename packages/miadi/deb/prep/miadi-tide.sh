@@ -10,12 +10,13 @@
 #   - /usr/share/miadi-tide/wheels/: ironsilk from runtime/tide-runtime and the
 #     dependency wheels pinned in miadi-tide.constraints.txt, cp311-cp313
 #   - /usr/share/miadi-tide/node/@miadi/{tide,tide-contract}: what `pnpm pack`
-#     would publish, unpacked (the package is not an npm release)
+#     would publish, unpacked (the package is not an npm release), the contract
+#     compiled here, and every file their package.json names checked to be there
 #   - /usr/share/miadi-tide/SOURCE: where each part came from
 # Sources: MIADI_SRC (/a/src/Miadi). The review loop and guard live in
 # packages/tide/scripts; no Gaia checkout or host-specific skill installation.
 # Build cache: MIADI_DEB_CACHE (~/.cache/miadi-deb). Needs git, rustup's cargo,
-# python 3.11+ with pip (MIADI_TIDE_BUILD_PYTHON), pnpm, tar. Ref: jgwill/miadi-orchestration-kit#55
+# python 3.11+ with pip (MIADI_TIDE_BUILD_PYTHON), node with npm, pnpm, tar. Ref: jgwill/miadi-orchestration-kit#55
 set -euo pipefail
 stage=${1:?usage: prep/miadi-tide.sh <stage>}
 here=$(cd "$(dirname "$0")" && pwd)
@@ -76,14 +77,32 @@ done
 chmod 0644 "$share/wheels"/*
 install -D -m 0644 "$MIADI_SRC/runtime/tide-runtime/tide_runtime/shell/line.bash" "$share/shell/line.bash"
 
-# 4. the @miadi/tide sources, as they would be published
+# 4. the @miadi/tide sources, as they would be published. They are packed from a scratch workspace
+# holding the checkout's files, not its installed or built ones: @miadi/tide-contract is compiled
+# there with the TypeScript the checkout's lockfile pins, and a fresh worktree with nothing
+# installed gives the same package as one in use (jgwill/miadi-orchestration-kit#283).
+ts=$(awk '/^  [^ ]/ {on = ($0 == "  packages/tide-contract:")} on && /^      typescript:/ {t = 1} on && t && /^        version: / {print $2; exit}' "$MIADI_SRC/pnpm-lock.yaml")
+[ -n "$ts" ] || { echo "prep: $MIADI_SRC/pnpm-lock.yaml pins no typescript for packages/tide-contract" >&2; exit 1; }
+tsc=$cache/typescript-$ts/node_modules/typescript/bin/tsc
+[ -f "$tsc" ] || npm install --prefix "$cache/typescript-$ts" --ignore-scripts --no-audit --no-fund --loglevel=error "typescript@$ts" >&2
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+(cd "$MIADI_SRC" && git ls-files -z --cached --others --exclude-standard -- LICENSE packages/annotate-core/package.json packages/tide-contract packages/tide) \
+	| tar -C "$MIADI_SRC" --null -T - -cf - | tar -C "$work" -xf -
+printf 'packages:\n  - packages/*\n' > "$work/pnpm-workspace.yaml"
+printf '{ "private": true }\n' > "$work/package.json"
+# What `pnpm install` links: pnpm pack reads the version behind a workspace: range from it.
+mkdir -p "$work/packages/tide/node_modules/@miadi"
+ln -s ../../../annotate-core "$work/packages/tide/node_modules/@miadi/annotate-core"
+echo "prep: @miadi/tide-contract compiled with typescript $ts" >&2
+node "$tsc" -p "$work/packages/tide-contract" >&2
 for p in tide-contract tide; do
 	d=$share/node/@miadi/$p
-	mkdir -p "$d"
-	tgz=$(cd "$MIADI_SRC/packages/$p" && pnpm pack --pack-destination "$cache" 2>/dev/null | tail -1)
-	tar -xzf "$tgz" -C "$d" --strip-components=1 --no-same-owner
-	rm -f "$tgz"
+	mkdir -p "$d" "$work/tgz/$p"
+	(cd "$work/packages/$p" && pnpm pack --pack-destination "$work/tgz/$p") > "$work/pack.log" 2>&1 || { cat "$work/pack.log" >&2; exit 1; }
+	tar -xzf "$work/tgz/$p"/*.tgz -C "$d" --strip-components=1 --no-same-owner
 done
+node "$here/packed-files.mjs" "$share/node/@miadi/tide-contract" "$share/node/@miadi/tide"
 find "$share/node" -type d -exec chmod 0755 {} +
 find "$share/node" -type f -exec chmod 0644 {} +
 

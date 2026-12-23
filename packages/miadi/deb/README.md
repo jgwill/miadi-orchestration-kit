@@ -271,7 +271,7 @@ neither an npm nor a PyPI release (jgwill/miadi-orchestration-kit#55).
 | `/usr/bin/plannotator-tmux-review` | the loop itself; the script and its pane-write guard sit in `/usr/lib/miadi-tide/` | client |
 | `/usr/bin/plannotator-tui` | the annotator, built from `miadisabelle/mia-plannotator-tui` at jgwill/Miadi's `runtime/plannotator-tui` pin | client |
 | `/usr/bin/tide` | the tide CLI, from the runtime venv | client |
-| `/usr/share/miadi-tide/node/@miadi/{tide,tide-contract}` | the Node client, as `pnpm pack` would publish it | client |
+| `/usr/share/miadi-tide/node/@miadi/{tide,tide-contract}` | the Node client, as `pnpm pack` would publish it, the contract compiled | client |
 | `/usr/lib/systemd/user/tide-runtime.service` | `tide daemon --interval 60`, the context daemon the cockpit reads through `$MIADI_HOME/daemon.sock` | server |
 | `/usr/lib/systemd/user/tide-store-prune.{service,timer}` | keeps the daemon's snapshot store to 7 days | server |
 | `/usr/lib/systemd/user/tide-agents-return.{service,timer}` | every minute, `tide agents return --run`: brings back an agent cut mid-work while tmux kept running, and answers the trust prompt of a session tide relaunched for a directory its own command line adds (jgwill/Miadi#1285) | server |
@@ -290,6 +290,13 @@ Each user's replies and marks live in `$MIADI_TIDE_DIR/reviews/<user>/` and
 login shells; a service such as the Miadi app sets the same two in its unit.
 `postinst` creates both parents, sticky and writable by every user, since a tmux
 pane id names a pane in one user's server only (jgwill/miadi-orchestration-kit#96).
+
+`MIADI_SRC` names the jgwill/Miadi checkout the package is built from, `/a/src/Miadi`
+unless it is set. A fresh worktree with nothing installed will do: `prep/miadi-tide.sh`
+copies the two Node packages' files into a scratch workspace, compiles
+`@miadi/tide-contract` there with the TypeScript the checkout's lockfile pins, and
+stops when a file a packed `package.json` names is absent. `test-install.sh` imports
+the installed contract (jgwill/miadi-orchestration-kit#283).
 
 The tide runtime (`ironsilk`) runs in its own venv, `/usr/lib/miadi-tide/tide-runtime`,
 which `postinst` builds from the wheels in the package with `--no-index`. Its
@@ -727,6 +734,7 @@ bash tests/hermes-tailnet-sync.sh        # tailnet installer/publisher/proxy tes
 bash tests/mirror-monitor-sync.sh        # lid/hotplug/reboot mirror tests against Gaia
 bash tests/feedback.sh                   # which issue wakes a feedback seat, its trust, model and labels
 node --test tests/chart-pulse.mjs        # the commit check, and that its block leaves the complete reply last
+node --test tests/packed-files.mjs       # a file a packed package.json names and the tarball lacks stops the build
 sudo apt install ./dist/*_<version>_all.deb
 ```
 

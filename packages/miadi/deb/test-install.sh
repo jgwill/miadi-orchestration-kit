@@ -6,8 +6,17 @@
 # runtime/miadi-host in miadisabelle/workspace.
 set -euo pipefail
 debs=$(mktemp -d)
-trap 'rm -rf "$debs"' EXIT
+node_dir=
+trap 'rm -rf "$debs" "$node_dir"' EXIT
 cp "$@" "$debs/"
+# The tide contract is imported with the Node.js miadi-node carries, mounted beside the debs: the
+# container has no other, and miadi-tide does not depend on one.
+node_mount=()
+if compgen -G "$debs/miadi-tide_*.deb" >/dev/null; then
+	. "$(dirname "$0")/prep/node-release.sh"
+	chmod 0755 "$node_dir"
+	node_mount=(-v "$node_dir:/opt/node:ro")
+fi
 # A package carries its sources, never the bytecode a test run leaves beside them (#66).
 for deb in "$@"; do
 	if dpkg-deb -c "$deb" | grep -E '\.pyc$|/__pycache__/'; then
@@ -16,7 +25,7 @@ for deb in "$@"; do
 	fi
 done
 tests=$(cd "$(dirname "$0")/tests" && pwd)
-docker run --rm -e DEBIAN_FRONTEND=noninteractive -v "$debs:/tmp/debs:ro" -v "$tests:/tmp/tests:ro" "${IMAGE:-ubuntu:22.04}" bash -euc '
+docker run --rm -e DEBIAN_FRONTEND=noninteractive -v "$debs:/tmp/debs:ro" -v "$tests:/tmp/tests:ro" "${node_mount[@]}" "${IMAGE:-ubuntu:22.04}" bash -euc '
   # miadi-terminal depends on python3 and xdg-utils, which a bare image lacks.
   apt-get update -qq >/dev/null
   # miadi-tide needs Python >= 3.11 with venv: native on 24.04, deadsnakes on 22.04.
@@ -298,6 +307,8 @@ PY
     tide --help | grep -q "daemon" && echo "tide $($venv/bin/pip show ironsilk | sed -n "s/^Version: //p") runs from its own venv ($($venv/bin/python -V)), pinned dependencies only"
     test "$(node_pkg() { sed -n "s/^  \"$1\": \"\(.*\)\",/\1/p" /usr/share/miadi-tide/node/@miadi/tide/package.json; }; node_pkg name)" = "@miadi/tide"
     ! grep -q "workspace:" /usr/share/miadi-tide/node/@miadi/*/package.json && echo "the @miadi/tide sources are the packed form, no workspace: ranges"
+    mkdir /tmp/contract && ln -s /usr/share/miadi-tide/node /tmp/contract/node_modules
+    cp /tmp/tests/tide-contract-import.mjs /tmp/contract/ && /opt/node/bin/node /tmp/contract/tide-contract-import.mjs
     for u in tide-runtime.service tide-store-prune.service tide-store-prune.timer tide-agents-return.service tide-agents-return.timer; do test -f /usr/lib/systemd/user/$u; done
     grep -q "^ExecStart=/usr/bin/tide agents return --run" /usr/lib/systemd/user/tide-agents-return.service && echo "the return of a cut session ships as a user timer, off until enabled"
     tide agents --help | grep -q "return" && echo "tide agents return is there"
