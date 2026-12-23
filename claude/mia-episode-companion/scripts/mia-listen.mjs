@@ -30,6 +30,7 @@ import {
 import { CONVERSATION_FILE, homeOf, personOf, placeKey, readComposition, readConversation } from "./companion-place.mjs";
 import { companionOf } from "./companions.mjs";
 import { keepPostedAtWake } from "./keep-posted.mjs";
+import { sendNow } from "./seat-box.mjs";
 import { messageLines, takeMessage, withMessage } from "./take-message.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
@@ -1238,7 +1239,16 @@ function sessionsSituation(episode, origin, panes) {
 }
 
 // A wake carries the takes, the marks, or both: one turn answers everything that arrived.
-export function formatWake(episode, takes, { rearm = true, canvas = [], marks = [], nextAct = {}, keepPosted = {}, participation = null, folded = [], late = {} } = {}) {
+// What the listener did with a text the person had left in this seat's input box when the take arrived (seat-box.mjs).
+export function boxLines(box) {
+  if (!box?.text) return [];
+  const send = `node "${SCRIPT}" send`;
+  if (box.state === "sent") return [`${Person()} had also typed in this seat's terminal. The listener pressed Enter: the text arrives whole, as their own prompt, in this turn or just before it. Hear it with the take and answer both.`, ""];
+  if (box.state === "typing") return [`${Person()} is typing in this seat's terminal now. The text is sent with Enter once it has been still for a minute. Go on with the take, and use the text when it arrives.`, ""];
+  return [`A text waits in this seat's input box and was not sent: ${box.why}. It begins: ${clip(box.text.replace(/\s+/g, " "), 160)}`, `  If ${personName()} means it to run, press Enter on it: ${send}${/command/.test(box.why ?? "") ? " --command" : ""}`, ""];
+}
+
+export function formatWake(episode, takes, { rearm = true, canvas = [], marks = [], nextAct = {}, keepPosted = {}, participation = null, folded = [], late = {}, box = null } = {}) {
   const lines = [];
   const companion = companionOf(episode);
   const word = companion.id.toUpperCase(); // the heredoc's closing word
@@ -1283,6 +1293,7 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
       ...(keepPosted[take.takeId] ?? []),
     );
   }
+  lines.push(...boxLines(box));
   for (const { take, whole } of folded) {
     lines.push(`take ${take.takeId}: the start of take ${whole}, not repeated.`);
     // Its whole take was heard before: its records are committed here, once.
@@ -1675,6 +1686,7 @@ function parseArgs(argv) {
     else if (arg === "--reason") args.reason = argv[++i] ?? "";
     else if (arg === "--asked-by") args.askedBy = argv[++i] ?? "";
     else if (arg === "--dry-run") args.dryRun = true;
+    else if (arg === "--command") args.command = true;
     else if (arg === "-h" || arg === "--help") args.help = true;
     else args._.push(arg);
   }
@@ -1688,6 +1700,10 @@ const USAGE = `usage: mia-listen.mjs <command> [--episode <dir>] [--no-fetch]
                       [--interval <sec>=20] [--timeout <sec>=0 (none)] → exit 4 on timeout
   show <take-id>      print a take as a wake without marking it heard
   heard <take-id>     mark a take heard without printing it; no reply is owed to it any more
+  send                press Enter on the text the person left in this seat's own input box, so it arrives whole
+                      as their prompt; a command (/ or !) only with [--command] → exit 4 when no text waits,
+                      3 when it was not sent. await does it when a take arrives, and the capture service does
+                      it once a text has been still for a minute. MIADI_SEAT_BOX=0 turns those two off
   wake                for the capture service, when no listener runs: write the wake that await would
                       print to a file, print {file, takes, marks}; its takes stay unheard until tide
                       types it or a reply answers them; a wake not yet handed is given again, never a
@@ -2137,9 +2153,25 @@ async function retractLine(episode, args) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const command = args._[0] ?? "status";
-  if (args.help || !["status", "await", "show", "heard", "reply", "wake", "exchange"].includes(command)) {
+  if (args.help || !["status", "await", "show", "heard", "reply", "wake", "exchange", "send"].includes(command)) {
     console.log(USAGE);
     return args.help ? 0 : EXIT_NO_EPISODE;
+  }
+
+  // Before the episode: a seat's own input box belongs to the seat, wherever it stands.
+  if (command === "send") {
+    const box = await sendNow({ pane: process.env.TMUX_PANE, commands: Boolean(args.command) });
+    if (!box) {
+      console.log("mia-listen: no text waits in this seat's input box");
+      return EXIT_TIMEOUT;
+    }
+    const begins = clip(box.text.replace(/\s+/g, " "), 160);
+    if (box.state === "sent") {
+      console.log(`mia-listen: Enter pressed. The text arrives whole, as ${possessive(personName())} own prompt: ${begins}`);
+      return 0;
+    }
+    console.log(`mia-listen: not sent, ${box.state === "typing" ? "it is being typed now" : box.why}: ${begins}`);
+    return EXIT_UNDELIVERED;
   }
 
   const episode = findEpisode(args.episode);
@@ -2397,8 +2429,10 @@ async function main() {
         const keptLine = await keepInExchange(episode, (p) => takeLines(episode, answer.map((take) => take.takeId), p, "listener", scan), { seat: participation });
         if (keptLine) console.error(keptLine);
       }
+      // The person recorded, so what they left in this seat's input box is written: it goes in with the take.
+      const box = await sendNow({ pane: process.env.TMUX_PANE });
       const keepPosted = await keeping;
-      console.log(formatWake(episode, answer, { marks, canvas, nextAct, keepPosted, participation, folded, late }));
+      console.log(formatWake(episode, answer, { marks, canvas, nextAct, keepPosted, participation, folded, late, box }));
       return 0;
     }
     if (Date.now() >= deadline) {

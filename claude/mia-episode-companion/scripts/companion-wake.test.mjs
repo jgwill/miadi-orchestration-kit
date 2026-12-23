@@ -9,6 +9,8 @@ const base = mkdtempSync(join(tmpdir(), "companion-wake-"));
 process.env.MIADI_MIA_COMPANION_STATE_DIR = join(base, "state");
 // Wakes composed here are of fixture takes: the keep-posted model stays off for them.
 process.env.MIADI_KEEP_POSTED = "0";
+// No pass of these tests looks at a real pane's input box; the one about it passes its own.
+process.env.MIADI_SEAT_BOX = "0";
 const { companionFolders, companionSeats, companionSeen, wakeAnswered, wakeLogger, wakePrompt, wakeTarget, wakeTick } = await import("./companion-wake.mjs");
 
 const ROOT = join(base, "chronicle");
@@ -340,4 +342,26 @@ test("a listener re-armed while tide holds the wake cancels the job: the listene
     listening: () => true, cancel: (job) => cancelled.push(job), heard: () => assert.fail("the listener marks what it hears"),
     compose: async () => assert.fail("nothing is composed in the pass that cancels") });
   assert.deepEqual([record.cancelled, cancelled, readHeld().state], ["job9", ["job9"], "closed:listener"]);
+});
+
+test("a pass sends the text left in the companion's input box, listener or not, and the journal never holds its words", async () => {
+  const panes = [seat("episode-900-mia-companion", join(ROOT, FOLDER))];
+  const boxes = new Map();
+  const looked = [];
+  const pass = (box) => wakeTick({
+    root: ROOT, panes, folders: new Set([FOLDER]), boxes, compose: async () => ({ reason: "a listener runs on this episode" }),
+    sendBox: async ({ pane, memory }) => { looked.push([pane, memory === boxes]); return box; },
+  });
+  const logged = [];
+  const record = wakeLogger((line) => logged.push(line));
+  record(await pass({ state: "typing", text: "my private words" }));
+  record(await pass({ state: "sent", text: "my private words", partial: false }));
+  record(await pass({ state: "sent", text: "my private words", partial: true }));
+  for (let i = 0; i < 3; i += 1) record(await pass({ state: "stuck", text: "my private words", why: "Enter was pressed and the text is still there" }));
+  assert.deepEqual(looked[0], ["%episode-900-mia-companion", true]);
+  assert.equal(logged.length, 3, "a text that is not sent is said once");
+  assert.match(logged[0], /a text of 16 characters left in the input box, sent with Enter/);
+  assert.match(logged[1], /a text longer than its box/);
+  assert.match(logged[2], /is not sent: Enter was pressed and the text is still there/);
+  assert.doesNotMatch(logged.join("\n"), /private/);
 });

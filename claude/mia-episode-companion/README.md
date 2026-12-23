@@ -102,6 +102,21 @@ runs, as `UNANSWERED TAKE FROM <NAME>` with the time it was first heard. The nex
 one hour, up to four hours. While a usage limit holds the seat, nothing is given back: Claude Code or tide has it go
 on at the reset first (`tide usage`, jgwill/Miadi#850). `reply <take>` and `heard <take>` end it, and `status` lists what is owed.
 
+### A text left in the seat's input box
+
+What the person types in the companion's terminal and leaves there is sent with Enter (0.6.54,
+jgwill/miadi-orchestration-kit#273). `scripts/seat-box.mjs` reads the box from the screen. Two callers use it:
+
+| caller | when it presses Enter |
+|---|---|
+| phone-capture's pass over the companion seats (`companion-wake.mjs`, every 30 s) | the text and the keyboard have been still for one minute, listener or not |
+| `mia-listen.mjs await` | a take arrives, and nobody has typed for five seconds. The wake says what became of the text |
+
+`mia-listen.mjs send` does it from the seat. These are never sent: dim text, which is a suggestion of Claude Code's, a
+line that begins with `/` or `!` (unless `send --command`), and a text while the usage limit holds. A text that Enter
+does not send is pressed three times, then named in the journal, which never holds its words. `MIADI_SEAT_BOX=0` turns
+it off.
+
 ## The Jev check before a reply
 
 Before a return reaches the person, `scripts/jev-check.mjs` asks Jev the typed questions in
