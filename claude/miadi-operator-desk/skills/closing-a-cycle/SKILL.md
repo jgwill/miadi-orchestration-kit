@@ -48,7 +48,7 @@ what they did, and the item leaves the list of what waits for you.
    they say that the source does not into the notebook's README (V1…, I1…).
 4. **Post one turn per item** in the person's circle with `circle-dialogue.mjs` (skill `mia-ava-podcast`,
    plugin `miadi-witness`): `check-dialogue.py`, then `post --dry-run`, then `post`. Every host must be seated:
-   the facilitator or an admin seats a member (`POST /api/circles/<id>/members`). If a post stops, resume with
+   the facilitator or an admin seats a member (the tool `chronicle_circle`, `act: "seat"`). If a post stops, resume with
    `--from <n>`. Answers are kept by jgwill/Miadi's turn answer route
    (`app/api/ceremony/[id]/turns/[beatId]/respond`).
 5. **Listen for the answers, and say who acts on what.** `circle-dialogue.mjs await` wakes on any turn a host

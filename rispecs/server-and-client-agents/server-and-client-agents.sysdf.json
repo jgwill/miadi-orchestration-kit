@@ -1,0 +1,42 @@
+{
+  "settings": {
+    "namespace": "miadi.kit",
+    "name": "ServerAndClientAgents",
+    "description": "An agent, the machine and account it runs in, how its session starts, and the door of each act it does on the factory. Specs: 09-specify-each-act-has-a-door.md and 10-specify-how-a-session-starts.md, jgwill/Miadi#1267.",
+    "notes": "Started by Guillaume in take 261223064151 of Episode 587 (miadi-chronicle://587), after a companion closed 28 episodes with curl. Decided: an act that agents repeat has one door, the skill names it, and scripts/factory-acts/check.mjs fails when a box of these drawings has no file."
+  },
+  "members": [
+    {
+      "path": "agents-and-doors.erdf.json"
+    },
+    {
+      "path": "new-machine-to-first-act.sqdf.json"
+    },
+    {
+      "path": "how-a-session-starts.sqdf.json"
+    },
+    {
+      "path": "episode-and-its-records.erdf.json"
+    },
+    {
+      "path": "episode-from-mint-to-audience.sqdf.json"
+    }
+  ],
+  "actors": [
+    {
+      "name": "Person",
+      "kind": "person",
+      "description": "Who sets up the host, starts a session and asks for the work"
+    },
+    {
+      "name": "Agent",
+      "kind": "agent",
+      "description": "An agent's session in an account: Claude Code here. Codex, hermes and pi read the same skills"
+    },
+    {
+      "name": "Factory",
+      "kind": "service",
+      "description": "The Miadi app at MIADI_API_URL: its routes under /api and the wheel behind them"
+    }
+  ]
+}

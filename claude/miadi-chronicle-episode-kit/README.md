@@ -41,6 +41,10 @@ wheel, jgwill/miadi-orchestration-kit#237). What was measured to choose them, an
 with its reason, is `rispecs/server-and-client-agents/what-a-server-agent-does-261222.md`. Which
 launch alias loads this plugin, and for what, is `teams/launches.json`.
 
+Since 0.3.92 it links `factory-acts`: one table that says which tool or command does each act on the
+factory, so an agent does not send the request by hand (jgwill/Miadi#1267). `scripts/factory-acts/check.mjs
+--live` fails when a tool of the table is no longer offered by the servers below.
+
 `claude plugin validate` reports this as a warning and says why, verbatim (measured on
 Claude Code 2.1.261, 2026-09-04):
 
@@ -61,7 +65,7 @@ checkout, only `npx`:
 
 | server | package | what it does |
 |---|---|---|
-| `inquiry-weave` | `${MIADI_INQUIRY_WEAVE_MCP:-@miadi/inquiry-weave@0.22.2}` | the episode verbs: `chronicle_episode_mint`, `_status`, `_land`, `_audience` (who can read an episode, and changing it), `_review`, `_foundation` (hold a foundation packet, jgwill/Miadi#713), `_lineage` (relate two episodes with the sentence saying why), `_inquiry`, `_register`, `chronicle_resolve` (also `miadi-foundation:` and `<episode>/prototypes`, `<episode>/compaction`), the attention tools |
+| `inquiry-weave` | `${MIADI_INQUIRY_WEAVE_MCP:-@miadi/inquiry-weave@0.22.4}` | the episode verbs: `chronicle_episode_mint`, `_status`, `_land`, `_audience` (who can read an episode, and changing it), `_review`, `_foundation` (hold a foundation packet, jgwill/Miadi#713), `_lineage` (relate two episodes with the sentence saying why), `_inquiry`, `_register`, `chronicle_resolve` (also `miadi-foundation:` and `<episode>/prototypes`, `<episode>/compaction`), the attention tools. Since 0.22.4 also `chronicle_person` (who a token answers for, and who a person is), `chronicle_circle` (circles, ceremonies, seats, turns, diary) and `chronicle_screenwalk` (follow-ups and review). They send `MIADI_SEAT_TOKEN`, else `MIADI_ACCOUNT_TOKEN`, and say whose it is |
 | `miadi-voice` | `${MIADI_VOICE_MCP:-@miadi/voice-mcp@0.5.1}` | an episode's voice: `voice_resolve_episode`, `voice_publish_to_episode`, `voice_play_episode`, `voice_list_episode_voices`, `voice_create_episode`, `voice_episode_closing_status`. The only sanctioned voice path (the `miadi-voice` skill). 0.4.4 is the first version whose bin starts under npx (jgwill/Miadi#704). |
 | `medicine-wheel-miadi-chronicle` | `${MIADI_CHRONICLE_MW_MCP:-@medicine-wheel/mcp@4.34.1}` | the chronicle wheel itself: nodes, edges (`create_relational_edge` takes a `description`), ceremonies, circles |
 

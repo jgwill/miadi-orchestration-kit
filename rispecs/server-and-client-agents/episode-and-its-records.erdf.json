@@ -1,0 +1,349 @@
+{
+  "settings": {
+    "namespace": "miadi.chronicle",
+    "name": "EpisodeAndItsRecords",
+    "description": "What an episode is made of from its creation: its folder, its manifest, what it holds, who reads it, and its proof on the medicine wheel. Spec: 09-specify-each-act-has-a-door.md, jgwill/Miadi#1267. Who sees which part of it is jgwill/Miadi#1369, not drawn here."
+  },
+  "entities": [
+    {
+      "name": "Episode",
+      "description": "One folder of the chronicle, <date>-episode-<number>-<slug>. The folder is the episode: every other record points to it.",
+      "attributes": [
+        {
+          "name": "name",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "number",
+          "type": "integer",
+          "key": "uk",
+          "description": "The next number of the chronicle, checked on the disk, on origin and on the wheel"
+        },
+        {
+          "name": "date",
+          "type": "date"
+        },
+        {
+          "name": "slug",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "Manifest",
+      "description": "episode.yaml, the record every page and tool reads. Without it an episode has no page and no lineage.",
+      "attributes": [
+        {
+          "name": "episode",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "goal",
+          "type": "string",
+          "description": "The result the episode advances"
+        },
+        {
+          "name": "status",
+          "type": "string"
+        },
+        {
+          "name": "references",
+          "type": "string[]"
+        },
+        {
+          "name": "opened_as",
+          "type": "object",
+          "description": "Which branch of the chapter-or-episode rule held, and why",
+          "nullable": true
+        }
+      ]
+    },
+    {
+      "name": "Audience",
+      "description": "The line audience: of the manifest. A new episode is community.",
+      "attributes": [
+        {
+          "name": "episode",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "value",
+          "type": "enum",
+          "description": "community: people signed in. public: everyone"
+        },
+        {
+          "name": "because",
+          "type": "string",
+          "description": "The reason, kept in the commit"
+        }
+      ]
+    },
+    {
+      "name": "Chapter",
+      "description": "A part of an episode, listed in its manifest. It takes no number and no record on the wheel.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk",
+          "description": "chapter-NN-<slug>, what its files start with"
+        },
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "opened_by",
+          "type": "string"
+        },
+        {
+          "name": "answers",
+          "type": "string",
+          "description": "What it answers in the episode's goal"
+        }
+      ]
+    },
+    {
+      "name": "HeldRecord",
+      "description": "Something the episode holds by address, one entry of a list in the manifest.",
+      "attributes": [
+        {
+          "name": "address",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "kind",
+          "type": "enum",
+          "description": "review, specification, foundation, notebook, prototype, trace, decomposition, capability, inquiry"
+        },
+        {
+          "name": "relation",
+          "type": "string"
+        },
+        {
+          "name": "added",
+          "type": "datetime"
+        }
+      ]
+    },
+    {
+      "name": "LineageEdge",
+      "description": "A relation to another episode: in the manifest first, then on the wheel.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk",
+          "description": "<from>:<to>"
+        },
+        {
+          "name": "field",
+          "type": "enum",
+          "description": "continues_from, branch_of, relates_to"
+        },
+        {
+          "name": "episode",
+          "type": "string",
+          "key": "fk"
+        },
+        {
+          "name": "relation",
+          "type": "string",
+          "description": "The sentence that says why"
+        }
+      ]
+    },
+    {
+      "name": "Capture",
+      "description": "A take, a screenwalk or a file someone added to the folder.",
+      "attributes": [
+        {
+          "name": "path",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "kind",
+          "type": "string"
+        },
+        {
+          "name": "committed",
+          "type": "boolean",
+          "description": "A take lands uncommitted, and an agent commits it by name"
+        }
+      ]
+    },
+    {
+      "name": "LandingCommit",
+      "description": "The commit of the episode's own files on main, and its push.",
+      "attributes": [
+        {
+          "name": "sha",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "paths",
+          "type": "string[]",
+          "description": "The episode's files only"
+        },
+        {
+          "name": "pushed",
+          "type": "boolean"
+        }
+      ]
+    },
+    {
+      "name": "WheelNode",
+      "description": "The episode's card on the medicine wheel. The folder stays the source.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk",
+          "description": "chronicle:<episode name>"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "source_issue",
+          "type": "string",
+          "description": "",
+          "nullable": true
+        }
+      ]
+    },
+    {
+      "name": "RegistrationReceipt",
+      "description": ".mw-registration.json beside the manifest: what the wheel answered.",
+      "attributes": [
+        {
+          "name": "node_id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "state",
+          "type": "enum",
+          "description": "registered, already-registered, pending"
+        },
+        {
+          "name": "timestamp",
+          "type": "datetime"
+        },
+        {
+          "name": "url",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "RootCircle",
+      "description": "The circle where the episode's people and agents talk, opened at its creation, with its main ceremony.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "facilitator",
+          "type": "string"
+        },
+        {
+          "name": "ceremony",
+          "type": "string",
+          "key": "fk"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "from": "Episode",
+      "to": "Manifest",
+      "cardinality": "1:1",
+      "label": "is described by"
+    },
+    {
+      "from": "Manifest",
+      "to": "Audience",
+      "cardinality": "1:1",
+      "label": "says who reads it"
+    },
+    {
+      "from": "Manifest",
+      "to": "Chapter",
+      "cardinality": "1:N",
+      "label": "lists"
+    },
+    {
+      "from": "Manifest",
+      "to": "HeldRecord",
+      "cardinality": "1:N",
+      "label": "holds"
+    },
+    {
+      "from": "Manifest",
+      "to": "LineageEdge",
+      "cardinality": "1:N",
+      "label": "relates it to another episode with"
+    },
+    {
+      "from": "Episode",
+      "to": "Capture",
+      "cardinality": "1:N",
+      "label": "receives"
+    },
+    {
+      "from": "Episode",
+      "to": "LandingCommit",
+      "cardinality": "1:N",
+      "label": "is landed by"
+    },
+    {
+      "from": "Episode",
+      "to": "WheelNode",
+      "cardinality": "1:1",
+      "label": "is registered as"
+    },
+    {
+      "from": "RegistrationReceipt",
+      "to": "WheelNode",
+      "cardinality": "1:1",
+      "label": "proves"
+    },
+    {
+      "from": "Episode",
+      "to": "RegistrationReceipt",
+      "cardinality": "1:1",
+      "label": "keeps"
+    },
+    {
+      "from": "LineageEdge",
+      "to": "WheelNode",
+      "cardinality": "N:M",
+      "label": "joins on the wheel"
+    },
+    {
+      "from": "Episode",
+      "to": "RootCircle",
+      "cardinality": "1:1",
+      "label": "is talked about in"
+    }
+  ]
+}

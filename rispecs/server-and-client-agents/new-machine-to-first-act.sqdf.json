@@ -1,0 +1,144 @@
+{
+  "settings": {
+    "namespace": "miadi.kit",
+    "name": "NewMachineToFirstAct",
+    "description": "From a new machine to a session that does its first act through a door it found by itself. Spec: 09-specify-each-act-has-a-door.md."
+  },
+  "participants": [
+    {
+      "name": "Person",
+      "actor": "Person"
+    },
+    {
+      "name": "Host",
+      "service": "the machine: apt, /etc/miadi/miadi.env, /etc/claude-code",
+      "holds": [
+        "Host",
+        "Package"
+      ]
+    },
+    {
+      "name": "Factory",
+      "actor": "Factory",
+      "holds": [
+        "Account"
+      ]
+    },
+    {
+      "name": "Account",
+      "service": "the Unix account: its shell, its plugins",
+      "holds": [
+        "Plugin",
+        "LaunchAlias"
+      ]
+    },
+    {
+      "name": "Agent",
+      "actor": "Agent",
+      "holds": [
+        "Session"
+      ]
+    },
+    {
+      "name": "ToolServer",
+      "service": "inquiry-weave, one of the servers the plugin declares",
+      "holds": [
+        "ToolServer",
+        "Door"
+      ]
+    }
+  ],
+  "messages": [
+    {
+      "from": "Person",
+      "to": "Host",
+      "label": "apt install miadi miadi-kit, then miadi-config onboard",
+      "carries": "Package",
+      "description": "miadi-config asks before each value it writes in /etc/miadi/miadi.env"
+    },
+    {
+      "from": "Host",
+      "to": "Person",
+      "label": "what is still missing on this host",
+      "reply": true
+    },
+    {
+      "from": "Person",
+      "to": "Factory",
+      "label": "approves an account for a person or an agent",
+      "description": "On the site's community pages. The app calls miadi-local-account create and bind"
+    },
+    {
+      "from": "Factory",
+      "to": "Account",
+      "label": "creates the user and writes who it acts for, with its token",
+      "carries": "Account"
+    },
+    {
+      "from": "Person",
+      "to": "Account",
+      "label": "clones the kit, then install-chronicle-skill.sh and miadi-kit update",
+      "carries": "Plugin"
+    },
+    {
+      "from": "Person",
+      "to": "Account",
+      "label": "claudeyolochronicle, or mctgo for a session on a team",
+      "carries": "LaunchAlias"
+    },
+    {
+      "from": "Account",
+      "to": "Agent",
+      "label": "starts the agent with its plugins",
+      "carries": "Session"
+    },
+    {
+      "from": "Agent",
+      "to": "ToolServer",
+      "label": "starts it and lists its tools",
+      "carries": "ToolServer"
+    },
+    {
+      "from": "Person",
+      "to": "Agent",
+      "label": "asks for something: seat Iggy in this circle"
+    },
+    {
+      "from": "Agent",
+      "to": "Agent",
+      "label": "reads the table of acts in the skill chronicle-episode: the door is chronicle_circle"
+    },
+    {
+      "from": "Agent",
+      "to": "ToolServer",
+      "label": "chronicle_circle, act seat",
+      "carries": "Door"
+    },
+    {
+      "from": "ToolServer",
+      "to": "Factory",
+      "label": "reads the circle and the person, with the account's token"
+    },
+    {
+      "from": "ToolServer",
+      "to": "Agent",
+      "label": "what will change and a code. Nothing is written",
+      "reply": true
+    },
+    {
+      "from": "Agent",
+      "to": "ToolServer",
+      "label": "the same call with the code"
+    },
+    {
+      "from": "ToolServer",
+      "to": "Factory",
+      "label": "seats the person"
+    },
+    {
+      "from": "Agent",
+      "to": "Person",
+      "label": "what changed, and under whose name"
+    }
+  ]
+}

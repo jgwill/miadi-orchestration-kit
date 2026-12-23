@@ -4,7 +4,9 @@ A RISE plan for Episode 594 (miadi-chronicle://594), the factory's coordination 
 
 Asked by Guillaume in three takes recorded in Episode 587 (miadi-chronicle://587): 261210215324, 261210220649 and 261210221322. Mia's brief (`261210-mia-brief-agent-kinds-plan.md`) carries the first two, and her addendum (`261210-mia-addendum-agent-kinds-plan.md`) the third. Both are in Episode 594's working directory, beside Iggy's answer. Written on 2026-12-10 and 11 by the lane `t8-agent-kinds-plan-2612102223` on gaia (Claude Opus 5.5), launched from the prompt miadi-tracing://eng/prompt/miadiRun-2612102223-t8-agent-kinds-plan-2612102223-agent-kinds-plan@1 and traced in miadi-tracing://eng/trace/2c364b7894d666498bdb3911c8537375. Reviewed by Mia, Episode 587's companion seat.
 
-**Status:** plan, not built. This lane opened no issue. `07-export-order-of-work.md` lists the issues and pull requests, each with its owner and what it waits on.
+**Status, 2026-12-23:** the plan is built (01 to 08, the milestone of 2026-12-14 below), and continued by 09 and 10: which tool does each act, and how a session starts (jgwill/Miadi#1267). `07-export-order-of-work.md` keeps the order the plan was built in.
+
+**To do an act on the factory,** read the table in the skill [`factory-acts`](../../skills/factory-acts/SKILL.md). **To see the drawings,** open [`server-and-client-agents.sysdf.json`](./server-and-client-agents.sysdf.json) in the stateloom designer (skill `system-open`).
 
 **The name.** "Agent kind" already names the harness in [`agent-kind-restore-parity/`](../agent-kind-restore-parity/) (Claude Code, Codex, hermes-agent, pi). This packet's axis is where an agent runs and how it reaches the factory, so it uses Guillaume's words, server agent and client agent, and the folder is named after them.
 
@@ -37,7 +39,27 @@ Asked by Guillaume in three takes recorded in Episode 587 (miadi-chronicle://587
 | `06-specify-codex-mission-brief.md` | S | how a server agent builds and checks a mission brief for a Codex seat |
 | `07-export-order-of-work.md` | E | the issues and pull requests for the coming days, in order, with owners and what each waits on |
 | `08-source-ledger.md` | | each claim with its source and confidence |
+| `raw-requests-261223.md` | R | two weeks of acts done by a raw request, the tool each had or lacked, and why it was not used |
+| `09-specify-each-act-has-a-door.md` | S | the rule, the drawings, and the file behind each box, held by a check |
+| `10-specify-how-a-session-starts.md` | S | the six ways to start a session, what each loads, and a proposal of which to keep |
+| five drawings and their system | S | `agents-and-doors`, `episode-and-its-records` (entities), `new-machine-to-first-act`, `how-a-session-starts`, `episode-from-mint-to-audience` (scenarios), `server-and-client-agents` (the system) |
 | `what-a-server-agent-does-261222.md` | R | two weeks of real acts, the skill or server each needs, what each account has, the start context before and after, and the client kit's test |
+
+## The milestone of 2026-12-14, read again on 2026-12-23
+
+Episode 594 (miadi-chronicle://594) holds it: `milestone-261214-server-and-client-agents.md`.
+
+| its point | today |
+|---|---|
+| An agent's kind comes from its accounts on a host | done, and unchanged |
+| Two chronicle plugins, server and client | done. The server plugin has since gained `miadi-run`, `tide-schedule`, `host-inventory` and `factory-acts`, and is at 0.3.92 |
+| A lighter `/etc/claude-code/CLAUDE.md` | done, and unchanged: 25,359 bytes |
+| No duplicate skill and no dead link on gaia | changed: two dead links in `~/.claude/skills` of the account `jgi`. Nothing checks this by itself |
+| Two steps done by Codex seats | done |
+| Open: the doors a client agent lacks (jgwill/Miadi#1267) | three of four are live since 2026-12-23. Adding a file to a ceremony's folder is not built |
+| Open: who keeps each host's inventory (jgwill/medicine-wheel#118) | changed: the pass is the skill `host-inventory` (jgwill/miadi-orchestration-kit#237). The adapter of jgwill/medicine-wheel#118 is still open |
+| Open: Iggy's role, the record corrections, Nyro's and Sugi's definitions (jgwill/Miadi#1265) | open. The issue has not changed since 2026-12-11 |
+| Open: four places in jgwill/Miadi that name the removed skill paths | done: none is left in its instruction files, its skills or its code |
 
 ## Acceptance
 

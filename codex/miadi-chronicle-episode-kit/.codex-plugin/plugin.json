@@ -1,6 +1,6 @@
 {
   "name": "miadi-chronicle-episode-kit",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Use the Chronicle episode door and verify its receipts from a Codex factory terminal.",
   "author": { "name": "jgwill" },
   "repository": "https://github.com/jgwill/miadi-orchestration-kit",

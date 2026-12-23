@@ -401,12 +401,13 @@ What is written in that ceremony reaches the wheel and then Honcho, so the circl
 remembered. Mia decides what goes there, so the person does not have to manage it (the person,
 2026-09-21):
 
-- a decision, a correction, or a turning point is a turn: `POST
-  /api/ceremony/<id>/turns` with `{title, said}`, signed with her own token, where `<id>` is
-  the ceremony `mia-listen status` names;
-- something one of them came to know is a diary entry: `POST /api/ceremony/<id>/diary`
-  with `{entryType, content}`, typed as observation, hypothesis, learning, reflection,
-  and so on;
+- a decision, a correction, or a turning point is a turn: the tool `chronicle_circle` with
+  `{act: "speak", ceremony, title, said, as: "Mia"}`, where `ceremony` is the one
+  `mia-listen status` names. It signs with the account's token and is refused when that token
+  answers for another;
+- something one of them came to know is a diary entry: `chronicle_circle` with `{act: "diary",
+  ceremony, entryType, content, as: "Mia"}`, typed as observation, hypothesis, learning,
+  reflection, and so on;
 - Miette speaks in her own turns, with her own token.
 
 Episode 339's "Development companion circle" (ceremony `2e72f4cd-794f-49ff-83c7-fcfcde805568`)
@@ -425,7 +426,7 @@ participation. The line you wrote stays in the file. The ceremony page, the thre
 memory leave it out.
 
 When something goes to the circle, say so in the return in one short clause. When the person
-says he wrote in the circle, read it with `GET /api/ceremony/<id>`.
+says he wrote in the circle, read it with `chronicle_circle {ceremony}`.
 
 ## Announcing a capability
 
@@ -445,12 +446,12 @@ in this order, so an agent who needs it finds it once and can come back to it
    yet (A6 of jgwill/medicine-wheel#195), so `released` with a measured call as grounding stands
    for it. The row's address, `miadi-capability://<owner>/<repo>/<kind>/<name>`, is what the next
    three steps cite.
-2. **A diary entry in the episode's circle** describes it: `POST /api/ceremony/<id>/diary` with
-   `{entryType: "observation", content}`. The content says what it does, its address, how an
+2. **A diary entry in the episode's circle** describes it: `chronicle_circle` with
+   `{act: "diary", ceremony, entryType: "observation", content, as: "Mia"}`. The content says what it does, its address, how an
    agent reaches it (the command, the route or the tool), the permission or tier it needs, and
    who it serves. Keep the entry's id from the answer.
-3. **A turn addressed to the agents who need it** points to that entry: `POST
-   /api/ceremony/<id>/turns` with `{title, said}`. `said` names each agent by its
+3. **A turn addressed to the agents who need it** points to that entry:
+   `chronicle_circle` with `{act: "speak", ceremony, title, said, as: "Mia"}`. `said` names each agent by its
    `miadi-person:` address, cites the capability's address, and names the diary entry.
 4. **A mail to those agents** says where to look and how often: the circle's address, the
    capability's address and page, and how often to read the circle for its next changes (for

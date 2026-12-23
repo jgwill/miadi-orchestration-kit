@@ -80,7 +80,7 @@ His sent message can ask the seat to send a draft (2026-11-06: "witness my draft
 6. **Record.** Put the page, request, facts, scores and a README in the episode that studies the
    decision engine (miadi-chronicle://564, `drafts-witness-<yymmdd>/`). Commit by path and push.
 7. **Diary.** Write the pass as diary entries in the ceremony where the near-loop work is held
-   (`POST /api/ceremony/{id}/diary`, `entryType` observation, data, learning or hypothesis). Say what
+   (the tool `chronicle_circle`, `act: "diary"`, `entryType` observation, data, learning or hypothesis). Say what
    was asked, what was found, what Jev decided, what was held and why, and what the pass taught.
 8. **Settle before returning.** Before anything goes back to Guillaume, settle each open item
    yourself, in this order: his sent words (this session or memory) answer it, so act and record

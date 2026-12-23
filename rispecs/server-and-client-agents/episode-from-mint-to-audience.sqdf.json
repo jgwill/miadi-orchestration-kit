@@ -1,0 +1,164 @@
+{
+  "settings": {
+    "namespace": "miadi.chronicle",
+    "name": "EpisodeFromMintToAudience",
+    "description": "An agent creates an episode, lands it, gives it what it holds, and says who reads it, each act through its door. Spec: 09-specify-each-act-has-a-door.md, jgwill/Miadi#1267."
+  },
+  "participants": [
+    {
+      "name": "Person",
+      "actor": "Person"
+    },
+    {
+      "name": "Agent",
+      "actor": "Agent"
+    },
+    {
+      "name": "Door",
+      "service": "the tools of @miadi/inquiry-weave, through the app",
+      "holds": [
+        "LandingCommit",
+        "RegistrationReceipt"
+      ]
+    },
+    {
+      "name": "Chronicle",
+      "service": "the episodes' folder and its git repository",
+      "holds": [
+        "Episode",
+        "Manifest",
+        "Audience",
+        "Chapter",
+        "HeldRecord",
+        "LineageEdge",
+        "Capture"
+      ]
+    },
+    {
+      "name": "Wheel",
+      "service": "the medicine wheel on ilex",
+      "holds": [
+        "WheelNode",
+        "RootCircle"
+      ]
+    }
+  ],
+  "messages": [
+    {
+      "from": "Person",
+      "to": "Agent",
+      "label": "asks for a new piece of work to be kept"
+    },
+    {
+      "from": "Agent",
+      "to": "Door",
+      "label": "chronicle_episode_mint, first as a dry run: the rule and the nearest episodes",
+      "description": "mkepisode --nearest does the same in a terminal"
+    },
+    {
+      "from": "Door",
+      "to": "Agent",
+      "label": "a chapter of an open episode, or an episode?",
+      "reply": true,
+      "description": "A chapter is opened with mkchapter, takes no number, and this scenario stops at the manifest"
+    },
+    {
+      "from": "Agent",
+      "to": "Door",
+      "label": "chronicle_episode_mint with a number, a goal, references and the branch",
+      "carries": "Manifest"
+    },
+    {
+      "from": "Door",
+      "to": "Chronicle",
+      "label": "creates the folder and episode.yaml, audience community",
+      "carries": "Manifest"
+    },
+    {
+      "from": "Door",
+      "to": "Chronicle",
+      "label": "commits the episode's own files and pushes",
+      "carries": "LandingCommit"
+    },
+    {
+      "from": "Door",
+      "to": "Wheel",
+      "label": "registers the card, unless it is already there",
+      "carries": "WheelNode"
+    },
+    {
+      "from": "Door",
+      "to": "Chronicle",
+      "label": "writes the receipt",
+      "carries": "RegistrationReceipt"
+    },
+    {
+      "from": "Door",
+      "to": "Wheel",
+      "label": "opens its Root Circle and main ceremony",
+      "carries": "RootCircle",
+      "description": "lib/episode-main-circle.ts. What cannot happen is answered as owed"
+    },
+    {
+      "from": "Door",
+      "to": "Agent",
+      "label": "the five stages: created, committed, pushed, registered, receipt verified",
+      "reply": true
+    },
+    {
+      "from": "Agent",
+      "to": "Door",
+      "label": "holds a review, a specification or a trace by its address",
+      "carries": "HeldRecord",
+      "description": "chronicle_episode_review, _rispec, _foundation, _tracing and the others"
+    },
+    {
+      "from": "Agent",
+      "to": "Door",
+      "label": "chronicle_episode_lineage, with the sentence that says why",
+      "carries": "LineageEdge",
+      "description": "The manifest first, then the wheel"
+    },
+    {
+      "from": "Agent",
+      "to": "Door",
+      "label": "chronicle_episode_land for files left uncommitted",
+      "carries": "LandingCommit"
+    },
+    {
+      "from": "Person",
+      "to": "Agent",
+      "label": "asks that everyone can read it"
+    },
+    {
+      "from": "Agent",
+      "to": "Door",
+      "label": "chronicle_episode_audience set public, with the reason",
+      "carries": "Audience"
+    },
+    {
+      "from": "Door",
+      "to": "Agent",
+      "label": "the files a visitor would see, and a code. Nothing is written",
+      "reply": true
+    },
+    {
+      "from": "Agent",
+      "to": "Door",
+      "label": "the same call with the code",
+      "carries": "Audience"
+    },
+    {
+      "from": "Door",
+      "to": "Chronicle",
+      "label": "writes audience: public, commits with the reason, pushes",
+      "carries": "Audience"
+    },
+    {
+      "from": "Agent",
+      "to": "Person",
+      "label": "who reads it now, and its address",
+      "reply": true
+    }
+  ]
+}
