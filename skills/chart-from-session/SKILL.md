@@ -40,7 +40,7 @@ Every item of every list is already in it, with its status, and so is every plac
 | `words_apart` | a typed text that asks for nothing, with the reason | the words |
 | `not_found` | what a chart needs and the record does not hold | |
 
-A source is one of `P1`, `S2`, `item:<list>/<id>`, `left:<list>/<n>`, `todo:<list>#<call>`, `commit:<sha>`, `file:<path>`, `brief:<path>`, or `checked:<what you looked at>` with `checked_at`, for a fact you checked yourself after the session.
+A source is one of `P1`, `S2`, `item:<list>/<id>`, `left:<list>/<n>`, `todo:<list>#<call>`, `commit:<sha>`, `file:<path>`, `brief:<path>`, or `checked:<what you looked at>` with `checked_at`, for a fact you checked yourself after the session. Take the hour from `date -u`, never from memory.
 
 1. **Give the substance of what a person asked, with the number of the text. Never copy their words.** What a person typed is private, and the chart is kept where others read it.
 2. **Write nothing the record does not hold.** An intention nobody stated goes in `not_found`, and `desired` becomes `null` with `desired_not_found`.

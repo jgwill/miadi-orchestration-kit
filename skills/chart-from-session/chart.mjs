@@ -104,7 +104,7 @@ export function skeleton(view, mode = null) {
 }
 
 /** What is wrong with the chart, one line each. Empty when nothing is. */
-export function check(chart, view) {
+export function check(chart, view, now = Date.now()) {
   const bad = [];
   const say = (where, what) => bad.push(`${where}: ${what}`);
   if (chart.schema !== SCHEMA) say("chart", `schema is not ${SCHEMA}`);
@@ -112,6 +112,8 @@ export function check(chart, view) {
   if (words(view).some((w) => w.clipped)) say("view", "a typed text is cut, so a copy could pass: read the session again");
   if (Object.keys(view.left_out.by_limit).length || Object.keys(view.left_out.by_filter).length) say("view", "entries are left out of it: read the session again");
   if (!chart.written_by) say("chart", "written_by is empty");
+  const future = (at) => Date.parse(at ?? "") > now + 60_000;
+  if (future(chart.written_at)) say("chart", "written_at is later than now");
   if (!["restructure", "finish_and_revise", "no_list"].includes(chart.mode?.outcome)) say("chart", "mode has no outcome");
 
   const cited = new Set();
@@ -127,6 +129,7 @@ export function check(chart, view) {
       const why = unresolved(ref, view);
       if (why) say(where, `${ref}: ${why}`);
       if (ref.startsWith("checked:") && Number.isNaN(Date.parse(node.checked_at ?? ""))) say(where, `${ref} has no checked_at`);
+      if (ref.startsWith("checked:") && future(node.checked_at)) say(where, `${ref} was checked later than now`);
     }
   };
 

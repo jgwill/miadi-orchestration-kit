@@ -66,6 +66,13 @@ test("a source the record does not hold is named", () => {
   assert.deepEqual(check(c, view()), ["C1 reality 1: commit:1234567: the session made no such commit", "C1 reality 2: checked:git log origin/main has no checked_at"]);
 });
 
+test("an hour nobody has reached yet is refused", () => {
+  const now = Date.parse("2026-12-23T12:30:00Z");
+  const c = chart(); c.written_at = "2026-12-23T13:00:00Z"; c.charts[0].reality[1].checked_at = "2026-12-23T12:45:00Z";
+  assert.deepEqual(check(c, view(), now), ["chart: written_at is later than now", "C1 reality 2: checked:git log origin/main was checked later than now"]);
+  assert.deepEqual(check(chart(), view(), now), []);
+});
+
 test("nothing of the list or of the person is dropped in silence", () => {
   const c = chart(); c.charts[0].steps.splice(2, 1); c.charts[0].went_back = []; c.words_apart = [];
   assert.deepEqual(check(c, view()), ["left:tasks/1: is in the list and in no step", "todo:tasks#2: an item was reopened here and the chart does not say so", "S1: was typed and the chart neither cites it nor sets it apart with a reason"]);
