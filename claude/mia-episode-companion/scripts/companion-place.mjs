@@ -166,14 +166,39 @@ export function readCeremony(episodeRoot, id) {
   return { id, root: root?.id === id };
 }
 
-/** What a ceremony is for, in one line: how its `notes.md` says its first intention, up to the first stop. "" when it says none. */
-export function ceremonyAbout(episodeRoot, id) {
+const SAYS_SOMETHING = 4; // words
+// A stop ends a clause. A point after one or two letters is an abbreviation ("M. Tremblay"), and one inside a word is none.
+const STOP = /(?:(?<=[\p{L}\p{N})\]»"”]{3})\.|\s*[:;]|(?<=[?!…]))(?=\s|$)|\s[—–]\s/gu;
+const wordsIn = (text) => (text.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? []).length;
+
+const noteOf = (episodeRoot, id) => {
   if (!CEREMONY.test(String(id ?? ""))) return "";
-  let note = "";
-  try { note = readFileSync(join(episodeRoot, "ceremonies", id, "notes.md"), "utf8"); } catch { return ""; }
-  const said = /^## Intention\s*\n+(?:[-*]\s+)?(\S.*)$/m.exec(note)?.[1] ?? "";
-  const first = line(said.split(/[.:;](?=\s|$)|\s\u2014\s/)[0], 400);
-  return first.length > 120 ? `${first.slice(0, 120).replace(/\s+\S*$/, "")}\u2026` : first;
+  try { return readFileSync(join(episodeRoot, "ceremonies", id, "notes.md"), "utf8"); } catch { return ""; }
+};
+
+/**
+ * What a ceremony is for, in one line a person recognizes: how its `notes.md` says its intention, up to the first stop
+ * where it has said something, cut at a word. An intention dictated as "Une. Première discussion sur ce chapitre…" was
+ * once a conversation called "Une" (Episode 587, take 261223173532). "" when it says none.
+ */
+export function ceremonyAbout(episodeRoot, id) {
+  const section = /^## Intention[^\S\n]*\n([\s\S]*?)(?=^## |$(?![\s\S]))/m.exec(noteOf(episodeRoot, id))?.[1] ?? "";
+  // Each point is a clause of its own, whether or not it ends with a stop.
+  const said = line(section.replace(/([^\s.:;!?…])\s*\n\s*[-*]\s+/g, "$1. ").replace(/^\s*[-*]\s+/gm, ""), 1000);
+  let first = said;
+  for (const stop of said.matchAll(STOP)) {
+    if (wordsIn(said.slice(0, stop.index)) < SAYS_SOMETHING) continue;
+    first = said.slice(0, stop.index).trim();
+    break;
+  }
+  first = first.replace(/(?<=[\p{L}\p{N})\]»"”]{3})\.$/u, "");
+  return first.length > 120 ? `${first.slice(0, 121).replace(/[\s,;:]*\s\S*$/, "")}\u2026` : first;
+}
+
+/** The talking circle a ceremony is held in, as its `notes.md` names it: { id, name }, or null. */
+export function ceremonyCircle(episodeRoot, id) {
+  const found = /^\*\*Circle:\*\*\s+(.+?)(?:\s+\((?:<miadi-circle:(?:\/\/)?|`)(circle:[^>`\s]+)[>`]\))?\s*$/m.exec(noteOf(episodeRoot, id));
+  return found ? { ...(found[2] ? { id: found[2] } : {}), name: line(found[1], 120) } : null;
 }
 
 /** Writes a new conversation's folder and returns it as listConversations does. One a minute in a ceremony, or about a composition. */

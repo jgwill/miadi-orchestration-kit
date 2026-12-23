@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ceremonyAbout } from "../../scripts/companion-place.mjs";
+import { ceremonyAbout, ceremonyCircle } from "../../scripts/companion-place.mjs";
 
 const HTML = readFileSync(fileURLToPath(new URL("../public/index.html", import.meta.url)), "utf8");
 const LIB = dirname(fileURLToPath(import.meta.resolve("@miadi/companion-message")));
@@ -77,6 +77,8 @@ test("the page speaks in one place of one height, so nothing under it moves", { 
     };
     await page.getByText("This browser cannot record").waitFor(); // this browser has no recorder for the iPhone's sound
     const place = await top("#hearReply");
+    // The page reads who listens every 10 s, which would write over the texts below on a slow host.
+    await page.evaluate(() => { for (let id = setInterval(() => {}, 1e6); id > 0; id -= 1) clearInterval(id); });
     await say("status", "");
     const long = "Not stored: gaia did not answer. Your recording is kept on this phone and sent again by itself in 5 s, or tap Send again. gaia also holds 412 kB of it.";
     assert.deepEqual(await say("replyStatus", "Waiting for Mia… 0:04"), { top: place, shown: ["replyStatus"] });
@@ -103,7 +105,7 @@ test("the page speaks in one place of one height, so nothing under it moves", { 
 test("with an episode chosen, one line stands above Record, and the menu opens over the page", { skip }, async () => {
   await open(async ({ page, shot, button, top }) => {
     await page.locator("#thread .entry").first().waitFor();
-    await page.getByText("Mia is listening", { exact: true }).waitFor();
+    await page.locator("#menuState", { hasText: "Mia is listening" }).waitFor();
     assert.equal(await page.getByRole("heading", { name: "Episode 904" }).isVisible(), true);
     assert.ok(await top("#record") < 100, `Record starts at ${await top("#record")} px`);
     assert.equal(await page.locator("#filter").isVisible(), false);
@@ -131,11 +133,11 @@ test("the menu goes to the conversation of another ceremony, to another episode,
     assert.equal(await page.locator("companion-menu").getAttribute("open"), null, "a choice closes the menu");
     await shot("menu-further");
     await button.tap();
-    assert.match((await page.locator('#talk [aria-current="true"]').innerText()).trim(), new RegExp(`^${ABOUT}\\s+with Mia · since .+ · listening$`));
+    assert.match((await page.locator('#talk [aria-current="true"]').innerText()).trim(), new RegExp(`^${ABOUT}\\s+Mia is listening · since .+$`));
     await page.locator("#filter").fill("905");
     await page.getByRole("button", { name: /^Episode 905/ }).tap();
     await page.getByRole("heading", { name: "Episode 905" }).waitFor();
-    assert.equal(await page.locator("#menuNote").innerText(), "");
+    assert.equal(await page.locator("#menuNote").innerText(), "Another one", "the episode's name, under its number");
     assert.equal(await page.locator("#filter").isVisible(), false);
   });
 });
@@ -144,10 +146,16 @@ test("a menu taller than the screen scrolls to its last choice", { skip }, async
   await open(async ({ page, button }) => {
     await button.tap();
     await page.getByText(ABOUT).nth(11).waitFor();
-    await page.locator("#episode").scrollIntoViewIfNeeded();
-    const box = await page.locator("#episode").boundingBox();
+    const last = page.getByRole("button", { name: "Start another conversation" });
+    await last.scrollIntoViewIfNeeded();
+    const box = await last.boundingBox();
     assert.ok(box.y >= 0 && box.y + box.height <= page.viewportSize().height, JSON.stringify(box));
     assert.equal(await page.evaluate(() => document.body.scrollTop), 0, "the page under it stays");
+    assert.ok(await page.locator("#filter").evaluate((node) => node.getBoundingClientRect().top) > 0, "and the search stays at the top of the menu");
+    // An iPhone's keyboard covers the page without making it smaller: the menu ends above it.
+    await page.evaluate(() => { Object.defineProperty(visualViewport, "height", { value: 380, configurable: true }); visualViewport.dispatchEvent(new Event("resize")); });
+    const end = await page.locator("companion-menu").evaluate((menu) => menu.shadowRoot.querySelector(".panel").getBoundingClientRect().bottom);
+    assert.ok(end <= 380, `the menu ends at ${end} px`);
   }, { conversations: 12 });
 });
 
@@ -155,17 +163,18 @@ test("with no episode chosen, the choices stand in the page as before, and also 
   await open(async ({ page, shot, button }) => {
     await page.getByRole("heading", { name: "Speak to your companion" }).waitFor();
     assert.equal(await page.locator("#filter").isVisible(), true);
-    assert.equal(await page.locator("#episode").isVisible(), true);
+    assert.equal(await page.getByRole("button", { name: /^Episode 90[45]/ }).count(), 2);
     assert.equal(await button.isVisible(), false);
     await shot("menu-none");
-    await page.locator("#episode").selectOption(EPISODE);
+    await page.getByRole("button", { name: /^Episode 904/ }).tap();
     await button.waitFor();
     assert.equal(await page.locator("#filter").isVisible(), false);
   }, { search: "?play=0" });
   await open(async ({ page }) => {
     await page.locator("#thread .entry").first().waitFor();
-    await page.locator("#filter").waitFor();
-    assert.equal(await page.locator("#episode").isVisible(), true);
+    await page.locator("#filter").fill("905");
+    await page.getByRole("button", { name: /^Episode 905/ }).tap();
+    await page.getByRole("heading", { name: "Episode 905" }).waitFor();
   }, { menu: false });
 });
 
@@ -179,8 +188,22 @@ test("what a conversation is about is its ceremony's intention, in one line", ()
   assert.equal(about("- Ada and Mia settle where a conversation is kept: every take, every reply.\n- They decide here."), "Ada and Mia settle where a conversation is kept");
   assert.equal(about("- Grace talks with Mia in this episode."), "Grace talks with Mia in this episode");
   assert.equal(about("Read 0.2.0 again"), "Read 0.2.0 again");
+  // Never one word cut at a period: take 261223173532 found a companion called "Une".
+  assert.equal(about("- Une. Première discussion sur ce chapitre, qui permet de relier les séances. Bien sûr, il y a une suite."), "Une. Première discussion sur ce chapitre, qui permet de relier les séances");
+  assert.equal(about("- Préserver la mémoire de l'atelier jusqu'en décembre : les faits, et les questions."), "Préserver la mémoire de l'atelier jusqu'en décembre");
+  assert.equal(about("- Relire avec M. Tremblay ce qui fut dit. Puis écrire."), "Relire avec M. Tremblay ce qui fut dit");
+  assert.equal(about("- Trial by Ada: a second person speaks, and is answered there."), "Trial by Ada: a second person speaks, and is answered there");
+  assert.equal(about("- Comment relier ces saisons ? On cherche."), "Comment relier ces saisons ?");
+  assert.equal(about("- Dessins\n- La table et les chaises de chacun.\n- La suite."), "Dessins. La table et les chaises de chacun");
+  assert.equal(about("- Dessins"), "Dessins");
   const long = about(`- ${"many words ".repeat(30)}`);
   assert.ok(long.length <= 121 && long.endsWith("…"), long);
   assert.equal(ceremonyAbout(root, "none-of-this"), "");
   assert.equal(ceremonyAbout(root, "../.."), "");
+  const circle = (line) => { writeFileSync(join(root, "ceremonies", CEREMONY, "notes.md"), `# Ceremony\n\n${line}\n`); return ceremonyCircle(root, CEREMONY); };
+  assert.deepEqual(circle("**Circle:** Seasons (and rain) (<miadi-circle:circle:17:ab>)"), { id: "circle:17:ab", name: "Seasons (and rain)" });
+  assert.deepEqual(circle("**Circle:** Seasons (<miadi-circle://circle:17:ab>)"), { id: "circle:17:ab", name: "Seasons" });
+  assert.deepEqual(circle("**Circle:** Seasons (`circle:17:ab`)"), { id: "circle:17:ab", name: "Seasons" });
+  assert.deepEqual(circle("**Circle:** Seasons"), { name: "Seasons" });
+  assert.equal(circle("No circle."), null);
 });
