@@ -22,6 +22,8 @@ Each answer comes from the text of the team that owns the part, and the tool its
 
 Do not build anything in answer to a question. The answer is the work. A change it calls for goes to the owning team as a handoff.
 
+A question about what is new, changed or installed in a factory package starts in `explain-factory-changes`, which also says how to write the answer for a person who is not a technician.
+
 ## Recording
 
 Every question gets one line in the ledger, in the kit checkout:
@@ -60,6 +62,7 @@ None yet. The first two questions are in the ledger.
 
 ## Log
 
+- **0.5.0, 2026-12-23.** A skill, `explain-factory-changes`: what changed in a factory package, told from the point of view the reader needs. Its first case is `miadi-chronicle-client` 0.1.9, explained to a technician and then to a person with no technical ability (jgwill/miadi-orchestration-kit#275).
 - **0.4.0, 2026-12-14.** A skill, `tide-schedule`: a prompt sent to an agent seat at a later time with `tide schedule`, with what decides whether it arrives (the owning account's queue, one-line text, a margin after a usage-limit reset, a free seat, boot units) and a short map of tide's other doors. A question about sending something to a seat later, or about what tide can do for a seat, starts there. Its first case is a prompt the 5-hour limit cut, scheduled for 10:52 on 2026-12-14 (jgwill/Miadi#1286).
 - **0.3.2, 2026-11-30.** `repository-capabilities` routes the words a person uses for a package inventory ("inventory the capabilities of", "what does <package> provide", "relational-git repository mapping") and says it is not the session inventory. The method is now read from the two skills `@medicine-wheel/developer-repository-mapping` 0.27.20 ships (`mw-repomap skill show capability-mapping`, `capability-hub`), and this skill keeps what is the factory's: signing, the jgwill hub, `miadi-repomap` reading a clone, and the cases met (a root package beside folders, a skill inside a package, a CLI's commands, work in progress, consumers elsewhere). jgwill/miadi-orchestration-kit#176.
 - **0.3.1, 2026-11-29.** `repository-capabilities` says where the jgwill meta hub is (jgwill/jgwill@7332781) and how to revise a row, and points to jgwill/medicine-wheel#185 and jgwill/medicine-wheel#186.
