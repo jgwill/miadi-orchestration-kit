@@ -5,7 +5,8 @@
 - Built, part 3: `GET /api/thread?episode=&ceremony=` answers with one ceremony's items. A take sent with `ceremony=`, whole or in parts, keeps `ceremony: {id, participation_id?}` in its `capture.json` and wakes that ceremony's seat. A ceremony with no conversation open refuses the take before anything is stored. Without `ceremony` every request is served as before.
 - Built, part 4: `tide companion open --ceremony`. With none named, the episode's root ceremony, the latest one its circle door opened. An episode with no root ceremony is refused and nothing is opened. The opener stands on the ceremony page, the circle page, the Chronicle room and Tide. The ceremony page reads the exchange through `GET /api/ceremony/<id>/exchange`.
 - A seat with no node on the medicine wheel (Orpheus on 2026-12-22) opens in the ceremony and takes no participation. The door says so and the seat is never written there as another agent.
-- Not built: the phone page and the ilex recorder send no `ceremony` yet, `retract` lines have no writer, part 5 (`participation_id` on turns and diary entries, in jgwill/medicine-wheel).
+- Built, plugin 0.6.52: `mia-listen exchange retract <id> --reason "<why>"` writes the `retract` line, only for a line of the seat's own participation file. The readers already left such a line out.
+- Not built: the phone page and the ilex recorder send no `ceremony` yet, part 5 (`participation_id` on turns and diary entries, in jgwill/medicine-wheel).
 
 **2026-12-09.** Part 2 built on branch `feat/54-companion-exchange-in-ceremony`, plugin 0.6.26.
 
