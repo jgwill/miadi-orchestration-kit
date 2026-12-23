@@ -254,10 +254,19 @@ With no token, a refused one or no app answering, `tan` still opens and says why
 marks are unsigned, before the TUI opens and again after. A mark made unsigned stays that
 way.
 
-A workstation's own shell files and older copies can hide what is installed:
-`type -a tan plannotator-tui` should list `/usr/bin` first. `miadi-config check` reports a
-`plannotator-tui` that comes first on `PATH`. It cannot see a shell function, so
-`type -a` is the check for `tan`. Ref: jgwill/miadi-orchestration-kit#134.
+A workstation's own shell files and older copies can hide what is installed.
+`miadi-config check` (0.2.17) names every command of an installed miadi package that another
+copy on `PATH` runs instead of, one line per copy. For an npm copy it gives the release that
+runs and the one the package carries, since either can be the newer:
+
+```console
+$ miadi-config check
+missing  miadi-hooks: npm's @miadi/hooks-core 0.6.2 in /home/ada/.nvm/versions/node/v24.22.2/bin comes before the packaged one on PATH (miadi-chronicle-server carries 0.6.2). Once nothing starts it by that path: npm uninstall -g @miadi/hooks-core
+```
+
+Before you remove a copy, look for what starts it by its path: units, hooks, plugins and
+scripts. `check` cannot see a shell function or an alias, so `type -a tan` is the check for
+`tan`. Ref: jgwill/miadi-orchestration-kit#134, jgwill/miadi-orchestration-kit#284.
 
 ## miadi-tide
 
@@ -499,7 +508,7 @@ are not run; no package in either list has a native module. `SOURCE` in
 pinned at the versions the `miadi-chronicle-episode-kit` plugin runs with
 `npx`, so an MCP config can call `/usr/bin/miadi-voice-mcp` instead, with no
 npm cache and no network at session start. A user's own npm install, earlier
-on `PATH`, still wins.
+on `PATH`, still wins, and `miadi-config check` names it.
 
 ### miadi-chart-pulse (miadi-chronicle-server 0.1.3)
 

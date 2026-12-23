@@ -1,5 +1,5 @@
 Package: miadi-config
-Version: 0.2.16
+Version: 0.2.17
 Section: misc
 Priority: optional
 Architecture: all
@@ -16,7 +16,7 @@ Description: Miadi host settings
  /usr/share/miadi/env.sh resolves every other value, and login shells load
  it through /etc/profile.d/miadi.sh. The miadi-config command shows where
  each value comes from, sets and unsets this host's values, and checks the
- host. miadi-config onboard walks a person through what the check finds,
+ host, down to a packaged command that another copy on PATH hides. miadi-config onboard walks a person through what the check finds,
  asking before each change. miadi-hermes-tailnet optionally provisions authenticated Kherix and
  Laskmi API services on a connected Tailscale host after restoring Hermes.
  miadi-mirror-monitor optionally maintains a native-resolution X11 mirror

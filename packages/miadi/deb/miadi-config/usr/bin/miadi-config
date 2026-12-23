@@ -266,14 +266,57 @@ check() {
 		if [ -z "$off" ]; then echo "ok       tmux comes back at boot, and tide brings its agents back (tide-runtime.service, tide-agents-return.timer)"
 		else miss "tmux comes back at boot, and${off} is off, so its agents do not all come back: systemctl --user enable --now${off} (or tide service install --now)"; fi
 	fi
-	# A copy earlier on PATH runs instead of the package and keeps none of its fixes.
-	if [ -e /usr/bin/plannotator-tui ]; then
-		local tui
-		tui=$(command -v plannotator-tui || true)
-		if [ "$(readlink -f "$tui")" = "$(readlink -f /usr/bin/plannotator-tui)" ]; then echo "ok       plannotator-tui is the packaged one"
-		else miss "$tui comes before the packaged plannotator-tui on PATH, so what miadi-tide installs does not run: remove that copy"; fi
-	fi
+	hidden_commands
 	[ "$missing" -eq 0 ] || { echo "$missing missing: miadi-config onboard walks through them at a terminal"; return 1; }
+}
+
+# hidden_commands: each command of an installed miadi package that another copy on PATH runs instead of.
+# Such a copy keeps none of the package's fixes. One line per copy, with the npm release it is and the
+# one the package carries, since the copy can be the newer of the two (jgwill/miadi-orchestration-kit#284).
+# check calls it, so miss is check's own.
+hidden_commands() {
+	command -v dpkg-query >/dev/null || return 0
+	local package path cmd found real name dir copy total=0 have carried order=()
+	local -A cmds=()
+	while read -r _ package; do
+		while read -r path; do
+			[ -x "$path" ] || continue
+			total=$((total + 1))
+			cmd=${path##*/}
+			found=$(type -P "$cmd" || true)
+			[ -n "$found" ] && [ "$found" != "$path" ] || continue
+			real=$(readlink -f "$found" || true)
+			[ "$real" != "$(readlink -f "$path")" ] || continue
+			name=
+			if [[ $real == */node_modules/* ]]; then
+				name=${real#*/node_modules/}
+				if [[ $name == @* ]]; then dir=${name#*/}; name=${name%%/*}/${dir%%/*}; else name=${name%%/*}; fi
+				copy="$package|${found%/*}|$name|${real%%/node_modules/*}/node_modules/$name"
+			else
+				copy="$package|$found||"
+			fi
+			[ -n "${cmds[$copy]:-}" ] || order+=("$copy")
+			cmds[$copy]="${cmds[$copy]:+${cmds[$copy]}, }$cmd"
+		done < <(dpkg-query -L "$package" 2>/dev/null | grep '^/usr/bin/.')
+	done < <(dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' 'miadi*' 2>/dev/null | grep '^ii')
+	if [ ${#order[@]} -eq 0 ]; then
+		[ "$total" -eq 0 ] || echo "ok       no other copy on PATH hides one of the $total commands the miadi packages install"
+		return 0
+	fi
+	for copy in "${order[@]}"; do
+		IFS='|' read -r package found name dir <<<"$copy"
+		if [ -n "$name" ]; then
+			have=$(npm_version "$dir") carried=$(npm_version "/usr/lib/$package/node_modules/$name")
+			miss "${cmds[$copy]}: npm's $name $have in $found comes before the packaged one on PATH ($package${carried:+ carries $carried}). Once nothing starts it by that path: npm uninstall -g $name"
+		else
+			miss "${cmds[$copy]}: $found comes before the packaged one on PATH, so what $package installs does not run. Once nothing starts it by that path, remove that copy"
+		fi
+	done
+}
+# npm_version DIR: the version DIR/package.json names, nothing when the package carries no such module
+npm_version() {
+	[ -r "$1/package.json" ] || return 0
+	sed -n '/^ *"version":/{s/^ *"version": *"\([^"]*\)".*/\1/p;q}' "$1/package.json"
 }
 
 # onboard: what check finds, walked at a terminal by the person it is for, one step at a time

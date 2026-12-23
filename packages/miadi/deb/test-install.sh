@@ -85,6 +85,21 @@ docker run --rm -e DEBIAN_FRONTEND=noninteractive -v "$debs:/tmp/debs:ro" -v "$t
     echo "miadi-config check says when no person is bound"
     { miadi-config check 2>/dev/null || true; } | grep -q "missing: miadi-config onboard walks through them"
     echo "a failing check names miadi-config onboard"
+    { miadi-config check 2>/dev/null || true; } | grep -q "^ok       no other copy on PATH hides one of the [0-9]* commands the miadi packages install"
+    # Two commands from one npm copy, one from a plain file: a line for each copy, naming its commands.
+    copy=$(mktemp -d); mod="$copy/lib/node_modules/@ada/tools"; mkdir -p "$copy/bin" "$mod" "$copy/plain"
+    printf "{\n  \"name\": \"@ada/tools\",\n  \"version\": \"9.9.9\"\n}\n" > "$mod/package.json"
+    printf "#!/bin/sh\n" > "$mod/run.js"; chmod 0755 "$mod/run.js"; cp "$mod/run.js" "$copy/plain/miadi-config"
+    ln -s ../lib/node_modules/@ada/tools/run.js "$copy/bin/miadi-mirror-monitor"
+    ln -s ../lib/node_modules/@ada/tools/run.js "$copy/bin/miadi-hermes-tailnet"
+    { PATH="$copy/plain:$copy/bin:$PATH" /usr/bin/miadi-config check 2>/dev/null || true; } > /tmp/hidden.out
+    grep -q "^missing  miadi-[a-z-]*, miadi-[a-z-]*: npm.s @ada/tools 9.9.9 in $copy/bin comes before the packaged one on PATH (miadi-config)" /tmp/hidden.out
+    grep -q "^missing  miadi-config: $copy/plain/miadi-config comes before the packaged one on PATH" /tmp/hidden.out
+    if grep -q "^ok       no other copy on PATH hides" /tmp/hidden.out; then cat /tmp/hidden.out; exit 1; fi
+    ln -s /usr/bin "$copy/link"
+    { PATH="$copy/link:$PATH" miadi-config check 2>/dev/null || true; } | grep -q "^ok       no other copy on PATH hides"
+    rm -rf "$copy"
+    echo "a failing check names each packaged command another copy on PATH hides, by npm release or by file, and not a link to the packaged one"
     { miadi-config onboard </dev/null 2>&1 || true; } | grep -q "not with sudo"
     echo "onboard refuses root"
     useradd -m onboarder
