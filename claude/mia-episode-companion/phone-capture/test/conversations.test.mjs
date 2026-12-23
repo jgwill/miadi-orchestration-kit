@@ -16,6 +16,10 @@ import { openCeremony, startConversation } from "../conversations.mjs";
 const stateDir = mkdtempSync(join(tmpdir(), "mia-conversations-state-"));
 process.env.MIADI_MIA_COMPANION_STATE_DIR = stateDir;
 process.env.MIADI_DECISIONS_DIR = join(stateDir, "decisions"); // a fixture's take is not one the models learn from
+// The runner writes to the ledger a model names, whatever that folder is: until 2026-12-23 each run of this file left
+// three lines of the fixture's takes in the host's own next-act and keep-posted ledgers, and asked the engine for them.
+process.env.MIADI_MIA_DECIDE = "0";
+process.env.MIADI_KEEP_POSTED = "off";
 process.env.MIADI_MIA_COMPANION_PERSON_NAME = "Ada";
 const { createConversation, folderOf, homeId, listCompositions, listConversations, parsePlace, placeAt, placeKey, readConversation, seatNumber } = await import("../../scripts/companion-place.mjs");
 const { canvasContext, commitLine, composeWake, findEpisode, formatWake, personName, relatedCard, scanWorktree } = await import("../../scripts/mia-listen.mjs");
