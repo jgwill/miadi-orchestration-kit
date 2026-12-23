@@ -24,5 +24,9 @@ the wheel, not about the manifest — which is exactly how 63 of 172 episodes lo
 while staying unreadable to lineage and to `/chronicle`. A status that cannot tell those
 apart launders a guess into a guarantee.
 
+A chapter has no stage of its own: `miadi-chronicle://<N>/chapter-NN` is part of episode N,
+with no number, no wheel card and no receipt. Report its episode's stages, then whether the
+chapter's text and its entry under `chapters:` in `episode.yaml` are in a pushed commit.
+
 Report unset environment separately from absent state. "I could not look" and "there is
 nothing there" must never render as the same answer.
