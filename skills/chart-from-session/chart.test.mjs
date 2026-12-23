@@ -26,7 +26,7 @@ const chart = () => ({
     id: "C1", level_of: null,
     desired: { text: "An outside reader can use the parser from its readme alone.", from: ["P1", "brief:docs/brief.md"] },
     reality: [{ text: "The readme was changed and committed.", from: ["commit:abcdef1", "file:packages/parser/README.md"] }, { text: "It is on the main branch.", from: ["checked:git log origin/main"], checked_at: "2026-12-23T12:00:00Z" }],
-    steps: [{ id: "C1.1", text: "Know what it says today.", status: "completed", from: ["item:tasks/1"] }, { id: "C1.2", text: "Write it for that reader.", status: "completed", from: ["item:tasks/2"] }, { id: "C1.3", text: "Release it.", status: "deleted", from: ["deleted:tasks/1"] }],
+    steps: [{ id: "C1.1", text: "Know what it says today.", status: "completed", from: ["item:tasks/1"] }, { id: "C1.2", text: "Write it for that reader.", status: "completed", from: ["item:tasks/2"] }, { id: "C1.3", text: "Release it.", status: "deleted", from: ["left:tasks/1"] }],
     went_back: [{ text: "The reading was taken up again after it was closed.", from: ["todo:tasks#2"] }]
   }],
   words_apart: [{ ref: "S1", why: "It asks for nothing." }], not_found: ["Who the outside reader is."]
@@ -68,9 +68,9 @@ test("a source the record does not hold is named", () => {
 
 test("nothing of the list or of the person is dropped in silence", () => {
   const c = chart(); c.charts[0].steps.splice(2, 1); c.charts[0].went_back = []; c.words_apart = [];
-  assert.deepEqual(check(c, view()), ["deleted:tasks/1: is in the list and in no step", "todo:tasks#2: an item was reopened here and the chart does not say so", "S1: was typed and the chart neither cites it nor sets it apart with a reason"]);
+  assert.deepEqual(check(c, view()), ["left:tasks/1: is in the list and in no step", "todo:tasks#2: an item was reopened here and the chart does not say so", "S1: was typed and the chart neither cites it nor sets it apart with a reason"]);
   const d = chart(); d.charts[0].steps[1].status = "open"; d.charts[0].desired = null;
-  assert.deepEqual(check(d, view()), ["C1 desired: is absent and desired_not_found does not say so", "C1.2: is open, and the list left item:tasks/2 completed", "P1: was typed and the chart neither cites it nor sets it apart with a reason"]);
+  assert.deepEqual(check(d, view()), ["C1 desired: is absent and desired_not_found does not say so", "C1.2: is open, and in the list item:tasks/2 is completed", "P1: was typed and the chart neither cites it nor sets it apart with a reason"]);
 });
 
 test("a level opens a step, and a view with entries left out is refused", () => {
@@ -81,6 +81,14 @@ test("a level opens a step, and a view with entries left out is refused", () => 
   assert.deepEqual(check(c, view()), ["C2: opens C9.9, which is no step"]);
   const v = view(); v.left_out.by_limit = { file: 3 };
   assert.match(check(chart(), v)[0], /entries are left out/);
+});
+
+test("an item that left its list once completed is a completed step", () => {
+  const v = view(); v.lists[0].deleted[0].from = "completed";
+  assert.deepEqual(check(chart(), v), ["C1.3: is deleted, and in the list left:tasks/1 is completed"]);
+  const c = chart(); c.charts[0].steps[2].status = "completed";
+  assert.deepEqual(check(c, v), []);
+  assert.match(render(c, v), /- \[x\] completed, then left the list at call 2: Publish/);
 });
 
 test("the skeleton places every item, and is not a chart until it is written", () => {

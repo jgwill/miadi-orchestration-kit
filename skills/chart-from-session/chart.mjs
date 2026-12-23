@@ -42,11 +42,11 @@ export function facts(view) {
   };
 }
 
-/** Every item the lists held, with the address a step cites. */
+/** Every item the lists held, with the address a step cites. One that left its list once completed was done, not deleted. */
 export function listItems(view) {
   return view.lists.flatMap((l) => [
     ...l.items.map((i, n) => ({ ref: `item:${l.list}/${i.id ?? n + 1}`, text: i.text, status: i.status === "completed" ? "completed" : "open", said: i.status, item: i, list: l })),
-    ...l.deleted.map((d, n) => ({ ref: `deleted:${l.list}/${n + 1}`, text: d.text, status: "deleted", said: d.from ?? null, item: d, list: l }))
+    ...l.deleted.map((d, n) => ({ ref: `left:${l.list}/${n + 1}`, text: d.text, status: d.from === "completed" ? "completed" : "deleted", said: d.from ?? null, item: d, list: l }))
   ]);
 }
 
@@ -54,7 +54,7 @@ export function listItems(view) {
 export function unresolved(ref, view) {
   const [, kind, rest] = /^([a-z]+):(.+)$/s.exec(ref) ?? [];
   if (!kind) return words(view).some((w) => w.ref === ref) ? null : "no typed text has this number";
-  if (kind === "item" || kind === "deleted") return listItems(view).some((i) => i.ref === ref) ? null : "no list holds it";
+  if (kind === "item" || kind === "left") return listItems(view).some((i) => i.ref === ref) ? null : "no list holds it";
   if (kind === "todo") {
     const [, list, step] = /^(.+)#(\d+)$/.exec(rest) ?? [];
     return view.entries.some((e) => e.kind === "todo" && e.list === list && e.step === Number(step)) ? null : "no such change of a list";
@@ -154,7 +154,7 @@ export function check(chart, view) {
         if (!item) continue;
         if (seen.has(ref)) say(s.id, `${ref} is already placed at ${seen.get(ref)}`);
         seen.set(ref, s.id);
-        if (item.status !== s.status) say(s.id, `is ${s.status}, and the list left ${ref} ${item.status}`);
+        if (item.status !== s.status) say(s.id, `is ${s.status}, and in the list ${ref} is ${item.status}`);
       }
     }
     arr(c.went_back).forEach((r, n) => { statement(`${c.id} went back ${n + 1}`, r.text); sources(`${c.id} went back ${n + 1}`, r); });
@@ -175,7 +175,7 @@ export function render(chart, view) {
   const hour = (at) => (at ? at.slice(0, 16).replace("T", " ") : "time unknown");
   const from = (node) => " (" + arr(node.from).map((r) => {
     if (r.startsWith("checked:")) return `checked ${hour(node.checked_at)}: ${r.slice(8)}`;
-    return /^(item|deleted|todo|commit|file|brief):/.test(r) ? "`" + r + "`" : r;
+    return /^(item|left|todo|commit|file|brief):/.test(r) ? "`" + r + "`" : r;
   }).join(", ") + ")";
   const mark = { completed: "[x]", open: "[ ]", deleted: "~~", proposed: "[+]" };
   const out = [`# The chart of session ${chart.session}`, "",
@@ -202,7 +202,7 @@ export function render(chart, view) {
   for (const l of view.lists) {
     out.push(`### \`${l.list}\`, ${l.calls} calls${l.agent_id ? `, kept by subagent ${l.agent_id}` : ""}`, "");
     l.items.forEach((i, n) => out.push(`${n + 1}. [${i.status === "completed" ? "x" : i.status === "in_progress" ? ">" : " "}] ${safe(i.text)}`));
-    for (const d of l.deleted) out.push(`- deleted at call ${d.step}: ${safe(d.text)}`);
+    for (const d of l.deleted) out.push(`- ${d.from === "completed" ? "[x] completed, then left the list" : "deleted"} at call ${d.step}: ${safe(d.text)}`);
     for (const r of l.returns) out.push(`- ${r.kind.replace(/_/g, " ")} at call ${r.step}: ${safe(r.text)}`);
     out.push("");
   }
@@ -224,7 +224,7 @@ function tool(given, name, spec, probe) {
 const run = ([cmd, ...pre], args) => spawnSync(cmd, [...pre, ...args], { encoding: "utf8", timeout: 180_000, maxBuffer: 512 << 20 });
 
 function read(session, env, by) {
-  const cli = tool(env.MIADI_HOOKS_INTERPRET, "miadi-hooks-interpret", "@miadi/hooks-interpreter@^0.18.0", "timeline");
+  const cli = tool(env.MIADI_HOOKS_INTERPRET, "miadi-hooks-interpret", "@miadi/hooks-interpreter@^0.18.1", "timeline");
   const whole = run(cli, ["timeline", session, "--full", "--limit", "1000000", "--json"]);
   if (whole.status !== 0) throw new Error((whole.stderr || whole.error?.message || "").trim());
   const view = JSON.parse(whole.stdout);

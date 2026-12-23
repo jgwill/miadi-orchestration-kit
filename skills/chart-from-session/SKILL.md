@@ -40,13 +40,13 @@ Every item of every list is already in it, with its status, and so is every plac
 | `words_apart` | a typed text that asks for nothing, with the reason | the words |
 | `not_found` | what a chart needs and the record does not hold | |
 
-A source is one of `P1`, `S2`, `item:<list>/<id>`, `deleted:<list>/<n>`, `todo:<list>#<call>`, `commit:<sha>`, `file:<path>`, `brief:<path>`, or `checked:<what you looked at>` with `checked_at`, for a fact you checked yourself after the session.
+A source is one of `P1`, `S2`, `item:<list>/<id>`, `left:<list>/<n>`, `todo:<list>#<call>`, `commit:<sha>`, `file:<path>`, `brief:<path>`, or `checked:<what you looked at>` with `checked_at`, for a fact you checked yourself after the session.
 
 1. **Give the substance of what a person asked, with the number of the text. Never copy their words.** What a person typed is private, and the chart is kept where others read it.
 2. **Write nothing the record does not hold.** An intention nobody stated goes in `not_found`, and `desired` becomes `null` with `desired_not_found`.
 3. **Two results make two charts.** A steering that corrects the work changes the reality or the steps of the chart it corrects. One that asks for something else opens a chart, or a level.
 4. **An agent's report is not evidence.** "Tests pass" in a reply is a claim. Its source is a commit, a file, or what you checked.
-5. **An item's status is the list's.** When the commits contradict it, say so in the reality.
+5. **An item's status is the list's.** When the commits contradict it, say so in the reality. An item that left its list once it was completed is `completed`: agents clear a finished plan and write the next one.
 
 ## 3. Check, and render
 
@@ -69,6 +69,6 @@ The mode counts, it does not read. When the last text typed is a thank-you, or w
 
 ## What it needs
 
-`miadi-hooks-interpret` 0.18.0 and `smcx` 0.1.9 on `PATH`. When one is absent or older, the script runs the released package through `npx`. A session has a list only when its agent was offered one: Claude Code with `--tools` naming `TaskCreate`, `TaskUpdate`, `TaskList` and `TaskGet`, Codex with `-c 'tools.update_plan={enabled=true}'`.
+`miadi-hooks-interpret` 0.18.1 and `smcx` 0.1.9 on `PATH`. When one is absent or older, the script runs the released package through `npx`. A session has a list only when its agent was offered one: Claude Code with `--tools` naming `TaskCreate`, `TaskUpdate`, `TaskList` and `TaskGet`, Codex with `-c 'tools.update_plan={enabled=true}'`.
 
 Tests: `node --test $SKILL/chart.test.mjs`.
