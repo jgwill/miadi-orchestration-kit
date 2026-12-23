@@ -32,6 +32,8 @@ export function openSeat(episodeRoot, { tide = "tide", timeoutMs = 240_000, comp
       { encoding: "utf8", timeout: timeoutMs, maxBuffer: 4 << 20, env: { ...process.env, TIDE_ALLOW_NON_INTERACTIVE_RUN: "1" } },
       (error, stdout, stderr) => {
         if (error) {
+          const refused = refusalIn(stdout);
+          if (refused) { resolve({ ok: false, refused: true, detail: refused }); return; }
           const said = `${stdout || ""}\n${stderr || ""}`.split("\n").map((line) => line.trim()).filter(Boolean);
           resolve({ ok: false, detail: (said.slice(-2).join(" ") || String(error.message).split("\n")[0]).slice(0, 300) });
           return;
@@ -41,6 +43,17 @@ export function openSeat(episodeRoot, { tide = "tide", timeoutMs = 240_000, comp
         resolve({ ok: true, session: String(plan?.session ?? plan?.name ?? "") });
       });
   });
+}
+
+// tide's own reason for opening no seat, in its plan (exit 4): an episode with no root ceremony, for one
+// (jgwill/Miadi#1197, ironsilk 0.9.140). The page says it as it is.
+function refusalIn(stdout) {
+  try {
+    const { refusal } = JSON.parse(stdout);
+    return typeof refusal === "string" ? refusal.trim().slice(0, 300) : "";
+  } catch {
+    return "";
+  }
 }
 
 export async function startCompanion({ root, folder, takes = [], panes, open = openSeat, hold = holdForSeat, now = () => new Date() }) {

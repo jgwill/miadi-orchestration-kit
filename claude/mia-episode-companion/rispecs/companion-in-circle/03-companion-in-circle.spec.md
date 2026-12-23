@@ -10,11 +10,13 @@ A companion seat takes part in a ceremony of its episode, and the exchange betwe
 
 The ceremony its launch names, else the episode's root ceremony.
 
-- **Named at launch.** `MIADI_MIA_COMPANION_CEREMONY=<ceremony id>` in the seat's environment (later: `tide companion open --ceremony <id>`). The participation's origin is `named`.
+- **Named at launch.** `MIADI_MIA_COMPANION_CEREMONY=<ceremony id>` in the seat's environment , or `tide companion open --ceremony <id>` (ironsilk 0.9.140), which writes that variable on the seat's launch line. The participation's origin is `named`.
 - **The root ceremony.** Read from `GET $MIADI_API_URL/api/chronicle/episodes/<n>/wheel`: the ceremony whose `source` ends with `/api/chronicle/episodes/<folder>/circle` (the episode's circle door opened it), else the oldest ceremony whose `circle_id` is `main.circle_id`. The origin is `routed`: a rule placed the seat, not its launch.
-- **No root ceremony.** The seat writes nothing and says so in one line. It opens the episode's circle only when the conversation asks for it (`chronicle-episode` S15), as jgwill/miadi-orchestration-kit#54 says.
+- **tide reads the same rule from the folder.** The root ceremony is the one the episode's circle door opened (`ceremonies/<id>/notes.md` says through which door), the latest when a closed one was followed by another. tide does not use the `main.circle_id` fallback. On 2026-12-22, over the 248 episodes Miadi lists, 46 have a ceremony their circle door opened, none has a root by the fallback alone, and 202 have none.
+- **No root ceremony at the door.** `tide companion open` with no ceremony named refuses such an episode, says why, and opens nothing (Guillaume, 2026-12-22). The CompanionOpener and the phone page show tide's reason.
+- **No root ceremony at the seat.** A seat started another way writes nothing and says so in one line. It opens the episode's circle only when the conversation asks for it (`chronicle-episode` S15), as jgwill/miadi-orchestration-kit#54 says.
 
-The root ceremony is chosen over a separate "companion circle" (the 2026-12-07 outline on jgwill/Miadi#1197): every registered episode already has one, the person is seated in it, and the circle's memory already reads it. A second companion, a second person or another persona opens its own ceremony in the root circle (`POST /api/circles/<main circle>/ceremonies`) and is launched with it named. Each conversation then has its own ceremony, as Guillaume asked.
+The root ceremony is chosen over a separate "companion circle" (the 2026-12-07 outline on jgwill/Miadi#1197): every registered episode already has one, the person is seated in it, and the circle's memory already reads it. A second companion, a second person or another persona opens its own ceremony in the root circle (`POST /api/circles/<main circle>/ceremonies`) and is launched with it named. Opened in a ceremony other than the root, a seat has its own conversation there, in `ceremonies/<id>/companion/<yyMMddHHmm>-<seat>/`. Each conversation then has its own ceremony, as Guillaume asked.
 
 ### D2. The seat's participation (part 1, built)
 
@@ -84,7 +86,9 @@ The audio is not moved into git: a take's `.m4a` is gitignored and a reply's mp3
 
 ### D5. What the factory room reads (parts 3 and 4)
 
-- **phone-capture** answers `GET /api/thread?episode=<folder>&ceremony=<id>` from the ceremony's `companion/*.jsonl`, and the page records a take with `ceremony=<id>`. Without `ceremony`, the thread is the one it serves today.
+- **phone-capture** answers `GET /api/thread?episode=<folder>&ceremony=<id>` with the items of that ceremony, in the shapes the page already reads, and a recorder sends `ceremony=<id>` with a take or its parts. Without `ceremony`, the thread and the take are the ones it serves today. A ceremony the episode holds no folder for is a 404.
+  - **The root ceremony.** Its thread is what `companion/p<n>.jsonl` names, retracted lines left out, and the takes the seat has not read yet: recorded for this ceremony, or newer than the last `take` line and naming no other. A reply the exchange holds and this host does not is shown from the exchange, without its voice. A take stays in the episode's `captures/`, its `capture.json` holds `ceremony: {id, participation_id?}`, and it wakes the episode's seat. Its `message.json` names no ceremony, as `@miadi/companion-message` says of a take kept there.
+  - **Another ceremony.** Its thread is its conversations' folders. A take goes to the conversation open there and wakes that seat. With none open, or several, the take is refused with a 409 that says so before anything is stored.
 - **The episode room** (jgwill/Miadi): the Talk dock passes the ceremony it shows. The ceremony's page shows its participations (`GET /api/ceremony/<id>/participations` exists) and the companion's exchange beside the turns, read from the episode folder through `resolveEpisodeDir` by a new `GET /api/ceremony/<id>/exchange`, with the reading rules the room already applies to takes (a writer for takes).
 - **The circle's memory** answers from the exchange as it does from turns and diary entries, reading the same door (jgwill/Miadi#1197, S5).
 

@@ -225,9 +225,12 @@ the same episode, and Orpheus holds a third about a composition.
   page reaches a conversation, never a host.
 - **The seat's name carries its conversation.** The episode's own seat is `episode-<n>-mia-companion`. A further
   conversation's is `episode-<n>-<yymmddHHMM>-mia-companion`, opened with `tide companion open --conversation
-  <folder>` (ironsilk 0.9.126). This replaces the `--ceremony` that D1 of
-  `companion-in-circle/03-companion-in-circle.spec.md` planned, since one ceremony can hold several
-  conversations.
+  <folder>` (ironsilk 0.9.126). A ceremony can hold several conversations, so the folder is what names one.
+- **A door names the ceremony.** `tide companion open --ceremony <id>` (ironsilk 0.9.140, jgwill/Miadi#1197) is what
+  the ceremony page, the circle page, the Chronicle room and the cockpit use. In the root ceremony Mia's is the
+  episode's own seat. Elsewhere tide goes on with the conversation the person has open there with that companion, or
+  starts one, and opens it as `--conversation` does. D1 of `companion-in-circle/03-companion-in-circle.spec.md` holds
+  the rule.
 - **The phone page lists the conversations** under "Conversation", and starts one: the person's name, and the
   companion they talk with, Mia or Orpheus (mia-episode-companion 0.6.41 to 0.6.45). Starting one opens a ceremony in
   the episode's main circle, with the service's own account. The first recording starts the seat.

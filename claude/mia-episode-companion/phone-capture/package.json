@@ -1,6 +1,6 @@
 {
   "name": "miadi-phone-capture",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Record on the iPhone, land the take in a Chronicle episode on gaia, through @miadi/capture-service and @miadi/episode-capture.",
   "type": "module",
@@ -13,7 +13,7 @@
     "node": ">=20"
   },
   "dependencies": {
-    "@miadi/capture-service": "^0.3.0",
+    "@miadi/capture-service": "^0.3.7",
     "@miadi/companion-message": "^0.2.0",
     "@miadi/voice-client": "^0.2.4"
   }

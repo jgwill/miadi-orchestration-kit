@@ -48,11 +48,12 @@ export function isCompanionSeat({ tmux = "", ceremony = "" } = {}) {
 }
 
 // The episode's root ceremony in the answer of GET /api/chronicle/episodes/<n>/wheel: the one the
-// episode's circle door opened, else the oldest ceremony of the episode's main circle.
+// episode's circle door opened (the latest, when a closed one was followed by another, as tide reads it
+// from the folder), else the oldest ceremony of the episode's main circle.
 export function rootCeremony(wheel, folder) {
   const ceremonies = Array.isArray(wheel?.ceremonies) ? wheel.ceremonies : [];
   const door = `/api/chronicle/episodes/${folder}/circle`;
-  const opened = ceremonies.find((c) => str(c?.source).endsWith(door));
+  const opened = ceremonies.filter((c) => str(c?.source).endsWith(door)).sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
   if (opened) return { id: opened.id, circle_id: opened.circle_id, by: "circle-door" };
   const main = str(wheel?.main?.circle_id);
   const inMain = ceremonies.filter((c) => main && c?.circle_id === main)
