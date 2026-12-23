@@ -66,10 +66,13 @@ Root: `MIADI_SESSION_DIR` → `MIADI_SESSIONDATA_ROOT` → `SESSION_DATA_ROOT` �
   _pi_publications.jsonl            # shell publication evidence, including verified commits
   _pi_images.jsonl                  # prompt attachment receipts and optional paths
   _pi_secret_exposures.jsonl        # credential findings from tool output
+  _decisions.jsonl                  # one session.decision line per decision model run (0.1.6)
   _responses_progressive.jsonl      # assistant-message envelopes, including reported usage
   _session_inventory.json           # local handoff snapshot at shutdown
   .pi-forward-<endpoint-hash>.json   # dashboard acknowledgement cursor
 ```
+
+`_decisions.jsonl` has the same name and fields in the Claude and Codex captures. The runner of a decision names the session in its own ledger line (`ran_in`, from `PI_SESSION_ID`), and `hooks/session_decisions.sh`, one text in the three plugins, copies the reference: the run's id and ledger, the model's name, version and sha256, and the outcomes, never what was judged (jgwill/miadi-orchestration-kit#183).
 
 Bindings also append to `<root>/data/terminal_bindings.jsonl`. Reload start/end do **not** write false terminal lifecycle lines. Pi session renames do; a resumed process writes a real start. `agent_start` observes a missing binding. Team/episode resolution stays with the shared writer, not another TS implementation. T8 can join the journal's `miadi.{team,episode,tmux,launch_alias}` to those lines. Correlation is mirrored in `payload.miadi` so the reference dashboard's opaque payload storage preserves it. `miadi.run_id` separates runs whose native turn indices restart; `miadi.prompt_id` references the most recently observed input event.
 

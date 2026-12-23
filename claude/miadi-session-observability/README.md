@@ -300,6 +300,34 @@ the list as it ended. A session captured before 0.1.64 is read from its PostTool
 On a host where an agent has no task tools, `claude --tools "TaskCreate,TaskUpdate,TaskList,TaskGet"`
 gives them: on gaia (2.1.346) they are not in the default set and TodoWrite does not exist.
 
+## Decisions
+
+Each decision model the session ran is one `session.decision` line in
+`<root>/<session_id>/_decisions.jsonl` (0.1.69, jgwill/miadi-orchestration-kit#183). The file has the same
+name and the same fields in a Claude Code, Codex or pi capture:
+
+| field | holds |
+|---|---|
+| `decision.id`, `decision.ledger`, `decision.at` | the run: its id, the ledger file that holds it, and when it ran |
+| `decision.model` | the `name`, `version` and `sha256` of the model that decided |
+| `decision.outcomes` | each outcome that is a label, a number or a boolean. Any other outcome is null |
+| `session_id`, `agent`, `user`, `host`, `at` | the session that ran it, and when the line was written |
+
+The runner of a decision writes its line in `~/.miadi/decisions/<model>.jsonl` (`MIADI_DECISIONS_DIR`) and names
+there the session it ran in, `ran_in: {agent, session}`. `smcx decide` does since `@miadi/stateloom-cli` 0.1.11, and
+`run_decision` since `@miadi/stateloom-mcp` 0.6.2. `hooks/session_decisions.sh` reads the ledgers after a prompt, a
+tool call, a reply and the session's end, detached, and copies the reference. It knows no model by name, so a new
+model needs nothing here. No decision waits for it, a run outside a session leaves no line, and what the model judged
+stays in the ledger, which only its account reads.
+
+```bash
+node scripts/session-decisions.mjs list <session>     # its decisions, each with the model's file at the version that decided
+node scripts/session-decisions.mjs of <decision id>   # the session that ran it, its tmux address, and the command that replays it
+```
+
+`<session>` is a session id, a prefix of 8 characters or more, a tmux session name or a session's name. `--json`
+prints the same as data. A decision written before `ran_in` existed names no session, and `of` says so.
+
 ## Publications
 
 What a session put where other people can see it is one line in
@@ -424,6 +452,8 @@ bash tests/binding-mission.sh
 bash tests/workspace-clone-guard.sh
 bash tests/uncommitted-not-written.sh
 bash tests/session-end-inventory.sh
+bash tests/session-decisions.sh
+node --test scripts/session-decisions.test.mjs
 CLAUDE_SESSIONDATA_ROOT=$(mktemp -d) claude --restricted --plugin-dir . --model haiku
 ```
 

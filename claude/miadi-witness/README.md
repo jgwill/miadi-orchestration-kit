@@ -35,6 +35,8 @@ On gaia, mia already loads both skills through links in `~/.claude/skills/` that
 | `scripts/drafts-witness.mjs`, skill `drafts-witness` | The mctgo drafts still unsent after 3 days, and what landed since each: its session, the commits in the repositories its labels name (with or without an issue), the chronicle commits and plot threads of the episodes it names. No model, no words unless `--words`. The nightly inventory runs it and puts a `drafts` part in the seat's line; the skill takes the pass on to cards, Jev's bands, plot threads, a record in miadi-chronicle://564 and diary entries. First pass 2026-11-04 (jgwill/Miadi#691). |
 | `scripts/drafts-inventory.mjs` (`inventory.mjs drafts`) | The inventory of draft session preparation: a record per mctgo draft (`drafts/<id>.json`, no words, its evolution from tide's events) and per drafting tmux session (`drafts/sessions/<name>.json`) with a verdict, `holds-unsent`, `no-launch`, `launched-running` or `launched-ended`. `closed` records a drafting session closed at a person's word. First run 2026-12-02 on gaia: 79 drafts, 54 drafting sessions, 14 closed. |
 
+Every ledger line these scripts write names the session that ran the decision (`ran_in`), the model by the sha256 of the file that holds its questions (`definition`) and the outcomes, through `scripts/ran-in.mjs` (0.7.60, jgwill/miadi-orchestration-kit#183). The session's capture then names the decision.
+
 Tests: `node --test claude/miadi-witness/service/*.test.mjs claude/miadi-witness/scripts/*.test.mjs`.
 
 ### Sending stays William's

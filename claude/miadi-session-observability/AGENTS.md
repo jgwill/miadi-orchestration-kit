@@ -36,6 +36,12 @@ jgwill/miadi-orchestration-kit#56. The README says how to install it and how tea
   `inventory-at-exit.mjs` on how the record gets its meaning (0.1.43), run without the ended
   session's pane and command line, so the reader it starts never signs that pane (0.1.66),
   18 checks.
+- `hooks/session_decisions.sh`, `scripts/session-decisions.mjs`, `tests/session-decisions.sh` and
+  `scripts/session-decisions.test.mjs`: one `session.decision` line in `_decisions.jsonl` for each
+  decision model the session ran, and its reader from both sides (0.1.69,
+  jgwill/miadi-orchestration-kit#183). The hook is one text in the claude, codex and pi capture
+  plugins, and the test compares the three. The test runs a real `smcx decide` in a session, finds
+  the line, replays the run and finds the same sha256. It needs `@miadi/stateloom-cli` 0.1.11 or later.
 - `commands/inventory-exit-reason.md`: the same record for a session exited before its work is
   done, with the person's reason in an `exit` block and `status: "aborted"` (0.1.49). Its
   fields are in the inventory folder's `SCHEMA.md`, "Exit reasons".

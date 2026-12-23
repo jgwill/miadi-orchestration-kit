@@ -125,7 +125,8 @@ alone, claim something done without evidence, assume something he did not say, o
 he asked for by citing an outside authority. Mia revises or keeps each flagged sentence and
 says why. A flag never blocks delivery. Each run is kept in
 `~/.miadi/decisions/mia-return.jsonl` for the person's rulings. The model is pinned in the
-questions file.
+questions file. Since 0.6.59 the line also names the session that ran the check (`ran_in`), and the
+questions file by its sha256 (jgwill/miadi-orchestration-kit#183).
 
 ```bash
 node scripts/jev-check.mjs check --episode <dir> --take <id> --draft - --fact "commit abc pushed" <<'MIA'

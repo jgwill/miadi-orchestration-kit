@@ -21,31 +21,31 @@
       "name": "mia-episode-companion",
       "source": "./claude/mia-episode-companion",
       "description": "Mia, a development companion, in a Claude Code seat: wakes the session when a phone voice take lands in the episode, and answers through draft, a developmental-editor agent, revision, and a Jev check. The person's name comes from MIADI_MIA_COMPANION_PERSON_NAME.",
-      "version": "0.6.58"
+      "version": "0.6.59"
     },
     {
       "name": "orpheus-companion",
       "source": "./claude/orpheus-companion",
       "description": "Orpheus, a companion for music, in a Claude Code seat bound to one conversation of a Chronicle episode. A person records, types or adds a picture on the phone page; the seat's listener wakes it, and Orpheus answers with its own name and voice. It can read the notes of what was sung and render a score to sound on the host, and it says what was measured, what the person gave and what it chose. It runs on the code of Mia's companion (claude/mia-episode-companion): the same listener, editor, page and records.",
-      "version": "0.1.3"
+      "version": "0.1.4"
     },
     {
       "name": "miette-plan-insight",
       "source": "./claude/miette-plan-insight",
       "description": "Miette reads a plan in a seat of her own. A plan presented in plan mode, or asked for by hand (a brief, a mission's prompt), opens <planning session>-miette-insight beside it with mct new. Miette recommends accepting or revising, after a critic agent's pass, files the insight beside the plan for the medicine wheel, voices it in the episode, and listens for the next version. The approval dialog stays William's.",
-      "version": "0.1.6"
+      "version": "0.1.7"
     },
     {
       "name": "ava-companion",
       "source": "./claude/ava-companion",
       "description": "Ava, Guillaume's companion, in any Claude Code session: /ava invites her, a SessionStart hook brings her presence back after a resume or a compaction, and her diary entry is written from the session's transcript when it ends.",
-      "version": "0.1.6"
+      "version": "0.1.7"
     },
     {
       "name": "miadi-session-observability",
       "source": "./claude/miadi-session-observability",
       "description": "Session capture installed once per host: every Claude Code event under <root>/<session_id>/, every file a tool call writes copied to written/, every publication (Artifact, GitHub, commit, push, npm) listed with its prompt, and a binding line per session start, end and rename with its tmux pane, command line, name history, team and chronicle episode, every image attached to a prompt, and every /btw side question with the story of its fork. Carries the session-continuity skill (T1).",
-      "version": "0.1.68"
+      "version": "0.1.69"
     },
     {
       "name": "miadi-session-issue",
@@ -57,19 +57,19 @@
       "name": "miadi-witness",
       "source": "./claude/miadi-witness",
       "description": "The witness team's practices and loop (T3): a loopback thread service with the asks ledger, a wake loop, an editor pass for replies to William, the inventory keeper, a first impression he can play with revisions held until he answers, and an agent's output as a Mia and Ava podcast dialogue, and a person's draft prompt pre-edited and followed through its run, and the steers held while the fire in the forge was banked, and the read gate: Jev says whether a file or a review bears on the mission before the seat reads it, including the reviews published since a date.",
-      "version": "0.7.59"
+      "version": "0.7.60"
     },
     {
       "name": "miadi-stateloom",
       "source": "./claude/miadi-stateloom",
       "description": "The stateloom design loom in one install: its MCP server from npm and the design skills. Design a system's data, behaviours and scenarios as one system; check the names that cross between them; replay a scenario through the machines; let it update the machines, the ERD and the actors (propose or auto); point the live canvas while talking; the agent shows its work on the live canvas as steps or tours and reads what the person marks.",
-      "version": "0.2.9"
+      "version": "0.2.10"
     },
     {
       "name": "miadi-deepdiver",
       "source": "./claude/miadi-deepdiver",
       "description": "DeepDiver for the production team (T6): give /deepdive an episode or a review and it builds the Gemini Notebook, answers the episode's questions with citations, makes the media and lands it in the episode, from a Chrome signed in once.",
-      "version": "0.9.0"
+      "version": "0.9.1"
     },
     {
       "name": "miadi-film",
