@@ -2,9 +2,9 @@
   "settings": {
     "namespace": "miadi.factory",
     "name": "WhenToOpenAnEpisode",
-    "description": "Whether a body of work asked of a seat goes into an episode that already holds its purpose, a staged episode that is minted for it, a new episode the seat opens with its talking circle, a staging folder, or no episode.",
-    "notes": "Written 2026-12-10 on eury by the Mia seat eury-t3-mia-2612101200, at Guillaume's word: \"build yourself a decision model to decide when to create an episode for doing something specific ... a reusable model where an agent is capable of creating an episode on its own with something to evaluate, and therefore also help the model ... understand how he's going to build up the whole chapter to reach completion\". Its first case is the work he gave that day: capability mapping of JamAI and the factory, the ontology's universe vocabulary, memory namespaces per user, one Android application, prompt management in llmops, and the Orpheus episode companion. The bars are starting lines and no ruling has moved them.",
-    "version": "0.1.0"
+    "description": "Whether a body of work asked of a seat goes into an episode that already holds its purpose, a staged episode that is minted for it, a new episode the seat opens with its talking circle, a staging folder, or no episode. When it takes a new number, which lineage field says how it stands to an earlier episode.",
+    "notes": "Written 2026-12-10 on eury by the Mia seat eury-t3-mia-2612101200, at Guillaume's word: \"build yourself a decision model to decide when to create an episode for doing something specific ... a reusable model where an agent is capable of creating an episode on its own with something to evaluate, and therefore also help the model ... understand how he's going to build up the whole chapter to reach completion\". Its first case is the work he gave that day: capability mapping of JamAI and the factory, the ontology's universe vocabulary, memory namespaces per user, one Android application, prompt management in llmops, and the Orpheus episode companion. The bars are starting lines and no ruling has moved them. 0.2.0, 2026-12-22 (jgwill/Miadi#1347): the questions `made_again` and `grows_out_of` and the table `lineage` answer the four branches of the episode rule (rispecs/episode-addressing in jgwill/Miadi). A work made again is asked before a chapter, because a second making also serves the goal of the first. Measured on 2026-12-22 on the sixteen cases of fixtures/when-to-open-an-episode.cases.json: eight yes-or-no questions gave the branch the chronicle records in 3, the one forced choice `branch` in 10, most of them under 0.32 of confidence. So no door calls it to decide between a chapter and an episode: mkepisode shows the rule and the nearest episodes, and the agent answers.",
+    "version": "0.2.0"
   },
   "binding": {
     "model": "jev-1.14.0",
@@ -32,6 +32,12 @@
       "description": "The vessel: the five-stage gate, the door that numbers and mints, receipt redemption, and S15 that opens an episode's circle."
     },
     {
+      "name": "EpisodeRule",
+      "kind": "authority",
+      "ref": "rise://jgwill/Miadi/rispecs/episode-addressing/episode-addressing.spec.md, Decision rule",
+      "description": "The same goal carried further is a chapter. The same work made a second time is a new number with branch_of. A result of its own that starts from an earlier episode is a new number with continues_from, and the earlier one may still be open. Anything else is a new number, with relates_to where a real relation exists."
+    },
+    {
       "name": "SunwiseLaw",
       "kind": "authority",
       "ref": "/etc/claude-code/CLAUDE.md",
@@ -49,13 +55,14 @@
       "name": "work",
       "questions": [
         "held_already",
+        "branch",
         "staged_fits",
         "needs_circle",
         "outcome_named",
         "outlives_sitting",
         "creation_delegated"
       ],
-      "description": "One request per body of work. The six questions see the same three inputs, and each is answered without the others."
+      "description": "One request per body of work. The eight questions see the same three inputs, and each is answered without the others."
     }
   ],
   "decisions": [
@@ -64,10 +71,10 @@
       "logic": {
         "kind": "question",
         "type": "noul",
-        "instructions": "Does a minted episode in `candidates` already have the goal that `request` serves, so the work would be a chapter of it?",
+        "instructions": "Would finishing `request` carry a minted episode in `candidates` further toward its own goal, or tell the next part of what that episode is telling, so that the work is a chapter of it?",
         "criteria": {
-          "true": "A minted episode's goal already covers this work.",
-          "false": "No minted episode's goal covers it."
+          "true": "When the work is done, a person says that episode has gone further.",
+          "false": "When the work is done, a person says that something else exists, which they look for by its own name."
         }
       },
       "requires": [
@@ -77,6 +84,31 @@
       ],
       "knowledge": [
         "ChronicleEpisode"
+      ],
+      "authority": [
+        "EpisodeRule"
+      ]
+    },
+    {
+      "name": "branch",
+      "logic": {
+        "kind": "question",
+        "type": "choice",
+        "instructions": "How does `request` stand to the one episode in `candidates` it is closest to?",
+        "options": {
+          "chapter": "It is a part of that episode: it answers that episode's own goal, or tells the next thing that happened in it. Nobody would look for it under a name of its own.",
+          "made_again": "It makes that episode's own result a second time: another take, version or form of the same work, and the first one stays.",
+          "starts_from": "It takes something that episode made, asked or left open and carries it to a different result, which has a goal of its own.",
+          "separate": "It has a goal of its own, and it would be asked in the same words if that episode did not exist."
+        }
+      },
+      "requires": [
+        "request",
+        "candidates",
+        "situation"
+      ],
+      "authority": [
+        "EpisodeRule"
       ]
     },
     {
@@ -178,8 +210,8 @@
         "hit": "first",
         "rules": [
           {
-            "when": "a minted episode already holds its goal",
-            "if": "held_already.yes >= yes_at",
+            "when": "a minted episode already holds its goal, and the work is not that episode's work made again",
+            "if": "branch.choice == \"chapter\"",
             "then": "chapter_of_existing"
           },
           {
@@ -215,6 +247,7 @@
       },
       "requires": [
         "held_already",
+        "branch",
         "staged_fits",
         "needs_circle",
         "outcome_named",
@@ -225,6 +258,7 @@
         "ChronicleEpisode"
       ],
       "authority": [
+        "EpisodeRule",
         "SunwiseLaw"
       ],
       "outcomes": [
@@ -234,6 +268,51 @@
         "open_new_with_circle",
         "stage_and_propose",
         "no_episode"
+      ]
+    },
+    {
+      "name": "lineage",
+      "logic": {
+        "kind": "table",
+        "hit": "first",
+        "rules": [
+          {
+            "when": "it is a part of an episode that exists",
+            "if": "branch.choice == \"chapter\"",
+            "then": "no_new_number"
+          },
+          {
+            "when": "the same work is made again",
+            "if": "branch.choice == \"made_again\"",
+            "then": "branch_of"
+          },
+          {
+            "when": "it carries an episode's work to another result",
+            "if": "branch.choice == \"starts_from\"",
+            "then": "continues_from"
+          },
+          {
+            "when": "otherwise",
+            "if": "otherwise",
+            "then": "relates_to_or_none"
+          }
+        ],
+        "failure": {
+          "then": "relates_to_or_none",
+          "description": "Without an answer, the seat reads the rule and says which branch holds."
+        }
+      },
+      "requires": [
+        "branch"
+      ],
+      "outcomes": [
+        "no_new_number",
+        "branch_of",
+        "continues_from",
+        "relates_to_or_none"
+      ],
+      "authority": [
+        "EpisodeRule"
       ]
     },
     {

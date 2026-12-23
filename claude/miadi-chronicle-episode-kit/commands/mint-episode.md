@@ -9,6 +9,11 @@ This command is a doorway, not a second copy of the procedure. The skill at
 `skills/chronicle-episode` is the only place the five-stage gate, the wheel URL law, and
 the receipt contract are written. Read it and follow it; do not reconstruct it here.
 
+Before a number is taken, answer the skill's S4: a chapter or an episode? Run
+`mkepisode --nearest -t "<title>" -g "<goal>" -r "<ref>"`. When the result serves the goal
+of an open episode, open a chapter there with `mkchapter` and mint nothing. Otherwise mint
+with `--opened-as`, `--of` and `--because`, and say in the reply which branch held.
+
 Three things this command exists to keep true:
 
 1. **`mkepisode` mints; `mkdir` never does.** The plugin's PreToolUse hook enforces this,
