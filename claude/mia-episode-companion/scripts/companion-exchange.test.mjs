@@ -1,10 +1,12 @@
 // node --test claude/mia-episode-companion/scripts/companion-exchange.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const base = mkdtempSync(join(tmpdir(), "companion-exchange-"));
 process.env.MIADI_MIA_COMPANION_STATE_DIR = join(base, "state");
@@ -12,11 +14,12 @@ process.env.MIADI_MIA_COMPANION_STATE_DIR = join(base, "state");
 process.env.MIADI_KEEP_POSTED = "0";
 
 const {
-  cachedParticipation, exchangePath, importExchange, keepRecords, markRecord, parseParticipation, readExchange, replyRecord,
-  seatParticipation, takeRecord, MAX_STEPS,
+  cachedParticipation, exchangePath, importExchange, keepRecords, lineToRetract, markRecord, parseParticipation, readExchange, rememberParticipation, replyRecord,
+  retractRecord, seatParticipation, takeRecord, MAX_STEPS,
 } = await import("./companion-exchange.mjs");
 const { findEpisode, scanWorktree } = await import("./mia-listen.mjs");
 
+const LISTEN = fileURLToPath(new URL("./mia-listen.mjs", import.meta.url));
 const FOLDER = "2026-01-01-episode-901-two-ceremonies";
 const root = join(base, FOLDER);
 mkdirSync(root, { recursive: true });
@@ -138,6 +141,50 @@ test("a reply lands in the participation's file with the reply's id, a walk keep
   assert.deepEqual(second.written, []);
   assert.equal(readExchange(join(root, first.path)).length, 3);
   assert.equal(existsSync(join(root, "ceremonies", OTHER, "companion")), false, "the other ceremony's folder is untouched");
+});
+
+test("a line is withdrawn by the seat that wrote it: the line stays, one retract line names it, and nothing else can be named", () => {
+  const p = { participation_id: `${ROOT}/p2`, session_id: SESSION };
+  const file = join(root, exchangePath(p.participation_id));
+  const before = readExchange(file);
+  const reply = "aaaaaaaa-0000-4000-8000-000000000001";
+  const target = `${ROOT}/walk:${reply}`;
+  for (const named of [target, `walk:${reply}`, reply]) assert.equal(lineToRetract(root, p.participation_id, named), target);
+  assert.throws(() => lineToRetract(root, p.participation_id, "no-such-line"), /holds no line no-such-line/);
+  assert.throws(() => lineToRetract(root, p.participation_id, ""), /empty name/);
+  // Another seat's file is not read, even for a line that exists in the ceremony.
+  assert.throws(() => lineToRetract(root, `${ROOT}/p1`, target), /holds no line/);
+
+  const line = retractRecord(target, p, { reason: " said by mistake ", askedBy: "Ada", via: "retract", now: new Date("2026-01-01T15:00:00Z") });
+  assert.deepEqual(line, {
+    schema: "miadi.companion-exchange.v1", id: `${ROOT}/retract:walk:${reply}`, ceremony_id: ROOT, participation_id: p.participation_id, kind: "retract",
+    at: "2026-01-01T15:00:00.000Z", target, reason: "said by mistake", asked_by: "Ada", written_at: "2026-01-01T15:00:00.000Z", via: "retract",
+  });
+  assert.equal(keepRecords(root, p.participation_id, [line]).written.length, 1);
+  assert.deepEqual(keepRecords(root, p.participation_id, [retractRecord(target, p, { reason: "again", askedBy: "Ada" })]).written, [], "a second ask changes nothing");
+  assert.deepEqual(readExchange(file).slice(0, before.length), before, "every line stays as it was written");
+  assert.throws(() => lineToRetract(root, p.participation_id, line.id), /holds no line/, "a retract line is not itself withdrawn");
+});
+
+test("exchange retract, as a seat runs it: withdrawn under its own participation, refused with no reason or no participation", () => {
+  const run = (args, session) => spawnSync(process.execPath, [LISTEN, "exchange", "retract", ...args, "--episode", root], {
+    encoding: "utf8",
+    env: { ...process.env, TMUX: "", TMUX_PANE: "", MIADI_API_URL: "http://127.0.0.1:9", MIADI_ACCOUNT_TOKEN: "seat-token", CLAUDE_CODE_SESSION_ID: session, MIADI_MIA_COMPANION_PERSON_NAME: "Ada" },
+  });
+  rememberParticipation(episode, { participation_id: `${ROOT}/p2`, ceremony_id: ROOT, session_id: SESSION });
+  const file = join(root, exchangePath(`${ROOT}/p2`));
+  const lines = readExchange(file).length;
+  assert.notEqual(run(["m-1"], SESSION).status, 0, "a reason is asked for");
+  assert.notEqual(run(["m-1", "--reason", "not mine"], "sid-another-seat").status, 0);
+  assert.equal(readExchange(file).length, lines, "nothing was written");
+  const dry = run(["m-1", "--reason", "answered elsewhere", "--dry-run"], SESSION);
+  assert.match(dry.stdout, /would withdraw mark:m-1/);
+  assert.equal(readExchange(file).length, lines);
+  const done = run(["m-1", "--reason", "answered elsewhere"], SESSION);
+  assert.equal(done.status, 0, done.stderr);
+  const last = readExchange(file).at(-1);
+  assert.deepEqual([last.kind, last.target, last.asked_by], ["retract", `${ROOT}/mark:m-1`, "Ada"]);
+  assert.match(run(["m-1", "--reason", "again"], SESSION).stdout, /already withdrawn/);
 });
 
 test("import writes this session's replies and the takes heard, ordered by time, once; other sessions' replies are named and left out", () => {

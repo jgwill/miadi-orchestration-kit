@@ -245,6 +245,32 @@ export function markRecord(episodeRoot, mark, answeredBy, participation, { via, 
   };
 }
 
+/** A line the person asked to withdraw (spec D3). The line stays in the file; readers leave it out. */
+export function retractRecord(target, participation, { reason, askedBy, via, now = new Date() } = {}) {
+  return {
+    ...head(participation, "retract", target.split("/").pop(), now.toISOString()),
+    target,
+    reason: str(reason),
+    asked_by: str(askedBy),
+    written_at: now.toISOString(),
+    via,
+  };
+}
+
+/**
+ * The one line of this participation's own file that `named` names: a record id, `<kind>:<item id>`, or an
+ * item id. Another seat's file is never read, so a seat withdraws only what it wrote itself.
+ */
+export function lineToRetract(episodeRoot, participationId, named) {
+  const path = exchangeIn(episodeRoot, participationId);
+  const name = str(named);
+  const lines = readExchange(join(episodeRoot, path)).filter((line) => line.kind !== "retract" && str(line.id));
+  const found = [...new Set(lines.filter((line) => line.id === name || line.id.split("/").pop() === name || line.item_id === name).map((line) => line.id))];
+  if (!name || !found.length) throw new Error(`${path} holds no line ${name || "with an empty name"}`);
+  if (found.length > 1) throw new Error(`${name} names ${found.length} lines: ${found.map((id) => id.split("/").pop()).join(", ")}`);
+  return found[0];
+}
+
 // ---------- the file ----------
 
 export function readExchange(file) {

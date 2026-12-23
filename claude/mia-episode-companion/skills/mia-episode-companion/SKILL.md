@@ -404,7 +404,10 @@ The conversation itself is kept in that ceremony: `mia-listen` writes one line p
 reply, walk and mark answered in `ceremonies/<id>/companion/p<n>.jsonl`, under the ids the phone
 page already uses (spec D3). Commit that file by name with the take's textual files: the wake's
 commit line carries it. Replies given before the exchange existed are written once with
-`mia-listen exchange import`.
+`mia-listen exchange import`. When the person asks that something said there be withdrawn,
+`mia-listen exchange retract <id> --reason "<why>"` writes a line that names it, under your own
+participation. The line you wrote stays in the file. The ceremony page, the thread and the circle's
+memory leave it out.
 
 When something goes to the circle, say so in the return in one short clause. When the person
 says he wrote in the circle, read it with `GET /api/ceremony/<id>`.

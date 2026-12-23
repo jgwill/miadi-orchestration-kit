@@ -24,8 +24,8 @@ import { basename, delimiter, join, posix, relative, resolve, sep } from "node:p
 import { fileURLToPath } from "node:url";
 
 import {
-  cachedParticipation, exchangeIn, importExchange, keepRecords, markRecord, participationById, participationLine, phoneCaptureReplies,
-  readExchange, readReplies, replyRecord, seatParticipation, takeRecord,
+  cachedParticipation, exchangeIn, importExchange, keepRecords, lineToRetract, markRecord, participationById, participationLine, phoneCaptureReplies,
+  readExchange, readReplies, replyRecord, retractRecord, seatParticipation, takeRecord,
 } from "./companion-exchange.mjs";
 import { CONVERSATION_FILE, homeOf, personOf, placeKey, readComposition, readConversation } from "./companion-place.mjs";
 import { companionOf } from "./companions.mjs";
@@ -1672,6 +1672,8 @@ function parseArgs(argv) {
     else if (arg === "--doc") args.doc = argv[++i] ?? "";
     else if (arg === "--participation") args.participation = argv[++i] ?? "";
     else if (arg === "--replies") args.replies = argv[++i] ?? "";
+    else if (arg === "--reason") args.reason = argv[++i] ?? "";
+    else if (arg === "--asked-by") args.askedBy = argv[++i] ?? "";
     else if (arg === "--dry-run") args.dryRun = true;
     else if (arg === "-h" || arg === "--help") args.help = true;
     else args._.push(arg);
@@ -1707,6 +1709,11 @@ const USAGE = `usage: mia-listen.mjs <command> [--episode <dir>] [--no-fetch]
                       each take the seat heard or a reply answered, matched by id, once. Replies other sessions
                       posted are named and left out. [--participation <ceremony-id>/p<n>] (read from Miadi;
                       default: this seat's, else the one remembered for the episode) [--replies <file>] [--dry-run]
+  exchange retract <id> --reason "<why>"
+                      withdraw one line this seat wrote, when the person asks for it: a record id,
+                      <kind>:<item id>, or a take's, reply's or mark's id. The line stays in the file and
+                      a retract line names it; the ceremony page, the thread and the circle's memory leave
+                      it out. [--asked-by "<name>"] (default: the person this seat talks with) [--dry-run]
 reply, heard and await write the seat's exchange lines in ceremonies/<id>/companion/p<n>.jsonl when the seat
 takes part in a ceremony of the episode (the companion seat's participation, spec D2); other seats write none.
 The episode defaults to the nearest directory above the cwd carrying episode.yaml.
@@ -2101,6 +2108,32 @@ async function answerMark(episode, takeId, mark, text, related, given) {
   return answer && thread.ok ? 0 : EXIT_UNDELIVERED;
 }
 
+// Withdraws one line of this seat's exchange (spec D3): only the seat that holds the participation, only in its file.
+async function retractLine(episode, args) {
+  const done = args.dryRun ? "would withdraw" : "withdrew";
+  if (!args._[2] || !String(args.reason ?? "").trim()) {
+    console.error('mia-listen: exchange retract takes the line\'s id and --reason "<why>"');
+    return EXIT_NO_EPISODE;
+  }
+  const seat = await seatParticipation(episode);
+  if (!seat.participation) {
+    console.error(`mia-listen: nothing withdrawn: this seat holds no participation here (${seat.none})`);
+    return EXIT_NO_EPISODE;
+  }
+  const { participation } = seat;
+  try {
+    const target = lineToRetract(episode.root, participation.participation_id, args._[2]);
+    const kept = keepRecords(episode.root, participation.participation_id, [retractRecord(target, participation, { reason: args.reason, askedBy: args.askedBy || personName(), via: "retract" })], { dryRun: Boolean(args.dryRun) });
+    console.log(kept.written.length
+      ? `mia-listen: ${done} ${target.split("/").pop()} in ${kept.path}${!args.dryRun && episode.git ? `\n  commit it by name: git -C "${episode.root}" add -- ${kept.path} && git -C "${episode.root}" commit -q -m "Withdraw a line of the companion exchange of ${shortLabel(episode)}" -- ${kept.path}` : ""}`
+      : `mia-listen: ${target.split("/").pop()} is already withdrawn in ${kept.path}`);
+    return 0;
+  } catch (error) {
+    console.error(`mia-listen: nothing withdrawn: ${message(error)}`);
+    return EXIT_NO_EPISODE;
+  }
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const command = args._[0] ?? "status";
@@ -2124,8 +2157,9 @@ async function main() {
   }
 
   if (command === "exchange") {
+    if (args._[1] === "retract") return retractLine(episode, args);
     if (args._[1] !== "import") {
-      console.error("mia-listen: exchange takes one subcommand: import");
+      console.error("mia-listen: exchange takes one subcommand: import or retract");
       return EXIT_NO_EPISODE;
     }
     let participation = null;
