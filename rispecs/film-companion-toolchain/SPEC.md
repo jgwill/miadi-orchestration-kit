@@ -4,6 +4,7 @@
 > Drawings: data [`film-companion-toolchain.erdf.json`](./film-companion-toolchain.erdf.json) · machines [`companion-build.smdf.json`](./companion-build.smdf.json), [`host-install.smdf.json`](./host-install.smdf.json) · decision [`companion-renderer.dmdf.json`](./companion-renderer.dmdf.json) · scenarios [`a-fresh-host-builds-a-companion.sqdf.json`](./a-fresh-host-builds-a-companion.sqdf.json), [`an-author-edits-the-story-in-twine.sqdf.json`](./an-author-edits-the-story-in-twine.sqdf.json)
 > HTML mockup: none here. The interface of this part is commands and files. The reader's screen is `rise://jgwill/Miadi/rispecs/film-companion/09-film-companion-mockup.html`
 > Parts: [`03`](./03-upstream-and-install.spec.md) upstream and install · [`04`](./04-format-and-compiler.spec.md) format and compiler · [`07`](./07-agent-skills-and-doctor.spec.md) commands, skills, doctor · [`08`](./08-distribution-and-handoff.spec.md) distribution and handoff
+> Shapes and examples: [`companion-receipt.schema.json`](./companion-receipt.schema.json), [`companion-audience.schema.json`](./companion-audience.schema.json), [`examples/receipt.json`](./examples/receipt.json), [`examples/audience.json`](./examples/audience.json)
 > Kin: [`film-companion-toolchain.kin.md`](./film-companion-toolchain.kin.md) · Status: [`STATUS.md`](./STATUS.md) · Issue: jgwill/miadi-orchestration-kit#257
 > RISE 2.5.1 [S3]. Specified 2026-12-22 at `6395078`. Not built.
 
@@ -66,7 +67,7 @@ An agent on a host that never had Twine asks what the host has, shows its owner 
 **Current Reality**: Three ways to draw the companion are possible, and the issue asks for a choice from evidence [S1].
 **Natural Progression Steps**:
   1. The three are built from the same fixture, each as small as it can be.
-  2. The same ten measures are taken on each.
+  2. The same ten required measures are taken on each, and two others are compared.
   3. The decision model reads the results and answers.
   4. A person reads the table beside the answer and keeps it or not.
 **Achieved Outcome**: The first companion has an engine whose reasons are written, and the measure can be taken again.
@@ -89,7 +90,7 @@ An agent on a host that never had Twine asks what the host has, shows its owner 
 |---|---|---|
 | the manifest's meaning, checks C1 to C13, the viewer, the agent's reading tools [S2] | `rise://jgwill/Miadi/rispecs/film-companion/SPEC.md` | jgwill/Miadi, except the checks |
 | the code of checks C1 to C13 | their meaning there, their code here (04) | this repository |
-| the lock, the renderers, the commands, the skill, the package | here | this repository |
+| the lock, the renderers, the commands, the receipt, the audience answer, the skill, the package | here | this repository |
 | the optional source of the Twine editor | here (03) | jgwill/Miadi `runtime/`, by its maintainers |
 
 ## Slices
@@ -99,9 +100,9 @@ An agent on a host that never had Twine asks what the host has, shows its owner 
 | **L1** | The lock and the doctor | every pin has a measured digest, and the doctor says what gaia has, changing nothing | a disposable container where the two upstream files may be fetched |
 | **L2** | The fixtures, the lint and the checks | the example manifest passes, and each refused fixture is refused by the check it names | L1 |
 | **L3** | The three renderers and their measures | the table of ME1 to ME10 is filled and the decision has run | L2 |
-| **L4** | The first real companion, for the film of Episode 583 (miadi-chronicle://583) | its receipt is handed to the Film Companion side | L3, and that side's P1 |
-| **L5** | The skill for Claude Code and Codex, and the package | both harnesses build the example with the same commands in a clean container | L3 |
-| **L6** | A real host, and the editor's pin in jgwill/Miadi | one host's owner agreed, the doctor passes there, earlier books are unchanged | L5, H5, H10 |
+| **L4** | The first real companion, for the film of Episode 583 (miadi-chronicle://583) | its receipt is handed to the Film Companion side | L3, the renderer kept by a person (H7), and that side's P1 |
+| **L5** | The skill for Claude Code and Codex, and the package | both harnesses build the example with the same commands in a clean container. Giving either to other people waits for H1, H6 and H9 | L3 |
+| **L6** | A real host. The editor's pin in jgwill/Miadi, only if its maintainers take it (H5) | one host's owner agreed, the doctor passes there, the example has the container's digests, earlier books are unchanged | L5, H10 |
 
 ## Held decisions
 
@@ -125,5 +126,5 @@ From the deliverable of jgwill/miadi-orchestration-kit#257, each with its proof.
 | **AC5** | A fresh agent host authors, validates, builds and previews a companion without a desktop Twine | L5: the run in a clean container, with its transcript and digests |
 | **AC6** | A person opens and edits the same story in Twine | ME7, and a person's session with read-back |
 | **AC7** | The choice of a distinct format or not comes from evidence | the filled table of 04 and the ledger line of the decision |
-| **AC8** | Local HTML, playback without network, edges of windows, exact return, flags, export, keyboard and names for screen readers are tested, and what is missing is reported | the receipts of the viewer tests T1 to T7 of the Film Companion family, run on the built page |
+| **AC8** | Local HTML, playback without network, edges of windows, exact return, flags, export, keyboard and names for screen readers are tested, and what is missing is reported | the receipts of the viewer tests T1 to T7 of the Film Companion family, run on the built page, by engine, each with its result or its reason |
 | **AC9** | No existing story, book or host changed without its owner | the doctor's before and after, on each host |

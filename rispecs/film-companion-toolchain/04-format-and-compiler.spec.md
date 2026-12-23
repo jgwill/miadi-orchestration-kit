@@ -10,45 +10,88 @@ Whoever corrects a sentence corrects it once. The story a person opens in Twine,
 
 | file | written by | holds |
 |---|---|---|
-| `companion.json` | a person or an agent | the manifest, as specified in `rise://jgwill/Miadi/rispecs/film-companion/03-manifest-and-graph.spec.md` |
-| `companion.twee` | the build | the story, in Twee 3 |
-| `companion.html` | the build | the page, one file |
-| `companion.vtt` | the build | one metadata cue per concept cue, in film time |
-| `receipt.json` | the build | what [`08`](./08-distribution-and-handoff.spec.md) lists |
+| `companion.json` | a person or an agent | the authors' manifest, as specified in `rise://jgwill/Miadi/rispecs/film-companion/03-manifest-and-graph.spec.md`, with its schema beside it |
+| `audience.json` | `companion check` | what the platform answered about the audience of that manifest ([`08`](./08-distribution-and-handoff.spec.md)) |
+| `authors/companion.twee` | the build | the story, in Twee 3 |
+| `authors/receipt.json` | the build | what [`08`](./08-distribution-and-handoff.spec.md) lists |
+| `reader/companion.reader.json` | the build | the reader's form of the manifest, for one audience |
+| `reader/companion.html` | the build | the whole page, one file |
+| `reader/companion.vtt` | the build | the metadata track, in film time |
+| `reader/film.<ext>` | the build, with `--with-film` | a copy of the film, same digest |
 
-All five live in one `companion/` folder. Where that folder waits before a companion is offered is the other family's rule. A generated file carries the statement that it is generated, and from which digest: a comment where its format allows one, a field in the receipt. An edit made in one is found by the parity check and is not lost: read-back offers it to the manifest ([`07`](./07-agent-skills-and-doctor.spec.md)).
+The two forms, the rules AF1 to AF6 that make one from the other, and the folders are the other family's: `rise://jgwill/Miadi/rispecs/film-companion/10-two-copies-and-acceptance.spec.md`. The authors' files, a copy of the manifest and of the audience answer as built among them, go to `builds/<version>/authors/` and what a reader receives to `builds/<version>/reader/`. **No file of `authors/` is given to a reader.** Everything after step 4 below reads the reader's form and never the authors' manifest. A generated file carries the statement that it is generated, and from which digest: a comment where its format allows one, a field in the receipt. An edit made in one is found by the parity check and is not lost: read-back offers it to the manifest ([`07`](./07-agent-skills-and-doctor.spec.md)).
 
 ## The build
 
-One run, in this order. The run works in a folder of its own. A step that refuses stops it, and the files move into `companion/` together at the end.
+One run, in this order. The run works in a folder of its own. A step that refuses stops it, and the files move into `builds/<version>/` together at the end. A version whose folder exists is not written again: its manifest gets a new version first.
 
 1. **Lock.** The lock is complete, and each tool on disk has its digest. Read first, and compared again just before the compiler runs.
 2. **Lint.** LN1 to LN8 below.
-3. **Checks.** C1 to C13 of the Film Companion family. Their meaning is there. Their code is here, one function per code.
-4. **Twee.** One story passage per passage of the graph.
-5. **HTML.** The compiler, with the one format the lock names.
-6. **Track.** The metadata cues.
-7. **Parity.** PA1 to PA5 below.
-8. **Tests.** The viewer tests, on the page just built, in a browser without network.
-9. **Receipt.**
+3. **Checks.** C1 to C13 of the Film Companion family. Their meaning is there. Their code is here, one function per code. C11 reads `audience.json`, which must name this manifest and this film by digest and be less than 24 hours old. The build asks nobody.
+4. **Reader's form.** AF1 to AF6.
+5. **Twee.** One story passage per passage of the graph.
+6. **HTML.** With a story format: the compiler, with the one format the lock names, writes the story, and the story is put inside the page as the `srcdoc` of its frame. Without one: the page alone.
+7. **Track.** The metadata cues.
+8. **Parity.** PA1 to PA5 below.
+9. **Tests.** The viewer tests, on the page just built, in a browser without network. A test that fails stops the build like a check.
+10. **Receipt.**
 
-The build reads no clock and no random source for the content of the story, so the same manifest and lock give the same bytes. A scratch trial with `tweego` 2.1.1 gave the same digest twice on one host [S9] [OB5]. HYPOTHESIS: two hosts give the same digest. ME8 answers for two containers in L3. L5 compares a container with gaia. The date lives in the receipt alone.
+The build reads no clock and no random source for the content of the story, so the same manifest, audience answer and lock give the same bytes. A scratch trial with `tweego` 2.1.1 gave the same digest twice on one host [S9] [OB5]. HYPOTHESIS: two hosts give the same digest. ME8 answers for two containers in L3. L6 compares a container with the first real host, once its owner agreed (H10). The date and the build's id live in the receipt alone, so two receipts differ where two pages do not.
 
 ## The story
 
 | Twee 3 | from the manifest |
 |---|---|
 | passage name | the passage's id |
-| tags | the kind `concept`, and the ids of its windows |
+| tags | the kind `concept`, and the ids of the windows in which its concept's phrases start |
 | position | computed from the order of windows and links. The manifest holds no position, so two builds place a passage at the same spot |
-| text | the passage's text, then its links as `[[label->id]]` |
+| text | the passage's text, encoded, then an empty line, then the links block below |
 | `StoryData.ifid` | a version 4 UUID in capitals, computed from the SHA-256 of `companion_id` with the version bits set. The same companion keeps the same identifier across its versions, as the specification asks of a story [S6] |
 | `StoryData.format` and `format-version` | the format of the lock |
-| passage `companion-data` | the manifest as the readers of this audience receive it: a source left out by LN7 is not in it. Written as canonical JSON (RFC 8785), so that a final newline or an order of fields changes nothing. The page needs no other file, since the manifest holds the phrases. The renderer reads it and never shows it |
+| passage `companion-data` | the reader's form, the bytes of `companion.reader.json`: canonical JSON (RFC 8785), so an order of fields or a final newline changes nothing. The page needs no other file, since it holds the phrases. The renderer reads it and never shows it |
 
-**Text is plain.** Paragraphs are separated by an empty line. Nothing else is markup. Each renderer writes the characters its engine would read as code in a form the engine shows as they are. The books of the shelf learned why: Harlowe reads `_word`, `$word` and `(word: …)` in the middle of prose [S10]. The compiler passes such text through unchanged [S9] [OB7], so the care is the renderer's.
+**The links block.** One line per kind, in this order, and only when there is one. Targets follow the order of `links` in the manifest.
+
+| line | in the passage of | for a link |
+|---|---|---|
+| `Read first:` | `to` | `prerequisite` |
+| `Then:` | `from` | `prerequisite` |
+| `Part of:` | `from` | `part_of` |
+| `Holds:` | `to` | `part_of` |
+| `Related:` | both | `related` |
+
+The example's passage `p-loan`:
+
+```
+:: p-loan [concept w2]
+A packet leaves the cupboard with someone who will grow it. Nothing is paid. What is expected is seeds, after the harvest.
+
+Read first: [[Seed library->p-library]]
+Then: [[Return->p-return]]
+Related: [[Label->p-label]] · [[Notebook->p-notebook]]
+```
+
+The word of each line comes from one table per language that ships with the commands. The kind and the direction are in the line, so the graph can be read back from the story (PA3). The exact record stays in `companion-data`.
+
+**Text is plain.** Paragraphs are separated by an empty line. Nothing else is markup. Each renderer writes the characters its engine would read as code in a form the engine shows as they are, a character reference such as `&#91;` for `[`. Its table of characters is a file, one to one, and read-back applies it the other way, so the words come back as they were written. HYPOTHESIS: Chapbook 2.3.1 shows every character so written and runs none. The fixture `words-that-look-like-code/` settles it in L3. The books of the shelf learned why: Harlowe reads `_word`, `$word` and `(word: …)` in the middle of prose [S10]. The compiler passes such text through unchanged [S9] [OB7], so the care is the renderer's.
 
 **A companion is not a Harlowe story.** The Harlowe books stay as they are (K9).
+
+## The track
+
+One cue per pair of concept and phrase, in the order of the phrases, then of the concepts. Its id is `<phrase>.<concept>`, so two concepts said in one phrase make two cues with the same times. Its times are the phrase's, written with three decimals, and the manifest holds no more than three. Its text is one line of JSON that holds ids and nothing else.
+
+```
+WEBVTT
+
+NOTE Generated from companion.reader.json, sha256 52b84023ec6c5125ea01b771748678635c6422818a873182de859b6b2cdbc4c9
+
+L2.drawer
+00:00:08.000 --> 00:00:14.000
+{"concept":"drawer","passage":"p-drawer","phrase":"L2","window":"w1"}
+```
+
+Captions are another track: the phrases, made in the page from the reader's form.
 
 ## Lint: a manifest that is safe to draw
 
@@ -59,21 +102,21 @@ The build reads no clock and no random source for the content of the story, so t
 | **LN3** | an address or a path that names a folder of the building host |
 | **LN4** | the id of a window, a concept, a passage or a source that is not lower-case letters, digits and hyphens. The id of a phrase keeps the form its cue file gives it, `U4-8` |
 | **LN5** | a passage of more than 120 words, the manifest's own limit |
-| **LN6** | a field the schema does not hold. A misspelled field is said and not ignored |
-| **LN7** | a source marked for an audience narrower than the build's. It is left out and counted, and the build says how many. When a claim rests on it, C11 refuses instead |
+| **LN6** | what `companion.schema.json` refuses: a field it does not hold, a status or a kind outside its lists, a field missing. A misspelled field is said and not ignored. Also a time written with more than three decimals, which the lint reads in the text of the file because a schema compares such numbers unreliably |
+| **LN7** | a text that holds the title, the address or the `words` of a source the audience may not open. Such a source is itself left out and counted when it is only in `further`. In a passage's `sources`, C11 refuses it |
 | **LN8** | a passage, a window title or a concept label with no words |
 
-In a story handed back from Twine, the lint also refuses a script or a style that is not, by digest, the one this build wrote, a `<script>` element inside a passage, an attribute whose name begins with `on`, and a passage line that Chapbook would run, such as `[JavaScript]`. The file is read as text with an HTML parser that runs nothing (K8).
+In a story handed back from Twine, the lint also refuses a script or a style that is not, by digest, the one this build wrote, a `<script>` element inside a passage, an attribute whose name begins with `on`, and a passage line that Chapbook would run, such as `[JavaScript]` typed as it is. The same words written by the build are encoded, so they are text and pass. A person who wants to add such words writes them in the manifest. The file is read as text with an HTML parser that runs nothing (K8).
 
 ## Parity
 
 | | holds when |
 |---|---|
-| **PA1** | the manifest inside the page has the digest of the audience's form of `companion.json`, computed again. The receipt holds both digests |
-| **PA2** | the passages of the Twee, of the page and of the manifest have the same ids and the same words |
-| **PA3** | every link in the story is a link of the graph, and the reverse |
-| **PA4** | the times of the track are the times of the cues, to the millisecond |
-| **PA5** | the format's name and version in the page are the lock's. For the page without an engine, this is read in the Twee |
+| **PA1** | the reader's form, made again from the manifest and the audience answer, has the digest of `companion.reader.json`, and so does the one read out of the page. The receipt holds it beside the digest of the authors' manifest |
+| **PA2** | the passages of the Twee, of the page and of the reader's form have the same ids and, decoded, the same words |
+| **PA3** | the links read from the links blocks, with their kind and direction, are the links of the graph, and the reverse |
+| **PA4** | the cues of the track, made again, are the same: ids, times and text |
+| **PA5** | the format's name and version in the page are the lock's. With an engine, this is read in the story inside the frame. Without one, in the Twee |
 
 ## The three renderers
 
@@ -109,7 +152,7 @@ If this one is kept (H7), it owes its readers:
 
 ## The measures
 
-Taken on the same fixture for the three. *Required* must pass. The others are written down and compared.
+Taken on the same fixture for the three. *Required* must pass. The others are written down and compared, and one of them that could not be taken stops nothing.
 
 | | measure | how | |
 |---|---|---|---|
@@ -118,15 +161,17 @@ Taken on the same fixture for the three. *Required* must pass. The others are wr
 | **ME3** | return is exact | T1 of the viewer | required |
 | **ME4** | what is kept survives a seek, a reload and a closed tab | T2 of the viewer | required |
 | **ME5** | the export holds the flags and the film's version | the file is read and compared | required |
-| **ME6** | everything is done by keyboard, and each control has a name | T5 of the viewer, and the accessibility tree | required |
+| **ME6** | everything is done by keyboard, and each control has a name | the keyboard half of T5, and the accessibility tree. The half done with a screen reader is taken on the first real companion, before it is offered | required |
 | **ME7** | the Twee opens in Twine 2.12.1, and the file it publishes comes back with the same passages | by a person, once per renderer, then read-back | required |
-| **ME8** | the same input gives the same bytes | two builds in two clean containers. A real host is compared in L5 | required |
+| **ME8** | the same input gives the same bytes | two builds in two clean containers. A real host is compared in L6 | required |
 | **ME9** | no request leaves the page | the browser's network log, with the film beside the page | required |
 | **ME10** | it works in a frame with `sandbox="allow-scripts"` | T6 of the viewer. A page that needs no frame passes | required |
 | **ME11** | the size of the page without the manifest, and of the code we maintain | bytes and lines | compared |
 | **ME12** | what a new upstream version changes | the fixtures built with the next release of the engine | compared |
 
-Browser engines: Chromium, Firefox and WebKit. A measure that could not be taken is written as not taken, and `all_measured` is then false.
+Browser engines: Chromium, Firefox and WebKit. A required measure that could not be taken is written as not taken, and `all_measured` is then false. ME11 and ME12 do not count in it.
+
+ME3 to ME6 and ME10 take T1, T2, T5 and T6 on the fixture. They choose a renderer. They are not the tests of a companion: T1 to T7 are run again on each one, with its own film, and its receipt says so.
 
 ## The choice
 
@@ -134,7 +179,7 @@ Browser engines: Chromium, Firefox and WebKit. A measure that could not be taken
 
 | when | outcome |
 |---|---|
-| a measure is missing | `measure_again` |
+| a required measure is missing | `measure_again` |
 | no candidate's story opened in Twine and came back | `hold_for_person` |
 | the Chapbook extension passes | `chapbook_extension` |
 | the page without an engine passes | `native_html` |
@@ -151,8 +196,13 @@ The table was tried on 2026-12-22 with six made-up sets of results, one per rule
 
 | fixture | expected |
 |---|---|
-| `example/` | passes. Three windows, seven concepts, a film drawn by a script |
+| `example/` | passes. The example of the two families, with a film drawn by a script and its real digests |
 | `c01-render-mismatch/` to `c13-language-missing/` | refused, each by its own check |
 | `script-in-text/`, `handed-back-with-script/` | refused by the lint |
-| `words-that-look-like-code/` | passes, and shows as written `word_with_underscore`, `(edge: presupposes)`, `$money`, a line `[JavaScript]` and `{embed passage: 'x'}`. The first three are Harlowe's, the last two Chapbook's [S5] [OB28] |
+| `source-not-open/` | builds with one source fewer. No file of `reader/` holds its id, title, address or words |
+| `source-not-open-in-a-passage/` | refused by C11 |
+| `answer-of-another-manifest/`, `answer-too-old/` | the audience answer is refused, by its digest and by its date |
+| `receipt-other-page/`, `receipt-failed-test/`, `receipt-missing-code/` | refused by the other family's RA4, RA7 and RA6 |
+| `earlier-version/` | the same companion on an earlier film, for T4 |
+| `words-that-look-like-code/` | passes, comes back from Twee with the same words, and shows as written `word_with_underscore`, `(edge: presupposes)`, `$money`, a line `[JavaScript]` and `{embed passage: 'x'}`. The first three are Harlowe's, the last two Chapbook's [S5] [OB28] |
 | `second-film/` | passes, with another length and another number of windows. The format is not made for one film |

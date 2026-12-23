@@ -33,6 +33,7 @@ Upstream repositories were read through GitHub's API. No upstream file was downl
 | S21 | the published stories of the library on gaia, counted by the format each names | Harlowe for nearly all, Chapbook for one | high, for gaia. Only the format was read |
 | S22 | GitHub's repository records | the licence reported for each repository | high for what GitHub reports |
 | S23 | search for `tweego`, `storyFormat(`, `chapbook` and `companion-toolchain` over this repository, this folder excepted | one skill, `miadi-chronicle-to-twine`, names one of them. No lock, format or companion build | high for this repository |
+| S24 | a second reading of both pull requests, by an agent that had written neither, kept in Episode 587 (miadi-chronicle://587) and received on 2026-12-22 | ten findings, each checked again here in the files before anything changed | high for what the two texts said |
 
 ## Observations
 
@@ -66,5 +67,6 @@ Upstream repositories were read through GitHub's API. No upstream file was downl
 | OB26 | The record of a decision that asks no question still names the transport `engine` | parked: a label of that tool, in jgwill/smcraft. Nothing was sent |
 | OB27 | Twine 2.12.1 gives a story another format when it lacks the one asked for, and says so only in its console | used: 03, 07, read-back |
 | OB28 | Chapbook runs what follows a `[JavaScript]` line in a passage | used: 04, the lint of a returned story and a fixture |
+| OB29 | The receipt was described by a table of fields, without a shape, and one digest name covered two different contents | used: 08, the two schemas, the examples |
 
-Balance: 28 observed, 25 used, 3 parked, 0 dropped.
+Balance: 29 observed, 26 used, 3 parked, 0 dropped.

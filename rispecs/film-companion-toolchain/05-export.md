@@ -7,7 +7,7 @@
 | who | starts from | leaves with |
 |---|---|---|
 | an agent who builds the first slice | [`03`](./03-upstream-and-install.spec.md), [`07`](./07-agent-skills-and-doctor.spec.md) | the lock with its digests, and a doctor that changes nothing |
-| whoever writes the checks | C1 to C13 in `rise://jgwill/Miadi/rispecs/film-companion/03-manifest-and-graph.spec.md`, the fixtures in [`04`](./04-format-and-compiler.spec.md) | one function and one refused fixture per check |
+| whoever writes the checks | C1 to C13 in `rise://jgwill/Miadi/rispecs/film-companion/03-manifest-and-graph.spec.md`, the schema and the complete example of that folder, the fixtures in [`04`](./04-format-and-compiler.spec.md), the shapes of the receipt and of the audience answer in [`08`](./08-distribution-and-handoff.spec.md) | one function and one refused fixture per check |
 | whoever writes the renderers | [`04`](./04-format-and-compiler.spec.md), and the mockup of the other family | three small renderers and a filled table |
 | the person who keeps the renderer | the table, and [`companion-renderer.dmdf.json`](./companion-renderer.dmdf.json) | a decision with its reasons |
 | the owner of a host | the plan of `companion install --plan` | a host with a way back |
@@ -26,7 +26,7 @@ The pull request that builds this is a draft until L5 is done, as jgwill/miadi-o
 
 ## Order
 
-L1, then L2, then L3. L4 and L5 can run side by side after L3. L6 is last. The other family's first step is done: v4 of the Episode 583 film was watched and validated by Guillaume on 2026-12-15 (corrected 2026-12-22). Nothing about that film's version holds L4.
+L1, then L2, then L3. L4 and L5 can run side by side after L3. L6 is last. The other family's first step is done: v4 of the Episode 583 film was watched and validated by Guillaume on 2026-12-15 (corrected 2026-12-22). Nothing about that film's version holds L4. L2 starts from the two examples in these folders, which already pass by their schemas.
 
 ## Checked before it is relied on
 
@@ -39,9 +39,10 @@ L1, then L2, then L3. L4 and L5 can run side by side after L3. L6 is last. The o
 | **V10** | The generated Twee opens in Twine 2.12.1, a person changes a passage, and read-back finds that change and no other | ME7 is written |
 | **V11** | In a clean container of each harness, an agent asked for "a companion for this film" finds the skill, and an agent asked for an episode's book does not | L5 ends |
 | **V12** | An agent's sign-in may list films and read the audience of an episode through its door, on the host where `discover` and `check` run | either is relied on |
+| **V16** | Chapbook 2.3.1 shows every character of the encoding table and runs none, and read-back gives the same words | L3 ends |
 | **V14** | Which account places files in `/var/lib/miadi-twine` and `/etc/miadi` on that host, and whether the agent has it or the owner runs that step. On gaia `/etc/miadi` belongs to root [S8] | L6 begins |
 
-V11, V12 and V14 depend on how a harness, a door and a host treat a given agent. V13 is the other family's. Their answers go in [`06-source-ledger.md`](./06-source-ledger.md) with their date and the account used.
+V11, V12 and V14 depend on how a harness, a door and a host treat a given agent. V13 and V15 are the other family's. Their answers go in [`06-source-ledger.md`](./06-source-ledger.md) with their date and the account used.
 
 ## Where it is remembered
 

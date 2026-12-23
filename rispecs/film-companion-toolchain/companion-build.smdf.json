@@ -29,11 +29,11 @@
           },
           {
             "id": "CheckRefused",
-            "description": "A check or the compiler refused. The refusal names the check, the place, what was expected and what was found."
+            "description": "A check, the compiler or a viewer test refused. The refusal names it, the place, what was expected and what was found."
           },
           {
             "id": "ManifestChecked",
-            "description": "Checks C1 to C13 of the Film Companion family passed."
+            "description": "Checks C1 to C13 of the Film Companion family passed, C11 on the audience answer. Where nobody could be asked, C11 is written as not taken."
           },
           {
             "id": "StoryCompiled",
@@ -58,7 +58,7 @@
           },
           {
             "id": "SourceOrLockChanged",
-            "description": "The manifest, the cue file or the lock is not the one the receipt names."
+            "description": "The manifest, the film, the cue file, the audience answer or the lock is not the one the receipt names."
           },
           {
             "id": "CompanionHandedOver",
@@ -150,11 +150,12 @@
         {
           "name": "InStep",
           "kind": "normal",
-          "description": "Source and rendering say the same thing. The browser tests run on it.",
+          "description": "Source and rendering say the same thing. The viewer tests run on it. One that fails stops the build.",
           "transitions": [
             {
               "event": "ReceiptWritten",
-              "nextState": "Proved"
+              "nextState": "Proved",
+              "condition": "build.failed_tests == 0"
             },
             {
               "event": "CheckRefused",
@@ -184,7 +185,7 @@
         {
           "name": "HandedOver",
           "kind": "final",
-          "description": "The companion belongs to the Film Companion side, in its state Rendered. A later change is another build.",
+          "description": "The build folder belongs to the Film Companion side, which compares it (RA1 to RA7) before it calls it Rendered. A later change is another build.",
           "transitions": []
         }
       ]

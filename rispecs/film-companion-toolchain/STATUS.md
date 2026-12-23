@@ -17,6 +17,7 @@ As of 2026-12-22, read at jgwill/miadi-orchestration-kit `6395078`. **Specified.
 | | state |
 |---|---|
 | the lock | specified, with one digest measured (the compiler installed on gaia) and one to measure |
+| the shapes of the receipt and of the audience answer, one example of each | written, and valid. The example's Twee, page, track, lock and tests do not exist |
 | commands, checks, fixtures | not written |
 | the three renderers | not written, not measured |
 | the decision on the renderer | the model is valid and its table was tried on made-up inputs. No real run |
@@ -59,7 +60,23 @@ Run on 2026-12-22, before the pull request. A second agent, which had not writte
 | ME8 made L3 and L5 wait on each other | ME8 is measured in two containers in L3 |
 | no rule refused an empty passage | LN8 |
 
-The numbered observations balance: 28 observed, 25 used, 3 parked, 0 dropped ([`06-source-ledger.md`](./06-source-ledger.md)). Every `[S…]` and `[OB…]` used is defined, checked by a script. No secret, private address or walk content is in the folder. The corrected text was read again by its authoring session and not by the second agent.
+The numbered observations balance: 29 observed, 26 used, 3 parked, 0 dropped ([`06-source-ledger.md`](./06-source-ledger.md)). Every `[S…]` and `[OB…]` used is defined, checked by a script. No secret, private address or walk content is in the folder. The corrected text was read again by its authoring session and not by the second agent.
+
+## Second reading
+
+2026-12-22. An agent that had written neither text read both pull requests and returned ten findings [S24]. Each was checked again in the files by the authoring session. H5 to H10 stay open. The other family's `STATUS.md` holds the whole table and what was tried on the examples. What changed here:
+
+| | now |
+|---|---|
+| F1, F2 | the build writes `authors/` and `reader/`, and everything a reader gets is made from the reader's form (04, 07) |
+| F3 | [`companion-receipt.schema.json`](./companion-receipt.schema.json), one name per digest, one result per check and per test (08), the ERD and `CompanionBuild` |
+| F4 | the story of a format is put inside the page (04) |
+| F5 | [`companion-audience.schema.json`](./companion-audience.schema.json), bound to the manifest and the film by digest (08) |
+| F6 | the links block, the encoding table and its way back, the track's cues, what `--take` refuses (04, 07) |
+| F7 | L2 starts from the two examples (05) |
+| F8 | "a required measure is missing", two containers in L3, a real host in L6, L4 waits for H7 (04, SPEC). The table of the decision keeps its conditions and outcomes. One label changed, version 0.1.2 |
+| F9 | `companion packet` takes the question and writes a draft (07) |
+| F10 | the skill opens by saying what it is not (07). H1 and H6 are asked together (08) |
 
 ## Corrections
 
@@ -70,5 +87,5 @@ The cause is an empty field read as a fact. So `companion discover` answers "no 
 ## Open
 
 - H5 to H10, in [`SPEC.md`](./SPEC.md).
-- V6 to V12 and V14, in [`05-export.md`](./05-export.md).
+- V6 to V12, V14 and V16, in [`05-export.md`](./05-export.md).
 - The host `hu` was not visited. What is said of it is the survey of 2026-12-17.

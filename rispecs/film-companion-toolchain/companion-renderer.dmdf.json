@@ -4,7 +4,7 @@
     "name": "CompanionRenderer",
     "description": "Which renderer builds the first companion: a Chapbook extension, a page generated without a story engine, or a story format of our own.",
     "notes": "Drawn 2026-12-22 for jgwill/miadi-orchestration-kit#257, which asks for an evidence-based choice. It has no question for an engine: every input is measured on the fixtures by the tests of 04. Not run yet.",
-    "version": "0.1.1"
+    "version": "0.1.2"
   },
   "inputs": [
     {
@@ -64,7 +64,7 @@
         "hit": "first",
         "rules": [
           {
-            "when": "a measure is missing",
+            "when": "a required measure is missing",
             "if": "all_measured == false",
             "then": "measure_again"
           },

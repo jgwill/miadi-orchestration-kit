@@ -14,7 +14,8 @@
 | 3 | [`04-format-and-compiler.spec.md`](./04-format-and-compiler.spec.md) | from manifest to story, the three renderers compared, how the choice is made |
 | 4 | [`07-agent-skills-and-doctor.spec.md`](./07-agent-skills-and-doctor.spec.md) | the commands, the skill for Claude Code and Codex, the doctor |
 | 5 | [`08-distribution-and-handoff.spec.md`](./08-distribution-and-handoff.spec.md) | the package, the hosts, the receipt, what is handed to jgwill/Miadi |
-| 6 | [`05-export.md`](./05-export.md) | what is built, in what order, where each piece lands |
+| 6 | [`companion-receipt.schema.json`](./companion-receipt.schema.json), [`companion-audience.schema.json`](./companion-audience.schema.json), [`examples/`](./examples/receipt.json) | the exact shape of the receipt and of the audience answer, and one complete example of each, for the example manifest of the other family |
+| 7 | [`05-export.md`](./05-export.md) | what is built, in what order, where each piece lands |
 
 How it was reached: [`01-reverse-engineer.md`](./01-reverse-engineer.md), [`02-intent.md`](./02-intent.md). Relatives: [`film-companion-toolchain.kin.md`](./film-companion-toolchain.kin.md). Sources, confidence and the numbered observations: [`06-source-ledger.md`](./06-source-ledger.md).
 

@@ -23,7 +23,7 @@ It does not hold the Twine editor, a book, a film, or a credential.
 - Its licences are listed in `/usr/share/doc/miadi-twine/copyright`: BSD-2-Clause for Tweego, MIT for Chapbook, and the kit's own MIT unless H9 says otherwise.
 - Its tests run in the clean container that `packages/miadi/deb/test-install.sh` uses for the other packages [S12].
 
-**Publishing.** The rule for a change to an existing package is that finishing is publishing [S12] [OB20]. For this work the issue is narrower: no release, no global install and no change of a production host without the owner's approval [S1]. The first publication therefore waits for H6 and H9 and is asked for by name. Later versions follow the package rule.
+**Publishing.** The rule for a change to an existing package is that finishing is publishing [S12] [OB20]. For this work the issue is narrower: no release, no global install and no change of a production host without the owner's approval [S1]. The first publication therefore waits for H6 and H9 and is asked for by name. H1 is asked in the same question as H6, because the command and the skill carry the product's name to other people. Later versions follow the package rule.
 
 ## Hosts
 
@@ -37,32 +37,56 @@ It does not hold the Twine editor, a book, a film, or a credential.
 
 ## The receipt
 
-`receipt.json`, schema `miadi.companion-build-receipt/1`, written by `companion build` and compared by the viewer's side.
+`receipt.json`, schema `miadi.companion-build-receipt/1`, written by `companion build` and compared by the other side. Its exact shape is [`companion-receipt.schema.json`](./companion-receipt.schema.json). A complete one is [`examples/receipt.json`](./examples/receipt.json), for the example manifest of the other family.
 
 | field | holds |
 |---|---|
-| `companion` | id, version, digest of `companion.json`, and digest of the form inside the page |
-| `film`, `cues` | version, digest and measured duration of the film, digest of the cue file |
-| `lock` | version and digest, the pins used, and the versions of the runtime and of the film probe |
-| `outputs` | digest and size of the Twee, the page and the track |
-| `checks` | each code of LN, C and PA with its result |
-| `tests` | each viewer test with the browser engine and version, or `not_taken` and why |
+| `build_id` | a random identifier, so two builds of one manifest on one day are two |
+| `companion` | id, version, `manifest_sha256` and `reader_form_sha256` |
+| `film`, `cues` | version, digest and measured duration of the film, digest and format of the cue file |
+| `lock` | version, digest, and each pin used with its digest |
+| `renderer`, `runtime`, `film_probe` | which renderer drew it, the versions of the runtime and of the probe |
+| `audience` | the audience it was made for, and `answer_sha256` |
+| `outputs` | path, digest and size of the Twee and of each file of `reader/` |
+| `checks` | each code of LN, C and PA, once: `passed`. C11 alone may be `not_taken`, with the reason |
+| `tests` | each viewer test per browser engine: `passed`, `failed`, `not_taken` or `not_applicable`, with the engine's version and who ran it, or the reason |
 | `sources_left_out` | a number |
-| `audience` | the audience the build was made for |
 | `built_at`, `built_by`, `host` | when, by which person or agent, where |
 
+| digest | of what |
+|---|---|
+| `manifest_sha256` | the bytes of `companion.json`, as its authors saved it |
+| `reader_form_sha256` | the bytes of `companion.reader.json`. They are its RFC 8785 form, so this is also the digest of its content |
+| `answer_sha256` | the bytes of `audience.json` |
+| every other | the bytes of the file named |
+
 - **Behavior** A receipt says what was not tested as clearly as what was.
-- **Behavior** A companion without a receipt, or whose files differ from it, is not taken by the Film Companion side. Its companion stays in `Checked`.
+- **Behavior** A refused check or a failed test ends a build before its receipt. The value `failed` exists for a test run again later on a built companion: the receipt is then written again with the new result, and the files are not.
+- **Behavior** The receipt stays with the authors. It names a host and a person, and a reader needs neither.
+- **Behavior** The Film Companion side accepts a build by RA1 to RA7 and offers it by OF1 to OF4 of its part 10. A companion without a receipt, or whose files differ from it, stays in `Checked` there.
 - The build ends `HandedOver` here and becomes `Rendered` there. The two machines meet at this file: [`companion-build.smdf.json`](./companion-build.smdf.json) and `rise://jgwill/Miadi/rispecs/film-companion/companion-lifecycle.smdf.json`.
+
+## The audience answer
+
+`audience.json`, schema `miadi.companion-audience/1`, written by `companion check` beside the manifest and copied into the build. Shape: [`companion-audience.schema.json`](./companion-audience.schema.json). Example: [`examples/audience.json`](./examples/audience.json).
+
+| field | holds |
+|---|---|
+| `manifest_sha256`, `film_sha256` | what it was asked for. A build of anything else refuses it |
+| `audience`, `approval` | the audience asked about, and the address and revision of the record that names it |
+| `episode`, `film`, `sources[]` | `yes`, `no` or `unknown` for everyone in that audience. For a source, whether the platform or the approval record said so |
+| `asked_at`, `asked_as`, `platform` | when, with whose sign-in, where |
+
+It names no reader. `unknown` is read as `no`. How two audiences are compared, how long an answer serves and what happens without a platform are in the other family's part 10.
 
 ## What is handed to jgwill/Miadi
 
 | | what | how |
 |---|---|---|
-| **HO1** | the companion of the 583 film: its folder and receipt | given to its authors. It waits outside the episode until the file door keeps a `companion/` folder back, by the other family's rule (its `03`, V13) |
+| **HO1** | the companion of the 583 film: `builds/<version>/`, both folders | given to its authors. It waits outside the episode until the file door keeps a `companion/` folder back, by the other family's rule (its `03`, V13) |
 | **HO2** | the optional pin of the editor's source, with its `.miadi-pin` and the audit of its dependencies | a separate pull request there, after H5 |
 | **HO3** | the relation of a film to its companion, as a need and not as a field | that repository's H2 |
-| **HO4** | the example fixture, for the viewer's own tests | copied with its digest |
+| **HO4** | the example fixture, for the viewer's own tests and for whoever writes RA1 to RA7 | copied with its digest |
 
 ## Work of others that is left alone
 

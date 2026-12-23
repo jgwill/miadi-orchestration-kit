@@ -150,7 +150,7 @@
           "name": "manifest_sha256",
           "type": "string",
           "key": "pk",
-          "description": "Digest of companion.json."
+          "description": "Digest of the bytes of companion.json, the authors' manifest."
         },
         {
           "name": "companion_id",
@@ -182,7 +182,7 @@
           "name": "build_id",
           "type": "string",
           "key": "pk",
-          "description": "Date and manifest digest prefix."
+          "description": "A random version 4 UUID."
         },
         {
           "name": "manifest_sha256",
@@ -220,9 +220,20 @@
           "description": "Digest of the metadata track."
         },
         {
-          "name": "embedded_sha256",
+          "name": "reader_form_sha256",
           "type": "string",
-          "description": "Digest of the manifest as the page holds it, for its audience."
+          "description": "Digest of companion.reader.json, which is also the form inside the page."
+        },
+        {
+          "name": "answer_sha256",
+          "type": "string",
+          "nullable": true,
+          "description": "Digest of the audience answer it read. Empty when nobody could be asked."
+        },
+        {
+          "name": "failed_tests",
+          "type": "integer",
+          "description": "Viewer tests that failed on it."
         },
         {
           "name": "state",
@@ -254,9 +265,9 @@
           "description": "LN1 to LN8, C1 to C13, PA1 to PA5, or a viewer test."
         },
         {
-          "name": "passed",
-          "type": "boolean",
-          "description": "The result."
+          "name": "result",
+          "type": "string",
+          "description": "passed, failed, not_taken or not_applicable."
         },
         {
           "name": "expected",
@@ -269,6 +280,18 @@
           "type": "string",
           "nullable": true,
           "description": "What was there."
+        },
+        {
+          "name": "engine",
+          "type": "string",
+          "nullable": true,
+          "description": "The browser engine and its version, for a viewer test."
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "nullable": true,
+          "description": "Why it was not taken, does not apply or failed."
         }
       ]
     },
@@ -280,7 +303,7 @@
           "name": "receipt_sha256",
           "type": "string",
           "key": "pk",
-          "description": "Digest of the receipt."
+          "description": "Digest of the bytes of receipt.json."
         },
         {
           "name": "build_id",
