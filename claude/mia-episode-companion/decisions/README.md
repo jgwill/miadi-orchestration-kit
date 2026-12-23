@@ -20,7 +20,7 @@ The plugin's scripts call `when-to-compact` (`scripts/compact-gate.mjs`), `compa
 
 ## Running one
 
-The runner is released in `@miadi/stateloom-cli` 0.1.9 (jgwill/smcraft#39):
+The runner is released in `@miadi/stateloom-cli`, first in 0.1.9 (jgwill/smcraft#39). Use 0.1.11 or later, which names the session in the line it writes:
 
 ```bash
 smcx --doc decisions/open-question.dmdf.json decide question=@q.txt records=@r.txt work=@w.txt --subject "<words>" --by "<who>"
@@ -28,6 +28,6 @@ smcx --doc decisions/open-question.dmdf.json decide --dry question=@q.txt record
 smcx --doc decisions/open-question.dmdf.json decide --replay <id>                                    # asks no engine
 ```
 
-A run writes one line to the ledger the document names (`~/.miadi/decisions/<name>.jsonl`) on the host that decided. The MCP tool `run_decision` of `@miadi/stateloom-mcp` 0.6.0 does the same.
+A run writes one line to the ledger the document names (`~/.miadi/decisions/<name>.jsonl`) on the host that decided. The MCP tool `run_decision` of `@miadi/stateloom-mcp` 0.6.2 does the same. Since 0.1.11 and 0.6.2 the line names the agent session the decision ran in (`ran_in: {agent, session}`, absent outside a session), and `miadi-session-observability` 0.1.69 puts one `session.decision` line in that session's `_decisions.jsonl` (jgwill/miadi-orchestration-kit#183). `node claude/miadi-session-observability/scripts/session-decisions.mjs list <session>` lists a session's decisions, and `of <decision id>` names the session that ran one.
 
 **Known on 2026-12-05:** the released `--replay` does not find the runs recorded by Episode 587's prototype runner (lines keyed `decision_id`, without `kind: "decision"`): 0 of 6 next-act runs and 0 of 15 open-question runs were found. Replay those with the prototype, `node <episode 587>/companion-next-act-261203/run.mjs <document> --replay <id>`. Runs written by `smcx decide` replay with `smcx`.
