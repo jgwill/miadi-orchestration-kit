@@ -54,6 +54,24 @@ The 163 sessions of the 14 days to 2026-12-23 that did at least one act on the f
 - **F19. Six names start the same team session**, and nobody can tell from the name that `miadia` and `miadia2` are one.
 - **F20. No package installs the launchers.** They are in `scripts/fn_miadi.sh` of a checkout of jgwill/Miadi, which the shell files of `/opt/binscripts` load, so a host set up with apt alone has none. `miadi-config onboard` installs one plugin (F16), and `miadi-kit install --seat` knows a Codex seat and no Claude one.
 
+## Which sessions keep a list
+
+Measured on 2026-12-23 on gaia, in the account that ran the measure, for jgwill/miadi-orchestration-kit#250 (its action A2). **Nothing was changed in a launcher.**
+
+| agent | started as every launcher starts it | started with the switch |
+|---|---|---|
+| Claude Code 2.1.357 | of the tools that keep a list, none is offered | `--tools` naming `TaskCreate`, `TaskUpdate`, `TaskList` and `TaskGet` offers the four |
+| Codex 0.179.0, `codex exec` | it answers that it has no `update_plan` | `-c 'tools.update_plan={enabled=true}'` offers it, and the call reaches the hook that captures it |
+
+- **F23. No launcher turns the list on, so no session keeps one.** None of the 202 sessions captured in that account held a list. The capture (jgwill/miadi-orchestration-kit#249) and the reading (`miadi-hooks-interpret todos` and `timeline`) work, and they have nothing to read.
+- **F24. Claude's switch is not an addition.** `--tools` names every built-in tool the session has, so a launcher that uses it also has to name `Bash`, `Read`, `Edit`, `Write` and each other one its agents need, and to follow Claude Code when a tool is added or renamed. The session measured with it kept its MCP tools (738 of 739) and lost `Skill`, `ToolSearch` and 17 other built-in tools that were not named. Codex's switch adds one tool and leaves the others.
+- **F25. In that account Codex is captured by the older hooks**, because its `miadi-session-observability` plugin is not installed. They keep `update_plan` in the record of tool calls and write no index of the files a session wrote.
+
+| | proposal | why |
+|---|---|---|
+| O6 | Turn the list on first for the Codex seats, in the account's `config.toml` or the launcher, and install the Codex plugin where it is missing | one line, nothing else changes (F24, F25) |
+| O7 | Turn it on for Claude in `claudeyolochronicle` alone at first, with the whole list of tools kept in `teams/launches.json` beside the launcher, and compare two weeks of its sessions with the others | a launcher for one mission is where a chart is read most, and a wrong list of tools would show in one place |
+
 ## Proposed: what to keep
 
 | | proposal | why |

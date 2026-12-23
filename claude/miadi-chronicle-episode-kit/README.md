@@ -45,6 +45,10 @@ Since 0.3.92 it links `factory-acts`: one table that says which tool or command 
 factory, so an agent does not send the request by hand (jgwill/Miadi#1267). `scripts/factory-acts/check.mjs
 --live` fails when a tool of the table is no longer offered by the servers below.
 
+Since 0.3.97 it links `chart-from-session`: it reads one session in order of time, writes the
+structural tension chart its to-do list left out, and decides by a counted rule whether the work is
+restructured or finished and revised (jgwill/miadi-orchestration-kit#250).
+
 `claude plugin validate` reports this as a warning and says why, verbatim (measured on
 Claude Code 2.1.261, 2026-09-04):
 
