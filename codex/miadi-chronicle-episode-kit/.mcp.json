@@ -4,7 +4,7 @@
       "command": "sh",
       "args": [
         "-c",
-        "export MIADI_API_TOKEN_WRITER=\"${MIADI_ACCOUNT_TOKEN:-}\"\nexport MIADI_PERSON_TOKEN=\"${MIADI_ACCOUNT_TOKEN:-}\"\n# miadi-chronicle-client installs the same release: run it, no download (jgwill/miadi-orchestration-kit#248).\nif [ -x /usr/bin/inquiry-weave-mcp ] && grep -qx \"  @miadi/inquiry-weave@0.22.5\" /usr/share/miadi-chronicle-client/SOURCE 2>/dev/null; then exec /usr/bin/inquiry-weave-mcp; fi\nexec npx --yes --package @miadi/inquiry-weave@0.22.5 inquiry-weave-mcp"
+        "export MIADI_API_TOKEN_WRITER=\"${MIADI_ACCOUNT_TOKEN:-}\"\nexport MIADI_PERSON_TOKEN=\"${MIADI_ACCOUNT_TOKEN:-}\"\n# miadi-chronicle-client installs the same release: run it, no download (jgwill/miadi-orchestration-kit#248).\nif [ -x /usr/bin/inquiry-weave-mcp ] && grep -qx \"  @miadi/inquiry-weave@0.22.6\" /usr/share/miadi-chronicle-client/SOURCE 2>/dev/null; then exec /usr/bin/inquiry-weave-mcp; fi\nexec npx --yes --package @miadi/inquiry-weave@0.22.6 inquiry-weave-mcp"
       ],
       "env": {
         "MIADI_EPISODE_DOOR": "http",
