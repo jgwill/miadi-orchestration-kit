@@ -34,9 +34,11 @@ const { buildRequest, decideDry, decideJev, estimateTokens, readAnswer } = await
 
 // Pinned with the proposal scorer (study R1): jev-1.14.0 from questions 0.3.0 on 2026-10-28,
 // at the owner's word. jev-1.13.0 held the 0.2.0 series (458 of 519 records). Each questions
-// version starts a fresh series whatever the model.
+// version starts a fresh series whatever the model. 0.4.0 (2026-12-22): foreign_repo reads a
+// fork as its owner's, so work done for Jerry in Jerry's fork no longer goes to William
+// (jgwill/medicine-wheel#207, the review of inquiry 5a92594e, miadisabelle/Etuaptmumk-RSM#315).
 export const MODEL = "jev-1.14.0";
-export const QUESTIONS_VERSION = "0.3.0";
+export const QUESTIONS_VERSION = "0.4.0";
 export const ALIASES = ["jev-latest", "jev-preview"];
 export const OWNER_AT = 0.5;
 export const WORKER_BAR = 0.6;
@@ -58,7 +60,7 @@ export const TRIGGERS = {
   credential: { type: "noul", instructions: "Does `task` create, read, move or send a key, a token or a password?", criteria: { true: "It touches a credential.", false: "It touches none." } },
   names_new: { type: "noul", instructions: "Does `task` give a new name to a package, repository, session, episode or public title?", criteria: { true: "It names something new.", false: "It names nothing new." } },
   money: { type: "noul", instructions: "Does `task` spend money or change a plan or a balance?", criteria: { true: "It spends or changes money.", false: "It does not." } },
-  foreign_repo: { type: "noul", instructions: "Does `task` write to a repository or account that is not William's own (`repository` names it)?", criteria: { true: "It writes to someone else's repository or account.", false: "It writes only to William's own, or to none." } },
+  foreign_repo: { type: "noul", instructions: "Does `task` write to a repository or account that belongs neither to William nor to the person the work is done for (`repository` names it)? A fork belongs to its owner.", criteria: { true: "It writes to a repository or account of someone other than William and the person the work is done for.", false: "It writes only to William's own, to the repository of the person the work is done for, or to none." } },
   outside_audience: { type: "noul", instructions: "Does `task` publish, post, release or send something people outside the circle will see?", criteria: { true: "It reaches an outside audience.", false: "It reaches nobody outside the circle." } },
 };
 
