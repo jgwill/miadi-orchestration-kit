@@ -1,6 +1,6 @@
 ---
 name: factory-acts
-description: Which tool or command does each act on the Miadi factory, in one table. Load BEFORE sending a request to the Miadi app (/api/...) or the medicine wheel with curl, fetch or a script, and when asked who a person is, to read or seat a circle, speak or write a diary in a ceremony, read a screenwalk's follow-ups or its review, see or change who can read an episode, or write to another session. Triggers on "curl", "$MIADI_API_URL", "/api/identity", "/api/circles", "/api/ceremony", "/api/screenwalks", "/api/chronicle", "$MIADI_CHRONICLE_MW_URL".
+description: Which tool or command does each act on the Miadi factory, in one table, and what is settled about who can read what. Load BEFORE sending a request to the Miadi app (/api/...) or the medicine wheel with curl, fetch or a script, and when asked who a person is, to read or seat a circle, speak or write a diary in a ceremony, read a screenwalk's follow-ups or its review, see or change who can read an episode, or write to another session. Triggers on "curl", "$MIADI_API_URL", "/api/identity", "/api/circles", "/api/ceremony", "/api/screenwalks", "/api/chronicle", "$MIADI_CHRONICLE_MW_URL".
 ---
 
 # Which tool or command does an act on the factory
@@ -41,5 +41,15 @@ description: Which tool or command does each act on the Miadi factory, in one ta
 | write a chart or a correction on the medicine wheel | `create_structural_tension_chart`, `correct_record`, `create_relational_node`, `create_relational_edge`, `update_relational_node` | medicine-wheel-miadi-chronicle |
 | read a shelf of the factory: foundations, missions, decompositions, voices, research | none yet |  |
 <!-- /acts -->
+
+## Who can read what: settled, do not ask again
+
+Guillaume settled these. Apply them, and do not propose the opposite. A new fact is worth raising once, with what changed.
+
+| what | who reads it | settled |
+|---|---|---|
+| what a person and a companion say to each other: recordings, transcripts, replies, voices, marks, a ceremony's folder | never the public, except a demonstration made to be shown. Who else among the people signed in is being settled in miadi-ceremony://fa3864d2-e47e-4b3c-86d4-af7b8ed85d39 | 2026-12-23, take 261223073803 of Episode 587 (miadi-chronicle://587) |
+| the reviews of walks | everyone. They stay on the review service's list, `/review/list`, where Guillaume reads them on the Kobo. The videos are public on YouTube | 2026-12-23, take 261223082517 of Episode 587 |
+| a new episode | people signed in. It is opened to the public when a person asks (jgwill/Miadi#950) | 2026-12-23, take 261223063020 of Episode 587 |
 
 An act you repeat that is not here goes in `scripts/factory-acts/acts.json` of jgwill/miadi-orchestration-kit, then `node scripts/factory-acts/check.mjs --write` writes this table again. What was measured, and the drawings: `rispecs/server-and-client-agents/09-specify-each-act-has-a-door.md` there.
