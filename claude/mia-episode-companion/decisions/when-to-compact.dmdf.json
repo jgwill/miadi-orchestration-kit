@@ -3,8 +3,8 @@
     "namespace": "miadi.factory",
     "name": "WhenToCompact",
     "description": "Whether an agent seat compacts its conversation now, writes its state first, finishes the step it is in, or goes on.",
-    "notes": "Draft drawn on 2026-12-05 in Episode 587 (miadi-chronicle://587) to smcraft rispec 85, at Guillaume's request in take 261205121545. It follows Level 7 of Episode 564's Jev study (jev-study-261026.md, should-compact.ts): the engine judges whether the work moved on, and code reads the context count against the bars, which never go to the engine. Not run on any session yet. The bars are starting lines.",
-    "version": "0.1.1"
+    "notes": "Draft drawn on 2026-12-05 in Episode 587 (miadi-chronicle://587) to smcraft rispec 85, at Guillaume's request in take 261205121545. It follows Level 7 of Episode 564's Jev study (jev-study-261026.md, should-compact.ts): the engine judges whether the work moved on, and code reads the context count against the bars, which never go to the engine. The bars are starting lines. Run by scripts/compact-gate.mjs at the end of each turn of a companion seat since 2026-12-10. 0.2.0 (2026-12-23, jgwill/miadi-orchestration-kit#187) adds the bar mid_turn_at, which code reads inside a turn and no table reads: the questions, the table and the other bars are those of 0.1.1.",
+    "version": "0.2.0"
   },
   "binding": {
     "model": "jev-1.14.0",
@@ -71,6 +71,12 @@
       "value": 70,
       "calibrated_from": 0,
       "description": "Below this share of the context, the seat does not compact."
+    },
+    {
+      "name": "mid_turn_at",
+      "value": 80,
+      "calibrated_from": 0,
+      "description": "Read by code between two tool calls, by no table. At or above it, inside a turn, the seat is told once to write its state and end the turn, since /compact cannot be typed while a turn runs. No engine is asked. It leaves a fifth of the context for the step that is open and the note."
     },
     {
       "name": "must_at",

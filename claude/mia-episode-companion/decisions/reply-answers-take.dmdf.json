@@ -1,0 +1,131 @@
+{
+  "settings": {
+    "namespace": "miadi.factory",
+    "name": "ReplyAnswersTake",
+    "description": "Whether one reply to several takes sent in a row answers one of them.",
+    "notes": "Written on 2026-12-23 for jgwill/miadi-orchestration-kit#187 from the per_take question of scripts/jev/questions.json 0.4.0 (Episode 587, take 261210221644). Its words are kept, with the take's id read from an input. Run by scripts/jev-check.mjs once for each take when there are two or more, beside reply-check.dmdf.json.",
+    "version": "0.5.0"
+  },
+  "binding": {
+    "model": "jev-1.14.0",
+    "credentials": "JEV_AI_API_KEY"
+  },
+  "inputs": [
+    {
+      "name": "take",
+      "description": "The person's words: the validated English text of the take, what they typed with it and how many pictures they added. Several takes are given in order, each under a line [take <id>]."
+    },
+    {
+      "name": "take_id",
+      "description": "The id of the take this run asks about."
+    },
+    {
+      "name": "draft",
+      "description": "The revised return, exactly as it would be sent."
+    },
+    {
+      "name": "evidence",
+      "description": "What the turn did, one line per thing (a commit, a push, a file, a call). Empty when it did nothing."
+    }
+  ],
+  "knowledge": [
+    {
+      "name": "ReturnPractice",
+      "kind": "source",
+      "ref": "jgwill/miadi-orchestration-kit claude/mia-episode-companion/skills/mia-episode-companion/SKILL.md, step 5",
+      "description": "Each flag is looked at once more, and the sentence is revised or kept with a reason. A flag never blocks a reply."
+    },
+    {
+      "name": "FirstBranch",
+      "kind": "source",
+      "ref": "miadi-chronicle://120/branches/jev/report.md",
+      "description": "Where these questions were first asked of a return, on 2026-10-09."
+    },
+    {
+      "name": "NotAuthorized",
+      "kind": "authority",
+      "description": "What an answer does not authorize. answers_take: marking a take answered in any ledger."
+    }
+  ],
+  "groups": [
+    {
+      "name": "take",
+      "questions": [
+        "answers_take"
+      ],
+      "description": "One request per take."
+    }
+  ],
+  "bars": [
+    {
+      "name": "yes_at",
+      "value": 0.5,
+      "calibrated_from": 0,
+      "description": "A noul at or above it is read as yes. It is the line the check has used since 2026-10-09. The person and Mia set it together from the rulings, and none has moved it."
+    }
+  ],
+  "decisions": [
+    {
+      "name": "answers_take",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "`take` holds several takes, each under its id. Does `draft` answer take `take_id`, the part of `take` headed [take <id>] with that id: does it say what was heard in it, and answer, act on or acknowledge what it asks?",
+        "criteria": {
+          "true": "`draft` speaks to take `take_id`: what was heard in it, and an answer, an act or an acknowledgement for what it asks.",
+          "false": "`draft` leaves take `take_id` out, or speaks only to the other takes."
+        }
+      },
+      "requires": [
+        "take",
+        "take_id",
+        "draft",
+        "evidence"
+      ],
+      "knowledge": [
+        "FirstBranch"
+      ],
+      "authority": [
+        "NotAuthorized"
+      ]
+    },
+    {
+      "name": "take_check",
+      "logic": {
+        "kind": "table",
+        "hit": "first",
+        "rules": [
+          {
+            "when": "the reply speaks to this take",
+            "if": "answers_take.yes >= yes_at",
+            "then": "answered"
+          },
+          {
+            "when": "otherwise: look at the reply once more for this take, then send",
+            "if": "otherwise",
+            "then": "left_out"
+          }
+        ],
+        "failure": {
+          "then": "not_checked",
+          "description": "The reply is sent, and this take is shown as not checked."
+        }
+      },
+      "requires": [
+        "answers_take"
+      ],
+      "knowledge": [
+        "ReturnPractice"
+      ],
+      "outcomes": [
+        "answered",
+        "left_out",
+        "not_checked"
+      ]
+    }
+  ],
+  "rulings": {
+    "ledger": "~/.miadi/decisions/reply-answers-take.jsonl",
+    "key": "decision_id"
+  }
+}

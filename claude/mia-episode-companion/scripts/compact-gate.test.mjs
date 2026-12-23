@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { bars, compactArgument, inputRegion, measure, MODEL_DOC, onSessionStart, onStop, paneReadout, texts, typeCompact, loadState, CHUNK, GATE_COMMAND, isStaged, limitHolds, readBox, takeTyper } from "./compact-gate.mjs";
+import { bars, BATCH_STEP_MS, compactArgument, inputRegion, measure, MODEL_DOC, onSessionStart, onStop, onToolBatch, paneReadout, texts, typeCompact, loadState, CHUNK, GATE_COMMAND, isStaged, limitHolds, readBox, takeTyper } from "./compact-gate.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./compact-gate.mjs", import.meta.url));
 const base = mkdtempSync(join(tmpdir(), "compact-gate-"));
@@ -150,6 +150,98 @@ function fakePane({ guardCodes = [0], echo = true, compacting = true } = {}) {
   };
   return { guard, tmux, calls, sleep: async () => {} };
 }
+
+// ---------- inside a turn ----------
+
+const at = (tokens) => () => [user("Implement the gate."), assistant([tool("Bash", { command: "npm test" })], tokens)]; // of 367,000
+const batch = (env, tokens, now, extra = {}) => onToolBatch({ session_id: "s-turn", transcript_path: "-", ...extra }, { env, seat: companion, readTail: at(tokens), paneText: "", now });
+const actsOf = (env) => (existsSync(env.MIADI_COMPACT_GATE_ACTS) ? readFileSync(env.MIADI_COMPACT_GATE_ACTS, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
+
+test("a long turn is told once per crossing to write its state and end, and no engine is asked", () => {
+  // smcx is a file that says when it was run: the hook must never reach it.
+  const env = envFor({ MIADI_MIA_COMPANION_PERSON_NAME: "Ada" });
+  env.MIADI_SMCX = join(base, "smcx-never");
+  writeFileSync(env.MIADI_SMCX, "#!/bin/sh\ntouch " + join(base, "smcx-was-run") + "\n", { mode: 0o755 });
+  const { may_at, mid_turn_at, must_at } = bars();
+  assert.ok(may_at < mid_turn_at && mid_turn_at < must_at);
+  let now = Date.now();
+  const step = (tokens) => batch(env, tokens, (now += BATCH_STEP_MS));
+  assert.equal(step(290_000), null, "79%: nothing is said");
+  const said = step(294_000);
+  assert.match(said, /^Not from Ada, from the compact gate: the context is at 80\.1% /);
+  assert.match(said, /write your state at \S+s-turn-\d{10}\.md .*end the turn\.$/);
+  assert.equal(said.split("\n").length, 1);
+  for (const tokens of [300_000, 330_000, 360_000]) assert.equal(step(tokens), null, "said once above the bar");
+  assert.equal(step(60_000), null, "after a compaction the measure is low again");
+  assert.ok(step(310_000), "a new crossing is a new ask");
+  assert.deepEqual(actsOf(env).map((a) => [a.act, a.pct]), [["asked-in-turn", 80.1], ["asked-in-turn", 84.5]]);
+  assert.ok(!existsSync(join(base, "smcx-was-run")));
+});
+
+test("inside a turn: another seat, a subagent, and a call too soon after the last measure say nothing", () => {
+  const env = envFor(), now = Date.now();
+  assert.equal(onToolBatch({ session_id: "s", transcript_path: "-" }, { env, seat: () => ({ session: "t8-other" }), readTail: at(360_000), paneText: "", now }), null);
+  assert.equal(batch(env, 360_000, now, { agent_id: "a1" }), null);
+  assert.equal(batch(env, 100_000, now), null);
+  assert.equal(batch(env, 360_000, now + BATCH_STEP_MS - 1), null, "not measured again yet");
+  assert.ok(batch(env, 360_000, now + BATCH_STEP_MS));
+});
+
+function askedThenStopped(outcome, { write = true, deps = {} } = {}) {
+  const env = envFor({ TMUX_PANE: "%9" }), typed = [];
+  assert.ok(batch(env, 310_000, Date.now()));
+  const { note } = loadState("s-turn", env).turn_ask;
+  if (write) writeFileSync(note, "## Next step\n- run the tests again\n");
+  const stop = (extra = {}, more = {}) => onStop({ session_id: "s-turn", transcript_path: "-", ...extra }, { env, seat: companion, readTail: at(312_000), paneText: "", decide: () => ({ outcome, id: "wtc-1", rule: 1 }), startTyper: (a) => typed.push(a), ...more });
+  return { env, note, typed, stop, first: stop({}, deps) };
+}
+
+test("the note written in the turn is the one the Stop uses: no second note is asked", () => {
+  for (const outcome of ["write_state_then_compact", "compact_now"]) {
+    const { env, note, typed, first } = askedThenStopped(outcome);
+    assert.deepEqual(first, {});
+    assert.deepEqual(typed, [compactArgument(note)]);
+    assert.match(onSessionStart({ session_id: "s-turn", source: "compact" }, env), /run the tests again/);
+    assert.equal(loadState("s-turn", env).turn_ask, undefined);
+  }
+  const { env, typed, stop, first } = askedThenStopped("write_state_then_compact", { deps: { deferTyper: true } });
+  assert.deepEqual([first, typed], [{}, []], "held while the seat posts a keep-posted note");
+  stop({ stop_hook_active: true });
+  assert.equal(typed.length, 1);
+  assert.ok(actsOf(env).some((a) => a.act === "note-written-in-turn"));
+});
+
+test("a note the seat did not write in the turn is asked for at the Stop, and a later turn's Stop asks again", () => {
+  const none = askedThenStopped("write_state_then_compact", { write: false });
+  assert.equal(none.first.decision, "block");
+  const { typed, stop, first } = askedThenStopped("not_yet");
+  assert.deepEqual([first, typed], [{}, []]);
+  assert.equal(stop({}, { decide: () => ({ outcome: "write_state_then_compact", id: "wtc-2" }) }).decision, "block");
+});
+
+test("the note comes back after a compaction Claude Code starts on its own, in the turn or after it", () => {
+  const { env } = askedThenStopped("not_yet");
+  assert.match(onSessionStart({ session_id: "s-turn", source: "compact" }, env), /run the tests again/);
+  const inTurn = envFor();
+  batch(inTurn, 310_000, Date.now());
+  assert.equal(onSessionStart({ session_id: "s-turn", source: "compact" }, inTurn), null, "asked, not written: nothing to give back");
+  writeFileSync(loadState("s-turn", inTurn).turn_ask.note, "- halfway\n");
+  assert.match(onSessionStart({ session_id: "s-turn", source: "compact" }, inTurn), /asked in the turn[\s\S]*- halfway/);
+});
+
+test("the hook's contract inside a turn, on stdin and stdout", () => {
+  const dir = mkdtempSync(join(base, "batch-"));
+  const transcript = join(dir, "t.jsonl");
+  writeFileSync(transcript, at(330_000)().map((e) => JSON.stringify(e)).join("\n") + "\n");
+  const env = { ...envFor({ MIADI_COMPACT_GATE: "on" }), TMUX_PANE: "" };
+  const run = () => spawnSync(process.execPath, [SCRIPT, "tool-batch"], { input: JSON.stringify({ session_id: "s-cli", transcript_path: transcript, hook_event_name: "PostToolBatch", tool_calls: [] }), encoding: "utf8", env });
+  const first = run();
+  assert.equal(first.status, 0, first.stderr);
+  const out = JSON.parse(first.stdout).hookSpecificOutput;
+  assert.equal(out.hookEventName, "PostToolBatch");
+  assert.match(out.additionalContext, /^Not from the person, /);
+  assert.equal(run().stdout, "", "the next batch hears nothing");
+});
 
 test("the typer never types while someone composes", async () => {
   const f = fakePane({ guardCodes: [1] });

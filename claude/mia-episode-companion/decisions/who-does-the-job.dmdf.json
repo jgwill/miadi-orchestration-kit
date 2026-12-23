@@ -3,8 +3,8 @@
     "namespace": "miadi.factory",
     "name": "WhoDoesTheJob",
     "description": "Who does a job that is owed: the session that already holds its files, the companion seat, a delegate agent now, a delegate agent once the person triggers the phase, or the person.",
-    "notes": "Drawn on 2026-12-04 in Episode 587 (miadi-chronicle://587) to smcraft rispec 85 version 0.2. Guillaume asked in take 261203180200 for models that tell which jobs can be given to a delegate agent that is not Claude Code, the first being Kherix, a Hermes agent. Its first runs are on the jobs listed in lanes/kherix/jobs-261204.json. The bars are starting lines and no ruling has moved them.",
-    "version": "0.1.0"
+    "notes": "Drawn on 2026-12-04 in Episode 587 (miadi-chronicle://587) to smcraft rispec 85 version 0.2. Guillaume asked in take 261203180200 for models that tell which jobs can be given to a delegate agent that is not Claude Code, the first being Kherix, a Hermes agent. Its first runs are on the jobs listed in lanes/kherix/jobs-261204.json. The bars are starting lines and no ruling has moved them. 0.2.0 (2026-12-23, jgwill/miadi-orchestration-kit#189, F1) adds the input holder_released. On 2026-12-14 the engine answered 0.9 to lane_holds for two jobs whose brief the running session had written to hand them away, and two rulings overrode it. The questions keep their words: the release is a fact the seat knows, so the table reads it and the engine is not asked about it.",
+    "version": "0.2.0"
   },
   "binding": {
     "model": "jev-1.14.0",
@@ -22,6 +22,10 @@
     {
       "name": "situation",
       "description": "What runs now: the sessions, which files or branches each holds, what the person already authorized and what waits for his trigger."
+    },
+    {
+      "name": "holder_released",
+      "description": "\"yes\" when the session that held the job has said it gives it up: its own message says so, or it wrote the brief to hand the job to another. \"no\" when a session holds the job and has not said so, and when no session holds it. Any other word counts as \"no\". Read by the table, never sent to the engine."
     }
   ],
   "knowledge": [
@@ -217,8 +221,8 @@
         "hit": "first",
         "rules": [
           {
-            "when": "a running session already holds it",
-            "if": "lane_holds.yes >= yes_at",
+            "when": "a running session already holds it and has not released it",
+            "if": "lane_holds.yes >= yes_at and holder_released != \"yes\"",
             "then": "running_session"
           },
           {
@@ -258,7 +262,8 @@
         "self_contained",
         "reaches_outside",
         "done_mark",
-        "triggered"
+        "triggered",
+        "holder_released"
       ],
       "knowledge": [
         "DispatchDiscipline",

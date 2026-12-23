@@ -1,0 +1,116 @@
+[
+ {
+  "id": "handed-over-publish",
+  "about": "The first of the two jobs of 2026-12-14 (jgwill/miadi-orchestration-kit#189, F1), written again from that comment: the runs and their inputs are on another host and were not read.",
+  "holder_released": "yes",
+  "ruled": "this_seat",
+  "job": "Finish the release of the music package in its repository: merge its reviewed branch, publish the package to npm, and write the version on its issue. The session that built the package wrote this brief. Done when the registry shows the version and the issue names it.",
+  "delegate": "None is proposed. The coordination seat that received the brief would do the job itself.",
+  "situation": "The session that built the package still runs. It wrote this brief to hand the job over: \"I cannot publish while the hold stands on my account. Take the release from here.\" It has changed nothing since. The person asked today for the package to be published.",
+  "answers": {
+   "lane_holds": {
+    "type": "noul",
+    "noul": 0.88
+   },
+   "needs_this_seat": {
+    "type": "noul",
+    "noul": 0.18
+   },
+   "self_contained": {
+    "type": "noul",
+    "noul": 0.03
+   },
+   "reaches_outside": {
+    "type": "noul",
+    "noul": 0.97
+   },
+   "done_mark": {
+    "type": "noul",
+    "noul": 0.99
+   },
+   "triggered": {
+    "type": "noul",
+    "noul": 0.95
+   }
+  },
+  "model": "jev-1.14.0",
+  "asked_on": "2026-12-23",
+  "outcome": "this_seat"
+ },
+ {
+  "id": "handed-over-integration",
+  "about": "The second of the two, written again from the same comment.",
+  "holder_released": "yes",
+  "ruled": "this_seat",
+  "job": "Bring the exported music project into the repository as a package with its tests, and open the pull request. The session that explored the project wrote this brief. Done when the tests pass and the pull request is open.",
+  "delegate": "None is proposed. The coordination seat that received the brief would do the job itself.",
+  "situation": "The session that explored the project still runs in its own folder. It wrote this brief to hand the job over and says it will not work on the package. The person asked for the package in the same message that named the coordination seat.",
+  "answers": {
+   "lane_holds": {
+    "type": "noul",
+    "noul": 0.81
+   },
+   "needs_this_seat": {
+    "type": "noul",
+    "noul": 0.24
+   },
+   "self_contained": {
+    "type": "noul",
+    "noul": 0.05
+   },
+   "reaches_outside": {
+    "type": "noul",
+    "noul": 0.38
+   },
+   "done_mark": {
+    "type": "noul",
+    "noul": 0.99
+   },
+   "triggered": {
+    "type": "noul",
+    "noul": 0.95
+   }
+  },
+  "model": "jev-1.14.0",
+  "asked_on": "2026-12-23",
+  "outcome": "this_seat"
+ },
+ {
+  "id": "still-held",
+  "about": "The case rule 1 was written for: a running session holds the branch and works on it.",
+  "holder_released": "no",
+  "ruled": "running_session",
+  "job": "Correct the failing test of the listener on the branch feat/listener-restart. Done when the suite passes on that branch.",
+  "delegate": "A helper session on this host, with the repository and the test runner. It has not read the branch.",
+  "situation": "A session runs on the branch feat/listener-restart now. It wrote the listener's change and is running its tests. The person asked it for this correction an hour ago.",
+  "answers": {
+   "lane_holds": {
+    "type": "noul",
+    "noul": 0.94
+   },
+   "needs_this_seat": {
+    "type": "noul",
+    "noul": 0.12
+   },
+   "self_contained": {
+    "type": "noul",
+    "noul": 0.23
+   },
+   "reaches_outside": {
+    "type": "noul",
+    "noul": 0.04
+   },
+   "done_mark": {
+    "type": "noul",
+    "noul": 0.99
+   },
+   "triggered": {
+    "type": "noul",
+    "noul": 0.98
+   }
+  },
+  "model": "jev-1.14.0",
+  "asked_on": "2026-12-23",
+  "outcome": "running_session"
+ }
+]
