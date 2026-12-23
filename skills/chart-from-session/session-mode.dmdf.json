@@ -1,0 +1,51 @@
+{
+  "settings": {
+    "namespace": "miadi.factory",
+    "name": "SessionMode",
+    "description": "What is done with an observed session once its chart is written: restructure the work that remains, or finish and revise what it changed.",
+    "notes": "Written on 2026-12-23 for jgwill/miadi-orchestration-kit#250, whose Desired State gives the rule. Every input is a count that session-mode.mjs reads from `miadi-hooks-interpret timeline <id> --json`. No engine is asked and no word of the person leaves the host. A list with an open item and a text typed after the list last changed are the two signs that work remains.",
+    "version": "0.1.0"
+  },
+  "inputs": [
+    { "name": "items", "type": "number", "description": "How many items the session's lists hold at the end, over every list." },
+    { "name": "open_items", "type": "number", "description": "How many of them are not completed." },
+    { "name": "words_after_last_change", "type": "number", "description": "How many texts were typed after the last change of any list. A prompt the harness wrote is not one." }
+  ],
+  "knowledge": [
+    { "name": "Issue250", "kind": "source", "ref": "jgwill/miadi-orchestration-kit#250, Desired State, point 2", "description": "The two modes and the rule that chooses." },
+    { "name": "ReaderOfTheChart", "kind": "authority", "description": "The agent that wrote the chart, or the person who read it, when the record shows that the counts misread the session." }
+  ],
+  "decisions": [
+    {
+      "name": "mode",
+      "logic": {
+        "kind": "table",
+        "hit": "first",
+        "rules": [
+          { "when": "the session kept no list", "if": "items == 0", "then": "no_list" },
+          { "when": "a list has open items", "if": "open_items > 0", "then": "restructure" },
+          { "when": "a text was typed after the last change of the lists", "if": "words_after_last_change > 0", "then": "restructure" },
+          { "when": "every item is completed and nothing was typed since", "if": "otherwise", "then": "finish_and_revise" }
+        ],
+        "failure": { "then": "restructure", "description": "Without the counts, the work is taken as not finished." }
+      },
+      "requires": ["items", "open_items", "words_after_last_change"],
+      "knowledge": ["Issue250"],
+      "outcomes": ["restructure", "finish_and_revise", "no_list"]
+    },
+    {
+      "name": "ruling",
+      "logic": { "kind": "person", "who": "the reader of the chart, against or for the mode", "description": "Written in the ledger beside the run it answers, with the reason." },
+      "requires": ["mode"],
+      "authority": ["ReaderOfTheChart"],
+      "outcomes": ["restructure", "finish_and_revise", "no_list"]
+    }
+  ],
+  "rulings": {
+    "ledger": "~/.miadi/decisions/session-mode.jsonl",
+    "snapshot": "session-mode.ledger.jsonl",
+    "key": "decision_id",
+    "bar_after": 20,
+    "decision": "ruling"
+  }
+}
