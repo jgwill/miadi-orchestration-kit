@@ -11,6 +11,15 @@
     },
     {
       "path": "new-machine-to-first-act.sqdf.json"
+    },
+    {
+      "path": "how-a-session-starts.sqdf.json"
+    },
+    {
+      "path": "episode-and-its-records.erdf.json"
+    },
+    {
+      "path": "episode-from-mint-to-audience.sqdf.json"
     }
   ],
   "actors": [

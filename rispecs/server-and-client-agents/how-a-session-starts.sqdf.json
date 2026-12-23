@@ -1,0 +1,123 @@
+{
+  "settings": {
+    "namespace": "miadi.kit",
+    "name": "HowASessionStarts",
+    "description": "Every way to start a session on a host of the factory, and where they join: a launcher that runs claude with the plugins it names. Spec: 10-specify-how-a-session-starts.md, jgwill/Miadi#1267."
+  },
+  "participants": [
+    {
+      "name": "Person",
+      "actor": "Person"
+    },
+    {
+      "name": "Cockpit",
+      "service": "the pages of the app: a session on a team, a companion, a session resumed"
+    },
+    {
+      "name": "MissionRun",
+      "service": "miadi-run start: a prompt version, its trace, then a seat"
+    },
+    {
+      "name": "CompanionOpen",
+      "service": "tide companion open: a companion's seat in an episode"
+    },
+    {
+      "name": "SessionReturn",
+      "service": "tide agents open, resume, restore, return: a session that ran before"
+    },
+    {
+      "name": "TeamSession",
+      "service": "mct new, with mctgo, mctsh and mctdraft over it: a tmux session on a team"
+    },
+    {
+      "name": "Launcher",
+      "service": "an alias of scripts/fn_miadi.sh: claude with its plugins",
+      "holds": [
+        "LaunchAlias"
+      ]
+    },
+    {
+      "name": "Agent",
+      "actor": "Agent"
+    }
+  ],
+  "messages": [
+    {
+      "from": "Person",
+      "to": "Launcher",
+      "label": "W1. types an alias in a terminal",
+      "description": "claudeyolochronicle, miacompanionyolo and the others. No team, no tmux session of its own"
+    },
+    {
+      "from": "Person",
+      "to": "TeamSession",
+      "label": "W2. mctgo <team> <session>, or mct new",
+      "description": "mctdraft types the line and leaves it unsent. mctsh stops here with a shell alone"
+    },
+    {
+      "from": "Person",
+      "to": "Cockpit",
+      "label": "W3. starts a session on a team from the site",
+      "description": "A named person who may submit to a terminal. The plan is shown first, with its fingerprint"
+    },
+    {
+      "from": "Cockpit",
+      "to": "TeamSession",
+      "label": "runs mct new with the plan's fingerprint",
+      "description": "POST /api/tide/teams/sessions. The launcher is one the host offers"
+    },
+    {
+      "from": "Person",
+      "to": "MissionRun",
+      "label": "W4. miadi-run start, with a prompt file, an episode, a team and who authorizes"
+    },
+    {
+      "from": "MissionRun",
+      "to": "TeamSession",
+      "label": "mct new --remote -d --mission <prompt>.v<N>",
+      "description": "After the prompt version and its trace exist"
+    },
+    {
+      "from": "Person",
+      "to": "CompanionOpen",
+      "label": "W5. tide companion open --episode <N>",
+      "description": "The site's companion page calls the same command"
+    },
+    {
+      "from": "CompanionOpen",
+      "to": "Launcher",
+      "label": "the seat's own launcher",
+      "description": "miacompanionyolo for Mia, orpheuscompanionyolo for Orpheus"
+    },
+    {
+      "from": "Person",
+      "to": "SessionReturn",
+      "label": "W6. brings back a session that ran before",
+      "description": "After a reboot, tide does it by itself"
+    },
+    {
+      "from": "SessionReturn",
+      "to": "Launcher",
+      "label": "the launcher that session had, with --resume",
+      "description": "tide finds it by the plugins on the recorded command line"
+    },
+    {
+      "from": "TeamSession",
+      "to": "Launcher",
+      "label": "$MIADI_TEAM_LAUNCH, miadia2 by default, or --launch",
+      "description": "The team is written on the tmux session before the agent starts"
+    },
+    {
+      "from": "Launcher",
+      "to": "Agent",
+      "label": "claude with the plugins the launcher names",
+      "carries": "Session"
+    },
+    {
+      "from": "Agent",
+      "to": "Person",
+      "label": "the session is open, with its tools listed by name",
+      "reply": true
+    }
+  ]
+}
