@@ -1,5 +1,12 @@
 # companion-in-circle · status
 
+**2026-12-22.** Parts 3 and 4 built, plugin 0.6.51, phone-capture 0.5.0, ironsilk 0.9.140 (`miadi-tide` 0.1.92), `@miadi/tide` 0.6.21, `@miadi/companion-ui` 0.5.0. The factory's side is jgwill/Miadi#1197.
+
+- Built, part 3: `GET /api/thread?episode=&ceremony=` answers with one ceremony's items. A take sent with `ceremony=`, whole or in parts, keeps `ceremony: {id, participation_id?}` in its `capture.json` and wakes that ceremony's seat. A ceremony with no conversation open refuses the take before anything is stored. Without `ceremony` every request is served as before.
+- Built, part 4: `tide companion open --ceremony`. With none named, the episode's root ceremony, the latest one its circle door opened. An episode with no root ceremony is refused and nothing is opened. The opener stands on the ceremony page, the circle page, the Chronicle room and Tide. The ceremony page reads the exchange through `GET /api/ceremony/<id>/exchange`.
+- A seat with no node on the medicine wheel (Orpheus on 2026-12-22) opens in the ceremony and takes no participation. The door says so and the seat is never written there as another agent.
+- Not built: the phone page and the ilex recorder send no `ceremony` yet, `retract` lines have no writer, part 5 (`participation_id` on turns and diary entries, in jgwill/medicine-wheel).
+
 **2026-12-09.** Part 2 built on branch `feat/54-companion-exchange-in-ceremony`, plugin 0.6.26.
 
 - Built: `scripts/companion-exchange.mjs`. `mia-listen heard`, the listener's wake and `reply` (plain, `--steps`, `--mark`) write `take`, `reply`, `walk` and `mark` lines in `ceremonies/<id>/companion/p<n>.jsonl`, once per id. The seat finds its participation by its Claude session id in the ceremony (D1), through Miadi the first time, and remembers it in `<state dir>/<episode>.participation.json` (the SessionStart hook writes it too). Seats that are not the companion write nothing and say nothing.
