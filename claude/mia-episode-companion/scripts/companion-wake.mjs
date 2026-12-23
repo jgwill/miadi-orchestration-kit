@@ -16,6 +16,9 @@
 // withdrawn). A take that was heard and never answered, because the seat stopped in the middle of its turn,
 // is given back once the seat has waited at its prompt (returnOwed in mia-listen.mjs).
 //
+// The same pass sends what a person left in the seat's input box, listener or not: once the text has been still
+// for a minute, it presses Enter (seat-box.mjs, jgwill/miadi-orchestration-kit#273).
+//
 //   companion-wake.mjs tick [--root <chronicle root>]   one pass, one JSON line per seat
 //   companion-wake.mjs run  [--interval <sec>=30]       the loop phone-capture runs
 
@@ -25,6 +28,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { folderOf, homeOf, personOf, placeAt, placeKey } from "./companion-place.mjs";
 import { companionOfCommand, companionOfSession } from "./companions.mjs";
+import { sendLeftText } from "./seat-box.mjs";
 import { cancelWakeJob, composeWake, episodeNumber, findEpisode, listenerOf, markWakeHeard, personName, readWake, returnOwed, stateDir, tidePanes, writeWake } from "./mia-listen.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
@@ -198,7 +202,7 @@ export function companionSeen(folder, now = Date.now()) {
 export async function wakeTick({
   root = process.env.MIADI_CHRONICLE_ROOT, panes, folders, schedule = scheduleWake, status = jobStatus,
   compose = composeWake, at = () => new Date(), starting = () => false, answered = () => false, cancel = cancelJob,
-  listening = (episode) => listenerOf(episode)?.state === "listening", heard = markWakeHeard, giveBack = returnOwed, limited = limitHolds,
+  listening = (episode) => listenerOf(episode)?.state === "listening", heard = markWakeHeard, giveBack = returnOwed, limited = limitHolds, boxes = new Map(), sendBox = sendLeftText,
 } = {}) {
   if (!root) return [{ skipped: "no MIADI_CHRONICLE_ROOT" }];
   const listed = panes ?? tidePanes();
@@ -222,6 +226,10 @@ export async function wakeTick({
       results.push({ folder, seat: seat.session, nothing: "Mia's seat is being started for a take; tide primes it" });
       continue;
     }
+    // What the person left in the seat's input box, sent once it has been still. The journal gets its length, never its words.
+    const left = await sendBox({ pane: seat.pane, memory: boxes });
+    if (left?.state === "sent") results.push({ folder, box: true, seat: seat.session, sent: `${left.partial ? "a text longer than its box" : `a text of ${left.text.length} characters`} left in the input box, sent with Enter` });
+    if (left?.state === "stuck") results.push({ folder, box: true, seat: seat.session, held: `a text in the input box is not sent: ${left.why}` });
     const episode = findEpisode(folderOf(root, folder));
     if (!episode) continue;
     const handed = readWake(episode);
@@ -305,7 +313,7 @@ export function wakeLogger(log) {
   return (records) => {
     const seen = new Set();
     for (const record of records) {
-      const key = record.folder ?? "*";
+      const key = record.box ? `${record.folder} input box` : record.folder ?? "*";
       seen.add(key);
       const why = record.skipped ?? record.held ?? "";
       if (why) {
@@ -313,7 +321,7 @@ export function wakeLogger(log) {
         said.set(key, why);
         continue;
       }
-      if (record.handed || record.cancelled || record.back || said.has(key)) log(`[companion-wake] ${JSON.stringify(record)}`);
+      if (record.handed || record.cancelled || record.back || record.sent || said.has(key)) log(`[companion-wake] ${JSON.stringify(record)}`);
       said.delete(key);
     }
     for (const key of [...said.keys()]) {
@@ -327,11 +335,12 @@ export function wakeLogger(log) {
 let running = false;
 export function startWakeLoop({ intervalMs = 30_000, log = (line) => console.log(line), ...options } = {}) {
   const record = wakeLogger(log);
+  const boxes = new Map(); // what each seat's input box showed at the last pass
   const pass = async () => {
     if (running) return;
     running = true;
     try {
-      record(await wakeTick(options));
+      record(await wakeTick({ ...options, boxes }));
     } catch (error) {
       log(`[companion-wake] pass failed: ${String(error?.message || error).split("\n")[0]}`);
     } finally {

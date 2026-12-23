@@ -93,6 +93,18 @@ git -C "$GIT_ROOT" fetch -q origin main
 
 Empty output means free. `mkepisode` checks the local tree only (jgwill/Miadi#584); `voice_create_episode` checks the union (closing.ts:290-318). A hit is taken even when the directory carries no manifest. A number a human reserved, as a placeholder directory or as a word in the day's ledger, is never yours; `--adopt` repairs it for them, it does not free it for you.
 
+### Who can read it
+
+A new episode is read by people signed in to Miadi (`audience: community`). Add `--audience public` (`audience` on the API and in both MCP mints) only when a person asks for it to be open to everyone. The mint's answer names who can read it. Needs `passages` 0.5.0 and `@miadi/inquiry-weave` 0.22.2 (jgwill/Miadi#950).
+
+To say or change who can read an episode that exists, several at once:
+
+1. API. `POST $MIADI_API_URL/api/chronicle/episodes/audience` with `{episodes: ["596", "598"], set?, because?, confirm?, dryRun?}`.
+2. MCP. `chronicle_episode_audience`, same fields.
+3. CLI. `inquiry-weave audience --episode 596,598 [--set community|public --because "<why>"]`.
+
+Without `set` it reads, and counts the files a visitor sees. With `set` it writes, commits and pushes. Opening one to the public takes two calls: the first writes nothing and lists the files a visitor would see, with a code. Show that list to the person who asked, then send the code in `confirm`. Never use `curl` on `…/episodes/<ref>/audience`: that door is the page's own switch, and it commits nothing.
+
 ## S5. Commit and push (stages 2 and 3)
 
 Owner, stated once: the tool or API that minted the vessel commits and pushes it, integrating origin first (William's word, 2026-09-04). The episode API does this itself (`land: true` by default): fetch, fast-forward or `merge --no-edit origin/main`, path-limited add of the vessel files, commit with the source issue as `Ref:`, push; a rejected push is integrated once and retried once, then reported as stage 3 `owed` with `POST …/episodes/<ref>/land` in `owedActions`, never forced. Rebase is not what runs, because the chronicle's `.githooks/reference-transaction` refuses any non-fast-forward move of `main`; a merge commit is the price of a shared tree that forbids rewinds. `POST …/episodes/<ref>/land` (MCP `chronicle_episode_land`) is the recovery verb for a vessel that exists but was never committed or pushed. `mkepisode` and `voice_create_episode` both stop at the receipt, so when you mint by CLI or by voice you perform both stages in the same turn:

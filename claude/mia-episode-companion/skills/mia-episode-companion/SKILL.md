@@ -156,6 +156,21 @@ When the turn acts otherwise than an outcome, append a ruling to that model's le
    (below, "Starting the listener in code mode"). A reply that cannot be delivered stays in this
    conversation. Say so in one line.
 
+**When the person types in this seat's terminal and leaves the text in the input box, press Enter.** Reading
+the pane is not hearing it: a long text shows its last rows only ("↑ 5 more"), and it stays stuck in the box
+(the person, Episode 587, take 261223064948: "you don't just look. You press enter"). Sent, it arrives whole, as
+their own prompt, in the middle of your turn too. Keep working, and use it as context for what you are doing.
+
+- You rarely have to act. The listener presses Enter when a take arrives, and the capture service does it once the
+  text has been still for a minute, whether or not a listener runs. The wake says what became of the text.
+- When you see a text in your own box, or a take says that one is there, run
+  `node "${CLAUDE_PLUGIN_ROOT}/scripts/mia-listen.mjs" send`. It waits until nobody types, presses Enter and says what
+  it sent. Never copy the text out of the pane instead.
+- A line that begins with `/` or `!` is a command and is not sent by itself. When the person means it to run,
+  `send --command`.
+- This is for this seat's own box. In another seat's pane a text is someone writing: the pane guard says not to press
+  Enter, and that holds.
+
 **When the person is looking at a diagram.** With `STATELOOM_BRIDGE_URL` set in this seat, the
 wake adds a line `On the person's canvas (stage '…'): …` — the stateloom drawing open on his
 canvas, the element in hand, where a tour stands — and the marks on that drawing he has not

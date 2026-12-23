@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,6 +18,8 @@ process.env.MIADI_MIA_COMPANION_PERSON_NAME = "Ada";
 process.env.MIADI_MIA_DECIDE = "0";
 // The keep-posted model too: these takes are fixtures, and no run of theirs reaches the engine or the ledger.
 process.env.MIADI_KEEP_POSTED = "0";
+// Nor does a listener of theirs press Enter in the pane these tests run in.
+process.env.MIADI_SEAT_BOX = "0";
 
 test("the person's name comes from MIADI_MIA_COMPANION_PERSON_NAME, and is \"the person\" when unset", async () => {
   const { personName } = await import("./mia-listen.mjs");
@@ -1391,4 +1393,20 @@ test("the capture service's wake folds a start the same way, and a start alone c
   const none = run(alone, ["wake", "--no-fetch"]);
   assert.equal(none.code, 4);
   assert.match(none.stdout, new RegExp(`only the start of a take already validated \\(${START}\\): it rides with the next wake`));
+});
+
+test("the wake says what became of a text left in the seat's input box", async () => {
+  const { boxLines } = await import("./mia-listen.mjs");
+  assert.deepEqual(boxLines(null), []);
+  assert.match(boxLines({ state: "sent", text: "look at these" })[0], /^Ada had also typed in this seat's terminal\. The listener pressed Enter/);
+  assert.match(boxLines({ state: "typing", text: "look at" })[0], /^Ada is typing in this seat's terminal now/);
+  const held = boxLines({ state: "held", why: "it is a command", text: "/exit" });
+  assert.match(held[0], /was not sent: it is a command\. It begins: \/exit/);
+  assert.match(held[1], /mia-listen\.mjs" send --command$/);
+  assert.doesNotMatch(boxLines({ state: "held", why: "the usage limit holds", text: "go on" })[1], /--command/);
+});
+
+test("send says when no text waits, in no episode folder either", () => {
+  const out = spawnSync("node", [SCRIPT, "send"], { cwd: tmpdir(), encoding: "utf8", env: { ...process.env, TMUX_PANE: "" } });
+  assert.deepEqual([out.status, out.stdout.trim()], [4, "mia-listen: no text waits in this seat's input box"]);
 });

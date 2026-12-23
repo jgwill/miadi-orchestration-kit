@@ -9,19 +9,19 @@
       "name": "miadi-chronicle-episode-kit",
       "source": "./claude/miadi-chronicle-episode-kit",
       "description": "Creates, adopts, registers, works in, and closes Miadi Chronicle episodes from one host-neutral skill, and refuses mkdir under the chronicle root with a PreToolUse hook that returns the mkepisode invocation instead. For a server agent, an agent with an account on a host that holds the chronicle checkout. It carries the server agent's skills that came from /etc/claude-code.",
-      "version": "0.3.90"
+      "version": "0.3.91"
     },
     {
       "name": "miadi-chronicle-client",
       "source": "./claude/miadi-chronicle-client",
       "description": "Works Miadi Chronicle episodes through the factory connector. Read episode evidence and text, submit requests, and name screenwalks.",
-      "version": "0.1.3"
+      "version": "0.1.4"
     },
     {
       "name": "mia-episode-companion",
       "source": "./claude/mia-episode-companion",
       "description": "Mia, a development companion, in a Claude Code seat: wakes the session when a phone voice take lands in the episode, and answers through draft, a developmental-editor agent, revision, and a Jev check. The person's name comes from MIADI_MIA_COMPANION_PERSON_NAME.",
-      "version": "0.6.53"
+      "version": "0.6.54"
     },
     {
       "name": "orpheus-companion",
