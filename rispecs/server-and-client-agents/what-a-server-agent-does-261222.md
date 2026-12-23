@@ -57,14 +57,31 @@ Tokens at start, and skills listed. Claude Code gives the whole list about 10k t
 
 | launch | `jgi` before | `jgi` after | `mia` before | `mia` after |
 |---|---|---|---|---|
-| no plugin | 61.5k | 61.6k | 59.5k | not comparable: the claude.ai tools had not loaded |
-| `claudeyolochronicle` (server plugin) | 61.5k | 61.6k | 59.4k | 59.5k |
-| `miacompanionyolo` | 62k | not measured | 59.8k | 58.9k |
-| `miadia2` (team) | 62.8k | 62.9k | 60.8k | not measured: the machine was at load 50 and the command did not answer |
+| no plugin | 61.5k | 61.6k | 59.5k | 58.6k |
+| `claudeyolochronicle` (server plugin) | 61.5k | 61.6k | 59.4k | 58.6k |
+| `miacompanionyolo` | 62k | 62k | 59.8k | 59.9k |
+| `miadia2` (team) | 62.8k | 64.1k | 60.8k | 59.9k |
+
+"Before" was measured on 2026-12-22. "After" was measured on 2026-12-23 at 02:55 from the shared checkout, with server plugin 0.3.89, the eight launches in one run. `mia` starts 0.9k lower with no plugin too, so that difference does not come from the kit. The team launch in `jgi` grew in its messages part. Its skills part is 9.9k, as it was an hour before.
 
 In `jgi` every skill keeps its description. In `mia` about 148 of the 207 rows the team launch listed before the change were names only. The plugins `vercel` (43 skills) and `cloudflare` (22), installed in that account, take the room. Disabling them there would give the kit's skills their descriptions back. That is a setting of the account and was not changed.
 
-Hand-made links in `mia`'s `~/.claude/skills` that the server plugin now makes redundant: `chronicle-episode`, `decision-models`, `dispatch-discipline`, `eury-qmd-inquiry`, `miadi-chronicle-to-twine`, `miadi-chronicle-twine-style-signature`, `miadi-run`, `miadi-stack-map`, `pde-vessel-ceremony`. They point at the same files, so Claude Code lists each skill once. They are listed here and were not removed.
+Hand-made links in `mia`'s `~/.claude/skills` that the server plugin now makes redundant: `chronicle-episode`, `decision-models`, `dispatch-discipline`, `eury-qmd-inquiry`, `miadi-chronicle-to-twine`, `miadi-chronicle-twine-style-signature`, `miadi-run`, `miadi-stack-map`, `pde-vessel-ceremony`. They point at the same files, so Claude Code lists each skill once, under the link's short name. They are listed here and were not removed.
+
+## Two test sessions
+
+Started on 2026-12-23 with `claudeyolochronicle` in `/a/src/Miadi-18`, then closed. Their records are kept.
+
+| | `jgi`, session `1c3b0921-efe8-47f3-965b-72fbebad8027` | `mia`, session `836fe45f-e7a1-4c7f-b4cb-0c4b97aa001e` |
+|---|---|---|
+| listed under `miadi-chronicle-episode-kit:`, the plugin's two commands included | 13 | 5 |
+| listed under the short name only | `chronicle-episode` | 8 |
+| not listed | none | `eury-qmd-inquiry` |
+| `miadi-run` resolves the test prompt | yes, exit 0 | yes, exit 0 |
+
+- **F5.** Both accounts have the same skills. They do not have the same names. A link in `~/.claude/skills` to a kit skill hides the plugin's name for it. Checked in an empty configuration: with one link to `miadi-run`, that skill lists as `miadi-run`, and the others keep the prefix. A call to `miadi-chronicle-episode-kit:miadi-run` fails in `mia`. The short name works in both: in `jgi`, a call to `host-inventory` loads the plugin's skill. So a brief names a skill by its short name.
+- **F6.** `.claude/settings.local.json` in `/a/src/Miadi-18` turns `eury-qmd-inquiry` off by its short name. That hides it in `mia`, and not in `jgi`, where it has the plugin's name.
+- **F7.** There is no command `miadi-run`. The skill gives the line to run, `node $MIADI_ORCHESTRATION_KIT_ROOT/skills/miadi-run/miadi-run.mjs`.
 
 ## One way to start
 
@@ -81,10 +98,16 @@ A Claude Code session with only `miadi-chronicle-client` and the factory connect
 
 | act | what happened | then |
 |---|---|---|
-| read the state of Episode 594 (miadi-chronicle://594) | files and records read, none of the five stages proven | connector 0.1.66: `get_evidence` answers `stages` |
+| read the state of Episode 594 (miadi-chronicle://594) | files and records read, none of the five stages proven | connector 0.1.67, in service since 2026-12-23: `get_evidence` answers `stages`, and all five read proven |
 | read chapter 2 of Episode 596 (miadi-chronicle://596) | read whole | |
 | name a screenwalk | names given for miadi-screenwalk://2612211301, the registry not written | |
-| ask that a chapter be opened | a work proposal waits for a person, `work_proposal:0a17c288-1270-43c5-8950-afee2bfb8cec` | connector 0.1.66: `request_episode_mint` and `request_episode_lineage` ask for an episode and for a relation |
+| ask that a chapter be opened | a work proposal waits for a person, `work_proposal:0a17c288-1270-43c5-8950-afee2bfb8cec` | connector 0.1.67: `request_episode_mint` and `request_episode_lineage` ask for an episode and for a relation |
 | send a follow-up to a session | refused, `no_standing_permission` | a person gives it once on the connector's `/steering` page |
 
 Adding a file to a ceremony's working directory has no door for a client agent yet (jgwill/Miadi#1267).
+
+## A message to another host
+
+`tide message` reaches a session on another host over SSH, from ironsilk 0.9.141 (`miadi-tide` 0.1.93). On 2026-12-23 at 01:31:46 a session of `jgi` on hu read a message sent from gaia, both with the installed package.
+
+The sending shell needs `MIADI_TIDE_SSH_ACCOUNTS=jgi@hu`. Only the factory's service has it today, so a terminal session on gaia is refused until a person adds it to `/etc/miadi/miadi.env`, with `MIADI_TIDE_SSH_OBSERVE` beside it. A session on hu can answer only when hu's environment names gaia the same way, and it does not.
