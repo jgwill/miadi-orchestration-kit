@@ -64,6 +64,15 @@ Upgrade: `npm i -g passages@latest @miadi/inquiry-weave@latest`. Source run when
 
 ## S4. Mint
 
+First, a chapter or an episode? Look before you take a number: `mkepisode --nearest -t "<title>" -g "<goal>" -r "<ref>"` (or `chronicle_episode_mint` with `dryRun: true`) creates nothing and shows this rule with the open episodes nearest the goal. The first branch that holds is the answer (jgwill/Miadi#1347, `rise://jgwill/Miadi/rispecs/episode-addressing/episode-addressing.spec.md`, which holds the cases):
+
+1. `chapter`: its result serves the goal an open episode already states, even when it is large. No number. `mkchapter --episode <N> -t "<title>" --answers "<what it answers in that goal>" [--opened-from <address>]` writes `chapter-NN-<slug>-script.md` and its record in `episode.yaml`, and prints the address and the commit. `--existing <stem>` records a chapter written by hand.
+2. `made_again`: the same goal made another way, and both stay. Mint, with `branch_of`.
+3. `starts_from`: it starts from what an earlier episode made, asked or left open, and has a result of its own. That episode may still be open. Mint, with `continues_from`.
+4. `separate`: none of these. Mint.
+
+Mint with the answer: `--opened-as <branch> --of <N> --because "<why>"` (`openedAs: {branch, of, reason}` on the API and the MCP tool). It writes the lineage edge and `opened_as`. Without an answer the mint goes on and shows the rule. Needs `passages` 0.4.0 and `@miadi/inquiry-weave` 0.22.0.
+
 1. API. `POST $MIADI_API_URL/api/chronicle/episodes` with `{title, goal, references[], number?, date?, lineage?[], inquiry?, register?, land?, dryRun?}`. It writes the mkepisode-shaped manifest, registers the card, writes the receipt, lands (S5), and returns `{ok, episode, number, manifest, files, registration, landing, closing[5], drift, owedActions}`; `ok` is computed from `closing`, never asserted. `GET …/episodes?number=N` says whether N is free on disk, on `origin/main`, and on the wheel; `?allocate=1` previews the number that continues the sequence: the highest number below 999, plus one (`@miadi/inquiry-weave` 0.19.1, jgwill/Miadi#1083). The block at or above 999 (999 to 1003) stays taken and never sets the number; read the preview's `sequence ends at …` line before you mint, and when the number it gives is not the one the person expects, stop and ask. It never fills a hole (an explicit `number` is how a lower free number is taken). Before 0.19.1 it answered max+1, which minted Episode 1004 on 2026-11-22 where 580 was meant. A taken number is `409 number_taken` with where it was seen. A wheel card with no directory is a reservation and counts as taken.
 2. MCP. `chronicle_episode_mint` and `chronicle_episode_number` on `inquiry-weave-mcp` (same fields; the tool calls the library on disk when `MIADI_CHRONICLE_ROOT` is set, otherwise forwards to the API through `MIADI_INQUIRY_API_BASE` and `MIADI_API_TOKEN_WRITER`; `MIADI_EPISODE_DOOR=http` forwards even where the root is set, 0.14.2). Published in `@miadi/inquiry-weave` 0.9.0 (2026-09-05). On miadi-voice, `voice_resolve_episode` first ("no episode is adequate" is a valid answer); `voice_create_episode` mints and registers but does not commit or push (closing.ts:14), so its caller finishes S5.
 3. CLI.
@@ -130,9 +139,9 @@ Before 0.18.0, `relate --artefact .` and `sync --artefact .` resolved `.` to the
 
 ## S8. Lineage
 
-1. API. `POST $MIADI_API_URL/api/chronicle/episodes/<ref>/lineage` with `{field: continues_from|relates_to, to: <ref>, relation, reverse?, land?, dryRun?}`: the manifest edge, the wheel edge, then land.
+1. API. `POST $MIADI_API_URL/api/chronicle/episodes/<ref>/lineage` with `{field: continues_from|branch_of|relates_to, to: <ref>, relation, reverse?, land?, dryRun?}`: the manifest edge, the wheel edge, then land.
 2. MCP. `chronicle_episode_lineage` on `inquiry-weave-mcp` (published 0.9.0). The `miadi-chronicle-episode-kit` plugin (`claude/miadi-chronicle-episode-kit`, `.mcp.json`) starts it from npm with `MIADI_EPISODE_DOOR=http` at `MIADI_API_URL`, so the write takes the app's door on any host; `claudeyolochronicle` and the aliases built on it load that plugin. The tool arrives as `mcp__plugin_miadi-chronicle-episode-kit_inquiry-weave__chronicle_episode_lineage`. `medicine-wheel-miadi-chronicle` is not a lineage door: it writes the wheel alone and `episode.yaml` never hears of it.
-3. CLI. `inquiry-weave lineage --from ep<N> --to ep<M> --relation "<one sentence true from both doors>" --kind continues-from|relates-to [--reverse] [--dry-run]`.
+3. CLI. `inquiry-weave lineage --from ep<N> --to ep<M> --relation "<one sentence true from both doors>" --kind continues-from|branch-of|relates-to [--reverse] [--dry-run]`. `branch-of` (0.22.0) is the same work made again; the number it gives, `ep<N>.2`, is derived and never written.
 4. Page. On `/chronicle/<episode>`, a signed-in writer uses "+ Add related episode" on the Lineage card: the other episode by number or title, relates to or continues from, the sentence (required), an optional reverse with its own sentence. It posts to door 1.
 
 `relation` is the sentence a person reads. It is written to `episode.yaml` and to the wheel edge's `description` (medicine-wheel 0.16.1, jgwill/medicine-wheel#150), and it is shown under the row on the episode page. Write why the two episodes belong together, in plain words, true from both rooms. An edge the wheel already holds without a description receives the manifest's sentence the next time the relation is authored (`@miadi/inquiry-weave` 0.14.3).
@@ -170,7 +179,7 @@ Exit 0 written and verified, 3 written but the wheel leg is pending, 1 refused (
   episode.yaml                 mkepisode: episode, title, slug, date, series, status, type, goal, references[]
   .mw-registration.json        mkepisode or redeem: {state, node_id, timestamp, url[, error]}
   script.md                    the spine
-  chapter-NN[-slug]-script.md  segment N; -narration.md / -revision-notes.md siblings share the stem
+  chapter-NN[-slug]-script.md  segment N; -narration.md / -revision-notes.md siblings share the stem. Born with `mkchapter` (S4)
   attention.json, .mw-attention.json
   inquiry/weave.yaml, inquiry/<artefact>/     inquiry-weave
   captures/<stem>/capture.json, transcription*.json|txt     the capture family; raw media stays out of git
@@ -178,7 +187,9 @@ Exit 0 written and verified, 3 written but the wheel leg is pending, 1 refused (
   episode.mp3, chapter-NN.mp3  rendered voice, tracked
 ```
 
-The room reads filenames (episodeRoom.ts `classify()` 142-152, `segmentKey()` 160-171, `DOC_LABELS` 173-184; re-measured 2026-09-04). Text is `.md` or `.txt` only; audio is `.mp3` or `.ogg`. `script.md` is the spine, `narration.md|txt` the narration, `revision-notes.md` the revision. `chapter-NN`, `interlude-NN`, `part-NN[-slug]` stems with `-script`, `-narration`, `-revision-notes` become segment panes. `<stem>-transcript.md` is classified and then skipped (line 358): it renders nowhere. `readme`, `source-ledger`, `agents`, `relational-map`, `medicine-wheel-snapshot`, `audio-manifest`, `delivery-notes`, `synopsis`, `context-setting`, `status` are labeled docs; any other text file is an untitled doc. `episode.mp3|ogg` is "Full episode" with one primary; `chapter-NN.mp3` attaches to its segment. `references:` and `issue_refs:` both feed the Source-issues card (line 309). `passages sketch` derives from top-level `.md` files not in its reserved set (`source-ledger.md`, `delivery-notes.md`, `script.md`, `README.md`, `AGENTS.md`, `CLAUDE.md`, vessel.js:247-254), so chapters are both room segments and derivation units while `script.md` is the room's spine only. Re-measure `classify()` before trusting this paragraph.
+A chapter is addressed `miadi-chronicle://<N>/chapter-03`, and by its whole stem when two carry the number. It opens the room on it. Its record is an entry of `chapters:` in `episode.yaml`, keyed by the stem: `title`, `state`, `opened_by`, `opened_at`, `answers`, `relates_to`.
+
+The room reads filenames (`episodeRoom.ts`; the chapter grammar is `segment-grammar.ts` of `@miadi/episodic-memory-schema`, its only copy, 2026-12-23). Text is `.md` or `.txt` only; audio is `.mp3` or `.ogg`. `script.md` is the spine, `narration.md|txt` the narration, `revision-notes.md` the revision. `chapter-NN`, `interlude-NN`, `part-NN[-slug]` stems become segment panes: a text with `-script`, `-narration` or `-revision-notes`, a text with none of them (`chapter-09-<slug>.md`), or a folder of that name. `<stem>-transcript.md` is classified and then skipped (line 358): it renders nowhere. `readme`, `source-ledger`, `agents`, `relational-map`, `medicine-wheel-snapshot`, `audio-manifest`, `delivery-notes`, `synopsis`, `context-setting`, `status` are labeled docs; any other text file is an untitled doc. `episode.mp3|ogg` is "Full episode" with one primary; `chapter-NN.mp3` attaches to its segment. `references:` and `issue_refs:` both feed the Source-issues card (line 309). `passages sketch` derives from top-level `.md` files not in its reserved set (`source-ledger.md`, `delivery-notes.md`, `script.md`, `README.md`, `AGENTS.md`, `CLAUDE.md`, vessel.js:247-254), so chapters are both room segments and derivation units while `script.md` is the room's spine only. Re-measure `classify()` before trusting this paragraph.
 
 ## S12. Where file access is still required
 

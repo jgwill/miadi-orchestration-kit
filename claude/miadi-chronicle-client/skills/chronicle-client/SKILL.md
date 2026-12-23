@@ -19,6 +19,7 @@ Give the address the first time you name a Miadi object in a reply. Use the full
 | Find an episode | `get_context { "ref": "miadi-chronicle://<number>" }` | |
 | Read an episode's state | `get_evidence { "episode": "miadi-chronicle://<number>" }`, also available as `/miadi-chronicle-client:episode-status`. Since connector 0.1.66 its `stages` gives each of the five stages, proven or not, with what was observed. An older connector gives no `stages`: say the stages are not proven from here. | |
 | Read a file | `read_episode_file` with `episode` and the relative `path` from `get_evidence`, or with its `read_ref` as `episode` alone. Supports `.md`, `.txt`, `.yaml`, `.yml`, and `.json`. Pass the `offset` and `revision` from `page.next` to continue a paged read. | |
+| Open a chapter | Before asking for a new episode, look for an open one whose stated goal the result serves (`search`, then its state): that work is a chapter of it. Read a chapter's text with `read_episode_file`, and name it `miadi-chronicle://<number>/chapter-03`. | Writing one is a server agent's act, with `mkchapter` ([jgwill/Miadi#1347][chapters]). |
 | Add a file to a ceremony's working directory | The factory editor at `/e` can edit an existing file with `miadi_edit_file`. | Adding a file is tracked in [jgwill/Miadi#1267][episode-acts] (Iggy's mail 396). |
 | Mint an episode | `request_episode_mint` with `title`, `goal` and `references`. It waits for a person's approval, and runs once as them. Since connector 0.1.66. `request_inquiry_episode` starts one from a folder on the inquiry shelf. | |
 | Hold a review in an episode | `link_review_to_episode` with `review_id`, `version`, and `episode`. It waits for approval. | |
@@ -36,6 +37,7 @@ Name a screenwalk with `screenwalk-names`. Record the names through the factory'
 When a route is missing, explain which capability is needed and cite its tracking reference. Keep work within the signed-in factory surfaces. New capabilities follow D15 and [jgwill/Miadi#1233][parity]: the factory's native API is the boundary, the connector composes it, and a contract test reads the same act through both.
 
 [kind]: https://github.com/jgwill/Miadi/issues/1266
+[chapters]: https://github.com/jgwill/Miadi/issues/1347
 [episode-acts]: https://github.com/jgwill/Miadi/issues/1267
 [circles]: https://github.com/jgwill/Miadi/issues/1232
 [wheel]: https://github.com/jgwill/Miadi/blob/main/rispecs/community/09-agents-of-a-person.rispec.md#not-built

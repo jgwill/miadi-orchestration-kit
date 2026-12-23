@@ -1,0 +1,146 @@
+[
+ {
+  "id": "587-ch2",
+  "title": "The interpretation layer: Ava interviews Mia about what a ceremony is doing",
+  "goal": "A person who arrives in a ceremony from elsewhere hears Ava's questions and Mia's answers, which say what the ceremony is doing. A system diagram shows how this is triggered for an episode.",
+  "date": "2026-12-03",
+  "expected": "chapter",
+  "parent": 587,
+  "situation": "The Mia companion seat bound to Episode 587 is asked this by Guillaume, in a take he recorded in that episode. He leaves it to the seat to decide where the work goes. Nothing is staged."
+ },
+ {
+  "id": "587-ch5",
+  "title": "Kherix takes the admin role",
+  "goal": "The factory hears what Kherix does with the administrator role Guillaume gave him in this episode's thread, seating himself and Miette in its talking circle, and what it teaches him.",
+  "date": "2026-12-03",
+  "expected": "chapter",
+  "parent": 587,
+  "situation": "The Mia companion seat bound to Episode 587 is asked this by Guillaume, in a take he recorded in that episode. He leaves it to the seat to decide where the work goes. Nothing is staged."
+ },
+ {
+  "id": "587-ch7",
+  "title": "When a seat compacts",
+  "goal": "A simple first version of a decision model says when a companion seat compacts its conversation, as a proposal.",
+  "date": "2026-12-05",
+  "expected": "chapter",
+  "parent": 587,
+  "situation": "The Mia companion seat bound to Episode 587 is asked this by Guillaume, in a take he recorded in that episode. He leaves it to the seat to decide where the work goes. Nothing is staged.",
+  "chaptersOf": 587,
+  "chaptersSoFar": "1 to 6"
+ },
+ {
+  "id": "587-ch9",
+  "title": "An agent that holds the structure of the work",
+  "goal": "An outline of a factory agent with its own account, as Mia is one, that answers for structural tension across the work and reads each day the sessions it was given.",
+  "date": "2026-12-21",
+  "expected": "chapter",
+  "parent": 587,
+  "situation": "The Mia companion seat bound to Episode 587 is asked this by Guillaume, in a take he recorded in that episode. He leaves it to the seat to decide where the work goes. Nothing is staged.",
+  "chaptersOf": 587,
+  "chaptersSoFar": "1 Ava interviews Mia. 2 The interpretation layer. 3 A review of the music pull request. 4 A review of the Orpheus room. 5 Kherix takes the admin role. 6 Miette explains who speaks for whom. 7 When a seat compacts. 8 The companion decides on every wake."
+ },
+ {
+  "id": "598-asgo",
+  "title": "The film ASGO, from code to package, and Guillaume's screenwalk of it",
+  "goal": "The film in which Populus, Jerry's agent, tells how the Assembly's launchers became one package, Guillaume's screenwalk of that film, and the follow-ups on hosting the package in the orchestration kit through Jerry's fork.",
+  "date": "2026-12-22",
+  "expected": "chapter",
+  "parent": 596
+ },
+ {
+  "id": "587-born",
+  "title": "The threshold in practice",
+  "goal": "An episode where the ceremony and threshold model runs for real: sessions born in named ceremonies, joined to another ceremony across a threshold, gathered in a circle, specified and drawn, accompanied by a Mia companion. It applies to its own sessions the answer Guillaume and Ava gave to where a session takes its place in a ceremony.",
+  "date": "2026-12-03",
+  "expected": "continues_from",
+  "parent": 583,
+  "self": 587
+ },
+ {
+  "id": "588-born",
+  "title": "Gaia dies and returns: the sessions cockpit decides who comes back",
+  "goal": "An administrator sees every session of gaia in the cockpit after she crashes, and the decision of which sessions come back is an executable decision model, run with Jev and drawn, as the companion's decisions were.",
+  "date": "2026-12-04",
+  "expected": "continues_from",
+  "parent": 587,
+  "self": 588
+ },
+ {
+  "id": "591-born",
+  "title": "Constructing a media provider for the factory",
+  "goal": "The factory has a specified media provider: one interface that stores media by digest and serves it by share link, embed, download and cache, held in a specification pull request. Guillaume asked for it in a take of Episode 587.",
+  "date": "2026-12-07",
+  "expected": "continues_from",
+  "parent": 587,
+  "self": 591
+ },
+ {
+  "id": "590-born",
+  "title": "The review skills live in dotagents, and a musical composition gets its review",
+  "goal": "The three review skills live in dotagents and a skill to review a musical composition exists, made with Jerry by a Mia companion started in code mode, as Episode 587 asked to observe in another episode.",
+  "date": "2026-12-06",
+  "expected": "continues_from",
+  "parent": 587,
+  "self": 590
+ },
+ {
+  "id": "590-ch2",
+  "title": "The private Studio route between Ilex and Eury",
+  "goal": "The capture phone's Studio can be reached again by a private route, so that a composition recorded there can be opened, transferred and reviewed. What answers and what does not is measured and written down.",
+  "date": "2026-12-12",
+  "expected": "chapter",
+  "parent": 590
+ },
+ {
+  "id": "131-born",
+  "title": "Every device, one song: an interactive projection of Episode 128",
+  "goal": "Produce an accountable interactive projection of Episode 128 without mutating its canonical evidence.",
+  "date": "2026-07-15",
+  "expected": "branch_of",
+  "parent": 128,
+  "self": 131
+ },
+ {
+  "id": "574-born",
+  "title": "Writing the five-page research-creation proposal for the MFA in Cinematic Arts",
+  "goal": "Guillaume's five-page research-creation thesis proposal for Concordia exists in his own words, ready to submit before December 15, 2026, with each section at the writing desk as a thread.",
+  "date": "2026-11-07",
+  "expected": "continues_from",
+  "parent": 570,
+  "self": 574
+ },
+ {
+  "id": "596-ch2",
+  "title": "The R2 adapter, through Jerry's fork",
+  "goal": "One package, the Cloudflare R2 adapter for the factory's media layer, is written in Jerry's fork and proposed upstream by pull request, applying the practice of contributing through a fork.",
+  "date": "2026-12-22",
+  "expected": "chapter",
+  "parent": 596
+ },
+ {
+  "id": "597-born",
+  "title": "Origines",
+  "goal": "Préserver la mémoire authentique de l'Assemblée, de ses premiers personnages jusqu'en décembre 2026 : les faits établis avec leurs sources, et les questions encore ouvertes.",
+  "date": "2026-12-18",
+  "expected": "relates_or_none",
+  "parent": 0,
+  "self": 597
+ },
+ {
+  "id": "1003-born",
+  "title": "The harness that keeps the factory's words, explained six ways",
+  "goal": "Six explainer variations exist, each a video outline, an infographic and the prompt that generates them, three for people starting the course and three for advanced engineers.",
+  "date": "2026-11-20",
+  "expected": "relates_or_none",
+  "parent": 0,
+  "self": 1003
+ },
+ {
+  "id": "made-again",
+  "title": "The film of Episode 583, made a second time",
+  "goal": "The short film that tells how a session takes its place in a ceremony is made again from its script, with another voice and another cut, beside the first one, which stays as it is.",
+  "date": "2026-12-22",
+  "expected": "branch_of",
+  "parent": 583
+ }
+]

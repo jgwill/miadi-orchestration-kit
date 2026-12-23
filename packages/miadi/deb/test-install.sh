@@ -432,7 +432,7 @@ PY
 
   if dpkg -s miadi-chronicle-client >/dev/null 2>&1; then
     dpkg -s miadi-chronicle-client | sed -n "s/^Version: /installed miadi-chronicle-client /p"
-    for cmd in inquiry-weave passages mkepisode; do "$cmd" --help >/dev/null; done
+    for cmd in inquiry-weave passages mkepisode mkchapter; do "$cmd" --help >/dev/null; done
     init="{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{},\"clientInfo\":{\"name\":\"test-install\",\"version\":\"0\"}}}"
     for mcp in inquiry-weave-mcp miadi-voice-mcp medicine-wheel-mcp; do
       (printf "%s\n" "$init"; sleep 3) | timeout 30 "$mcp" 2>/dev/null | grep -q "\"serverInfo\"" || { echo "$mcp did not answer initialize"; exit 1; }
