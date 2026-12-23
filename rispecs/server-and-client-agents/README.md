@@ -37,6 +37,7 @@ Asked by Guillaume in three takes recorded in Episode 587 (miadi-chronicle://587
 | `06-specify-codex-mission-brief.md` | S | how a server agent builds and checks a mission brief for a Codex seat |
 | `07-export-order-of-work.md` | E | the issues and pull requests for the coming days, in order, with owners and what each waits on |
 | `08-source-ledger.md` | | each claim with its source and confidence |
+| `what-a-server-agent-does-261222.md` | R | two weeks of real acts, the skill or server each needs, what each account has, the start context before and after, and the client kit's test |
 
 ## Acceptance
 
