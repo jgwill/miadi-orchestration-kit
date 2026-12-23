@@ -82,9 +82,14 @@ Server
   box with nobody at its keys are typed once more a minute later, and kept
   for the next restore if they go again (ironsilk 0.9.124). A picture pasted
   among them is kept in drafts/images/ until they are sent, and pasted back
-  where it stood (ironsilk 0.9.125, jgwill/Miadi#1300). A Mia
-  companion that had answered and waited for a take comes back silent,
-  whatever else it left running (ironsilk 0.9.121, jgwill/Miadi#1287).
+  where it stood (ironsilk 0.9.125, jgwill/Miadi#1300). The words left in a
+  Codex box come back the same way, its folded pastes too once each account
+  ran `tide agents box-editor on` again after this release, for a Codex started
+  after it. An agent that comes back after the restore, such as a session kept
+  down for a week and opened later, gets its words then (ironsilk 0.9.143,
+  jgwill/Miadi#1300). A Mia companion that had answered and waited for a take
+  comes back silent, whatever else it left running (ironsilk 0.9.121,
+  jgwill/Miadi#1287).
   Another person's conversation with Mia in an episode has a seat of its own,
   opened with `tide companion open --conversation` (ironsilk 0.9.126). With
   `--seat orpheus` it is Orpheus's, the companion for music (ironsilk 0.9.127).
