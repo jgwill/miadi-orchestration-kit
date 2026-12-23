@@ -141,6 +141,22 @@ Branch on the **exit code**, never on whether it printed something. Its first ve
 
 `teams/launches.json` in this kit says which alias is for what, and the plugins each one loads. In short: `claudeyolochronicle` for one mission, `miadia2` for a session on a team (`mct new` and `mctgo` use it), `miacompanionyolo` for Mia as a person's companion. All three carry the server skills. A plain `claude` carries none of them, except what the account installed. A running session takes new plugins at its next start.
 
+## 5d. Which account a session starts in
+
+Before you start a session, ask which account has the room, for all the sessions you are about to start:
+
+```bash
+node "$MIADI_ORCHESTRATION_KIT_ROOT/skills/dispatch-discipline/which-account.mjs" --accounts mia,jgi --sessions 3
+```
+
+It reads `tide usage` in each account and shares the sessions by what is left of the five-hour window. Exit 3 means a session has to wait for a reset. Start each one where the answer says, with the same `mct new`, and through `sudo -n -u <account> -H bash -lic` when it is another account.
+
+- **Two or more sessions never all go to one account while another has room.** A wish to use up one account's week before its reset is met over the week, and its five-hour window still ends the work.
+- **Ask again before each new batch, and when a usage notice arrives** (`tide usage notify`, 80 and 95). At 80%, what has not started yet starts in the other account.
+- **A session that stopped at its limit is taken over by one owner.** Claude Code and tide both wake it at the reset, so end that first: `tide usage continue off --session <s>`, `tide schedule cancel <job>` for what waits for it, Escape in its pane (the pane says "Automatic continue cancelled"), then `/exit`. Read its progress page and its worktree before you go on. `tide agents list` then says `exited`.
+
+Earned 2026-12-23, Episode 587 (miadi-chronicle://587): every mission ran in one account while the other stood at 11%. The first reached its limit at 08:35, and three missions stopped before their end. Guillaume: "at least 1 of these 3 sessions should have run under this account if not 2".
+
 ## 6. A dispatched lane is followed, or it is not dispatched
 
 (From MINO §3c, at William's word: *"I am anxious that we'll open these lanes and no follow up which leaves unfinished work I have to micro-manage."* That is the coordinator's obligation, not his.)

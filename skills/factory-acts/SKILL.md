@@ -32,7 +32,7 @@ description: Which tool or command does each act on the Miadi factory, in one ta
 | list and read an episode's files | `$MIADI_CHRONICLE_ROOT/<episode>/`, `read_episode_file` | folder |
 | read an episode's state and what it holds, or find one | `chronicle_episode_status`, `chronicle_resolve`: `chronicle_resolve` for an address | inquiry-weave |
 | open a chapter in an episode that exists | `mkchapter`: `mkepisode --nearest` first says whether it is a chapter | command |
-| start another agent's session | `mctgo`, `miadi-run start`, `tide companion open`: a team's session, a mission from a kept prompt, a companion. Load `dispatch-discipline` first | command |
+| start another agent's session | `mctgo`, `miadi-run start`, `tide companion open`: a team's session, a mission from a kept prompt, a companion. Load `dispatch-discipline` first, and ask its `which-account.mjs` in which account | command |
 | write to another agent's session | `tide message`: skill `tide-schedule` | command |
 | find a session, its terminal, its team | `tide agents list`, `miadi-hooks-interpret join`, `miadi-hooks-interpret search`: skill `session-continuity` | command |
 | send a person's text left in a companion's input box | `mia-listen.mjs send`: skill `mia-episode-companion` | command |
