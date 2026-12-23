@@ -29,7 +29,7 @@ import { buildOnDisk } from "./build.mjs";
 import { startCompanion, startState } from "./companion-start.mjs";
 import { startConversation } from "./conversations.mjs";
 import { ceremonyBlock, ceremonyRoom, inRootCeremony } from "./ceremony.mjs";
-import { folderOf, homeId, listCompositions, listConversations, parseComposition, parsePlace, placeKey, readComposition, readConversation, STUDIO } from "../scripts/companion-place.mjs";
+import { ceremonyAbout, folderOf, homeId, listCompositions, listConversations, parseComposition, parsePlace, placeKey, readComposition, readConversation, STUDIO } from "../scripts/companion-place.mjs";
 import { companionById, companionsFor, DEFAULT_COMPANION } from "../scripts/companions.mjs";
 import { companionSeen, seatSeen, wakeAnswered } from "../scripts/companion-wake.mjs";
 import {
@@ -1007,7 +1007,7 @@ export function createApp({
       companions: companionsFor({ composition }).map(named),
       conversations: [
         ...(composition ? [] : [{ path: episode, people: [], companion: named(DEFAULT_COMPANION), presence: shown(episode) }]),
-        ...listConversations(root).map(({ path, id, companion, people, ceremony, at }) => ({ path, id, ceremony, at, companion: named(companionById(companion)), people: people.map((person) => person.name), presence: shown(path) })),
+        ...listConversations(root).map(({ path, id, companion, people, ceremony, at }) => ({ path, id, ceremony, at, about: ceremonyAbout(root, ceremony), companion: named(companionById(companion)), people: people.map((person) => person.name), presence: shown(path) })),
       ],
     };
   }
@@ -1738,7 +1738,7 @@ export function createApp({
         createReadStream(join(HERE, "public", "index.html")).pipe(res);
         return;
       }
-      const lib = url.pathname.match(/^\/lib\/companion-message\/(index|extras)\.js$/);
+      const lib = url.pathname.match(/^\/lib\/companion-message\/(index|extras|menu)\.js$/);
       if (lib && req.method === "GET") {
         res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
         createReadStream(join(MESSAGE_LIB, `${lib[1]}.js`)).pipe(res);

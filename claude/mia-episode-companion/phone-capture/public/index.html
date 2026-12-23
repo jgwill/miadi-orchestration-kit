@@ -21,12 +21,26 @@
          padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
   h1 { font-size: 1.15rem; margin: 4px 0 0; }
   label { display:block; color:var(--gold); font-size:.8rem; font-weight:700; margin-bottom:6px; }
+  /* What the person chooses folds into one line once an episode is chosen (take 261223095248). The menu is the
+     companions' shared one, @miadi/companion-message; until it is there the choices wait, and show if it never comes. */
+  companion-menu { --companion-menu-background:#0f1d18; --companion-menu-line:var(--line); --companion-menu-on:var(--mint); --companion-menu-busy:var(--gold); --companion-menu-off:var(--gold); }
+  companion-menu .menu { display:flex; flex-direction:column; gap:18px; }
+  companion-menu h2 { margin:0 0 8px; color:var(--gold); font-size:.8rem; font-weight:700; }
+  :root:not(.no-menu) companion-menu:not(:defined) .menu { display:none; }
   .listening { margin-top:8px; font-size:.82rem; color:var(--muted); }
+  .listening[hidden] { display:none; }
   .listening.none { color:var(--gold); }
   .matches { margin-top:8px; display:flex; flex-direction:column; gap:6px; max-height:46vh; overflow:auto; }
   .matches[hidden] { display:none; }
-  .talk { margin-top:8px; }
   .talk[hidden], .talk-new[hidden] { display:none; }
+  .talks { display:flex; flex-direction:column; gap:6px; }
+  .talks button { display:flex; align-items:center; gap:10px; min-height:52px; padding:9px 12px; text-align:left; border:1px solid var(--line); border-radius:11px; background:var(--panel); color:var(--ink); font-size:.95rem; line-height:1.3; }
+  .talks button > span { flex:1; min-width:0; }
+  .talks button small { display:block; margin-top:2px; }
+  .talks button svg { flex:none; color:var(--mint); }
+  .talks button[aria-current="true"] { border-color:#477b65; background:#1b3129; }
+  .talks button:disabled { opacity:.5; }
+  .talks .start-one { border-style:dashed; background:none; color:var(--mint); font-weight:700; }
   .talk-new { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
   .talk-new select { flex:1; min-width:0; }
   .talk-new select[hidden] { display:none; }
@@ -34,8 +48,8 @@
   .talk-new button { min-height:44px; padding:8px 12px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font-size:.9rem; }
   .matches button { min-height:48px; padding:10px 12px; text-align:left; border:1px solid var(--line); border-radius:11px; background:var(--panel); color:var(--ink); font-size:.92rem; }
   .matches button:active { background:#1b3129; }
-  #filter { width:100%; min-height:44px; margin-bottom:8px; padding:8px 10px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font-size:.95rem; }
-  select { width:100%; min-height:44px; padding:8px 10px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font-size:.95rem; }
+  #filter { width:100%; min-height:44px; margin-bottom:8px; padding:8px 10px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font-size:1rem; }
+  select { width:100%; min-height:44px; padding:8px 10px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font-size:1rem; }
   /* Record and her controls stay at the top while the words scroll under them (the person, 2026-09-29). */
   /* Stuck, they stay below the status bar, whose strip the shadow fills with the page's colour. */
   .dock { position:sticky; top:env(safe-area-inset-top, 0px); z-index:5; display:flex; flex-direction:column; gap:10px;
@@ -120,8 +134,9 @@
   /* The ways out of this page, and the marks on the episode's drawings (lane U, U1 and U14). */
   .ask { display:inline-flex; align-items:center; min-height:44px; color:var(--gold); font-size:.9rem; font-weight:700; text-underline-offset:3px; }
   .ask[hidden], .links-row[hidden] { display:none; }
-  .links-row { display:flex; flex-wrap:wrap; align-items:center; gap:0 12px; font-size:.82rem; color:var(--muted); }
-  .links-row a, .entry .mark-links a { display:inline-flex; align-items:center; gap:5px; min-height:44px; color:var(--mint); text-decoration:none; font-weight:700; }
+  .links-row { display:flex; flex-wrap:wrap; gap:8px; }
+  .links-row a { flex:1 1 auto; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:0 10px; border:1px solid var(--line); border-radius:11px; background:var(--panel); color:var(--mint); font-size:.92rem; font-weight:700; text-decoration:none; }
+  .entry .mark-links a { display:inline-flex; align-items:center; gap:5px; min-height:44px; color:var(--mint); text-decoration:none; font-weight:700; }
   .entry .mark-links svg, .entry .answers svg, .entry .pin svg { display:block; flex:none; }
   .entry.mark.waits { border-color:#6b5a2a; }
   .entry.mark .mark-head { flex:1; min-width:0; }
@@ -148,15 +163,15 @@
 </head>
 <body>
 <main>
-  <h1>Speak to your companion</h1>
   <div>
-    <label for="episode">Episode or composition</label>
-    <input id="filter" type="search" inputmode="search" placeholder="Filter by number, name or composition" autocomplete="off">
-    <select id="episode"><option value="">Loading episodes…</option></select>
-    <div id="matches" class="matches" hidden></div>
+    <companion-menu id="menu" label="Episode and conversations" pinned>
+    <h1 slot="title" id="title">Speak to your companion</h1>
+    <span slot="state" id="menuState"></span>
+    <span slot="note" id="menuNote"></span>
+    <div class="menu">
     <div id="talkRow" class="talk" hidden>
-      <label for="talk">Conversation</label>
-      <select id="talk"></select>
+      <h2 id="talkHead">Conversations in this episode</h2>
+      <div id="talk" class="talks" role="group" aria-labelledby="talkHead"></div>
       <form id="talkNew" class="talk-new" hidden>
         <input id="talkPerson" type="text" maxlength="60" autocomplete="name" placeholder="Name of the person" aria-label="Name of the person who talks">
         <select id="talkWith" aria-label="Companion they talk with" hidden></select>
@@ -164,10 +179,18 @@
         <button id="talkCancel" type="button">Cancel</button>
       </form>
     </div>
+    <div id="links" class="links-row" hidden></div>
+    <div>
+      <label for="episode" id="episodeLabel">Episode or composition</label>
+      <input id="filter" type="search" inputmode="search" placeholder="Filter by number or name" autocomplete="off">
+      <select id="episode"><option value="">Loading episodes…</option></select>
+      <div id="matches" class="matches" hidden></div>
+    </div>
+    </div>
+    </companion-menu>
     <div id="listening" class="listening"></div>
     <label id="startSeatRow" class="autoplay start-seat" hidden><input id="startSeat" type="checkbox" checked> Start my companion seat when I finish my recording</label>
     <a id="ask" class="ask" target="_blank" rel="noopener" hidden>Ask Mia to listen in the room →</a>
-    <div id="links" class="links-row" hidden></div>
   </div>
   <div class="dock">
     <button id="record" class="record" type="button" disabled>Record</button>
@@ -199,6 +222,7 @@
 </main>
 <button id="newer" class="newer" type="button" hidden>↑ New message</button>
 <script type="module" src="lib/companion-message/extras.js"></script>
+<script type="module" src="lib/companion-message/menu.js" onerror="document.documentElement.classList.add('no-menu')"></script>
 <script>
 (function () {
   "use strict";
@@ -208,6 +232,13 @@
   // every request names as its episode, so a take, a reply and the presence are that conversation's.
   var talkRow = document.getElementById("talkRow");
   var talk = document.getElementById("talk");
+  var talkHead = document.getElementById("talkHead");
+  var talkLines = [];
+  var menu = document.getElementById("menu");
+  var title = document.getElementById("title");
+  var menuState = document.getElementById("menuState");
+  var menuNote = document.getElementById("menuNote");
+  var episodeLabel = document.getElementById("episodeLabel");
   var talkNew = document.getElementById("talkNew");
   var talkPerson = document.getElementById("talkPerson");
   var talkStart = document.getElementById("talkStart");
@@ -215,6 +246,7 @@
   var conversation = "";
   var talkWith = document.getElementById("talkWith");
   var talkers = {};
+  var abouts = {}; // what the ceremony of each conversation is for
   // The companion of the conversation this page is in, and how the page speaks of it.
   var withWhom = {};
   function companion() {
@@ -373,6 +405,8 @@
 
   // Drawn, not typed, in the current colour: a pin for a mark, an arrow for a link out.
   var PLAY = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>';
+  var HERE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  var PLUS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
   var PIN = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.8-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 15.2 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.3"/></svg>';
   var OUT = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
 
@@ -404,19 +438,14 @@
     return found ? Number(found[1]) : null;
   }
 
-  // Under the presence line: the episode, its room and its drawings (lane U, U14: the page
-  // was an island).
+  // In the menu: the episode's room and its drawings (lane U, U14: the page was an island).
   function showLinks() {
     var episode = place();
     var room = roomUrl(episode, "");
     linksRow.textContent = "";
     if (!room) { linksRow.hidden = true; return; }
-    var name = document.createElement("span");
-    var n = episodeNumber(episode);
-    name.textContent = n === null ? episode : "Episode " + n;
-    linksRow.appendChild(name);
-    linksRow.appendChild(linkOut(room, "open the room", true));
-    linksRow.appendChild(linkOut(roomUrl(episode, "#diagrams"), "open the drawings", true));
+    linksRow.appendChild(linkOut(room, "Open the room", true));
+    linksRow.appendChild(linkOut(roomUrl(episode, "#diagrams"), "Open the drawings", true));
     linksRow.hidden = false;
   }
 
@@ -733,7 +762,38 @@
     }[why] || why || "";
   }
 
+  // The line at the top: the episode or the composition, who is there, and what a further conversation is about.
+  // With nothing chosen, the choices stand in the page.
+  function showHead() {
+    var at = place();
+    var n = episodeNumber(at);
+    var piece = isComposition(at) ? episodes.filter(function (ep) { return ep.path === episodeOf(at); })[0] : null;
+    title.textContent = !at ? "Speak to your companion" : piece ? piece.title : n === null ? episodeOf(at) : "Episode " + n;
+    episodeLabel.textContent = at ? "Another episode or composition" : "Episode or composition";
+    menuNote.textContent = conversation ? abouts[conversation] || (talkers[conversation] ? talkers[conversation] + ", with " + companion().name : "") : "";
+    var name = companion().name;
+    var now = !at || !presence || !canTalk() ? null
+      : presence.state === "away" && presence.start && presence.start.state === "starting" ? ["busy", name + " is starting"]
+      : companionWakes(presence) ? ["on", "Your take wakes " + name]
+      : { listening: ["on", name + " is listening"], answering: ["busy", name + " is answering"], answered: ["on", name + " has answered"], waking: ["busy", name + " is busy"] }[presence.state]
+      || ["off", "Nobody is listening"];
+    menuState.textContent = now ? now[1] : "";
+    if (now) menu.setAttribute("signal", now[0]); else menu.removeAttribute("signal");
+    if (at) menu.removeAttribute("pinned"); else menu.setAttribute("pinned", "");
+    // The line says it already. What the person needs to know before they record stays in the page.
+    listening.hidden = !!now && ["listening", "answering", "answered"].indexOf(presence.state) !== -1;
+  }
+
+  function openMenu(open) {
+    if (open) menu.setAttribute("open", ""); else menu.removeAttribute("open");
+  }
+
   function showListening(seen) {
+    sayListening(seen);
+    showHead();
+  }
+
+  function sayListening(seen) {
     presence = seen || null;
     showAsk();
     startSeatRow.hidden = !nobodyThere(seen) || !canTalk();
@@ -802,12 +862,13 @@
 
   // While the person reads further down, nothing they read moves: not when a status line changes, not when
   // a reply arrives and the conversation is drawn again (Guillaume, Episode 587, take 261223082828). The
-  // entry at the top of what they read is remembered with its place on the screen, and is put back there after
-  // every change of height, before the browser paints. The controls at the top may grow or shrink over it.
+  // entry at the top of what they read is remembered with how far down the page it stands. When that changes, the
+  // page scrolls by as much, before the browser paints. Their own scroll changes no such distance, so the two are
+  // told apart even when they come together. Measured on the screen instead, a change that landed between a scroll and its event was
+  // lost, one time in four (jgwill/miadi-orchestration-kit#280). The controls at the top may grow or shrink over it.
   var newer = document.getElementById("newer");
   var reading = false; // the person scrolled, and is not at the top of the page
-  var held = null; // { key, top }: the entry they read, and where it stands on the screen
-  var placed = -1; // the scroll position this page set by itself, so its own scroll event is not theirs
+  var held = null; // { key, down }: the entry they read, and how far down the page it stands
   var bringing = 0; // until when a smooth scroll of this page's own goes on
   function dockBottom() {
     return button.parentNode && button.parentNode.getBoundingClientRect ? button.parentNode.getBoundingClientRect().bottom : 0;
@@ -818,17 +879,18 @@
     var from = dockBottom();
     for (var i = 0; i < thread.children.length; i += 1) {
       var box = thread.children[i].getBoundingClientRect();
-      if (box.bottom > from) { held = { key: thread.children[i].getAttribute("data-key"), top: box.top }; return; }
+      if (box.bottom > from) { held = { key: thread.children[i].getAttribute("data-key"), down: box.top + document.body.scrollTop }; return; }
     }
   }
   function holdPlace() {
     if (!reading || !held) return;
     for (var i = 0; i < thread.children.length; i += 1) {
       if (thread.children[i].getAttribute("data-key") !== held.key) continue;
-      var moved = thread.children[i].getBoundingClientRect().top - held.top;
+      var down = thread.children[i].getBoundingClientRect().top + document.body.scrollTop;
+      var moved = down - held.down;
       if (Math.abs(moved) < 0.5) return;
+      held.down = down;
       document.body.scrollTop += moved;
-      placed = document.body.scrollTop;
       return;
     }
     rememberPlace(); // the entry they read is gone: hold the one that stands there now
@@ -838,10 +900,9 @@
     document.body.addEventListener("touchstart", theyScroll, { passive: true });
     document.body.addEventListener("wheel", theyScroll, { passive: true });
     document.body.addEventListener("scroll", function () {
-      var at = document.body.scrollTop;
       if (Date.now() < bringing) return;
-      if (Math.abs(at - placed) < 1) { placed = -1; return; }
-      reading = at > 0;
+      holdPlace(); // a change above that is not put back yet comes first
+      reading = document.body.scrollTop > 0;
       if (!reading) newer.hidden = true;
       rememberPlace();
     }, { passive: true });
@@ -1364,6 +1425,7 @@
   function enter(path) {
     conversation = path === episodeOf(path) ? "" : path;
     talkNew.hidden = true;
+    openMenu(false);
     startSeat.checked = true;
     stopWaiting();
     rememberWait();
@@ -1388,26 +1450,60 @@
     loadTalkers();
   }
 
+  // One line of the menu: what the conversation is about, then with whom, since when, and whether they are there.
+  function talkLine(icon, words, under, act) {
+    var line = document.createElement("button");
+    line.type = "button";
+    var said = document.createElement("span");
+    said.appendChild(document.createTextNode(words));
+    if (under) {
+      var more = document.createElement("small");
+      more.textContent = under;
+      said.appendChild(more);
+    }
+    line.appendChild(said);
+    if (icon) {
+      var mark = document.createElement("i");
+      mark.innerHTML = icon;
+      line.appendChild(mark);
+    }
+    line.addEventListener("click", act);
+    talk.appendChild(line);
+    talkLines.push(line);
+    return line;
+  }
+
+  function since(iso) {
+    var d = new Date(iso);
+    if (!iso || isNaN(d)) return "";
+    return "since " + (d.toDateString() === new Date().toDateString() ? when(iso) : d.toLocaleDateString([], { month: "short", day: "numeric" }));
+  }
+
   function showTalkers(list) {
     talk.textContent = "";
+    talkLines = [];
     talkers = {};
     withWhom = {};
-    var chosen = place();
-    var first = isComposition(select.value) && !conversation ? [{ path: select.value, none: true }] : [];
-    first.concat(list, [{ path: "new" }]).forEach(function (one) {
-      var option = document.createElement("option");
-      option.value = one.path;
+    abouts = {};
+    var music = isComposition(select.value);
+    talkHead.textContent = !music ? "Conversations in this episode" : list.length ? "Conversations about this composition" : "No conversation about this composition yet";
+    list.forEach(function (one) {
       var who = (one.people || []).join(", ");
-      option.textContent = one.path === "new" ? "New conversation…"
-        : one.none ? (list.length ? "Choose a conversation…" : "No conversation yet")
-        : (who || "The episode's conversation") + ", with " + one.companion.name;
-      if (one.companion) withWhom[one.path] = one.companion;
+      var own = one.path === episodeOf(one.path);
+      var here = one.path === place();
+      withWhom[one.path] = one.companion;
       if (who) talkers[one.path] = who;
-      if (one.path === chosen) option.selected = true;
-      talk.appendChild(option);
+      abouts[one.path] = one.about || "";
+      var there = { listening: "listening", answering: "answering", answered: "listening", waking: "busy" }[(one.presence || {}).state] || "nobody is listening";
+      var words = own ? "The episode's own conversation" : one.about || (who || "A conversation") + ", with " + one.companion.name;
+      var under = [own || one.about ? "with " + one.companion.name : "", since(one.at), there].filter(Boolean).join(" · ");
+      talkLine(here ? HERE : "", words, under, function () { if (here) openMenu(false); else enter(one.path); })
+        .setAttribute("aria-current", here ? "true" : "false");
     });
-    talk.value = chosen;
+    talkLine(PLUS, "Start another conversation", "", function () { talkNew.hidden = false; talkPerson.focus(); }).className = "start-one";
+    lockChoices();
     talkRow.hidden = false;
+    showHead();
     if (!busy() && current && !current.unvoiced) hearButton.textContent = "Hear " + companion().name;
   }
 
@@ -1424,7 +1520,7 @@
 
   async function loadTalkers() {
     var episode = select.value;
-    if (!episode) { talkRow.hidden = true; return; }
+    if (!episode) { talkRow.hidden = true; showHead(); return; }
     try {
       var answer = await (await fetch("api/conversations?episode=" + encodeURIComponent(episode))).json();
       if (!answer.success || episode !== select.value) return;
@@ -1438,18 +1534,16 @@
         showTalkers(answer.conversations);
         showCompanions(answer.companions);
         // Nothing to choose from yet: the form is what there is to do.
-        if (isComposition(episode) && !answer.conversations.length) { talk.value = "new"; talkNew.hidden = false; }
+        if (isComposition(episode) && !answer.conversations.length) talkNew.hidden = false;
+        if (!canTalk()) openMenu(true);
       }
     } catch (_) { /* the page stays in the conversation it is in */ }
   }
 
-  function closeTalkNew() { talkNew.hidden = true; talkPerson.value = ""; talk.value = place(); }
+  function closeTalkNew() { talkNew.hidden = true; talkPerson.value = ""; }
 
-  talk.addEventListener("change", function () {
-    if (talk.value === "new") { talkNew.hidden = false; talkPerson.focus(); return; }
-    talkNew.hidden = true;
-    enter(talk.value);
-  });
+  // Who is there is read again each time the menu opens.
+  menu.addEventListener("menu-change", function (event) { if (event.detail.open && talkNew.hidden) loadTalkers(); });
   talkCancel.addEventListener("click", closeTalkNew);
   talkNew.addEventListener("submit", async function (event) {
     event.preventDefault();
@@ -1566,6 +1660,8 @@
     if (chosen && select.value !== chosen && shown.length) select.value = shown[0].path;
   }
 
+  if (new URLSearchParams(location.search).get("episode")) menu.removeAttribute("pinned");
+
   async function loadEpisodes() {
     try {
       var answer = await (await fetch("api/episodes")).json();
@@ -1575,6 +1671,7 @@
       episodes = answer.episodes.concat(answer.compositions || []);
       showEpisodes(episodeOf(chosen));
       conversation = chosen === episodeOf(chosen) ? "" : chosen;
+      showHead();
       setState("idle");
       if (!pickType()) say("This browser cannot record audio/mp4. Use Safari on the iPhone.", true);
       else if (!place()) say("Choose the episode or the composition this take belongs to.");
@@ -1606,8 +1703,15 @@
     }[next];
     button.classList.toggle("live", next === "recording");
     button.disabled = !pickType() || !canTalk() || next === "loading" || next === "starting" || next === "sending";
-    select.disabled = talk.disabled = next === "starting" || next === "recording" || next === "sending";
+    lockChoices();
     drawPause();
+  }
+
+  // A recording stays in its conversation: nothing in the menu moves the page elsewhere until it is sent.
+  function lockChoices() {
+    var held = state === "starting" || state === "recording" || state === "sending";
+    select.disabled = filter.disabled = held;
+    talkLines.forEach(function (line) { line.disabled = held; });
   }
 
   // ---------- pause ----------

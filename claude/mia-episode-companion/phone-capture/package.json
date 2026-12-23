@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@miadi/capture-service": "^0.3.7",
-    "@miadi/companion-message": "^0.2.0",
+    "@miadi/companion-message": "^0.3.0",
     "@miadi/voice-client": "^0.2.4"
   }
 }

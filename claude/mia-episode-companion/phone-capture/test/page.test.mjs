@@ -45,7 +45,8 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
   const recorderPosts = [];
   const ids = ["episode", "filter", "matches", "listening", "record", "timer", "status", "result", "resultHead", "transcript",
     "replyControls", "replyNotice", "thread", "replyAudio", "hearReply", "copyReply", "replyStatus", "autoplay", "ask", "links",
-    "startSeatRow", "startSeat", "link", "pause", "extras", "talkRow", "talk", "talkNew", "talkPerson", "talkWith", "talkStart", "talkCancel", "newer"];
+    "startSeatRow", "startSeat", "link", "pause", "extras", "talkRow", "talk", "talkNew", "talkPerson", "talkWith", "talkStart", "talkCancel", "newer",
+    "menu", "title", "menuState", "menuNote", "episodeLabel", "talkHead"];
   const elements = Object.fromEntries(ids.map((id) => [id, element(id)]));
   elements.startSeat.checked = /<input id="startSeat"[^>]* checked>/.test(HTML);
   const made = [];
@@ -621,21 +622,24 @@ test("her reply to a mark says which mark it answers", async () => {
   assert.match(words(said(second)), /answers your mark on plot$/, "a mark not in the thread is named by its drawing");
 });
 
-test("under the presence line: the episode, its room and its drawings; when nobody listens, the way to ask Mia", async () => {
+test("the line at the top names the episode and who listens, the menu holds its room and its drawings; when nobody listens, the page says so and how to ask Mia", async () => {
   let state = "listening";
   const h = harness({ links: LINKS, pollEvery: 20, presence: () => ({ state }) });
   await settle(80);
   assert.equal(h.elements.links.hidden, false);
   const row = h.elements.links.appended;
-  assert.equal(row[0].textContent, "Episode 900");
-  assert.deepEqual(row.slice(1).map((a) => [a.attributes.href, words(a)]), [
-    ["https://miadi.example/chronicle/" + EPISODE, "open the room"],
-    ["https://miadi.example/chronicle/" + EPISODE + "#diagrams", "open the drawings"],
+  assert.deepEqual(row.map((a) => [a.attributes.href, words(a)]), [
+    ["https://miadi.example/chronicle/" + EPISODE, "Open the room"],
+    ["https://miadi.example/chronicle/" + EPISODE + "#diagrams", "Open the drawings"],
   ]);
+  const head = () => [h.elements.title.textContent, h.elements.menuState.textContent, h.elements.menu.attributes.signal, h.elements.listening.hidden];
+  assert.deepEqual(head(), ["Episode 900", "Mia is listening", "on", true], "the line says it once");
+  assert.equal("pinned" in h.elements.menu.attributes, false);
   assert.equal(h.elements.ask.hidden, true, "a seat is listening: nothing to ask");
   state = "away";
   await settle(80);
   assert.match(h.elements.listening.textContent, /No session is listening/);
+  assert.deepEqual(head(), ["Episode 900", "Nobody is listening", "off", false], "what to know before recording stays in the page");
   assert.equal(h.elements.ask.hidden, false);
   assert.equal(h.elements.ask.attributes.href, "https://miadi.example/chronicle/" + EPISODE + "#diagrams");
 });

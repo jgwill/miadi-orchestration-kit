@@ -166,6 +166,16 @@ export function readCeremony(episodeRoot, id) {
   return { id, root: root?.id === id };
 }
 
+/** What a ceremony is for, in one line: how its `notes.md` says its first intention, up to the first stop. "" when it says none. */
+export function ceremonyAbout(episodeRoot, id) {
+  if (!CEREMONY.test(String(id ?? ""))) return "";
+  let note = "";
+  try { note = readFileSync(join(episodeRoot, "ceremonies", id, "notes.md"), "utf8"); } catch { return ""; }
+  const said = /^## Intention\s*\n+(?:[-*]\s+)?(\S.*)$/m.exec(note)?.[1] ?? "";
+  const first = line(said.split(/[.:;](?=\s|$)|\s\u2014\s/)[0], 400);
+  return first.length > 120 ? `${first.slice(0, 120).replace(/\s+\S*$/, "")}\u2026` : first;
+}
+
 /** Writes a new conversation's folder and returns it as listConversations does. One a minute in a ceremony, or about a composition. */
 export function createConversation(root, { ceremony, companion = "mia", people = [], host = "", startedBy = "", at = new Date() }) {
   if (!companionById(companion)) throw new Error(`no companion named ${companion}`);

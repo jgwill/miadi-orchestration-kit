@@ -76,9 +76,23 @@ tide (jgwill/miadi-orchestration-kit#193, phase 3; by itself since 0.6.36, Episo
 (`path` is the episode's folder), then each further one with its `path`, its `people`, its ceremony and
 whether its seat listens. `POST /api/conversations {episode, person, companion}` (`companion` is `mia` unless named, one of the answer's
 `companions`) opens a ceremony in the episode's main
-circle and answers the new conversation. It starts no seat. Every route that takes `episode` takes a
+circle and answers the new conversation. `about` is what a conversation's ceremony is for, the first line of the
+intention in its `notes.md`. It starts no seat. Every route that takes `episode` takes a
 conversation's `path` as well, and the page keeps it in its address. A take stored there names its ceremony and
 its conversation in `message.json` (`payload.room`, `payload.companion`). See the plugin's README.
+
+## The menu
+
+With an episode or a composition chosen, one line stands above Record: a menu button, the episode, and who is
+listening. In a further conversation, a second line says what it is about. The menu opens over the page, so nothing
+under it moves. It holds the conversations, the room, the drawings, and another episode or composition. With
+nothing chosen, the choices stand in the page. What a person needs to know before they record (nobody listens, a
+seat is starting) stays in the page. A recording locks the choices until it is sent. It opens by itself for a
+composition whose conversation is not chosen, since Record waits for one.
+
+The line is `<companion-menu>` of `@miadi/companion-message`, which any companion's page can hold. What it contains
+is this page's own markup: a new entry is one more element in `<div class="menu">`
+(jgwill/miadi-orchestration-kit#282, Episode 587, take 261223095248).
 
 ## One ceremony of an episode
 

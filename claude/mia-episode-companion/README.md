@@ -308,7 +308,7 @@ The skill `mia-correspondence` is Mia's turn for a mail, used first when Ava wri
 Every episode has one conversation with Mia. Another person can have their own in the same episode, at the
 same time (Episode 587, take 261216065021: Jerry and Guillaume). It is with Mia, or with another companion of
 `scripts/companions.mjs`, such as [Orpheus](../orpheus-companion) for music. On the phone page,
-**Conversation** lists them, and "New conversation…" starts one: the service opens a ceremony in the episode's
+the menu lists them, each with what its ceremony is for, and "Start another conversation" starts one: the service opens a ceremony in the episode's
 main circle with its own Miadi account (`MIADI_ACCOUNT_TOKEN`) and writes the conversation's folder:
 
 ```

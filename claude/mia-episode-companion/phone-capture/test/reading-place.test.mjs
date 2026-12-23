@@ -8,10 +8,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HTML = readFileSync(process.env.PHONE_CAPTURE_PAGE || fileURLToPath(new URL("../public/index.html", import.meta.url)), "utf8");
+const LIB = dirname(fileURLToPath(import.meta.resolve("@miadi/companion-message")));
 const EPISODE = "2026-09-22-episode-900-page-fixture";
 
 function playwright() {
@@ -43,6 +44,8 @@ async function open(work) {
     await context.route("http://localhost:8799/**", (route) => {
       const { pathname } = new URL(route.request().url());
       if (pathname === "/") return route.fulfill({ status: 200, contentType: "text/html", body: HTML });
+      const lib = /^\/lib\/companion-message\/(\w+\.js)$/.exec(pathname);
+      if (lib) return route.fulfill({ status: 200, contentType: "text/javascript", body: readFileSync(join(LIB, lib[1]), "utf8") });
       if (pathname === "/api/episodes") return route.fulfill(json({ success: true, episodes: [{ path: EPISODE, number: 900, title: "Page fixture" }] }));
       if (pathname === "/api/thread") return route.fulfill(json({ success: true, episode: EPISODE, items: gaia.items, presence: gaia.presence, recorder: { recording: false } }));
       if (pathname === "/api/replies") return route.fulfill(json({ success: true, presence: gaia.presence, replies: gaia.items.filter((i) => i.kind === "reply").reverse() }));
@@ -102,6 +105,23 @@ test("a status line that changes and a reply that arrives move nothing of what i
       dock: document.getElementById("record").parentNode.getBoundingClientRect().bottom }));
     assert.ok(top.entry >= top.dock - 1 && top.entry < 664, "the button brings the new message under the controls");
     assert.equal(await page.isVisible("#newer"), false);
+  });
+});
+
+test("a change above that comes together with their scroll moves what they read by their scroll alone", { skip }, async () => {
+  await open(async ({ page }) => {
+    await page.evaluate(() => { document.body.scrollTop = document.querySelector('[data-key="reply:r6"]').offsetTop - 260; });
+    await page.waitForTimeout(200);
+    const moved = await page.evaluate(async () => {
+      const at = () => document.querySelector('[data-key="reply:r6"]').getBoundingClientRect().top;
+      const before = at();
+      document.body.scrollTop += 40;
+      document.getElementById("resultHead").textContent = "Stored. ".repeat(20);
+      document.getElementById("result").hidden = false;
+      await new Promise((done) => setTimeout(done, 400));
+      return before - at();
+    });
+    assert.ok(Math.abs(moved - 40) < 1, `they scrolled by 40 px and the words moved by ${moved} px`);
   });
 });
 
