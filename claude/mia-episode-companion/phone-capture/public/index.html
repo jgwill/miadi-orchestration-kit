@@ -13,7 +13,8 @@
      toolbar, and a tap on Stop at the top did nothing until the person scrolled back up (2026-12-07, take
      261207195859). With the document still, the toolbar stays and Stop takes the first tap (#208). */
   html { height:100%; overflow:hidden; overscroll-behavior:none; }
-  body { margin:0; height:100%; overflow-y:auto; overscroll-behavior-y:contain; -webkit-overflow-scrolling:touch;
+  /* The page keeps the reader's place itself (holdPlace), the same way in every browser: Safari has no scroll anchoring. */
+  body { margin:0; height:100%; overflow-y:auto; overflow-anchor:none; overscroll-behavior-y:contain; -webkit-overflow-scrolling:touch;
          background:var(--bg); color:var(--ink); font:16px/1.45 -apple-system, system-ui, sans-serif; }
   /* The margins sit on main, not on body: the controls stick to the top of body's scroll area. */
   main { max-width: 552px; margin: 0 auto; display:flex; flex-direction:column; gap:16px;
@@ -62,6 +63,9 @@
   /* What gaia has received while recording: red when nothing arrives, green when it arrives again. */
   .link { border:1px solid var(--live); border-radius:12px; padding:9px 11px; font-size:.9rem; font-weight:700; color:var(--ink); background:#2b1513; }
   .link.ok { border-color:#477b65; background:#16261f; font-weight:600; }
+  /* Laid over the words, so its coming and going moves none of them. */
+  .newer { position:fixed; left:50%; bottom:max(18px, env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:6; min-height:44px; padding:8px 18px; border:1px solid #477b65; border-radius:22px; background:#16261f; color:var(--mint); font-size:.95rem; font-weight:700; box-shadow:0 6px 18px rgba(0,0,0,.45); }
+  .newer[hidden] { display:none; }
   .result { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px; }
   .result[hidden] { display:none; }
   .result strong { color:var(--mint); }
@@ -193,6 +197,7 @@
   <label class="autoplay"><input id="autoplay" type="checkbox"> Play the reply when it arrives</label>
   <small>Recorded on this phone, stored on gaia with the episode or the composition, then heard by the session listening there. Your takes, your marks on the episode's drawings and the companion's replies stay here as one conversation, newest first. A reply that arrives while you record waits, silent, until you have sent your take. Keep the screen on while you speak.</small>
 </main>
+<button id="newer" class="newer" type="button" hidden>↑ New message</button>
 <script type="module" src="lib/companion-message/extras.js"></script>
 <script>
 (function () {
@@ -495,6 +500,7 @@
     var waits = markWaits(item);
     var entry = document.createElement("div");
     entry.className = "entry mark" + (waits ? " waits" : "");
+    entry.setAttribute("data-key", "mark:" + item.id);
     entry.setAttribute("data-mark", item.id);
     var who = document.createElement("div");
     who.className = "who";
@@ -794,16 +800,71 @@
     } catch (_) {}
   }
 
+  // While the person reads further down, nothing they read moves: not when a status line changes, not when
+  // a reply arrives and the conversation is drawn again (Guillaume, Episode 587, take 261223082828). The
+  // entry at the top of what they read is remembered with its place on the screen, and is put back there after
+  // every change of height, before the browser paints. The controls at the top may grow or shrink over it.
+  var newer = document.getElementById("newer");
+  var reading = false; // the person scrolled, and is not at the top of the page
+  var held = null; // { key, top }: the entry they read, and where it stands on the screen
+  var placed = -1; // the scroll position this page set by itself, so its own scroll event is not theirs
+  var bringing = 0; // until when a smooth scroll of this page's own goes on
+  function dockBottom() {
+    return button.parentNode && button.parentNode.getBoundingClientRect ? button.parentNode.getBoundingClientRect().bottom : 0;
+  }
+  function rememberPlace() {
+    held = null;
+    if (!reading) return;
+    var from = dockBottom();
+    for (var i = 0; i < thread.children.length; i += 1) {
+      var box = thread.children[i].getBoundingClientRect();
+      if (box.bottom > from) { held = { key: thread.children[i].getAttribute("data-key"), top: box.top }; return; }
+    }
+  }
+  function holdPlace() {
+    if (!reading || !held) return;
+    for (var i = 0; i < thread.children.length; i += 1) {
+      if (thread.children[i].getAttribute("data-key") !== held.key) continue;
+      var moved = thread.children[i].getBoundingClientRect().top - held.top;
+      if (Math.abs(moved) < 0.5) return;
+      document.body.scrollTop += moved;
+      placed = document.body.scrollTop;
+      return;
+    }
+    rememberPlace(); // the entry they read is gone: hold the one that stands there now
+  }
+  function theyScroll() { bringing = 0; }
+  if (document.body.addEventListener) {
+    document.body.addEventListener("touchstart", theyScroll, { passive: true });
+    document.body.addEventListener("wheel", theyScroll, { passive: true });
+    document.body.addEventListener("scroll", function () {
+      var at = document.body.scrollTop;
+      if (Date.now() < bringing) return;
+      if (Math.abs(at - placed) < 1) { placed = -1; return; }
+      reading = at > 0;
+      if (!reading) newer.hidden = true;
+      rememberPlace();
+    }, { passive: true });
+  }
+  if (typeof ResizeObserver === "function") new ResizeObserver(holdPlace).observe(thread.parentNode);
+  newer.addEventListener("click", function () { reading = false; held = null; showNewest(); });
+
   // A new reply is the conversation's first entry. Bring it into view under the sticky
   // controls, so the person never scrolls to find what just arrived (take 261008075240).
+  // When they are reading further down, it waits under a button instead (take 261223082828).
   function showNewest() {
+    if (reading) { newer.hidden = false; return; }
+    newer.hidden = true;
     try {
       var first = thread.firstChild;
       if (!first || !first.getBoundingClientRect) return;
-      var dock = button.parentNode && button.parentNode.getBoundingClientRect ? button.parentNode.getBoundingClientRect().bottom : 0;
+      var dock = dockBottom();
       var top = first.getBoundingClientRect().top;
       // body is what scrolls (see the style): the document stays still.
-      if (top < dock || top > window.innerHeight) document.body.scrollBy({ top: top - dock - 8, behavior: "smooth" });
+      if (top < dock || top > window.innerHeight) {
+        bringing = Date.now() + 900;
+        document.body.scrollBy({ top: top - dock - 8, behavior: "smooth" });
+      }
     } catch (_) {}
   }
 
@@ -823,6 +884,7 @@
       var mia = item.kind === "reply";
       var entry = document.createElement("div");
       entry.className = "entry " + (mia ? "mia" : "take") + (mia && unheard[item.id] ? " unheard" : "");
+      entry.setAttribute("data-key", mia ? "reply:" + item.id : "take:" + item.take);
       var who = document.createElement("div");
       who.className = "who";
       var name = document.createElement("strong");
@@ -927,6 +989,7 @@
       thread.appendChild(entry);
     });
     thread.hidden = items.length === 0;
+    holdPlace();
   }
 
   // A piece of music or any sound the reply names, played where it was asked for. Each keeps its player, so a
@@ -1223,7 +1286,10 @@
       if (on && !li.classList.contains("here")) {
         li.classList.add("here");
         var box = li.getBoundingClientRect();
-        if (box.top < 0 || box.bottom > window.innerHeight) li.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        if (!reading && (box.top < 0 || box.bottom > window.innerHeight)) {
+          bringing = Date.now() + 900;
+          li.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }
       } else if (!on) li.classList.remove("here");
     });
   }
@@ -1304,6 +1370,9 @@
     current = null;
     unheard = {};
     threadKey = "";
+    reading = false;
+    held = null;
+    newer.hidden = true;
     result.hidden = true; // what it says of the last take is the conversation left
     showReplyBox(false);
     replyStatus.textContent = "";

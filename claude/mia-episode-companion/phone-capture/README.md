@@ -247,6 +247,10 @@ Six hermetic tests with a temp chronicle, a stub transcriber, a stub wheel, and 
 - one voice is rendered per reply, as `mia`, and served with byte ranges;
 - without a voice layer the page is told so.
 
+`test/reading-place.test.mjs` runs the page in WebKit too: while the person reads further down, what they
+read stays at the same pixel when the lines above change and when a reply arrives, and a button says that a
+new message is there (jgwill/miadi-orchestration-kit#280).
+
 `test/scrolled-stop.test.mjs` runs the page in WebKit at an iPhone's size: scrolled down to the last
 reply while recording, the document itself has not scrolled, the controls stay at the top, and one tap
 on Stop sends the take (jgwill/miadi-orchestration-kit#208). It needs Playwright and is skipped without
