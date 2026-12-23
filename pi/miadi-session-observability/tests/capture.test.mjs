@@ -9,6 +9,8 @@ import { registerGuards } from '../lib/guards.mjs';
 import { forwardOnce } from '../scripts/forward.mjs';
 import { migratedSettings } from '../scripts/migrate-settings.mjs';
 
+// No test reads this account's own decision ledgers.
+process.env.MIADI_DECISIONS_DIR = '/nonexistent';
 const secret = 'ghp_' + 'fakeTestCredentialValue0123456789';
 const rows = async file => (await readFile(file, 'utf8')).trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
 function context(id = 'test-session', file) {
@@ -144,6 +146,23 @@ test('reload preserves metadata and sequence without false terminal start/end bi
   const journal = await rows(join(h.dir, '_pi_observability.jsonl'));
   assert.deepEqual(journal.map(e => e.seq), [0, 1, 2]);
   assert.deepEqual(journal.at(-1).payload.miadi.team, original[0].team);
+  assert.equal(h.warnings.length, 0);
+});
+
+test('a decision model run in the session is one line in its capture, without its inputs', async t => {
+  const h = await harness(t), ledgers = join(h.root, 'ledgers');
+  await mkdir(ledgers);
+  await writeFile(join(ledgers, 'desk.jsonl'), JSON.stringify({ id: 'd-1', ran_in: { agent: 'pi', session: 'test-session' },
+    definition: { name: 'Desk', version: '1.0.0', sha256: 'a'.repeat(64) }, outcomes: { move: 'go' }, inputs: { text: 'private' } }) + '\n');
+  process.env.MIADI_DECISIONS_DIR = ledgers;
+  t.after(() => { process.env.MIADI_DECISIONS_DIR = '/nonexistent'; });
+  await h.send('tool_result', { toolCallId: 'x', toolName: 'bash', content: [{ type: 'text', text: 'ok' }], isError: false });
+  const file = join(h.dir, '_decisions.jsonl');
+  for (let i = 0; i < 100 && !(await stat(join(h.dir, '.decisions.state')).catch(() => null)); i++) await new Promise(r => setTimeout(r, 100));
+  const [line, ...more] = await rows(file);
+  assert.deepEqual([line.event, line.agent, line.session_id, line.decision.id, line.decision.model.name, line.decision.outcomes, more.length],
+    ['session.decision', 'pi', 'test-session', 'd-1', 'Desk', { move: 'go' }, 0]);
+  assert.doesNotMatch(await readFile(file, 'utf8'), /private/);
   assert.equal(h.warnings.length, 0);
 });
 

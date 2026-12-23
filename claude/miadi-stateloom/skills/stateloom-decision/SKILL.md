@@ -224,8 +224,8 @@ smcx --doc refund-desk.dmdf.json decide message=@message.txt order=@order.txt am
   that read its answers take their failure route, the line says why, and the run is marked
   as an error (`smcx decide` ends with 3). The same happens when the engine fails. The run
   never throws, and the line is still written: it is a decision that was made.
-- **The line** is in the format's own shape: `kind: "decision"`, `id`, `at`, `by`,
-  `subject`, `definition` (name, version, sha256 of the document), `inputs` (each input's
+- **The line** is in the format's own shape: `kind: "decision"`, `id`, `at`, `by`, `ran_in`
+  (the agent session it ran in, `{agent, session}`, absent outside one), `subject`, `definition` (name, version, sha256 of the document), `inputs` (each input's
   sha256 and length), `values` (only the inputs a table reads), `engine` (one entry per
   request), `answers` as given, `outcomes`, `status`, `rule`. A text input is named by its
   hash and never written. Keep the ledger out of a public repository all the same: `subject`

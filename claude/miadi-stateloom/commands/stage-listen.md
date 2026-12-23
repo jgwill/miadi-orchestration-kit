@@ -15,12 +15,21 @@ Arguments: `$ARGUMENTS`
    how many marks wait and what the canvas shows.
 2. `stop`: stop the running background `marks await` task with TaskStop, then say so.
 3. No argument, or a path: the scope is that path, else `STATELOOM_PROJECT_FILE`, else the active
-   document (`get_project_file`). A `.sysdf.json` covers every member. Start the listener with Bash
-   `run_in_background: true`:
+   document (`get_project_file`). A `.sysdf.json` covers every member. Start the listener in the
+   background. Never start a second one while one runs.
 
-   ```bash
-   npx -y -p @miadi/stateloom-cli@0.1.7 smcx --doc "<abs path>" marks await
-   ```
+   - With a Bash tool, `run_in_background: true`. The wake is the task's result:
+
+     ```bash
+     npx -y -p @miadi/stateloom-cli@0.1.11 smcx --doc "<abs path>" marks await
+     ```
+
+   - In code mode, in a REPL script, with a short timeout. It moves to the background, and the wake
+     is in the output file its notification names (`listener.running.outputPath`):
+
+     ```js
+     const listener = await $`npx -y -p @miadi/stateloom-cli@0.1.11 smcx --doc "<abs path>" marks await`.timeout(3000).nothrow();
+     ```
 
    No `--timeout`: the listener ends only when the person marks, so a quiet canvas costs no
    tokens. smcx 0.1.5 and earlier stop after 1800 s, hence the pinned version.
@@ -35,7 +44,7 @@ When the task exits 0 with `NEW MARK FROM …`:
    elements with your words as the caption), or the `smcx … marks reply` command the wake prints.
    One or two sentences on the canvas; anything longer goes in your reply to the person.
 3. If the answer needs a walk through several drawings, `show_step` them in order, or `/stage-present`.
-4. Re-arm with the command above (background again). Exit 4 comes only from a `--timeout`
+4. Re-arm with the command above, in the background, the same way. Exit 4 comes only from a `--timeout`
    someone gave it: re-arm silently, without `--timeout`.
 
 Never edit a `.marks.json` by hand: the tools keep the thread's status right and tell the canvas.

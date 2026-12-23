@@ -39,10 +39,16 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/mentor-event.mjs" emit mentorship.opened --s
 
 ## 2. Observe from the capture
 
-Start the watcher with Bash `run_in_background: true`. It emits `mentee.said` and `mentee.turn_ended` by itself, without the mentee's words:
+Start the watcher in the background. It emits `mentee.said` and `mentee.turn_ended` by itself, without the mentee's words. With a Bash tool, `run_in_background: true`:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/mentee-watch.mjs" --session <id> [--session <id>]
+```
+
+In code mode, in a REPL script, with a short timeout. It moves to the background, and what it prints is in the output file its notification names (`watcher.running.outputPath`):
+
+```js
+const watcher = await $`node "${CLAUDE_PLUGIN_ROOT}/scripts/mentee-watch.mjs" --session <id>`.timeout(3000).nothrow();
 ```
 
 Read what happened from `/src/_sessiondata/<id>/`: `last_claude_AssistantResponse.json` (the last reply), `_claude_user_inputs.jsonl` (field `prompt`, no timestamp), the tail of `_claude_PreToolUse.jsonl` (what it is doing). A session is busy when its newest input or tool call is newer than its newest Stop line, and idle when its newest line is a Stop.

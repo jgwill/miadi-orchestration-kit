@@ -18,7 +18,7 @@ joins a sequence to its machines and its ERD is `rispecs/82-sysdf-system.spec.md
 
 ## Step 0 — The active document's type is its extension
 
-`.smdf.json` machine, `.erdf.json` ERD, `.sqdf.json` sequence, `.sysdf.json` system. The
+`.smdf.json` machine, `.erdf.json` ERD, `.sqdf.json` sequence, `.sysdf.json` system, `.dmdf.json` decision model. The
 sequence tools act while the active document is a `.sqdf.json`. `create_sequence` also moves
 the active document there.
 

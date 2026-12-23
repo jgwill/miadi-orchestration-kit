@@ -14,12 +14,21 @@ Arguments: `$ARGUMENTS`
 2. `peek`: run `peek` and say what is waiting, without answering it. Nothing is marked seen.
 3. `stop`: stop the running background `witness-listen.mjs await` task with TaskStop, then
    say so.
-4. No argument, or `--watch` names: first run `status`. Then start the listener with Bash
-   `run_in_background: true`:
+4. No argument, or `--watch` names: first run `status`. Then start the listener in the
+   background. Never start a second one for a seat while one runs.
 
-   ```bash
-   node "${CLAUDE_PLUGIN_ROOT}/scripts/witness-listen.mjs" await --seat mino [--watch <name>]...
-   ```
+   - With a Bash tool, `run_in_background: true`. The wake is the task's result:
+
+     ```bash
+     node "${CLAUDE_PLUGIN_ROOT}/scripts/witness-listen.mjs" await --seat mino [--watch <name>]...
+     ```
+
+   - In code mode, in a REPL script, with a short timeout. It moves to the background, and the
+     wake is in the output file its notification names (`listener.running.outputPath`):
+
+     ```js
+     const listener = await $`node "${CLAUDE_PLUGIN_ROOT}/scripts/witness-listen.mjs" await --seat mino`.timeout(3000).nothrow();
+     ```
 
    Exit 5 means another process already listens for this seat. Say which one. If you were
    given `--watch` names, do not stop: listen under this session's own tmux name
@@ -63,7 +72,7 @@ we need to keep monitoring ... I give you a task to witness another session, you
 - The watch exits only on a change. It has no timeout that wakes the seat to say nothing. For a
   session `witness-listen.mjs` cannot see, such as a tmux session on another host, run
   `scripts/pane-turn-watch.sh --target <session[:window]> [--ssh <user@host>]` in the
-  background. It prints nothing while the pane is quiet and exits when the pane finishes a turn.
+  background, started either way as in step 4. It prints nothing while the pane is quiet and exits when the pane finishes a turn.
 - On a wake, read the change, write only what changed for the person (a beat, a chart move, a
   line to them if they would act on it), then re-arm the same command in the same turn.
 - A quiet stretch is never reported, not even once. If nothing changed for the person, the turn

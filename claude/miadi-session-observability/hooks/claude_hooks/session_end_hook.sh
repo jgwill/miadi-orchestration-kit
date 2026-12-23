@@ -38,3 +38,7 @@ claude_write_session_inventory "$input" "$session_id" "$output_dir"
 
 # Archive the complete transcript, its subagents and tool-results (lib.sh)
 claude_with_lock "$output_dir/.archive.lock" claude_archive_session "$transcript_path" "$output_dir"
+
+# The decision models this session ran, and once more after 45 s: what is decided about a
+# session's end (its inventory) is written after it (lib.sh, claude_decisions_queue).
+claude_decisions_queue "$session_id" "$output_dir" --again-after 45

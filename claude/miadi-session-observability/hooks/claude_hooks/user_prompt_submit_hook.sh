@@ -32,5 +32,8 @@ IFS=$'\t' read -r prompt_id transcript_path < <(echo "$input" | jq -r '[.prompt_
 
 #echo "" >> "$output_dir/_claude_user_inputs.jsonl"
 
+# The decision models this session ran since the last look (lib.sh, claude_decisions_queue).
+claude_decisions_queue "$session_id" "$output_dir"
+
 # Told to the agent: who else has a reply in progress in this repository. Last, after the capture.
 claude_work_neighbours "$input"

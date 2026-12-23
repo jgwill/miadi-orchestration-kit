@@ -208,7 +208,7 @@ test("the wake carries the open asks and a turn budget, and re-arms with the sam
   assert.doesNotMatch(wake.stdout, /ask-2/);
   assert.match(wake.stdout, /Turn budget \(miadi-witness\)/);
   assert.match(wake.stdout, /witness-editor agent once/);
-  assert.match(wake.stdout, /5\. Re-arm in the background: node ".*witness-listen\.mjs" await --seat mino --watch "elsewhere"/);
+  assert.match(wake.stdout, /5\. Re-arm in the background: node ".*witness-listen\.mjs" await --seat mino --watch "elsewhere"\n {3}With a Bash tool: run_in_background: true\. In code mode .*timeout\(3000\)/);
   assert.match(run(fx, ["peek"]).stdout, /nothing waiting/);
 });
 

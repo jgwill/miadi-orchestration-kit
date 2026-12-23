@@ -32,6 +32,8 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { definedBy, ranIn } from "./ran-in.mjs";
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const LANE_CHECK = process.env.LANE_CHECK_DIR || "/workspace/repos/jgwill/smcraft/examples/decision-gate/lane-check";
 const decider = await import(pathToFileURL(join(LANE_CHECK, "lib", "decider.mjs")).href);
@@ -186,7 +188,9 @@ async function scoreCard({ card, index, request, facts, set, policy, model, dry 
   };
 }
 
-export function ledgerRecords(scored, { page, policy, set, now, facts }) {
+export function ledgerRecords(scored, { page, policy, set, now, facts, questions = join(HERE, "questions.json") }) {
+  const own = resolve(questions) === join(HERE, "questions.json");
+  const by = { ...ranIn(), ...definedBy(questions, { name: "proposal-score", version: set.version, file: own ? "skills/proposal-visualization/scoring/questions.json" : undefined }) };
   const stamp = now.replace(/[-:.TZ]/g, "").slice(0, 14);
   const out = [];
   for (const s of scored) {
@@ -213,6 +217,7 @@ export function ledgerRecords(scored, { page, policy, set, now, facts }) {
         option_order: r.option_order, read_status: r.read_status, failures: r.failures,
         band: s.band, band_why: s.why, requested_model: s.requested_model, decider: s.model, run_id: s.run_id,
         facts_sha256: facts.sha256, ruling_id: null,
+        ...by, outcomes: { [qid]: r.value },
       });
     }
   }
@@ -280,7 +285,7 @@ async function main() {
   if (!dry) {
     const ledger = flags.ledger || ledgerPath();
     mkdirSync(dirname(ledger), { recursive: true });
-    const records = ledgerRecords(scored, { page: resolve(page), policy, set, now, facts });
+    const records = ledgerRecords(scored, { page: resolve(page), policy, set, now, facts, questions: flags.questions });
     for (const r of records) appendFileSync(ledger, `${JSON.stringify(r)}\n`);
     console.log(`ledger ${ledger}`);
     const owner = new Set(scored.filter((s) => s.band === "owner").map((s) => s.code));

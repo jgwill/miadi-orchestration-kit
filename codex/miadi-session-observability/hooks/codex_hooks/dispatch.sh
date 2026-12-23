@@ -189,4 +189,12 @@ case "$event" in
         fi
         ;;
 esac
+# One line in _decisions.jsonl for each decision model this session ran since the last look
+# (../session_decisions.sh). Detached: no hook, and no decision, waits for it. After the end it
+# looks once more, 45 s later, for what is decided about the end itself.
+case "$event" in
+    SessionEnd) codex_detach bash "$_CODEX_HOOKS_ROOT/session_decisions.sh" codex "$CODEX_SESSION_ID" "$output_dir" --again-after 45 ;;
+    SessionStart|UserPromptSubmit|PostToolUse|PostToolUseFailure|Stop|Interrupt)
+        codex_detach bash "$_CODEX_HOOKS_ROOT/session_decisions.sh" codex "$CODEX_SESSION_ID" "$output_dir" ;;
+esac
 exit 0

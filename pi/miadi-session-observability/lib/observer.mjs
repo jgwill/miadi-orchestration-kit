@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
@@ -13,6 +14,12 @@ export function usage(u) {
   return { input: u?.input ?? 0, output: u?.output ?? 0, cache_read: u?.cacheRead ?? 0,
     cache_write: u?.cacheWrite ?? 0, total_tokens: u?.totalTokens ?? 0, cost_total: u?.cost?.total ?? 0,
     cost_reported: typeof u?.cost?.total === 'number' };
+}
+// One line in _decisions.jsonl for each decision model this session ran since the last look
+// (hooks/session_decisions.sh). Detached: neither Pi nor a decision waits for it, and it prints nothing.
+function decisionsQueue(id, dir, ...again) {
+  spawn('bash', [join(HOOKS, 'session_decisions.sh'), 'pi', id, dir, ...again], { detached: true, stdio: 'ignore' })
+    .on('error', () => {}).unref();
 }
 const EVENTS = ['session_start', 'input', 'before_agent_start', 'agent_start', 'turn_start', 'context_with_system',
   'message_end', 'tool_call', 'tool_result', 'turn_end', 'agent_end', 'agent_settled', 'model_select',
@@ -183,6 +190,9 @@ export function registerObserver(pi, options = {}) {
       try { await archiveTranscript(store, ctx.sessionManager.getSessionFile()); }
       catch { warn(`${name}: transcript archive failed; event capture remains active`); }
     }
+    if (['session_start', 'input', 'tool_result', 'agent_end'].includes(name)) decisionsQueue(currentId, store.dir);
+    // Once more after 45 s: what is decided about a session's end is written after it.
+    if (name === 'session_shutdown') decisionsQueue(currentId, store.dir, ...(event.reason === 'reload' ? [] : ['--again-after', '45']));
     if (name === 'session_shutdown') {
       await bind('session.end', event, ctx);
       if (event.reason !== 'reload') {

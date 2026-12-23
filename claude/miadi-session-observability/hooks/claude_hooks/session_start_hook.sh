@@ -25,3 +25,6 @@ transcript_path=$(echo "$input" | jq -r '.transcript_path // empty')
 if [ -n "$transcript_path" ]; then
     claude_detach bash "$SCRIPT_DIR/transcript_archive.sh" sweep "$(dirname "$(dirname "$transcript_path")")"
 fi
+
+# The decision models this session ran since the last look (lib.sh, claude_decisions_queue).
+claude_decisions_queue "$session_id" "$output_dir"

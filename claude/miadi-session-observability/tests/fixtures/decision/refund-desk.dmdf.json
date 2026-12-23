@@ -1,0 +1,82 @@
+{
+  "settings": {
+    "namespace": "examples",
+    "name": "RefundDesk",
+    "version": "1.0.0",
+    "description": "A refund desk, written to try the runner (smcx decide, run_decision). Everything in it is made up: no question, input or answer comes from a real ledger."
+  },
+  "binding": { "model": "jev-1.14.0", "timeout_ms": 60000, "credentials": "JEV_AI_API_KEY" },
+  "inputs": [
+    { "name": "message", "description": "What the customer wrote." },
+    { "name": "order", "description": "The order as the shop holds it: what was bought, when, and what was paid." },
+    { "name": "amount", "type": "number", "description": "What was paid, in dollars." }
+  ],
+  "knowledge": [
+    { "name": "RefundPolicy", "kind": "source", "ref": "examples/refund-desk/README.md", "description": "Thirty days, unopened, and the desk refunds small amounts on its own." },
+    { "name": "DeskManager", "kind": "authority", "description": "Signs off what the desk holds for review." }
+  ],
+  "groups": [
+    { "name": "desk", "questions": ["asks_refund", "category"], "description": "What the message asks, read once. The two questions see the same message and each is answered without the other." }
+  ],
+  "bars": [
+    { "name": "sure_at", "value": 0.8, "description": "How sure the engine must be before the desk acts on a yes." },
+    { "name": "small_under", "value": 25, "description": "Under this amount the desk refunds on its own." }
+  ],
+  "decisions": [
+    {
+      "name": "asks_refund",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does `message` ask for a refund?",
+        "criteria": { "true": "It asks for money back.", "false": "It asks for something else, or for nothing." }
+      },
+      "requires": ["message"]
+    },
+    {
+      "name": "category",
+      "logic": {
+        "kind": "question",
+        "type": "choice",
+        "instructions": "What is `message` about?",
+        "options": { "billing": "A charge or an invoice.", "delivery": "A parcel: late, lost or damaged.", "other": "Neither." }
+      },
+      "requires": ["message"]
+    },
+    {
+      "name": "within_policy",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "The customer's message is about `category`. Does `order` fall within the refund policy for that kind of case?",
+        "criteria": { "true": "Bought within thirty days and not opened.", "false": "Older than thirty days, or opened." }
+      },
+      "requires": ["order", "category"],
+      "knowledge": ["RefundPolicy"]
+    },
+    {
+      "name": "handling",
+      "logic": {
+        "kind": "table",
+        "hit": "first",
+        "rules": [
+          { "when": "a refund is asked for, surely, the amount is small and the order is within the policy", "if": "asks_refund.yes >= sure_at and amount < small_under and within_policy.yes >= sure_at", "then": "refund" },
+          { "when": "a refund is asked for, surely", "if": "asks_refund.yes >= sure_at", "then": "review" },
+          { "when": "otherwise", "if": "otherwise", "then": "respond" }
+        ],
+        "failure": { "then": "review", "description": "The engine gave no answer the desk can read: a person looks at it." }
+      },
+      "requires": ["asks_refund", "within_policy", "amount"],
+      "authority": ["DeskManager"],
+      "outcomes": ["refund", "respond", "review"]
+    },
+    {
+      "name": "sign_off",
+      "logic": { "kind": "person", "who": "the desk manager", "description": "Rules what the desk held for review." },
+      "requires": ["handling"],
+      "authority": ["DeskManager"],
+      "outcomes": ["approve", "refuse"]
+    }
+  ],
+  "rulings": { "key": "decision_id", "bar_after": 20, "decision": "sign_off" }
+}

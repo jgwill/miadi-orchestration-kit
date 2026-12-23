@@ -16,7 +16,9 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { definedBy, ranIn } from "./ran-in.mjs";
 
 export const MODEL = "jev-1.14.0";
 export const QUESTIONS_VERSION = "0.2.0";
@@ -150,6 +152,9 @@ export async function classifyWake(event, { decider, dry = false, sessiondata, b
       ...reading, bar: { confidence: BAR, top_probability: topProbabilityFor(BAR, order.length), options: order.length },
       estimated_input_tokens: estimated, paid_input_tokens: Number.isFinite(paid) ? paid : (result.usage?.input_tokens ?? null),
       run_id: result.billing?.run_id ?? result.id ?? null, billing: result.billing ?? null, validation: result.validation ?? null, ruling_id: null,
+      // The seat that listens ran it. session_id is the thread it is about.
+      ...ranIn(), ...definedBy(fileURLToPath(import.meta.url), { name: "wake-classify", version: QUESTIONS_VERSION, file: "claude/miadi-witness/scripts/wake-classify.mjs" }),
+      outcomes: { wake_state: reading.state },
     };
     mkdirSync(dirname(ledger), { recursive: true });
     appendFileSync(ledger, `${JSON.stringify(record)}\n`);

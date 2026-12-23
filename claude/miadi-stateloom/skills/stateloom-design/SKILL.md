@@ -35,7 +35,7 @@ absolute path. A missing file is a legitimate target — the next `create_state_
 
 ---
 
-## The 17 tools
+## The 22 tools
 
 | Group | Tools |
 |---|---|
@@ -44,12 +44,16 @@ absolute path. A missing file is a legitimate target — the next `create_state_
 | Act | `validate_definition`, `generate_code`, `generate_rispec`, `render_diagram` |
 | Document | `set_project_file`, `get_project_file` |
 | Notes | `get_notes`, `set_notes` |
+| Describe in place | `add_object`, `update_state`, `update_event`, `remove_transition`, `set_prompt` |
 
 The same server also carries ten tools for the **data** beside the machine — entities,
 attributes, relationships — in a sibling `.erdf.json` document. That is the `stateloom-erd`
 skill. The active document's type is its extension: while an `.erdf.json` is active, the
 tools above report "no state machine" and refuse to write one over it;
 `set_project_file` back to the `.smdf.json` to continue here.
+
+It also carries the sequence, system, stage and decision tools (skills `stateloom-sequence`,
+`stateloom-system`, `stateloom-stage`, `stateloom-decision`): 70 tools in all.
 
 There is also the MCP resource `smcraft://definition` (the current definition as JSON) and the
 MCP prompt `design-state-machine` (a guided design conversation).

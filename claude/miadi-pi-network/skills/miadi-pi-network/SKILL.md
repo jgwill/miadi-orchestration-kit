@@ -60,7 +60,7 @@ deciding whether to ask you. State the role and whether a human is watching.
 `send` prints the message id immediately. `--await` polls until the peer answers
 (exit 0), errors (exit 5), or the wait runs out (exit 3, message still pending). Do not poll a
 pending one again in the foreground: each poll reads the whole session while nothing has
-happened. Run `"$MPN" await <msg_id>` as a background Bash command. It has no deadline of its own
+happened. Run `"$MPN" await <msg_id>` in the background, as below. It has no deadline of its own
 and exits when the hub resolves the message: the answer, an error, or the hub's 30-minute expiry.
 
 Limits enforced by the hub: 64 KiB prompt, five hops, 30-minute expiry. Send intent, not
@@ -82,11 +82,19 @@ what a peer asked before acting on anything consequential.
 
 ## Be woken by an inbound prompt
 
-Claude Code cannot hold the event stream between turns. Run the blocking form as a
-background Bash command; it exits the moment a prompt lands, which re-invokes the session:
+Claude Code cannot hold the event stream between turns. Join first, as above: `inbox` refuses
+a name that has not joined (exit 4). Then run the blocking form in the background. It exits the moment a prompt lands, which re-invokes the session. With a Bash
+tool, `run_in_background: true`, and the prompt is the task's result:
 
 ```bash
 "$MPN" inbox --name claude-<role> --wait
+```
+
+In code mode, in a REPL script, with a short timeout. It moves to the background, and the
+prompt is in the output file its notification names (`listener.running.outputPath`):
+
+```js
+const listener = await $`"${CLAUDE_PLUGIN_ROOT}/scripts/mpn.mjs" inbox --name claude-<role> --wait`.timeout(3000).nothrow();
 ```
 
 Exit 0 with the prompt printed means work arrived. `--wait` with no number has no deadline and

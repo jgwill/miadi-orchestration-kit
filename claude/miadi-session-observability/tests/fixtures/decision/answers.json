@@ -1,0 +1,13 @@
+{
+  "model": "answers-from-a-file",
+  "answers": {
+    "asks_refund": { "type": "noul", "noul": 0.93 },
+    "category": {
+      "type": "choice",
+      "choice": "billing",
+      "confidence": 0.82,
+      "probabilities": { "billing": 0.88, "delivery": 0.07, "other": 0.05 }
+    },
+    "within_policy": { "type": "noul", "noul": 0.9 }
+  }
+}

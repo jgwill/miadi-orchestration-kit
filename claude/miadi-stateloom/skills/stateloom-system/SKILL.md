@@ -1,13 +1,13 @@
 ---
 name: stateloom-system
-description: Treat a system's drawings as one system — what an agent and a person talk over, and what a session that does not finish hands to the next instance — through the stateloom MCP tools — a .sysdf.json that names its ERD, state machines and sequences and the actors they share. Use when calling create_system, add_member, remove_member, add_actor, remove_actor, set_reconcile_mode, check_system, replay_scenario, reconcile_scenario or show; checking every name that crosses between drawings (Y001-Y004, L001-L008); replaying a scenario through the machines; letting a scenario update the machines, the ERD and the actors (propose or auto mode); pointing the live canvas at a member and an element while talking to a person; or generating one RISE rispec from a whole system; also when arriving in a repo that may hold a .sysdf.json from an earlier session, or before ending a design discussion that is not finished.
+description: Treat a system's drawings as one system — what an agent and a person talk over, and what a session that does not finish hands to the next instance — through the stateloom MCP tools — a .sysdf.json that names its ERD, state machines, sequences and decision models and the actors they share. Use when calling create_system, add_member, remove_member, add_actor, remove_actor, set_reconcile_mode, check_system, replay_scenario, reconcile_scenario or show; checking every name that crosses between drawings (Y001-Y004, L001-L008); replaying a scenario through the machines; letting a scenario update the machines, the ERD and the actors (propose or auto mode); pointing the live canvas at a member and an element while talking to a person; or generating one RISE rispec from a whole system; also when arriving in a repo that may hold a .sysdf.json from an earlier session, or before ending a design discussion that is not finished.
 ---
 
 # One system, many drawings
 
 A system is a `.sysdf.json` document (**SYSDF**) that names the drawings of one thing being
-built — its data (`.erdf.json`), its behaviours (`.smdf.json`) and its scenarios
-(`.sqdf.json`) — and the actors its scenarios share. It is the only document that holds
+built — its data (`.erdf.json`), its behaviours (`.smdf.json`), its scenarios
+(`.sqdf.json`) and its decisions (`.dmdf.json`, checked inside the system by D008) — and the actors its scenarios share. It is the only document that holds
 paths; the drawings keep linking to each other by name.
 
 Full specification: `rispecs/82-sysdf-system.spec.md` in `jgwill/smcraft`. Worked example:

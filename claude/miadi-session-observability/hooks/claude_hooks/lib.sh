@@ -84,6 +84,12 @@ claude_detach() {
     fi
 }
 
+# One line in _decisions.jsonl for each decision model this session ran since the last call
+# (../session_decisions.sh). Detached: no hook, and no decision, waits for it.
+claude_decisions_queue() {
+    claude_detach bash "$_CLAUDE_HOOKS_ROOT/session_decisions.sh" claude "$@"
+}
+
 # Run the rest of the arguments holding an exclusive lock on <lockfile>, so a
 # Stop, a SubagentStop, a SessionEnd and a sweep never write one copy at once.
 # Without flock (Termux) the command runs unlocked.

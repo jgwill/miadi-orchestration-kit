@@ -57,7 +57,8 @@ To run a hub locally, see `pi/miadi-pi-network/README.md`.
 
 **Call out.** `mpn send <peer> "..." --await 180`. Works from any turn, no listener needed.
 
-**Be woken.** `mpn inbox --wait` as a background Bash command. It exits when a prompt
+**Be woken.** `mpn inbox --wait` in the background (the skill gives the start with a Bash tool
+and the one in code mode). It exits when a prompt
 arrives, and that exit re-invokes the session with the prompt in hand. It has no deadline, so
 a quiet network wakes nobody. The answer passes a
 human turn before `mpn respond` sends it.

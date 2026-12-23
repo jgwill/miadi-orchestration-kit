@@ -3,7 +3,8 @@
 #
 #   pane-turn-watch.sh --target <session[:window]> [--ssh <user@host>] [--every <seconds>]
 #
-# Run it as a background command. It prints nothing while the pane is quiet, and it never
+# Run it as a background command: with a Bash tool, run_in_background: true. In code mode, in a REPL
+# script, await $`…`.timeout(3000), whose output file the task notification names. It prints nothing while the pane is quiet, and it never
 # exits on a timeout: a witnessed session may move in two days. It exits 0 once the last
 # "done <time>" line of the pane changes, printing "PANE TURN <target>: <line>" and the pane's
 # last 60 lines. A failed read (ssh down, pane gone for a moment) is retried silently; after

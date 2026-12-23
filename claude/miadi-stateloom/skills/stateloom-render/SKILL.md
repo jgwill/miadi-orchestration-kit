@@ -1,6 +1,6 @@
 ---
 name: stateloom-render
-description: Draw a stateloom / smcraft state machine as a picture from the CLI, the MCP server or the web designer. Use when rendering a .smdf.json to PNG, SVG, Mermaid or ASCII, calling smcx render or the render_diagram MCP tool, exporting a diagram for a README or a chronicle episode, choosing --stamp export naming, picking a theme or scale, or fixing "No SVG rasterizer found" and PNG rasterization failures.
+description: Draw a stateloom / smcraft state machine, or a .dmdf.json decision model, as a picture from the CLI, the MCP server or the web designer. Use when rendering a .smdf.json to PNG, SVG, Mermaid or ASCII, calling smcx render or the render_diagram MCP tool, exporting a diagram for a README or a chronicle episode, choosing --stamp export naming, picking a theme or scale, or fixing "No SVG rasterizer found" and PNG rasterization failures.
 ---
 
 # Rendering the machine
@@ -81,6 +81,9 @@ For a non-raster format the stderr line has no dimensions: `svg · 7665 bytes`.
 - With `--out <path>`: exactly there.
 - Without `--out`: beside the document, its `.smdf.json` tail replaced by the format's
   extension — `film-preprod.smdf.json` → `film-preprod.png`. The next render **overwrites** it.
+- A decision model (`.dmdf.json`, Spec 85) renders as `svg`, `png` or `mermaid` beside it, as
+  `<name>.dmd.svg`, `.dmd.png` or `.dmd.mmd`: the drawing the canvas shows. It has no `ascii`
+  drawing (`render: a decision model has no ascii drawing`).
 - With `--stamp`: a dated name in the document's directory, so renders pile up as a record
   instead of replacing each other.
 

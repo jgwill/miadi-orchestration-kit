@@ -162,8 +162,10 @@ The Capability Registry (Episode 568, miadi-chronicle://568, `rispecs/capability
 A record is not the end of the job when the session is still `in_progress`. In the same turn as the records, start the listener on every session that is still running, and keep following them:
 
 ```bash
-node "$KIT/claude/miadi-witness/scripts/witness-listen.mjs" await --seat <this seat's tmux name> --watch <session id>...   # run_in_background: true
+node "$KIT/claude/miadi-witness/scripts/witness-listen.mjs" await --seat <this seat's tmux name> --watch <session id>...
 ```
+
+- **Start it in the background, by the tool this seat has.** With a Bash tool, `run_in_background: true`, and the wake is the task's result. In code mode, in a REPL script, `` await $`<the same command>`.timeout(3000).nothrow() ``: it moves to the background, and the wake is in the output file its notification names.
 
 - **Use this seat's own tmux name as `--seat`.** One listener runs per seat name, and the `mino` seat is often held by another session (exit 5). A second seat name does not interfere with it. Check that `status --seat <name> --watch <id>...` lists each session under `watching:`.
 - **On each wake for a session going idle:** read its last reply, add an observation to its record, do the work the inventory seat owns (relay a staged handoff to the session it names, judge against criteria committed earlier), commit, re-arm. Write to William only what needs him: a staged send, a gate he owns, a choice with a recommendation.

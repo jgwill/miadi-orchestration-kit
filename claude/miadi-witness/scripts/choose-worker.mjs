@@ -29,6 +29,8 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { definedBy, ranIn } from "./ran-in.mjs";
+
 const LANE_CHECK = process.env.LANE_CHECK_DIR || "/workspace/repos/jgwill/smcraft/examples/decision-gate/lane-check";
 const { buildRequest, decideDry, decideJev, estimateTokens, readAnswer } = await import(pathToFileURL(join(LANE_CHECK, "lib", "decider.mjs")).href);
 
@@ -132,6 +134,9 @@ export function makeRecord({ result, requestedModel, task, facts, repository, sh
     billing: result.billing ?? null,
     validation: result.validation ?? null,
     sent: result.sent !== false,
+    ...ranIn(),
+    ...definedBy(fileURLToPath(import.meta.url), { name: "worker-choice", version: QUESTIONS_VERSION, file: "claude/miadi-witness/scripts/choose-worker.mjs" }),
+    outcomes: { worker: worker.value },
   };
 }
 

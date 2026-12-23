@@ -29,6 +29,7 @@ import { fileURLToPath } from "node:url";
 
 import { defaultPaths, snapshot } from "../service/threads.mjs";
 import { asksDir, readLedger } from "./asks-lib.mjs";
+import { BOTH_STARTS } from "./background-start.mjs";
 import { classifyWake, loadDecider, wakeLine } from "./wake-classify.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
@@ -329,7 +330,12 @@ export function formatWake({ seat, events, threads, asks, sessiondata, rearm = t
     "3. Draft the reply to William. Run the witness-editor agent once, with the draft and the open asks above.",
     "4. Revise against every span it returns, then reply. When this turn moved an ask, update it with scripts/asks.mjs.",
   );
-  if (rearm) lines.push(`5. Re-arm in the background: node "${SCRIPT}" await --seat ${seat}${watchArgs}`);
+  if (rearm) {
+    lines.push(
+      `5. Re-arm in the background: node "${SCRIPT}" await --seat ${seat}${watchArgs}`,
+      `   ${BOTH_STARTS}`,
+    );
+  }
   return lines.join("\n");
 }
 

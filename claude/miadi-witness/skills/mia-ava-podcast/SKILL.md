@@ -156,7 +156,7 @@ A seated person can answer any turn in the room: "makes sense" or "does not make
 
 The seat that posted a dialogue stays with it. Guillaume, 2026-10-20: "my expectation was that if I reply in the actual talking circle … The agent that was the producer of that discussion would actually reply to the talking circle".
 
-1. Right after `post`, start `scripts/circle-dialogue.mjs await --ceremony <id>` as a background command. It checks the ceremony every minute and exits when something waits for a reply, which wakes the seat. `pending` gives the same list at once.
+1. Right after `post`, start `scripts/circle-dialogue.mjs await --ceremony <id>` as a background command: with a Bash tool, `run_in_background: true`, and in code mode, in a REPL script, `` await $`…`.timeout(3000).nothrow() ``, whose output file the task notification names. It checks the ceremony every minute and exits when something waits for a reply, which wakes the seat. `pending` gives the same list at once.
 2. Something waits for a reply when a person answered a host's turn and no host replied under that turn after the answer. It also waits when a person spoke a turn of their own and no host spoke after it.
 3. Reply to each one with `reply --as <voice>`:
    - An answer under a turn: reply under that same turn (`--turn <id>`), as the voice that spoke the turn. Mia answers technically. Ava restates in plain words and asks what it changes for the person.

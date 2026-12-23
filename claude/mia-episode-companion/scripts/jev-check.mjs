@@ -29,6 +29,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { definedBy, ranIn } from "./ran-in.mjs";
 import { takeMessage, withMessage } from "./take-message.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -152,6 +153,12 @@ async function check(args) {
     estimated_input_tokens: decider.estimateTokens(request),
     answers,
     ruling_id: null,
+    ...ranIn(),
+    ...definedBy(args.questions, {
+      name: "mia-return", version: set.version,
+      file: resolve(args.questions) === join(HERE, "jev", "questions.json") ? "claude/mia-episode-companion/scripts/jev/questions.json" : undefined,
+    }),
+    outcomes: Object.fromEntries(answers.map((a) => [a.id, a.value])),
   };
   return record;
 }

@@ -16,7 +16,9 @@
 // them seen, and exits 0. It has no deadline and a door that refuses does not end it, so a quiet
 // circle costs the seat no tokens. Exit 4: a --timeout someone gave ran out, nothing new.
 // Exit 5: another await already listens for this seat. Exit 2: usage, a missing token, or a door
-// that answers 401, 403 or 404. Run it with run_in_background: true.
+// that answers 401, 403 or 404. Run it in the background: with a Bash tool, run_in_background: true.
+// In code mode, in a REPL script with a short timeout, await $`…`.timeout(3000): it moves to the
+// background, and its wake is in the output file the task notification names.
 //
 // The first read of a ceremony or of the review list is a baseline: what is already there is
 // seen. Tokens are read from the environment, else from ~/.env, and never printed:
@@ -28,6 +30,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { BOTH_STARTS } from "./background-start.mjs";
 import { pendingRetellings } from "./give-back.mjs";
 import { inventoryDir, readInventory } from "./inventory.mjs";
 
@@ -205,6 +208,7 @@ function printWake(args, events) {
   console.log("3. A new REVIEW of a screenwalk: confirm his voice with transcribe-video.mjs, attach it to its episode, read it for what needs continuity.");
   console.log("4. Move the chart in the same turn as the work.");
   console.log(`5. Re-arm in the background: ${rearmCommand(args)}`);
+  console.log(`   ${BOTH_STARTS}`);
 }
 
 async function main() {

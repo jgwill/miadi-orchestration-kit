@@ -29,6 +29,8 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { definedBy, ranIn } from "./ran-in.mjs";
+
 const LANE_CHECK = process.env.LANE_CHECK_DIR || "/workspace/repos/jgwill/smcraft/examples/decision-gate/lane-check";
 
 // Pinned with choose-worker and the proposal scorer: jev-1.14.0 at the owner's word, 2026-10-28.
@@ -256,6 +258,7 @@ export function makeRecord({ result, requestedModel, mission, known, file, reque
   const heading = section && section.value && section.value !== "none" ? file.headings.find((h) => h.key === section.value) ?? null : null;
   const n = Object.keys(ACTIONS).length;
   const paid = Number(result.billing?.paid_input_tokens_used ?? NaN);
+  const verdict = verdictOf(relevant.p, action.value, policy);
   return {
     kind: "decision",
     id: `rg-${now.replace(/[-:.TZ]/g, "").slice(0, 17)}-${seq}`,
@@ -280,13 +283,16 @@ export function makeRecord({ result, requestedModel, mission, known, file, reque
     action_above_bar: typeof action.p === "number" ? action.p >= policy.action_bar : false,
     section: heading ? { key: heading.key, line: heading.line, text: heading.text } : null,
     section_confidence: section ? section.p : null,
-    verdict: verdictOf(relevant.p, action.value, policy),
+    verdict,
     estimated_input_tokens: estimateTokens(request),
     paid_input_tokens: Number.isFinite(paid) ? paid : (result.usage?.input_tokens ?? null),
     run_id: result.billing?.run_id ?? result.id ?? null,
     billing: result.billing ?? null,
     validation: result.validation ?? null,
     sent: result.sent !== false,
+    ...ranIn(),
+    ...definedBy(fileURLToPath(import.meta.url), { name: "read-gate", version: QUESTIONS_VERSION, file: "claude/miadi-witness/scripts/read-gate.mjs" }),
+    outcomes: { verdict },
   };
 }
 

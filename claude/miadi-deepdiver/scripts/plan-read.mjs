@@ -23,6 +23,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { findForbidden, loadWords } from "../hooks/word-gate.mjs";
+import { definedBy, ranIn } from "./ran-in.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const LANE_CHECK = process.env.LANE_CHECK_DIR || "/workspace/repos/jgwill/smcraft/examples/decision-gate/lane-check";
@@ -104,11 +105,14 @@ async function jev(path, argv) {
   if (dry) await decideDry(request);
   const result = dry ? null : await decideJev(request);
   const readings = dry ? {} : Object.fromEntries(Object.keys(request.questions).map((id) => [id, readAnswer(result.answers?.[id])]));
+  const at = new Date().toISOString(), routed = dry ? null : route(readings, set);
   const record = {
-    at: new Date().toISOString(), plan: basename(path), plan_sha256: seed, brief, questions_version: set.version, model: set.model,
+    kind: "decision", id: `pr-${at.replace(/[-:.TZ]/g, "")}-${seed.slice(0, 8)}`, at, plan: basename(path), plan_sha256: seed, brief, questions_version: set.version, model: set.model,
     estimated_tokens: estimateTokens(request), paid_input_tokens: result?.usage?.input_tokens ?? null,
     option_order: Object.keys(request.questions.next.criteria), readings,
-    route: dry ? null : route(readings, set), ruling: null,
+    route: routed, ruling: null,
+    ...ranIn(), ...definedBy(QUESTIONS_FILE, { name: "plan-read", version: set.version, file: "claude/miadi-deepdiver/scripts/plan-questions.json" }),
+    outcomes: routed ? { to: routed.to, next: routed.next } : null,
   };
   if (!dry) {
     const ledger = ledgerPath();

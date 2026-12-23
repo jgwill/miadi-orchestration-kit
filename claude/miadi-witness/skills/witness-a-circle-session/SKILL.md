@@ -33,7 +33,15 @@ The circle is `circle:<epoch ms>:<suffix>`. It is not an invitation code.
 node "$KIT/claude/miadi-witness/scripts/witness-listen.mjs" await --seat mino --watch <peer session id>
 ```
 
-Run it with `run_in_background: true`. The first wake usually carries a backlog of older
+With a Bash tool, run it with `run_in_background: true`: the wake is the task's result. In code
+mode, run it in a REPL script with a short timeout. It moves to the background, and the wake is in
+the output file its notification names (`listener.running.outputPath`):
+
+```js
+const listener = await $`node "$KIT/claude/miadi-witness/scripts/witness-listen.mjs" await --seat mino --watch <peer session id>`.timeout(3000).nothrow();
+```
+
+The first wake usually carries a backlog of older
 scratchpad blocks and threads. Hold every event that is not this mission, in one clause.
 
 William writes scratchpad blocks over several saves, and the default settle of 3 seconds wakes

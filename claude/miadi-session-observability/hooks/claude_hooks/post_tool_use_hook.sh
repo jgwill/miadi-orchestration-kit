@@ -86,3 +86,6 @@ claude_publications_queue "$output_dir" "$input" "$tool_name"
 # Record the Artifact comment threads this call read, replied to or resolved
 # (lib.sh, claude_artifact_comments_queue).
 claude_artifact_comments_queue "$output_dir" "$input" "$tool_name"
+
+# The decision models this session ran since the last look (lib.sh, claude_decisions_queue).
+claude_decisions_queue "$session_id" "$output_dir"

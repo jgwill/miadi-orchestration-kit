@@ -36,3 +36,6 @@ if [ -n "$last_msg" ]; then
 fi
 
 claude_write_jsonl "$output_dir/_claude_Stop.jsonl" "$input"
+
+# The decision models this session ran since the last look (lib.sh, claude_decisions_queue).
+claude_decisions_queue "$session_id" "$output_dir"

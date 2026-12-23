@@ -112,11 +112,20 @@ the thread; `await_marks` waits for it.
 - To wait longer, wake the session without holding a call — the companion pattern: run the CLI as
   a **background task**. It exits 0 with the mark, the context, and the exact commands to answer
   and to listen again. It has no deadline (smcx 0.1.7 and later; 0.1.5 and earlier stop after
-  1800 s), so it costs nothing until the person marks:
+  1800 s), so it costs nothing until the person marks. With a Bash tool, start it with
+  `run_in_background: true`, and the wake is the task's result:
 
   ```bash
   smcx --doc /abs/system.sysdf.json marks await
   smcx --doc /abs/system.sysdf.json marks reply m-… "what you say"
+  ```
+
+  In code mode, where shell commands run inside a REPL script and `run_in_background` is
+  refused, await the same command with a short timeout. It moves to the background, and the
+  wake is in the output file its notification names (`listener.running.outputPath`):
+
+  ```js
+  const listener = await $`smcx --doc /abs/system.sysdf.json marks await`.timeout(3000).nothrow();
   ```
 
 ## When the person speaks from the canvas (Spec 84)

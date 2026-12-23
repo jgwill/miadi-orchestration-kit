@@ -38,6 +38,7 @@ import { fileURLToPath } from "node:url";
 
 import { defaultPaths, readBindings } from "../service/threads.mjs";
 import { inventoryDir, sessionsFromBindings } from "./inventory.mjs";
+import { definedBy, ranIn } from "./ran-in.mjs";
 import { loadDecider, readLastMessage, topProbabilityFor } from "./wake-classify.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
@@ -243,7 +244,11 @@ export async function decide(id, { env = process.env, now = () => new Date() } =
   const files = recordFiles(dir, id);
   const base = { kind: "decision", id: `iae-${id.slice(0, 8)}-${at.toISOString().replace(/[-:.TZ]/g, "").slice(0, 14)}`, at: at.toISOString(), questions_version: QUESTIONS_VERSION, session_id: id, files, ruling_id: null };
   const done = (fields) => {
-    const line = { ...base, ...fields };
+    const line = {
+      ...base, ...fields, ...ranIn(env),
+      ...definedBy(SCRIPT, { name: "inventory-at-exit", version: QUESTIONS_VERSION, file: "claude/miadi-witness/scripts/inventory-at-exit.mjs" }),
+      outcomes: { action: fields.action },
+    };
     append(ledgerFile, line);
     return line;
   };
