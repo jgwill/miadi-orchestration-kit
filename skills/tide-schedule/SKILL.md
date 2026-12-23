@@ -1,6 +1,6 @@
 ---
 name: tide-schedule
-description: Write to another agent's session with `tide message` (it reads it in the same turn, busy or not), or send a seat a prompt at a later time with `tide schedule`, after a reboot or a usage-limit reset. Load before writing to any other session, and on "tell that agent", "send this at 10:50", "continue after the reset", "schedule a prompt", or a question about what tide can do for a seat.
+description: Write to another agent's session with `tide message` (it reads it in the same turn, busy or not), send a seat a prompt later with `tide schedule`, or receive subscription usage notices with `tide usage notify`. Load before writing to any other session, scheduling a prompt, continuing after a usage-limit reset, or watching subscription limits.
 ---
 
 # Scheduling a prompt for a seat with tide
@@ -53,6 +53,31 @@ tail -1 /src/_sessiondata/<session id>/_claude_user_inputs.jsonl | python3 -c 'i
 ```
 
 Send the person's words unchanged. Read the job back with `tide schedule show <job>`.
+
+## Watch subscription usage (jgwill/Miadi#850)
+
+Run the watch command in the account whose usage you need, naming your
+coordinating session as the recipient. For example, to watch both accounts
+from a session called `coordinator` in mia on gaia:
+
+```sh
+tide usage notify --to miadi-tmux://mia@gaia:coordinator --at 80,95
+sudo -n -u jgi -H tide usage notify --to miadi-tmux://mia@gaia:coordinator --at 80,95
+tide usage notify list
+tide usage notify remove --to miadi-tmux://mia@gaia:coordinator
+tide usage --json --account mia --account jgi
+```
+
+List and remove in the same account that owns the watch. Marks default to
+80% and 95%, expiry to 24 hours (`--for-hours 6` or `--until <ISO time>`
+sets another expiry). A closed tmux session expires its watch. Tide sends
+one message per mark per window, one after a confirmed reset, and a warning
+if the last reading has been stale for 30 minutes. Read the observation
+time and reset time in each line. A failed probe's old percentage is
+historical. Probes spend no model turns and run every five minutes above
+70% of the five-hour window. The JSON account entries carry the same
+`shared_key` if they share a subscription. An unreadable account cache
+reports its error under the existing permissions.
 
 ## Reading the result
 
