@@ -40,7 +40,7 @@ const WAV = (() => {
   return Buffer.concat([head, data]);
 })();
 
-async function bridge({ words = "Hello Mia.", open = async () => THEIRS, voice } = {}) {
+async function bridge({ words = "Hello Mia.", open = async () => THEIRS, voice, links } = {}) {
   const base = mkdtempSync(join(tmpdir(), "phone-conversations-"));
   const chronicleRoot = join(base, "chronicle");
   const root = join(chronicleRoot, EPISODE);
@@ -66,7 +66,7 @@ async function bridge({ words = "Hello Mia.", open = async () => THEIRS, voice }
   const studio = new CaptureService({ config: { ...config, chronicleRoot: base }, ...parts });
   const started = [];
   const app = createApp({
-    service, studio, chronicleRoot, uploadsDir: join(base, "uploads"), repliesDir: join(base, "replies"), listenerDir: stateDir, recoverEveryMs: 0, ...(voice ? { voice } : {}),
+    service, studio, chronicleRoot, uploadsDir: join(base, "uploads"), repliesDir: join(base, "replies"), listenerDir: stateDir, recoverEveryMs: 0, ...(voice ? { voice } : {}), ...(links ? { links } : {}),
     openCompanion: async ({ folder, takes }) => { started.push({ folder, takes }); return { state: "starting", takes }; },
     newConversation: (input) => startConversation({ ...input, open, at: AT }),
   });
@@ -475,4 +475,27 @@ test("on the phone: a composition is chosen, a conversation about it is started,
     assert.equal(await page.locator("#record").isDisabled(), false);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await b.close(); }
+});
+
+// jgwill/Miadi, rispecs/ceremony-drawings/SPEC.md, D4: a ceremony holds its own drawings, and one companion answers each mark.
+test("a mark on a ceremony's drawing is in that conversation's thread, with the page that opens the drawing, and not in the episode's", async () => {
+  const b = await bridge({ links: { room: "https://miadi.example" } });
+  try {
+    const { conversation } = await b.post("/api/conversations", { episode: EPISODE, person: "Grace" });
+    const draw = (rel, id) => {
+      mkdirSync(join(b.root, rel), { recursive: true });
+      writeFileSync(join(b.root, rel, "loom.smdf.json"), JSON.stringify({ settings: { name: `Loom ${id}` } }));
+      writeFileSync(join(b.root, rel, "loom.smdf.marks.json"), JSON.stringify({ marks: [{ id, text: `about ${id}`, author: { id: "g", name: "Grace", role: "person" }, at: "2026-12-17T10:00:00.000Z", status: "open" }] }));
+    };
+    draw("diagrams", "m-episode");
+    draw(`ceremonies/${THEIRS}/diagrams`, "m-theirs");
+    const marks = async (query) => (await b.json(`/api/thread?include=marks&${query}`)).items.filter((item) => item.kind === "mark");
+    const theirs = await marks(`episode=${encodeURIComponent(conversation.path)}`);
+    assert.deepEqual(theirs.map((one) => [one.id, one.title, one.ceremony]), [["m-theirs", "Loom m-theirs", THEIRS]]);
+    assert.equal(theirs[0].open, `https://miadi.example/ceremony/${THEIRS}/drawings?diagram=loom.smdf.json&mark=m-theirs`);
+    const own = await marks(`episode=${EPISODE}`);
+    assert.deepEqual(own.map((one) => [one.id, one.ceremony, one.open]), [["m-episode", undefined, undefined]]);
+    assert.deepEqual((await marks(`episode=${EPISODE}&ceremony=${THEIRS}`)).map((one) => one.id), ["m-theirs"], "the ceremony's page reads the marks of its drawings");
+    assert.deepEqual((await b.json(`/api/thread?episode=${encodeURIComponent(conversation.path)}`)).items, [], "asked without marks, the thread is as before");
+  } finally { await b.close(); }
 });

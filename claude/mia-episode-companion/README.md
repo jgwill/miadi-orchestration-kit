@@ -339,7 +339,27 @@ chronicle root, and the page and the service take it wherever they take an episo
 recording starts its seat, `episode-<N>-<yyMMddHHmm>-<companion>-companion`, which runs in that folder with its own
 listener (`tide companion open --conversation`, ironsilk 0.9.126, and `--seat orpheus`, 0.9.127). That seat calls the conversation's person
 by their name, seats itself in that ceremony and does not read the other conversations' notes. The
-episode's drawings, room and files stay shared. A mark on a drawing goes to the episode's own seat.
+episode's drawings, room and files stay shared.
+
+### The drawings of a ceremony
+
+A ceremony holds its own drawings in `<episode>/ceremonies/<ceremony>/diagrams/`, beside the episode's in
+`<episode>/diagrams/` (jgwill/Miadi `rispecs/ceremony-drawings/`). They are read by who reads the ceremony, never by a
+visitor. Their page is Miadi's `/ceremony/<ceremony>/drawings`.
+
+One seat answers a mark. A mark on the episode's drawings goes to the episode's own seat, and so does one on the
+drawings of its root ceremony. A mark on the drawings of another ceremony goes to the conversation that was open there
+when the person spoke, the one that names them first. Its words are written beside the drawing, never through the loom,
+which asks nobody who they are.
+
+```bash
+node scripts/companion-drawings.mjs list
+node scripts/companion-drawings.mjs bring miadi-chronicle://<episode>/diagrams/<file> [--as <name>.<kind>.json]
+```
+
+`bring` copies a drawing into the ceremony of the seat, with a `<name>.<kind>.origin.json` that keeps where it came from
+and its digest, so `list` and each wake say whether the source changed since. Its marks stay with the source. A name
+already there is refused with a free one to use, never replaced.
 
 ### A conversation about a composition
 

@@ -30,6 +30,7 @@ import { startCompanion, startState } from "./companion-start.mjs";
 import { startConversation } from "./conversations.mjs";
 import { ceremonyBlock, ceremonyRoom, inRootCeremony } from "./ceremony.mjs";
 import { ceremonyAbout, folderOf, homeId, listCompositions, listConversations, parseComposition, parsePlace, placeKey, readComposition, readConversation, STUDIO } from "../scripts/companion-place.mjs";
+import { ceremonyDrawings, ceremonyOf, drawingHomes, drawingsPage } from "../scripts/companion-drawings.mjs";
 import { companionById, companionsFor, DEFAULT_COMPANION } from "../scripts/companions.mjs";
 import { companionSeen, seatSeen, wakeAnswered } from "../scripts/companion-wake.mjs";
 import {
@@ -382,8 +383,8 @@ function markRegionOf(value) {
   return box.width > 0 && box.height > 0 ? box : null;
 }
 
-// Sidecars under the episode's diagrams/, at most three folders down.
-function markSidecars(episodeRoot) {
+// Sidecars under a folder of drawings, the episode's diagrams/ or a ceremony's, at most three folders down.
+function markSidecars(drawings) {
   const found = [];
   const walk = (dir, depth) => {
     let entries;
@@ -394,7 +395,7 @@ function markSidecars(episodeRoot) {
       if (entry.isDirectory()) { if (depth > 0) walk(path, depth - 1); } else if (MARKS_SIDECAR.test(entry.name)) found.push(path);
     }
   };
-  walk(join(episodeRoot, "diagrams"), DRAWINGS_DEPTH);
+  walk(drawings, DRAWINGS_DEPTH);
   return found.sort();
 }
 
@@ -409,10 +410,17 @@ function drawingTitle(doc) {
   }
 }
 
-/** The episode's marks as thread items, the most recently active first, at most `limit`. Never throws. */
-export function readEpisodeMarks(episodeRoot, limit = MARK_LIMIT) {
+/** The marks on the episode's own drawings as thread items, the most recently active first, at most `limit`. Never throws. */
+export const readEpisodeMarks = (episodeRoot, limit = MARK_LIMIT) => readMarksIn([{ root: episodeRoot, rel: "diagrams" }], { limit });
+
+/**
+ * The same, for the drawings of `homes` (`drawingHomes`, ../scripts/companion-drawings.mjs), keeping the marks `mine`
+ * answers for. A mark on a ceremony's drawing carries `open`, the page that shows it (`room` is Miadi's address):
+ * the loom does not open that drawing, and the episode's room does not hold it.
+ */
+export function readMarksIn(homes, { limit = MARK_LIMIT, room = "" } = {}) {
   const marks = [];
-  for (const sidecar of markSidecars(episodeRoot)) {
+  for (const { sidecar, ceremony, mine } of homes.flatMap(({ root, rel, mine }) => markSidecars(join(root, rel)).map((sidecar) => ({ sidecar, ceremony: ceremonyOf(`${rel}/`), mine })))) {
     let parsed;
     try { parsed = JSON.parse(readFileSync(sidecar, "utf8")); } catch { continue; }
     const list = Array.isArray(parsed?.marks) ? parsed.marks : [];
@@ -433,8 +441,10 @@ export function readEpisodeMarks(episodeRoot, limit = MARK_LIMIT) {
       const at = isoOrEmpty(raw.at) || written;
       const lastAt = replies.reduce((latest, reply) => ((Date.parse(reply.at) || 0) > (Date.parse(latest) || 0) ? reply.at : latest), at);
       const region = markRegionOf(raw.region);
+      if (mine && !mine({ ...raw, author: markAuthorOf(raw.author), at, replies })) continue;
+      const page = ceremony ? drawingsPage(ceremony, basename(doc), { MIADI_URL_BASE_INTERNAL: room }) : "";
       marks.push({
-        kind: "mark", id, doc, drawing: basename(doc), ...(title ? { title } : {}),
+        kind: "mark", id, doc, drawing: basename(doc), ...(title ? { title } : {}), ...(ceremony ? { ceremony } : {}), ...(page ? { open: `${page}&mark=${encodeURIComponent(id)}` } : {}),
         elements: (Array.isArray(raw.elements) ? raw.elements : []).filter((e) => typeof e === "string" && e).slice(0, 40).map((e) => e.slice(0, 200)),
         ...(region ? { region } : {}),
         text, author: markAuthorOf(raw.author), at, lastAt,
@@ -1058,14 +1068,22 @@ export function createApp({
     return readReplies(repliesDir, place).map((reply) => ({ kind: "reply", ...publicReply(reply, repliesDir, feedback) }));
   };
 
+  // The marks the companion of this place answers: the episode's own seat, or a conversation's (one seat a mark).
+  function marksOf(place) {
+    const root = folderOf(chronicleRoot, place);
+    const conversation = readConversation(root);
+    const home = folderOf(chronicleRoot, homeId(place));
+    return readMarksIn(drawingHomes({ root, folder: place, ...(conversation ? { home, conversation, composition: conversation.composition } : {}) }), { room: linkBases.room });
+  }
+
   function listThread(url) {
     const episode = url.searchParams.get("episode") || defaultEpisode;
     const ceremony = url.searchParams.get("ceremony") || "";
     const dir = episodeDir(chronicleRoot, episode);
     if (ceremony) return ceremonyThread(url, episode, dir, ceremony);
     const said = [...listTakes(dir), ...repliesOf(episode)].sort(byTime).slice(-THREAD_LIMIT);
-    // `include=marks` adds the episode's marks, capped on their own so they never push a take out.
-    const items = wantsMarks(url) ? [...said, ...readEpisodeMarks(dir)].sort(byTime) : said;
+    // `include=marks` adds the marks this place's companion answers, capped on their own so they never push a take out.
+    const items = wantsMarks(url) ? [...said, ...marksOf(episode)].sort(byTime) : said;
     return { success: true, episode, presence: presenceOf(episode), recorder: recorderState(episode), items };
   }
 
@@ -1076,11 +1094,13 @@ export function createApp({
     const room = roomOf(episode, named);
     let said, marks = [];
     if (room.root) {
-      const kept = inRootCeremony({ episode, episodeRoot: dir, ceremony: room.id, takes: listTakes(dir), replies: repliesOf(episode), marks: wantsMarks(url) ? readEpisodeMarks(dir) : [] });
+      const kept = inRootCeremony({ episode, episodeRoot: dir, ceremony: room.id, takes: listTakes(dir), replies: repliesOf(episode), marks: wantsMarks(url) ? marksOf(episode) : [] });
       said = [...kept.takes, ...kept.replies];
       marks = kept.marks;
     } else {
       said = room.conversations.flatMap(({ path }) => [...listTakes(folderOf(chronicleRoot, path)).map((take) => ({ ...take, episode: path })), ...repliesOf(path)]);
+      // Everyone here reads the ceremony, so its page shows every mark on its drawings, whichever companion answers it.
+      if (wantsMarks(url)) marks = readMarksIn([{ root: dir, rel: ceremonyDrawings(room.id) }], { room: linkBases.room });
     }
     const place = room.place ?? room.conversations.at(-1)?.path ?? null;
     return {

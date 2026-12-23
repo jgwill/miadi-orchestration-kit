@@ -221,9 +221,13 @@ stateloom Talk dock shows every item that is not a take as one of Mia's replies)
 posted with `mia-listen reply --mark` keeps `mark: {id, doc}`, so a page can put it beside
 its mark.
 
+In the conversation of a ceremony that is not the episode's root one, the marks are those on that ceremony's
+own drawings (`ceremonies/<ceremony>/diagrams/`, jgwill/Miadi `rispecs/ceremony-drawings/`). Such an item also carries
+`ceremony` and `open`, the address of the drawing in Miadi.
+
 The page shows each mark as "You marked <elements> on <drawing>", with its words, the
-thread under it, "answered" or "waits for Mia", and links that open the drawing on the loom
-and the episode's room. `GET /api/links` gives the two bases. Under the presence line, a
+thread under it, "answered" or "waits for" the companion, and links that open the drawing on the loom
+and the episode's room. A ceremony's drawing has one link, "open the drawing", which asks for a sign-in. `GET /api/links` gives the two bases. Under the presence line, a
 row names the episode with "open the room" and "open the drawings". When nobody listens,
 "Ask Mia to listen in the room" leads to the room's diagrams, where a writer opens her seat
 (jgwill/Miadi#825).
