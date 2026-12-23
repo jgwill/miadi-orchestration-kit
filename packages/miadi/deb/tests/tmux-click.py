@@ -219,6 +219,23 @@ try:
 finally:
     s.close()
 
+# A chapter by its number, a passage of a chapter, and one of two chapters that carry
+# a number (jgwill/Miadi#1347). The opener hands each on whole: the door resolves it.
+s = Scenario(100, lines_program(["read miadi-chronicle://598/2.", "see (miadi-chronicle://598/chapter-02#l-épisode-à-lire), then",
+                                 "and miadi-chronicle://587/chapter-08-simple-take-iris#the-important-boundary too"]))
+try:
+    s.click(12)
+    check("a chapter's number alone opens the door with it", s.opened_lines(),
+          [f"{FRONT}miadi-chronicle%3A%2F%2F598%2F2"])
+    s.click(52, row=1)
+    check("a heading opens with its chapter, accents and all", s.opened_lines()[1:],
+          [f"{FRONT}{quote('miadi-chronicle://598/chapter-02#l-épisode-à-lire', safe='')}"])
+    s.click(60, row=2)
+    check("a chapter by its whole name keeps its heading", s.opened_lines()[2:],
+          [f"{FRONT}miadi-chronicle%3A%2F%2F587%2Fchapter-08-simple-take-iris%23the-important-boundary"])
+finally:
+    s.close()
+
 # A foundation packet and one of its files (jgwill/miadi-orchestration-kit#69).
 s = Scenario(80, lines_program(["grounded in miadi-foundation:resource-addressing-and-terminal-hypermedia.", "read miadi-foundation://lattice/synthesis.md#through-line"]))
 try:

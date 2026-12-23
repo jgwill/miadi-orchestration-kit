@@ -16,6 +16,9 @@ check() {
 
 check miadi-chronicle://0.0.2.48 miadi-chronicle%3A%2F%2F560
 check miadi-chronicle://0.0.2.51/notes.md miadi-chronicle%3A%2F%2F563%2Fnotes.md
+# A chapter and a passage of it (jgwill/Miadi#1347).
+check miadi-chronicle://0.0.2.86/2 miadi-chronicle%3A%2F%2F598%2F2
+check miadi-chronicle://0.0.2.86/chapter-02#the-goal miadi-chronicle%3A%2F%2F598%2Fchapter-02%23the-goal
 check miadi-chronicle://0.0.3.232 miadi-chronicle%3A%2F%2F1000
 check miadi-chronicle://0.0.0.5 miadi-chronicle%3A%2F%2F5
 # 52 and 064 both arrive as 0.0.0.52: the door offers both readings.
