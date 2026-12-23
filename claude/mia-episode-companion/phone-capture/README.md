@@ -86,9 +86,13 @@ its conversation in `message.json` (`payload.room`, `payload.companion`). See th
 With an episode or a composition chosen, one line stands above Record: a menu button, the episode, and who is
 listening. In a further conversation, a second line says what it is about. The menu opens over the page, so nothing
 under it moves. It holds the conversations, the room, the drawings, and another episode or composition. With
-nothing chosen, the choices stand in the page. What a person needs to know before they record (nobody listens, a
-seat is starting) stays in the page. A recording locks the choices until it is sent. It opens by itself for a
+nothing chosen, the choices stand in the page. A recording locks the choices until it is sent. It opens by itself for a
 composition whose conversation is not chosen, since Record waits for one.
+
+What the page says stands in one place under the time, two lines high whatever it says, so nothing under it moves. One
+text shows at a time: what went wrong, a reply that waits, what the recorder does, what is awaited, then who listens. A
+longer text ends with an ellipsis and a tap lays it whole over what is below. An error is whole at once (take
+261223110718).
 
 The line is `<companion-menu>` of `@miadi/companion-message`, which any companion's page can hold. What it contains
 is this page's own markup: a new entry is one more element in `<div class="menu">`

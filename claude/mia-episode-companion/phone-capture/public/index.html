@@ -27,8 +27,7 @@
   companion-menu .menu { display:flex; flex-direction:column; gap:18px; }
   companion-menu h2 { margin:0 0 8px; color:var(--gold); font-size:.8rem; font-weight:700; }
   :root:not(.no-menu) companion-menu:not(:defined) .menu { display:none; }
-  .listening { margin-top:8px; font-size:.82rem; color:var(--muted); }
-  .listening[hidden] { display:none; }
+  .listening { color:var(--muted); }
   .listening.none { color:var(--gold); }
   .matches { margin-top:8px; display:flex; flex-direction:column; gap:6px; max-height:46vh; overflow:auto; }
   .matches[hidden] { display:none; }
@@ -58,25 +57,31 @@
   .dock .reply-actions { margin-top:0; }
   .dock audio { margin-top:0; }
   .dock [hidden] { display:none; }
-  .dock .timer:empty, .dock .status:empty { display:none; }
+  .dock .timer:empty { display:none; }
   .record { width:100%; min-height:96px; border:0; border-radius:22px; font-size:1.35rem; font-weight:800; background:var(--mint); color:#062117; }
   .record.live { background:var(--live); color:#2b0906; }
   .record:disabled { opacity:.5; }
   .timer { font: 700 2rem ui-monospace, monospace; text-align:center; color:var(--mint); min-height: 2.4rem; }
   .timer.paused { color:var(--muted); }
   /* The plus, the time and the pause share one row under Record, and the plus opens below it. */
-  .beside { display:grid; align-items:start; }
+  .beside { display:grid; align-items:start; min-height:2.4rem; }
   .beside > * { grid-area:1 / 1; }
   .beside .timer { justify-self:center; pointer-events:none; }
   .beside companion-extras { color:var(--ink); }
   .pause { justify-self:end; display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:4px 10px; border:0; border-radius:18px; background:none; color:var(--ink); font-size:13px; opacity:.72; }
   .pause svg { width:14px; height:14px; fill:currentColor; }
   .pause[aria-pressed="true"] { opacity:1; color:var(--mint); }
-  .status { color:var(--muted); font-size:.9rem; min-height:1.3rem; }
+  /* What the page says, in one place that is two lines high whatever it says, so nothing under it moves (Guillaume,
+     take 261223110718). A longer text ends with "…" and a tap lays it whole over what is below; an error is whole at once. */
+  .says { position:relative; height:2.7rem; font-size:.9rem; line-height:1.35; }
+  .says > * { display:none; margin:0; }
+  .says > [data-now] { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+  .says.whole > [data-now] { display:block; position:absolute; z-index:1; top:-6px; left:-8px; right:-8px; overflow:visible; padding:6px 8px 10px; border-bottom:1px solid var(--line); border-radius:0 0 12px 12px; background:var(--bg); }
+  .status { color:var(--muted); }
   .status.error { color:var(--live); }
   /* What gaia has received while recording: red when nothing arrives, green when it arrives again. */
-  .link { border:1px solid var(--live); border-radius:12px; padding:9px 11px; font-size:.9rem; font-weight:700; color:var(--ink); background:#2b1513; }
-  .link.ok { border-color:#477b65; background:#16261f; font-weight:600; }
+  .link { font-weight:700; color:var(--live); }
+  .link.ok { font-weight:600; color:var(--mint); }
   /* Laid over the words, so its coming and going moves none of them. */
   .newer { position:fixed; left:50%; bottom:max(18px, env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:6; min-height:44px; padding:8px 18px; border:1px solid #477b65; border-radius:22px; background:#16261f; color:var(--mint); font-size:.95rem; font-weight:700; box-shadow:0 6px 18px rgba(0,0,0,.45); }
   .newer[hidden] { display:none; }
@@ -94,7 +99,7 @@
   audio { width:100%; margin-top:10px; }
   .autoplay { display:flex; align-items:center; gap:9px; margin:2px 0 0; color:var(--muted); font-size:.9rem; font-weight:400; }
   .autoplay input { width:22px; height:22px; accent-color:var(--mint); }
-  .notice { color:var(--gold); font-size:.92rem; min-height:0; }
+  .notice { color:var(--gold); }
   .start-seat { margin-top:8px; }
   .start-seat[hidden] { display:none; }
   .start-companion { display:inline-flex; align-items:center; gap:7px; margin-top:10px; }
@@ -188,7 +193,6 @@
     </div>
     </div>
     </companion-menu>
-    <div id="listening" class="listening"></div>
     <label id="startSeatRow" class="autoplay start-seat" hidden><input id="startSeat" type="checkbox" checked> Start my companion seat when I finish my recording</label>
     <a id="ask" class="ask" target="_blank" rel="noopener" hidden>Ask Mia to listen in the room →</a>
   </div>
@@ -199,8 +203,13 @@
       <div id="timer" class="timer" aria-live="off"></div>
       <button id="pause" class="pause" type="button" aria-pressed="false" hidden></button>
     </div>
-    <div id="status" class="status" role="status" aria-live="polite"></div>
-    <div id="link" class="link" role="alert" hidden></div>
+    <div id="says" class="says">
+      <div id="link" class="link" role="alert" hidden></div>
+      <div id="replyNotice" class="notice" role="status" aria-live="polite"></div>
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+      <div id="replyStatus" class="status" role="status" aria-live="polite"></div>
+      <div id="listening" class="listening"></div>
+    </div>
     <div id="replyControls" hidden>
       <div class="reply-actions">
         <button id="hearReply" class="primary" type="button">Hear Mia</button>
@@ -208,8 +217,6 @@
       </div>
       <audio id="replyAudio" controls preload="none" hidden></audio>
     </div>
-    <div id="replyStatus" class="status" role="status" aria-live="polite"></div>
-    <div id="replyNotice" class="notice" role="status" aria-live="polite"></div>
   </div>
   <section id="result" class="result" hidden aria-live="polite">
     <div id="resultHead"></div>
@@ -762,13 +769,19 @@
     }[why] || why || "";
   }
 
+  function nameHere() {
+    var at = place();
+    var n = episodeNumber(at);
+    var piece = isComposition(at) ? episodes.filter(function (ep) { return ep.path === episodeOf(at); })[0] : null;
+    return piece ? piece.title : n === null ? episodeOf(at) : "Episode " + n;
+  }
+  function sayRecording() { say("Recording for " + (talkers[conversation] ? talkers[conversation] + ", " : "") + nameHere() + "."); }
+
   // The line at the top: the episode or the composition, who is there, and what a further conversation is about.
   // With nothing chosen, the choices stand in the page.
   function showHead() {
     var at = place();
-    var n = episodeNumber(at);
-    var piece = isComposition(at) ? episodes.filter(function (ep) { return ep.path === episodeOf(at); })[0] : null;
-    title.textContent = !at ? "Speak to your companion" : piece ? piece.title : n === null ? episodeOf(at) : "Episode " + n;
+    title.textContent = at ? nameHere() : "Speak to your companion";
     episodeLabel.textContent = at ? "Another episode or composition" : "Episode or composition";
     menuNote.textContent = conversation ? abouts[conversation] || (talkers[conversation] ? talkers[conversation] + ", with " + companion().name : "") : "";
     var name = companion().name;
@@ -780,8 +793,6 @@
     menuState.textContent = now ? now[1] : "";
     if (now) menu.setAttribute("signal", now[0]); else menu.removeAttribute("signal");
     if (at) menu.removeAttribute("pinned"); else menu.setAttribute("pinned", "");
-    // The line says it already. What the person needs to know before they record stays in the page.
-    listening.hidden = !!now && ["listening", "answering", "answered"].indexOf(presence.state) !== -1;
   }
 
   function openMenu(open) {
@@ -1573,6 +1584,29 @@
   setInterval(function () { if (document.visibilityState === "visible") { loadLatestReply(); loadThread(); } }, 10000);
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { loadLatestReply(); loadThread(); loadTalkers(); } });
 
+  // One of these texts shows at a time, the first that has words: what went wrong, a reply that waits, what the
+  // recorder does, what is awaited, and who listens.
+  var says = document.getElementById("says");
+  var sayer = null, turned = false;
+  function pickSay() {
+    var failed = / error/.test(status.className);
+    var now = [link, failed ? status : replyNotice, failed ? replyNotice : status, replyStatus, listening]
+      .filter(function (one) { return !one.hidden && one.textContent; })[0] || null;
+    if (now !== sayer) turned = false;
+    if (sayer && sayer !== now) sayer.removeAttribute("data-now");
+    if (now) now.setAttribute("data-now", "");
+    sayer = now;
+    says.classList.remove("whole");
+    if (!now || now.scrollHeight <= now.clientHeight + 1) return;
+    var urgent = now === status ? failed : now === link && !/ ok/.test(link.className);
+    if (urgent !== turned) says.classList.add("whole");
+  }
+  if (typeof MutationObserver === "function") {
+    new MutationObserver(pickSay).observe(says, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden"] });
+    says.addEventListener("click", function () { turned = !turned; pickSay(); });
+    window.addEventListener("resize", pickSay);
+    pickSay();
+  }
   function say(text, isError) { status.textContent = text; status.className = "status" + (isError ? " error" : ""); }
   function remember(key, value) { try { localStorage.setItem(key, value); } catch (_) {} }
   function recall(key) { try { return localStorage.getItem(key) || ""; } catch (_) { return ""; } }
@@ -1733,7 +1767,7 @@
     if (pausedAt) { pausedMs += Date.now() - pausedAt; pausedAt = 0; } else pausedAt = Date.now();
     drawPause();
     clock();
-    say(pausedAt ? "Paused. Nothing is recorded until you tap Resume." : "Recording for " + (talkers[conversation] ? talkers[conversation] + ", " : "") + select.options[select.selectedIndex].textContent);
+    if (pausedAt) say("Paused. Nothing is recorded until you tap Resume."); else sayRecording();
     sendPart(); // gaia learns of it now, so it does not take the silence for a lost phone
   }
   if (pauseButton) pauseButton.addEventListener("click", togglePause);
@@ -1849,7 +1883,7 @@
     rememberWait();
     replyStatus.textContent = "";
     setState("recording");
-    say("Recording for " + (talkers[conversation] ? talkers[conversation] + ", " : "") + select.options[select.selectedIndex].textContent);
+    sayRecording();
   }
 
   // Stop, and take what the recorder has even if onstop never fires: a stuck recorder

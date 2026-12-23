@@ -46,7 +46,7 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
   const ids = ["episode", "filter", "matches", "listening", "record", "timer", "status", "result", "resultHead", "transcript",
     "replyControls", "replyNotice", "thread", "replyAudio", "hearReply", "copyReply", "replyStatus", "autoplay", "ask", "links",
     "startSeatRow", "startSeat", "link", "pause", "extras", "talkRow", "talk", "talkNew", "talkPerson", "talkWith", "talkStart", "talkCancel", "newer",
-    "menu", "title", "menuState", "menuNote", "episodeLabel", "talkHead"];
+    "menu", "title", "menuState", "menuNote", "episodeLabel", "talkHead", "says"];
   const elements = Object.fromEntries(ids.map((id) => [id, element(id)]));
   elements.startSeat.checked = /<input id="startSeat"[^>]* checked>/.test(HTML);
   const made = [];
@@ -632,14 +632,15 @@ test("the line at the top names the episode and who listens, the menu holds its 
     ["https://miadi.example/chronicle/" + EPISODE, "Open the room"],
     ["https://miadi.example/chronicle/" + EPISODE + "#diagrams", "Open the drawings"],
   ]);
-  const head = () => [h.elements.title.textContent, h.elements.menuState.textContent, h.elements.menu.attributes.signal, h.elements.listening.hidden];
-  assert.deepEqual(head(), ["Episode 900", "Mia is listening", "on", true], "the line says it once");
+  const head = () => [h.elements.title.textContent, h.elements.menuState.textContent, h.elements.menu.attributes.signal];
+  assert.deepEqual(head(), ["Episode 900", "Mia is listening", "on"]);
+  assert.equal(h.elements.listening.textContent, "A session is listening on this episode.");
   assert.equal("pinned" in h.elements.menu.attributes, false);
   assert.equal(h.elements.ask.hidden, true, "a seat is listening: nothing to ask");
   state = "away";
   await settle(80);
   assert.match(h.elements.listening.textContent, /No session is listening/);
-  assert.deepEqual(head(), ["Episode 900", "Nobody is listening", "off", false], "what to know before recording stays in the page");
+  assert.deepEqual(head(), ["Episode 900", "Nobody is listening", "off"]);
   assert.equal(h.elements.ask.hidden, false);
   assert.equal(h.elements.ask.attributes.href, "https://miadi.example/chronicle/" + EPISODE + "#diagrams");
 });

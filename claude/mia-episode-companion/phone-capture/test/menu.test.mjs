@@ -62,6 +62,44 @@ async function open(work, { search = `?episode=${EPISODE}&play=0`, menu = true, 
   } finally { await browser.close(); }
 }
 
+// Guillaume circled the text under the time: it took two lines while recording and none otherwise (take 261223110718).
+test("the page speaks in one place of one height, so nothing under it moves", { skip }, async () => {
+  await open(async ({ page, shot, top }) => {
+    await page.locator("#thread .entry").first().waitFor();
+    const say = async (id, text, error) => {
+      await page.evaluate(([id, text, error]) => {
+        const node = document.getElementById(id);
+        node.textContent = text;
+        if (id === "status") node.className = "status" + (error ? " error" : "");
+        if (id === "link") { node.hidden = !text; node.className = "link"; }
+      }, [id, text, error]);
+      return { top: await top("#hearReply"), shown: await page.locator("#says > *").evaluateAll((all) => all.filter((one) => one.getClientRects().length).map((one) => one.id)) };
+    };
+    await page.getByText("This browser cannot record").waitFor(); // this browser has no recorder for the iPhone's sound
+    const place = await top("#hearReply");
+    await say("status", "");
+    const long = "Not stored: gaia did not answer. Your recording is kept on this phone and sent again by itself in 5 s, or tap Send again. gaia also holds 412 kB of it.";
+    assert.deepEqual(await say("replyStatus", "Waiting for Mia… 0:04"), { top: place, shown: ["replyStatus"] });
+    assert.deepEqual(await say("status", "Recording for Episode 904."), { top: place, shown: ["status"] });
+    assert.deepEqual(await say("replyNotice", "Mia replied at 11:24. Read it just below. Her voice waits until you have sent your take."), { top: place, shown: ["replyNotice"] });
+    assert.deepEqual(await say("status", long, true), { top: place, shown: ["status"] }, "what went wrong comes first");
+    const whole = () => page.locator("#says > [data-now]").evaluate((node) => node.scrollHeight <= node.clientHeight + 1);
+    assert.equal(await whole(), true, "an error is read whole at once");
+    await shot("says-error");
+    await page.locator("#status").tap();
+    assert.deepEqual([await whole(), await top("#hearReply")], [false, place], "a tap folds it to its two lines");
+    assert.deepEqual(await say("link", "gaia has received nothing since 2:10 (15 s, no network). Keep talking: this phone keeps the whole recording and sends what gaia missed as soon as gaia answers."), { top: place, shown: ["link"] });
+    assert.equal(await whole(), true);
+    await say("link", ""); await say("status", ""); await say("replyNotice", "");
+    assert.deepEqual(await say("replyStatus", ""), { top: place, shown: ["listening"] }, "with nothing else to say, it says who listens");
+    await say("listening", "Mia's companion seat (episode-904-mia-companion) has not read take 261223110718 yet. It is typed to her when the seat is free: now the seat is in another turn.");
+    assert.equal(await whole(), false, "a long text that is no error ends with an ellipsis");
+    await page.locator("#listening").tap();
+    assert.deepEqual([await whole(), await top("#hearReply")], [true, place], "and a tap reads it whole, over what is below");
+    await shot("says-long");
+  });
+});
+
 test("with an episode chosen, one line stands above Record, and the menu opens over the page", { skip }, async () => {
   await open(async ({ page, shot, button, top }) => {
     await page.locator("#thread .entry").first().waitFor();
