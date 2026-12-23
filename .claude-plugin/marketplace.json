@@ -9,13 +9,13 @@
       "name": "miadi-chronicle-episode-kit",
       "source": "./claude/miadi-chronicle-episode-kit",
       "description": "Creates, adopts, registers, works in, and closes Miadi Chronicle episodes from one host-neutral skill, and refuses mkdir under the chronicle root with a PreToolUse hook that returns the mkepisode invocation instead. For a server agent, an agent with an account on a host that holds the chronicle checkout. It carries the server agent's skills that came from /etc/claude-code.",
-      "version": "0.3.97"
+      "version": "0.3.98"
     },
     {
       "name": "miadi-chronicle-client",
       "source": "./claude/miadi-chronicle-client",
       "description": "Works Miadi Chronicle episodes through the factory connector. Read episode evidence and text, submit requests, and name screenwalks.",
-      "version": "0.1.4"
+      "version": "0.1.5"
     },
     {
       "name": "mia-episode-companion",
@@ -74,8 +74,8 @@
     {
       "name": "miadi-film",
       "source": "./claude/miadi-film",
-      "description": "The production team's (T6) assistant editor: /editing-room puts every medium of an episode in Kdenlive bins with its address and first words, fetches takes from the host that recorded them, and writes the room sheet for the director; /scenes-timeline cuts a video into scenes on a stringout with black between them and an empty music track. Each project is checked through melt and in Kdenlive on a hidden display. /in-the-program opens a project on the person's own display and plays it or walks its guides while they watch, by Kdenlive's action names, and logs every act.",
-      "version": "0.3.0"
+      "description": "The production team's (T6) assistant editor: /editing-room puts every medium of an episode in Kdenlive bins with its address and first words, fetches takes from the host that recorded them, and writes the room sheet for the director; /scenes-timeline cuts a video into scenes on a stringout with black between them and an empty music track. Each project is checked through melt and in Kdenlive on a hidden display. /in-the-program opens a project on the person's own display and plays it or walks its guides while they watch, by Kdenlive's action names, and logs every act. The version of a film that was checked is stored, and its address is written in its record, by store-the-checked-version.",
+      "version": "0.4.0"
     },
     {
       "name": "miadi-operator-desk",

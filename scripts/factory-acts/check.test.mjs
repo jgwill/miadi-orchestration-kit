@@ -15,7 +15,7 @@ const DOC = `${SPEC}/09-specify-each-act-has-a-door.md`;
 function copy(t) {
   const kit = mkdtempSync(join(tmpdir(), "factory-acts-"));
   t.after(() => rmSync(kit, { recursive: true, force: true }));
-  for (const path of [SPEC, "skills/factory-acts", "skills/chronicle-episode", "skills/miadi-run", "skills/tide-schedule", "scripts", "teams", ".claude-plugin", "claude/miadi-chronicle-episode-kit", "claude/miadi-session-observability", "claude/mia-episode-companion/scripts", "packages/miadi/deb/miadi/DEBIAN", "packages/miadi/deb/miadi-kit/usr", "packages/miadi/deb/miadi-config"])
+  for (const path of [SPEC, "skills/factory-acts", "skills/chronicle-episode", "skills/miadi-run", "skills/tide-schedule", "scripts", "teams", ".claude-plugin", "claude/miadi-chronicle-episode-kit", "claude/miadi-session-observability", "claude/mia-episode-companion/scripts", "claude/miadi-film/scripts", "packages/miadi/deb/miadi/DEBIAN", "packages/miadi/deb/miadi-kit/usr", "packages/miadi/deb/miadi-config"])
     cpSync(join(KIT, path), join(kit, path), { recursive: true, verbatimSymlinks: true });
   return kit;
 }
