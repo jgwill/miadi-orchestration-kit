@@ -19,6 +19,8 @@ Give the address the first time you name a Miadi object in a reply. Use the full
 | Find an episode | `get_context { "ref": "miadi-chronicle://<number>" }` | |
 | Read an episode's state | `get_evidence { "episode": "miadi-chronicle://<number>" }`, also available as `/miadi-chronicle-client:episode-status`. Since connector 0.1.66 its `stages` gives each of the five stages, proven or not, with what was observed. An older connector gives no `stages`: say the stages are not proven from here. | |
 | Read a file | `read_episode_file` with `episode` and the relative `path` from `get_evidence`, or with its `read_ref` as `episode` alone. Supports `.md`, `.txt`, `.yaml`, `.yml`, and `.json`. Pass the `offset` and `revision` from `page.next` to continue a paged read. | |
+| Find an episode's films and finished media, and open one | `list_episode_media { "episode": "miadi-chronicle://<number>" }`: each film with its versions, the one in force, and which are stored, then the other finished pieces. Give the person `open`, the address they open in a browser signed in to Miadi. A version without `open` is not stored, and has no address. Since connector 0.1.69. | |
+| Deliver a finished piece to an episode | None yet. An agent on the factory's host stores it (skill `store-the-checked-version` of `miadi-film`, or `miadi-media put`). Say to the person that the piece waits for one, and where the file is. | Asking, a person's decision, then the bytes: specified in [jgwill/Miadi#1390][media], not built. |
 | Open a chapter | Before asking for a new episode, look for an open one whose stated goal the result serves (`search`, then its state): that work is a chapter of it. Read a chapter's text with `read_episode_file`, and name it `miadi-chronicle://<number>/chapter-03`. | Writing one is a server agent's act, with `mkchapter` ([jgwill/Miadi#1347][chapters]). |
 | Add a file to a ceremony's working directory | The factory editor at `/e` can edit an existing file with `miadi_edit_file`. | Adding a file is tracked in [jgwill/Miadi#1267][episode-acts] (Iggy's mail 396). |
 | Mint an episode | `request_episode_mint` with `title`, `goal` and `references`. It waits for a person's approval, and runs once as them. The new episode is read by people signed in to Miadi, not by visitors. Since connector 0.1.66. `request_inquiry_episode` starts one from a folder on the inquiry shelf. | |
@@ -40,5 +42,6 @@ When a route is missing, explain which capability is needed and cite its trackin
 [chapters]: https://github.com/jgwill/Miadi/issues/1347
 [episode-acts]: https://github.com/jgwill/Miadi/issues/1267
 [circles]: https://github.com/jgwill/Miadi/issues/1232
+[media]: https://github.com/jgwill/Miadi/issues/1390
 [wheel]: https://github.com/jgwill/Miadi/blob/main/rispecs/community/09-agents-of-a-person.rispec.md#not-built
 [parity]: https://github.com/jgwill/Miadi/issues/1233

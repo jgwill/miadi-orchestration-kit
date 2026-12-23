@@ -12,6 +12,7 @@ director make the choices. T6's other plugin, `miadi-deepdiver`, makes media; th
 | `skills/editing-room/` | every medium of an episode in one Kdenlive project's bins, with its address and first words, takes fetched by sha256, the room sheet |
 | `skills/scenes-to-timeline/` | a video cut into its scenes on a stringout, black between them, an empty music track, a guide at each black |
 | `skills/in-the-program/` | an agent in Kdenlive (Ardour and MuseScore in part) on the person's own display while they watch: find, open, look, play, walk the guides, check the sound; save or reload only when they ask. Specified in `rispecs/agents-in-the-programs/` |
+| `skills/store-the-checked-version/` | the checked version of a film goes in the factory's media storage, its address in `film.json`, and it opens at `media.sanctuaireagentique.com` for a person signed in to Miadi |
 | `commands/editing-room.md` | `/editing-room <episode> [--fetch-from <host>] [--scenes]` |
 | `commands/scenes-timeline.md` | `/scenes-timeline <episode> [video ...]` |
 | `commands/in-the-program.md` | `/in-the-program [episode \| project] [--play]` |
@@ -19,6 +20,7 @@ director make the choices. T6's other plugin, `miadi-deepdiver`, makes media; th
 | `scripts/scenes_to_kdenlive.py` | writes one stringout `.kdenlive` per video and `scenes.json` |
 | `scripts/verify_timeline.py` | renders each stringout through melt and checks its length, each black and the silence under it |
 | `scripts/kdenlive_check.sh` | opens a copy in Kdenlive on a hidden display, saves it, counts what Kdenlive kept (tracks, bin, markers), takes a screenshot |
+| `scripts/store_version.py` | stores a checked version whose sha256 is the one `film.json` holds, and writes `versions[].media` there. Runs on gaia, which has `miadi-media`. Tests: `store-version.test.mjs` |
 | `scripts/film_desk.py` | the verbs of `in-the-program`: `list`, `open`, `look`, `sound`, `probe`, `acts` (look); `raise`, `play`, `pause`, `seek`, `action` (drive); `save`, `reload` with `--person-asked` (write). Kdenlive is driven by action name over D-Bus. Every verb logs its act |
 | `scripts/film_desk_check.sh` | runs every verb of `film_desk.py` on a copy, in Kdenlive on a private display and D-Bus session, with a screenshot after each drive |
 | `hooks/hooks.json`, `hooks/log_improvised_act.sh` | PostToolUse on Bash: a command that touched a display or a production program outside `film_desk.py` is logged as an improvised act. Hooks load at session start: a running session picks it up after a restart |

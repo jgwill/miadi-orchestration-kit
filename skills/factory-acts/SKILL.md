@@ -1,6 +1,6 @@
 ---
 name: factory-acts
-description: Which tool or command does each act on the Miadi factory, in one table, and what is settled about who can read what. Load BEFORE sending a request to the Miadi app (/api/...) or the medicine wheel with curl, fetch or a script, and when asked who a person is, to read or seat a circle, speak or write a diary in a ceremony, read a screenwalk's follow-ups or its review, see or change who can read an episode, or write to another session. Triggers on "curl", "$MIADI_API_URL", "/api/identity", "/api/circles", "/api/ceremony", "/api/screenwalks", "/api/chronicle", "$MIADI_CHRONICLE_MW_URL".
+description: Which tool or command does each act on the Miadi factory, in one table, and what is settled about who can read what. Load BEFORE sending a request to the Miadi app (/api/...) or the medicine wheel with curl, fetch or a script, and when asked who a person is, to read or seat a circle, speak or write a diary in a ceremony, read a screenwalk's follow-ups or its review, find, open or store a film or another finished piece, see or change who can read an episode, or write to another session. Triggers on "curl", "$MIADI_API_URL", "/api/identity", "/api/circles", "/api/ceremony", "/api/screenwalks", "/api/chronicle", "$MIADI_CHRONICLE_MW_URL".
 ---
 
 # Which tool or command does an act on the factory
@@ -32,6 +32,10 @@ description: Which tool or command does each act on the Miadi factory, in one ta
 | list and read an episode's files | `$MIADI_CHRONICLE_ROOT/<episode>/`, `read_episode_file` | folder |
 | read an episode's state and what it holds, or find one | `chronicle_episode_status`, `chronicle_resolve`: `chronicle_resolve` for an address | inquiry-weave |
 | open a chapter in an episode that exists | `mkchapter`: `mkepisode --nearest` first says whether it is a chapter | command |
+| find an episode's films and finished media, and the address a person opens | `miadi-media ls`, `list_episode_media`: `--episode <episode folder>` for what is stored. A film's versions are in its `film/<folder>/film.json`, and it opens at `https://media.sanctuaireagentique.com/<episode number>/<film name>`. `list_episode_media` is the connector's, for an agent with no account on a host | command |
+| store a film's checked version | `store_version.py`: skill `store-the-checked-version`. It writes the address in `film.json` | command |
+| store another finished piece of an episode (a song, an explainer) | `miadi-media put`: `<file> --nature rendering --episode <episode folder>`, then the entry it prints goes under `media:` in `episode.yaml`. Never a take, a capture, a ceremony file or a companion's voice. A client agent has no way yet (jgwill/Miadi#1390) | command |
+| give a stored piece to someone who has no account | none: a person creates that link |  |
 | start another agent's session | `mctgo`, `miadi-run start`, `tide companion open`: a team's session, a mission from a kept prompt, a companion. Load `dispatch-discipline` first, and ask its `which-account.mjs` in which account | command |
 | write to another agent's session | `tide message`: skill `tide-schedule` | command |
 | find a session, its terminal, its team | `tide agents list`, `miadi-hooks-interpret join`, `miadi-hooks-interpret search`: skill `session-continuity` | command |
