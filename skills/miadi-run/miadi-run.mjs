@@ -15,6 +15,7 @@
 //   observe --trace <trace-id> --kind research --summary <text>        (research before any mission)
 //   show    <mission>
 //   drafts  [--dry-run] [--quiet]                                      (tide draft versions become prompt versions)
+//   drafts  --set-aside                                                (the records that can never land, each with its reason)
 //
 // Prepare never executes: it asks `tide companion open` for its plan (no --run), and the guard in
 // run() refuses --run outside launch. No prompt text is written to disk: the brief tide hands the
@@ -24,7 +25,8 @@
 
 import { createHash, randomBytes } from "node:crypto"
 import { spawnSync } from "node:child_process"
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { createServer } from "node:net"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -42,6 +44,10 @@ const KEY_SUFFIXES = ["PUBLIC_KEY", "SECRET_KEY", "BASE_URL"]
 export class Refusal extends Error {
   constructor(code, message) { super(message); this.code = code }
 }
+
+// A record the provider answered for and will never take. `drafts` sets it aside with this reason and
+// goes on. Every other failure stops the run, because the same record may land next time.
+export class NeverLands extends Error {}
 
 // ---------- domains and keys ----------
 
@@ -122,27 +128,38 @@ async function traceObservations(deps, domain, id, fields) {
 
 async function findTrace(deps, id, given) {
   for (const domain of domainsToTry(deps.env, given)) {
-    const { rows } = await traceObservations(deps, domain, id, "core,basic,trace_context")
-    if (!rows?.length) continue
-    // A parentless observation becomes a root and renames the trace (measured 2026-10-11 on
-    // Langfuse cloud), so every observation miadi-run adds hangs under the earliest root. In v4
-    // each row carries its own traceName; the trace's name and session are the earliest root's.
-    // A root written before v4 by the legacy ingestion is not served as a row (measured 2026-11-12,
-    // ceremony trace 0ef81f48…): its children still name it, so the earliest orphan's parent is the root.
-    const first = rows.find((o) => !o.parentObservationId) ?? null
-    const ids = new Set(rows.map((o) => o.id))
-    const root = first?.id ?? rows.find((o) => o.parentObservationId && !ids.has(o.parentObservationId))?.parentObservationId ?? null
-    return { domain, id, reference: `miadi-tracing:${domain}/trace/${id}`, name: first?.traceName || first?.name || null, session: first?.sessionId ?? rows.find((o) => o.sessionId)?.sessionId ?? null, root, timestamp: rows[0].startTime ?? null, observations: rows.length }
+    const { rows } = await traceObservations(deps, domain, id, TRACE_FIELDS)
+    if (rows?.length) return traceOf(domain, id, rows)
   }
   return null
 }
 
+const TRACE_FIELDS = "core,basic,trace_context"
+const traceReference = (domain, id) => `miadi-tracing:${domain}/trace/${id}`
+
+function traceOf(domain, id, rows) {
+  // A parentless observation becomes a root and renames the trace (measured 2026-10-11 on
+  // Langfuse cloud), so every observation miadi-run adds hangs under the earliest root. In v4
+  // each row carries its own traceName; the trace's name and session are the earliest root's.
+  // A root written before v4 by the legacy ingestion is not served as a row (measured 2026-11-12,
+  // ceremony trace 0ef81f48…): its children still name it, so the earliest orphan's parent is the root.
+  const first = rows.find((o) => !o.parentObservationId) ?? null
+  const ids = new Set(rows.map((o) => o.id))
+  const root = first?.id ?? rows.find((o) => o.parentObservationId && !ids.has(o.parentObservationId))?.parentObservationId ?? null
+  return { domain, id, reference: traceReference(domain, id), name: first?.traceName || first?.name || null, session: first?.sessionId ?? rows.find((o) => o.sessionId)?.sessionId ?? null, root, timestamp: rows[0].startTime ?? null, observations: rows.length }
+}
+
+// A domain that did not answer is not one that holds no such prompt: read so, create would send the
+// latest text again.
 async function findPromptVersions(deps, name, given) {
+  let silent = null
   for (const domain of domainsToTry(deps.env, given)) {
     const r = await langfuseGet(deps, domain, `/api/public/v2/prompts?name=${encodeURIComponent(name)}`)
     const row = r.body?.data?.find((p) => p.name === name)
     if (row) return { domain, name, reference: `miadi-tracing:${domain}/prompt/${name}`, versions: row.versions ?? [], labels: row.labels ?? [], type: row.type ?? null }
+    if (r.status && r.status !== 200) silent ??= `${domain} did not answer for prompt ${name} (HTTP ${r.status})`
   }
+  if (silent) throw new Refusal(1, silent)
   return null
 }
 
@@ -229,6 +246,14 @@ async function holdOnEpisode(deps, episode, body, dryRun) {
 
 // ---------- create: the person's text becomes a prompt version ----------
 
+// A refusal of the text itself: sent again, it is refused again, or written once more.
+class UnlandablePrompt extends Refusal {}
+
+// The root observation coaia opened (`rootObservationId`, coaia 0.9 and later), or null.
+function openedRoot(stdout) {
+  try { return JSON.parse(stdout).rootObservationId ?? null } catch { return null }
+}
+
 // Adds one version and sets no label, so no earlier version and no label moves. The research trace
 // is the one given, or a new one opened with the version as its root observation.
 async function create(deps, opts) {
@@ -241,7 +266,7 @@ async function create(deps, opts) {
   const existing = await findPromptVersions(deps, name, opts.domain)
   const domain = existing?.domain ?? opts.domain ?? "ceremony"
   if (!DOMAINS.includes(domain)) throw new Refusal(2, `unknown domain "${domain}" (${DOMAINS.join(", ")})`)
-  const trace = opts.trace ? await findTrace(deps, opts.trace, opts.domain) : null
+  const trace = opts.foundTrace ?? (opts.trace ? await findTrace(deps, opts.trace, opts.domain) : null)
   if (opts.trace && !trace) throw new Refusal(4, `trace ${opts.trace} is in no configured domain`)
   if (trace && !trace.root) throw new Refusal(4, `trace ${opts.trace} has no root observation to append under; appending would rename it`)
   const latest = existing?.versions?.length ? Math.max(...existing.versions) : null
@@ -250,12 +275,16 @@ async function create(deps, opts) {
   }
 
   const made = run(deps, "create", "coaia", ["fuse", "prompts", "create", "--name", name, "--prompt", text, "--type", "text", "--commit-message", opts.commitMessage || "miadi-run create"], { env: coaiaEnv(deps.env, domain) })
-  if (made.status !== 0) throw new Refusal(1, `the provider refused prompt ${name}: ${(made.stderr || made.stdout || "").trim().slice(0, 300)}`)
+  if (made.status !== 0) {
+    const said = `the provider refused prompt ${name}: ${(made.stderr || made.stdout || "").trim().slice(0, 300)}`
+    // 400, 413 and 422 refuse the request itself, and the same request is refused each time.
+    throw /Langfuse API error (400|413|422)\b/.test(said) ? new UnlandablePrompt(1, said) : new Refusal(1, said)
+  }
   const after = await findPromptVersions(deps, name, domain)
   const version = after?.versions?.length ? Math.max(...after.versions) : null
   if (!version || version === latest) throw new Refusal(1, `prompt ${name} shows no new version in ${domain}`)
   const pinned = await getPromptVersion(deps, domain, name, version)
-  if (pinned.sha256 !== sha256(text)) throw new Refusal(5, `prompt ${name} v${version} does not hold the text that was sent (sha256)`)
+  if (pinned.sha256 !== sha256(text)) throw new UnlandablePrompt(5, `prompt ${name} v${version} does not hold the text that was sent (sha256)`)
 
   const reference = `miadi-tracing:${domain}/prompt/${name}@${version}`
   const input = { prompt: reference, prompt_sha256: pinned.sha256 }
@@ -268,7 +297,8 @@ async function create(deps, opts) {
     const id = randomBytes(16).toString("hex")
     const session = opts.session || name
     const r = run(deps, "create", "coaia", ["fuse", "traces", "create", "--name", name, "--trace-id", id, "--session-id", session, "--input", JSON.stringify(input), "--output", JSON.stringify({ created: version }), "--metadata", JSON.stringify(metadata)], { env: coaiaEnv(deps.env, domain) })
-    held = { id, reference: `miadi-tracing:${domain}/trace/${id}`, session, opened: true, kind: "research", ok: r.status === 0, ...(r.status === 0 ? {} : { error: (r.stderr || r.stdout || "").trim().slice(0, 300) }) }
+    const root = openedRoot(r.stdout)
+    held = { id, reference: traceReference(domain, id), session, ...(root ? { root } : {}), opened: true, kind: "research", ok: r.status === 0, ...(r.status === 0 ? {} : { error: (r.stderr || r.stdout || "").trim().slice(0, 300) }) }
   }
   return {
     prompt: { domain, name, version, reference, sha256: pinned.sha256 },
@@ -820,26 +850,60 @@ export function redactSecrets(text, ruleset) {
   return { text: out, redacted: found }
 }
 
+// The trace a draft's records hang under. Langfuse answers for a bounded time only (30 days on its free
+// plan, 90 on the next), and an older trace answers 200 with no row: measured 2026-12-23, when one
+// record of a trace opened 2026-10-31 had held the queue since 2026-12-03. Appending needs the root's
+// id and nothing else, so the root is kept from the moment it is known (0.13.0). Without it, a trace
+// that still answers nothing a day after it was opened will not answer later. A younger one may not be
+// readable yet, and a provider that does not answer says nothing about the trace: both stop the run.
+const TRACE_READABLE_MS = 24 * 60 * 60 * 1000
+
+async function draftTrace(deps, rec) {
+  const { domain, name } = rec.prompt
+  const { id } = rec.trace
+  const { status, rows } = await traceObservations(deps, domain, id, TRACE_FIELDS)
+  if (!rows) throw new Refusal(1, `${domain} did not answer for trace ${id} (HTTP ${status})`)
+  const trace = rows.length ? traceOf(domain, id, rows) : null
+  if (trace?.root) {
+    rec.trace.root ??= trace.root
+    return trace
+  }
+  if (rec.trace.root) return { domain, id, reference: traceReference(domain, id), name, session: rec.trace.session ?? null, root: rec.trace.root }
+  const opened = rec.trace.opened_at ?? rec.versions.find((v) => v.prompt_version)?.at ?? rec.opened_at
+  if (deps.now() - Date.parse(opened) > TRACE_READABLE_MS) {
+    throw new NeverLands(`trace ${id}, opened ${opened}, is out of reach: ${domain} answers and holds no ${rows.length ? "root" : "row"} of it, and its root observation was not kept, so nothing can be appended to it`)
+  }
+  throw new Refusal(4, `trace ${id} is not readable with a root observation yet`)
+}
+
 async function draftVersion(deps, rec, e, opts) {
   const at = { event: e.id, draft: e.subject.id }
-  if (rec.versions.some((v) => v.event === e.id)) return null
+  const carried = rec.versions.find((v) => v.event === e.id)
+  if (carried) {
+    // the version landed and the episode door then stopped the run: only its follow-up is left
+    const followed = carried.reference && !opts.dryRun ? await followUp(deps, rec, e, carried.reference) : []
+    return followed.length ? { ...at, prompt: carried.reference, follows_up: followed } : null
+  }
   const name = rec.prompt?.name ?? draftPromptName(e.payload, rec.opened_at)
   if (!name) return { ...at, skipped: e.payload?.kind === "mctgo" ? "the draft names no session yet" : "a shell draft stays on the host" }
   if (typeof e.payload?.text !== "string" || !e.payload.text.trim()) return { ...at, skipped: "the version holds no text" }
   const { text, redacted } = redactSecrets(e.payload.text, secretRules(deps.env))
   const note = redacted.length ? ` · redacted ${redacted.map((r) => `${r.count} ${r.rule}`).join(", ")}` : ""
   if (opts.dryRun) return { ...at, would: { create: name, draft_version: e.payload.version, chars: text.length, ...(redacted.length ? { redacted } : {}) } }
+  const foundTrace = rec.trace ? await draftTrace(deps, rec) : null
   const dir = mkdtempSync(join(tmpdir(), "miadi-run-draft-"))
   const file = join(dir, "text")
   writeFileSync(file, text, { mode: 0o600 })
   try {
-    const out = await create(deps, { positional: [name], textFile: file, domain: rec.prompt?.domain ?? DRAFT_DOMAIN, trace: rec.trace?.id, session: rec.trace?.session ?? (UUID_RE.test(String(e.payload.session_id)) ? String(e.payload.session_id).toLowerCase() : String(e.payload.pane ?? "").split(":")[0]), commitMessage: `tide.draft.versioned ${e.subject.id} v${e.payload.version}${note}` })
+    const out = await create(deps, { positional: [name], textFile: file, domain: rec.prompt?.domain ?? DRAFT_DOMAIN, foundTrace, session: rec.trace?.session ?? (UUID_RE.test(String(e.payload.session_id)) ? String(e.payload.session_id).toLowerCase() : String(e.payload.pane ?? "").split(":")[0]), commitMessage: `tide.draft.versioned ${e.subject.id} v${e.payload.version}${note}` })
     rec.prompt = { domain: out.prompt.domain, name }
-    if (!rec.trace) rec.trace = { id: out.trace.id, session: out.trace.session }
+    // a trace whose opening was refused does not exist: the next version opens another
+    if (!rec.trace && out.trace.ok) rec.trace = { id: out.trace.id, session: out.trace.session, ...(out.trace.root ? { root: out.trace.root } : {}), opened_at: deps.now().toISOString() }
     rec.versions.push({ event: e.id, draft_version: e.payload.version, prompt_version: out.prompt.version, reference: out.prompt.reference, sha256: out.prompt.sha256, at: e.occurred_at, ...(redacted.length ? { redacted } : {}) })
     const followed = await followUp(deps, rec, e, out.prompt.reference)
     return { ...at, prompt: out.prompt.reference, trace: out.trace.reference, ...(redacted.length ? { redacted } : {}), ...(followed.length ? { follows_up: followed } : {}), ...(out.trace.ok === false ? { warning: `trace not written: ${out.trace.error}` } : {}) }
   } catch (err) {
+    if (err instanceof UnlandablePrompt) throw new NeverLands(err.message)
     if (!(err instanceof Refusal && err.code === 4 && /already holds this text/.test(err.message))) throw err
     rec.prompt ??= { domain: DRAFT_DOMAIN, name }
     const last = rec.versions.findLast((v) => v.prompt_version)
@@ -855,30 +919,30 @@ async function draftStarted(deps, rec, e, opts) {
   if (rec.started?.event === e.id) return null
   const started = { event: e.id, at: e.occurred_at, session: e.payload?.target_session ?? null, session_id: e.payload?.session_id ?? null, agent_kind: e.payload?.agent_kind ?? null }
   const last = rec.versions.findLast((v) => v.prompt_version)
-  if (!rec.prompt || !last) { if (!opts.dryRun) rec.started = started; return { ...at, skipped: "no prompt version to relate the session to", started } }
+  if (!rec.prompt || !rec.trace || !last) { if (!opts.dryRun) rec.started = started; return { ...at, skipped: "no prompt version to relate the session to", started } }
   if (opts.dryRun) return { ...at, would: { execution: last.reference, session_id: started.session_id } }
-  const trace = await findTrace(deps, rec.trace.id, rec.prompt.domain)
-  if (!trace?.root) throw new Refusal(4, `trace ${rec.trace.id} is not readable with a root observation yet`)
-  const observation = observe(deps, "drafts", trace, "execution", `${rec.prompt.name}.v${last.prompt_version}`, {
+  const trace = await draftTrace(deps, rec)
+  // What this record has written so far, kept in the state: when the episode door stops the run halfway,
+  // the next run goes on from there and writes no second execution or binding line.
+  if (rec.starting?.event !== e.id) rec.starting = { event: e.id, episodes: [], observation: observe(deps, "drafts", trace, "execution", `${rec.prompt.name}.v${last.prompt_version}`, {
     prompt: { name: rec.prompt.name, version: last.prompt_version },
     input: { prompt: last.reference, draft: e.subject.id, authorized_by: e.actor?.id ?? null },
     output: { state: "started", via: "tide-draft", session: started.session, claude_session_id: started.session_id, agent_kind: started.agent_kind },
     metadata: { draft: e.subject.id, prompt: last.reference, sent_event: e.causation_id ?? null, started_event: e.id },
-  })
-  const places = await draftEpisodes(deps, e.payload?.labels)
-  const episodes = []
-  for (const place of places) {
-    episodes.push({
-      ...(started.session_id ? bindSession(deps, e, place) : { episode: place.folder }),
-      relations: [
-        // the prompt is already held as the episode's follow-up when an earlier version named it
-        ...(rec.followed?.includes(place.folder) ? [] : [await holdOnEpisode(deps, place.folder, { reference: last.reference, name: rec.prompt.name, relation: "is-prompted-by" }, false)]),
-        await holdOnEpisode(deps, place.folder, { reference: trace.reference, name: trace.name ?? undefined, session: trace.session ?? undefined, relation: "is-traced-in" }, false),
-      ],
-    })
+  }) }
+  const { observation, episodes } = rec.starting
+  for (const place of await draftEpisodes(deps, e.payload?.labels)) {
+    if (episodes.some((x) => x.episode === place.folder)) continue
+    const relations = [
+      // the prompt is already held as the episode's follow-up when an earlier version named it
+      ...(rec.followed?.includes(place.folder) ? [] : [await holdOnEpisode(deps, place.folder, { reference: last.reference, name: rec.prompt.name, relation: "is-prompted-by" }, false)]),
+      await holdOnEpisode(deps, place.folder, { reference: trace.reference, name: trace.name ?? undefined, session: trace.session ?? undefined, relation: "is-traced-in" }, false),
+    ]
+    episodes.push({ ...(started.session_id ? bindSession(deps, e, place) : { episode: place.folder }), relations })
   }
   const mission = draftMission(deps, rec, e, last, trace, started, observation, episodes)
   rec.started = { ...started, prompt: last.reference, observation, episodes, mission: mission.id }
+  delete rec.starting
   return { ...at, related: last.reference, session_id: started.session_id, ...(observation.ok ? {} : { warning: `execution not written: ${observation.error}` }), ...(episodes.length ? { episodes: episodes.map((x) => x.episode) } : {}) }
 }
 
@@ -916,8 +980,7 @@ async function draftEnded(deps, rec, e, opts) {
   if (rec.ended || !rec.trace || !rec.prompt || rec.started) return null
   const ending = e.event_type.slice("tide.draft.".length)
   if (opts.dryRun) return { ...at, would: { ended: ending, trace: rec.trace.id } }
-  const trace = await findTrace(deps, rec.trace.id, rec.prompt.domain)
-  if (!trace?.root) throw new Refusal(4, `trace ${rec.trace.id} is not readable with a root observation yet`)
+  const trace = await draftTrace(deps, rec)
   const last = rec.versions.findLast((v) => v.prompt_version)
   const observation = observe(deps, "drafts", trace, "research", `${rec.prompt.name} · ${ending}`, {
     input: { draft: e.subject.id, prompt: last?.reference ?? null },
@@ -944,8 +1007,7 @@ async function draftMark(deps, rec, e, opts) {
   const detail = Object.fromEntries(["send_at", "scheduler", "window_seconds", "sent", "reason", "closed_as", "closed_reason", "flagged_by", "completion"].filter((k) => p[k] !== undefined).map((k) => [k, p[k]]))
   if (mark === "run" && e.actor?.id) detail.by = e.actor
   if (opts.dryRun) return { ...at, would: { mark, ...detail } }
-  const trace = await findTrace(deps, rec.trace.id, rec.prompt.domain)
-  if (!trace?.root) throw new Refusal(4, `trace ${rec.trace.id} is not readable with a root observation yet`)
+  const trace = await draftTrace(deps, rec)
   const last = rec.versions.findLast((v) => v.prompt_version)
   const observation = observe(deps, "drafts", trace, "research", `${rec.prompt.name} · ${mark}`, {
     input: { draft: e.subject.id, prompt: last?.reference ?? null },
@@ -956,44 +1018,87 @@ async function draftMark(deps, rec, e, opts) {
   return { ...at, mark, ...detail, ...(observation.ok ? {} : { warning: `${mark} not written: ${observation.error}` }) }
 }
 
-// Reads the lines written since the last run, in order. A line the provider cannot take yet stops
-// the run there, so the next run starts from it; nothing is skipped by a failure.
+// One run carries the queue at a time: the timer's run and a run by hand would each write the same
+// records. The hold is an abstract socket named after the state file, which the kernel frees when the
+// process ends, however it ends. Linux only, where the timer runs.
+async function holdQueue(stateFile) {
+  if (process.platform !== "linux") return async () => {}
+  const server = createServer()
+  try {
+    await new Promise((held, refused) => { server.once("error", refused); server.listen(`\0miadi-run-drafts-${sha256(stateFile).slice(0, 32)}`, held) })
+  } catch (err) {
+    if (err.code === "EADDRINUSE") return null
+    throw err
+  }
+  return () => new Promise((freed) => server.close(freed))
+}
+
+const readFollow = (stateFile) => (existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, "utf8")) : { schema: "miadi-run/drafts-follow@1", offset: 0, drafts: {} })
+
 async function drafts(deps, opts) {
-  const file = draftEventsFile(deps.env)
   const stateFile = draftsFollowFile(deps.env)
-  const state = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, "utf8")) : { schema: "miadi-run/drafts-follow@1", offset: 0, drafts: {} }
+  if (opts.setAside) return { file: stateFile, set_aside: readFollow(stateFile).set_aside ?? [] }
+  if (opts.dryRun) return followDrafts(deps, opts, stateFile)
+  const free = await holdQueue(stateFile)
+  if (!free) return { file: draftEventsFile(deps.env), busy: "another run carries this queue now", handled: [], ...(opts.quiet ? { quiet: true } : {}) }
+  try {
+    return await followDrafts(deps, opts, stateFile)
+  } finally {
+    await free()
+  }
+}
+
+// Reads the lines written since the last run, in order. A line the provider cannot take yet stops
+// the run there, so the next run starts from it; nothing is skipped by a failure. A line that can never
+// land is set aside in the state with its reason, and the run goes on. The position is saved after each
+// record that did something, so a run cut short repeats at most the record it was in.
+async function followDrafts(deps, opts, stateFile) {
+  const file = draftEventsFile(deps.env)
+  const state = readFollow(stateFile)
   if (!existsSync(file)) return { file, offset: state.offset, handled: [] }
   const bytes = readFileSync(file)
   if (bytes.length < state.offset) state.offset = 0 // the log was replaced
   const handled = []
   let offset = state.offset
   let stopped = null
+  const save = () => {
+    if (opts.dryRun) return
+    state.offset = offset
+    mkdirSync(missionHome(deps.env), { recursive: true })
+    writeFileSync(`${stateFile}.tmp`, JSON.stringify(state, null, 2) + "\n")
+    renameSync(`${stateFile}.tmp`, stateFile)
+  }
   const rest = bytes.subarray(offset).toString("utf8")
   for (const raw of rest.split(/(?<=\n)/)) {
     if (!raw.endsWith("\n")) break // a line tide is still writing
     let e = null
+    let out = null
     try { e = JSON.parse(raw) } catch { /* an unreadable line is passed over */ }
-    if (e && typeof e.event_type === "string" && e.event_type.startsWith("tide.draft.") && e.subject?.id) {
+    if (e && typeof e.event_type === "string" && e.event_type.startsWith("tide.draft.") && e.subject?.id && !state.set_aside?.some((a) => a.event === e.id)) {
       const rec = state.drafts[e.subject.id] ?? { opened_at: e.occurred_at, versions: [] }
+      // kept even when the run stops here: what the record already wrote is not written again
+      if (!opts.dryRun) state.drafts[e.subject.id] = rec
       try {
-        const out = e.event_type === "tide.draft.versioned" ? await draftVersion(deps, rec, e, opts)
+        out = e.event_type === "tide.draft.versioned" ? await draftVersion(deps, rec, e, opts)
           : e.event_type === "tide.draft.started" ? await draftStarted(deps, rec, e, opts)
           : DRAFT_ENDINGS.includes(e.event_type) ? await draftEnded(deps, rec, e, opts)
           : DRAFT_MARKS.includes(e.event_type) ? await draftMark(deps, rec, e, opts) : null
-        if (out) handled.push(out)
       } catch (err) {
-        stopped = { event: e.id, draft: e.subject.id, error: err.message }
-        break
+        if (!(err instanceof NeverLands)) {
+          stopped = { event: e.id, draft: e.subject.id, error: err.message }
+          break
+        }
+        ;(state.set_aside ??= []).push({ event: e.id, draft: e.subject.id, event_type: e.event_type, occurred_at: e.occurred_at, reason: err.message, set_aside_at: deps.now().toISOString() })
+        out = { event: e.id, draft: e.subject.id, set_aside: err.message }
       }
-      if (!opts.dryRun) state.drafts[e.subject.id] = rec
     }
     offset += Buffer.byteLength(raw, "utf8")
+    if (out) {
+      handled.push(out)
+      save()
+    }
   }
-  if (!opts.dryRun) {
-    state.offset = offset
-    mkdirSync(missionHome(deps.env), { recursive: true })
-    writeFileSync(stateFile, JSON.stringify(state, null, 2) + "\n")
-  }
+  save()
   return { file, offset, handled, ...(stopped ? { stopped } : {}), ...(opts.dryRun ? { dryRun: true } : {}), ...(opts.quiet ? { quiet: true } : {}) }
 }
 
@@ -1006,6 +1111,7 @@ export function parseArgs(argv) {
     else if (a === "--add-dir") opts.addDirs.push(argv[++i])
     else if (a === "--dry-run") opts.dryRun = true
     else if (a === "--quiet") opts.quiet = true
+    else if (a === "--set-aside") opts.setAside = true
     else if (a === "--run") opts.run = true
     else if (a === "--launch") opts.launch = true
     else if (a.startsWith("--")) throw new Refusal(2, `unknown flag ${a}`)
@@ -1035,7 +1141,8 @@ miadi-run backfill <mission>
 miadi-run observe <mission> --kind research|return --summary <text> [--detail-file F]
 miadi-run observe --trace <trace-id> --kind research --summary <text>
 miadi-run show    <mission>
-miadi-run drafts  [--dry-run] [--quiet]`
+miadi-run drafts  [--dry-run] [--quiet]
+miadi-run drafts  --set-aside`
 
 export async function main(argv, deps = defaultDeps()) {
   const [verb, ...rest] = argv
@@ -1066,7 +1173,10 @@ export function warnings(out) {
   if (out?.trace?.ok === false) w.push(`${out.trace.kind} trace ${out.trace.id} not written: ${out.trace.error ?? "coaia failed"}`)
   if (out && out.kind && out.ok === false) w.push(`${out.kind} observation not written: ${out.error ?? "coaia failed"}`)
   if (out?.stopped) w.push(`drafts stopped at ${out.stopped.event} (${out.stopped.draft}): ${out.stopped.error}`)
-  for (const h of Array.isArray(out?.handled) ? out.handled : []) if (h?.warning) w.push(`${h.event}: ${h.warning}`)
+  for (const h of Array.isArray(out?.handled) ? out.handled : []) {
+    if (h?.warning) w.push(`${h.event}: ${h.warning}`)
+    if (h?.set_aside) w.push(`${h.event} (${h.draft}) set aside: ${h.set_aside}`)
+  }
   return w
 }
 

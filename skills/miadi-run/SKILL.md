@@ -9,7 +9,7 @@ description: >
   source of a mission.
 metadata:
   type: skill
-  version: 0.12.3
+  version: 0.13.0
   issue: jgwill/miadi-orchestration-kit#84
 ---
 
@@ -36,6 +36,7 @@ $R observe --trace <trace-id> --kind research --summary "<text>"
 $R show    <mission>
 $R backfill <mission>
 $R drafts  [--dry-run] [--quiet]
+$R drafts  --set-aside
 ```
 
 A mission is `<prompt-name>.v<N>`. Its record is `$MIADI_RUN_HOME/<mission>/mission.json`
@@ -175,6 +176,26 @@ then only listened.
    `miadi-run-drafts.timer` runs it every 2 minutes (`--quiet`, log
    `~/.miadi/missions/drafts-follow.log`).
 
+   From 0.13.0 one record never holds the ones behind it (2026-12-23: the queue had stood on one
+   record since 2026-12-03).
+   - **Why a trace stops answering.** Langfuse answers for a bounded time, 30 days on its free plan
+     (its pricing page, "data access"). The rows are kept and are not answered: the read is HTTP 200
+     with no row. Prompt versions have no such bound. A record that hangs under an older trace
+     could not find the root to append under.
+   - **The root is kept.** The state keeps each trace's root observation from the moment it is opened
+     (`rootObservationId` in coaia's answer) or first read, so a draft that lives longer than that
+     still lands under its trace.
+   - **Set aside.** A record that can never land goes to `set_aside` in `drafts-follow.json` with its
+     reason, and the run goes on. That is a trace without a kept root that answers nothing a day after
+     it was opened, a version the provider refuses for what it is (HTTP 400, 413, 422), and a version
+     it stores differently from what was sent. The run that sets a record aside names it on stderr
+     (exit 8). `drafts --set-aside` lists them all and writes nothing. The words stay in tide's log.
+   - **Stopped.** A provider that does not answer, that refuses the keys or that cannot read a new
+     trace yet still stops the run at that record, and the next run starts from it.
+   - **Once.** The position is saved after each record. One run carries the queue at a time, and a
+     second one answers `busy` and writes nothing. When the episode door stops a record halfway, the
+     next run writes only what is left of it.
+
 ## What is never touched
 
 - Earlier observations and the trace's name. Each observation is appended through
@@ -205,7 +226,8 @@ mission, a mission already prepared or launched, a return before a launch, a tmu
 would reuse, or a trace the provider did not read within start's bound. `5` the pinned
 version no longer matches. `6` tide could not plan, or mct new refused start's seat. `7` tide did not open the seat, or its plan
 would not type the mission prompt. `8` the record was written, but an observation or an episode
-relation was refused, or tide's plan would not type the mission prompt (stderr names which).
+relation was refused, tide's plan would not type the mission prompt, or drafts stopped at a record or
+set one aside (stderr names which).
 `9` the guard refused `--run` outside launch.
 
 ## Not yet
@@ -222,7 +244,7 @@ relation was refused, or tide's plan would not type the mission prompt (stderr n
 ## Test
 
 ```bash
-node --test $MIADI_ORCHESTRATION_KIT_ROOT/skills/miadi-run/miadi-run.test.mjs
+node --test $MIADI_ORCHESTRATION_KIT_ROOT/skills/miadi-run/*.test.mjs
 ```
 
 The test runs the script as a process. Stub `tide`, `coaia`, `tmux`, `mct`, `claude` and

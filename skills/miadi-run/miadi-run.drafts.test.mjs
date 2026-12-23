@@ -7,7 +7,7 @@ import assert from "node:assert/strict"
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { draftEpisodes, draftPromptName, main, tlidOf } from "./miadi-run.mjs"
+import { draftEpisodes, draftPromptName, main, tlidOf, warnings } from "./miadi-run.mjs"
 
 const SESSION = "t1-draft-follow-2610310900"
 const NAME = `miadiRun-2610310442-${SESSION}-presession`
@@ -23,6 +23,9 @@ function world() {
   mkdirSync(join(root, "chronicle", EPISODE), { recursive: true })
   mkdirSync(join(root, "sessiondata", "data"), { recursive: true })
   const prompts = {}, traces = {}, calls = [], held = []
+  // what a test changes about the world: the clock, how the provider reads, writes and opens a trace,
+  // and whether the episode door is up
+  const set = { now: "2026-10-31T09:00:00Z", reads: 200, refuses: null, stores: (text) => text, traceOpens: true, door: true, onRun: null }
   const deps = {
     env: {
       MIADI_HOME: join(root, "navigator"),
@@ -37,12 +40,21 @@ function world() {
       CLAUDE_SESSIONDATA_ROOT: join(root, "sessiondata"),
       MIADI_SECRET_RULES: RULES,
     },
-    now: () => new Date("2026-10-31T09:00:00Z"),
+    now: () => new Date(set.now),
     run: (cmd, args) => {
       calls.push([cmd, ...args])
+      set.onRun?.(args)
       const flag = (n) => args[args.indexOf(n) + 1]
-      if (args[1] === "prompts" && args[2] === "create") (prompts[flag("--name")] ??= []).push(flag("--prompt"))
-      if (args[1] === "traces" && args[2] === "create") traces[flag("--trace-id")] = { name: flag("--name"), session: flag("--session-id") }
+      if (args[1] === "prompts" && args[2] === "create") {
+        const refused = set.refuses?.(flag("--prompt"))
+        if (refused) return { status: 1, stdout: "", stderr: refused }
+        ;(prompts[flag("--name")] ??= []).push(set.stores(flag("--prompt")))
+      }
+      if (args[1] === "traces" && args[2] === "create") {
+        if (!set.traceOpens) return { status: 1, stdout: "", stderr: "the export failed" }
+        traces[flag("--trace-id")] = { name: flag("--name"), session: flag("--session-id") }
+        return { status: 0, stdout: JSON.stringify({ success: true, traceId: flag("--trace-id"), rootObservationId: "root-1" }, null, 2), stderr: "" }
+      }
       return { status: 0, stdout: "ok", stderr: "" }
     },
     fetch: async (url, init = {}) => {
@@ -60,11 +72,14 @@ function world() {
       // Langfuse v4: a trace is read as its observation rows; the deprecated trace read is refused
       if (u.pathname.startsWith("/api/public/traces")) throw new Error(`deprecated Langfuse read: ${u.pathname}`)
       if (u.pathname === "/api/public/v2/observations") {
+        if (set.reads === "unreachable") throw new TypeError("fetch failed")
+        if (set.reads !== 200) return answer(set.reads, null)
         const id = u.searchParams.get("traceId")
         return answer(200, { data: traces[id] ? [{ id: "root-1", traceId: id, parentObservationId: null, startTime: "2026-10-31T08:48:37Z", name: traces[id].name, traceName: traces[id].name, sessionId: traces[id].session }] : [], meta: {} })
       }
       if (u.pathname === `/api/ceremonies/${CEREMONY}`) return answer(200, { ceremony: { id: CEREMONY, episode_path: EPISODE, type: "talking_circle" } })
       const e = u.pathname.match(/^\/api\/chronicle\/episodes\/([^/]+)\/tracing$/)
+      if (e && !set.door) throw new TypeError("fetch failed")
       if (e && init.method === "POST") { held.push({ episode: e[1], ...JSON.parse(init.body) }); return answer(201, { ok: true }) }
       return answer(404, null)
     },
@@ -80,7 +95,9 @@ function world() {
       privacy: { classification: "internal", content_included: state === "versioned" }, payload: { pane: "mctgo-2610310442:0.0", kind: "mctgo", ...payload }, ...extra }) + "\n")
     return id
   }
-  return { root, deps, prompts, traces, calls, held, write, log }
+  const stateFile = join(root, "missions", "drafts-follow.json")
+  const state = () => JSON.parse(readFileSync(stateFile, "utf8"))
+  return { root, deps, prompts, traces, calls, held, write, log, set, stateFile, state }
 }
 
 test("a draft's prompt is named after its mctgo session's minute and the session it names", () => {
@@ -256,4 +273,202 @@ test("a line tide is still writing waits for the next run", async () => {
   assert.equal(out.handled.length, 1)
   assert.equal(out.offset, readFileSync(w.log).length - Buffer.byteLength('{"id":"tdev:1:1","event_type":"tide.draft.vers'))
   writeFileSync(join(w.root, "unused"), "")
+})
+
+// ---------- one record never holds the ones behind it (2026-12-23) ----------
+
+// The provider answers for the last 30 days on its free plan (measured 2026-12-23: the oldest row the
+// eng project answers is 30 days old). An older trace answers 200 with no row. Until 0.13.0 the state
+// kept no root for a trace, so nothing could be appended to it any more.
+const OTHER = "t2-behind-it-2612030900"
+const OTHER_NAME = `miadiRun-2612030901-${OTHER}-presession`
+const behind = { subject: { kind: "draft", id: "draft:0000behindit" }, occurred_at: "2026-12-03T14:03:00+00:00" }
+const later = { occurred_at: "2026-12-03T14:02:04+00:00" }
+
+// A draft carried by 0.12.3 on 2026-10-31, whose trace the provider stopped answering for.
+async function agedOut() {
+  const w = world()
+  w.write("versioned", { text: `mctgo T1 ${SESSION} 'first'`, version: 1, target_team: "T1", target_session: SESSION })
+  await main(["drafts"], w.deps)
+  const state = w.state()
+  const { id, session } = state.drafts["draft:fc4b1bcbc582"].trace
+  state.drafts["draft:fc4b1bcbc582"].trace = { id, session }
+  writeFileSync(w.stateFile, JSON.stringify(state))
+  w.kept = w.traces[id]
+  delete w.traces[id]
+  w.traceId = id
+  w.set.now = "2026-12-03T14:04:00Z"
+  w.calls.length = 0
+  return w
+}
+const behindIt = (w) => w.write("versioned", { pane: "mctgo-2612030901:0.0", text: `mctgo T2 ${OTHER} 'behind it'`, version: 1, target_team: "T2", target_session: OTHER }, behind)
+
+test("a record whose trace the provider no longer answers is set aside with its reason, and the ones behind it land", async () => {
+  const w = await agedOut()
+  const stuck = w.write("versioned", { text: `mctgo T1 ${SESSION} 'a month later'`, version: 2, target_team: "T1", target_session: SESSION }, later)
+  behindIt(w)
+  const out = await main(["drafts"], w.deps)
+  assert.equal(out.stopped, undefined, "the run does not stop")
+  assert.match(out.handled[0].set_aside, new RegExp(`trace ${w.traceId}, opened 2026-10-31.*eng answers and holds no row`))
+  assert.equal(out.handled[1].prompt, `miadi-tracing:eng/prompt/${OTHER_NAME}@1`)
+  assert.equal(out.offset, readFileSync(w.log).length)
+  assert.equal(w.prompts[NAME].length, 1, "nothing of the record set aside was written")
+  assert.match(warnings(out)[0], new RegExp(`${stuck}.*set aside`), "the run that sets it aside says so")
+
+  assert.deepEqual((await main(["drafts"], w.deps)).handled, [], "the next run does not meet it again")
+
+  const calls = w.calls.length
+  const listed = await main(["drafts", "--set-aside"], w.deps)
+  assert.equal(listed.set_aside.length, 1)
+  const { reason, ...kept } = listed.set_aside[0]
+  assert.deepEqual(kept, { event: stuck, draft: "draft:fc4b1bcbc582", event_type: "tide.draft.versioned", occurred_at: later.occurred_at, set_aside_at: "2026-12-03T14:04:00.000Z" })
+  assert.equal(reason, out.handled[0].set_aside)
+  assert.equal(w.calls.length, calls, "listing writes nothing")
+})
+
+test("a provider that does not answer stops the run at that record, and sets nothing aside", async () => {
+  for (const reads of ["unreachable", 503, 401]) {
+    const w = await agedOut()
+    w.write("versioned", { text: `mctgo T1 ${SESSION} 'a month later'`, version: 2, target_team: "T1", target_session: SESSION }, later)
+    behindIt(w)
+    const at = w.state().offset
+    w.set.reads = reads
+    const out = await main(["drafts"], w.deps)
+    assert.ok(out.stopped, `stopped on ${reads}`)
+    assert.equal(out.offset, at)
+    assert.deepEqual((await main(["drafts", "--set-aside"], w.deps)).set_aside, [])
+    assert.equal(w.calls.length, 0, "nothing was written")
+    w.set.reads = 200
+    w.traces[w.traceId] = w.kept
+    const back = await main(["drafts"], w.deps)
+    assert.equal(back.handled[0].prompt, `miadi-tracing:eng/prompt/${NAME}@2`, "it lands once the provider answers")
+    assert.equal(back.handled.length, 2)
+  }
+})
+
+test("a prompt list the provider does not answer is not read as a prompt that does not exist", async () => {
+  const w = world()
+  w.write("versioned", { text: `mctgo T1 ${SESSION} 'once'`, version: 1, target_team: "T1", target_session: SESSION })
+  const { fetch } = w.deps
+  w.deps.fetch = async (url, init) => (new URL(url).pathname === "/api/public/v2/prompts" ? { status: 503, ok: false, json: async () => null, headers: { get: () => null } } : fetch(url, init))
+  const out = await main(["drafts"], w.deps)
+  assert.match(out.stopped.error, /HTTP 503/)
+  assert.equal(w.calls.length, 0)
+})
+
+test("a trace the provider cannot read yet stops the run, as before", async () => {
+  const w = await agedOut()
+  w.set.now = "2026-10-31T09:02:00Z"
+  w.write("cleared", { target_team: "T1", target_session: SESSION })
+  assert.match((await main(["drafts"], w.deps)).stopped.error, /not readable with a root observation yet/)
+  assert.deepEqual((await main(["drafts", "--set-aside"], w.deps)).set_aside, [])
+})
+
+test("a trace opened from now on keeps its root, so its draft still lands after the provider stops answering for it", async () => {
+  const w = world()
+  w.write("versioned", { text: `mctgo T1 ${SESSION} 'first'`, version: 1, target_team: "T1", target_session: SESSION })
+  await main(["drafts"], w.deps)
+  const [id] = Object.keys(w.traces)
+  assert.deepEqual(w.state().drafts["draft:fc4b1bcbc582"].trace, { id, session: "mctgo-2610310442", root: "root-1", opened_at: "2026-10-31T09:00:00.000Z" })
+  delete w.traces[id]
+  w.set.now = "2026-12-03T14:04:00Z"
+  w.write("versioned", { text: `mctgo T1 ${SESSION} 'a month later'`, version: 2, target_team: "T1", target_session: SESSION }, later)
+  w.write("cleared", { target_team: "T1", target_session: SESSION }, later)
+  w.set.reads = 503
+  assert.ok((await main(["drafts"], w.deps)).stopped, "a known root is no reason to write while the provider does not answer")
+  w.set.reads = 200
+  const out = await main(["drafts"], w.deps)
+  assert.deepEqual(out.handled.map((h) => h.prompt ?? h.ended), [`miadi-tracing:eng/prompt/${NAME}@2`, "cleared"])
+  for (const c of w.calls.filter((c) => c[3] === "add-observation")) assert.match(c.join(" "), new RegExp(`--trace-id ${id} --parent-id root-1 `))
+})
+
+test("a trace that was read keeps its root too", async () => {
+  const w = await agedOut()
+  w.traces[w.traceId] = w.kept
+  w.set.now = "2026-11-02T09:00:00Z"
+  w.write("readied", { target_team: "T1", target_session: SESSION })
+  await main(["drafts"], w.deps)
+  assert.equal(w.state().drafts["draft:fc4b1bcbc582"].trace.root, "root-1")
+})
+
+test("a trace whose opening was refused holds nothing: the next version opens another", async () => {
+  const w = world()
+  w.set.traceOpens = false
+  w.write("versioned", { text: `mctgo T1 ${SESSION} 'first'`, version: 1, target_team: "T1", target_session: SESSION })
+  w.write("readied", { target_team: "T1", target_session: SESSION })
+  const first = await main(["drafts"], w.deps)
+  assert.equal(first.stopped, undefined)
+  assert.match(first.handled[0].warning, /trace not written/)
+  w.set.traceOpens = true
+  w.write("versioned", { text: `mctgo T1 ${SESSION} 'second'`, version: 2, target_team: "T1", target_session: SESSION })
+  const second = await main(["drafts"], w.deps)
+  assert.equal(second.handled[0].prompt, `miadi-tracing:eng/prompt/${NAME}@2`)
+  assert.equal(Object.keys(w.traces).length, 1)
+})
+
+test("a version the provider refuses for what it is, or stores differently, is set aside; any other refusal stops the run", async () => {
+  const lands = async (change) => {
+    const w = world()
+    change(w)
+    w.write("versioned", { text: `mctgo T1 ${SESSION} 'refused'`, version: 1, target_team: "T1", target_session: SESSION })
+    behindIt(w)
+    return { w, out: await main(["drafts"], w.deps) }
+  }
+  const refused = (status) => (w) => { w.set.refuses = (text) => (text.includes("refused") ? `✗ Langfuse API error ${status}: {}` : null) }
+  const bad = await lands(refused(400))
+  assert.match(bad.out.handled[0].set_aside, /Langfuse API error 400/)
+  assert.equal(bad.out.handled[1].prompt, `miadi-tracing:eng/prompt/${OTHER_NAME}@1`)
+  for (const status of [401, 429, 500, 503]) {
+    const { w, out } = await lands(refused(status))
+    assert.match(out.stopped.error, new RegExp(`Langfuse API error ${status}`))
+    assert.equal(w.prompts[OTHER_NAME], undefined, "the order is kept")
+  }
+  const changed = await lands((w) => { w.set.stores = (text) => (text.includes("refused") ? text.toUpperCase() : text) })
+  assert.match(changed.out.handled[0].set_aside, /does not hold the text that was sent/)
+  await main(["drafts"], changed.w.deps)
+  assert.equal(changed.w.prompts[NAME].length, 1, "a second run does not send it again")
+})
+
+test("the position is saved after each record, so a run cut short writes nothing twice", async () => {
+  const w = world()
+  const first = w.write("versioned", { text: `mctgo T1 ${SESSION} 'first'`, version: 1, target_team: "T1", target_session: SESSION })
+  const lengthOfFirst = readFileSync(w.log).length
+  behindIt(w)
+  let seen = null
+  w.set.onRun = (args) => { if (args.includes(OTHER_NAME) && !seen) seen = existsSync(w.stateFile) ? w.state() : { offset: 0, drafts: {} } }
+  await main(["drafts"], w.deps)
+  assert.equal(seen.offset, lengthOfFirst, "what a run killed at the second record leaves behind")
+  assert.equal(seen.drafts["draft:fc4b1bcbc582"].versions[0].event, first)
+})
+
+test("two runs at once: one carries the queue, the other says so and writes nothing", async () => {
+  const w = world()
+  w.write("versioned", { text: `mctgo T1 ${SESSION} 'first'`, version: 1, target_team: "T1", target_session: SESSION })
+  const outs = await Promise.all([main(["drafts"], w.deps), main(["drafts"], w.deps)])
+  assert.equal(outs.filter((o) => o.busy).length, 1)
+  assert.equal(w.calls.filter((c) => c[2] === "prompts").length, 1)
+  assert.equal((await main(["drafts"], w.deps)).busy, undefined, "the queue is free again")
+})
+
+test("an episode door that is down stops the run, and the record's own writes are not repeated", async () => {
+  const w = world()
+  const at = { target_team: "T1", target_session: SESSION, labels: { addresses: ["miadi-chronicle://548"], team: "T1" } }
+  w.write("versioned", { text: `mctgo T1 ${SESSION} 'see miadi-chronicle://548'`, version: 1, ...at })
+  w.write("started", { ...at, session_id: SESSION_ID, agent_kind: "claude" })
+  w.set.door = false
+  assert.ok((await main(["drafts"], w.deps)).stopped)
+  assert.ok((await main(["drafts"], w.deps)).stopped)
+  assert.equal(w.prompts[NAME].length, 1)
+  assert.equal(Object.keys(w.traces).length, 1)
+  w.set.door = true
+  const { fetch } = w.deps
+  let posts = 0
+  w.deps.fetch = async (url, init) => { if (init?.method === "POST" && (posts += 1) === 2) throw new TypeError("fetch failed"); return fetch(url, init) }
+  assert.ok((await main(["drafts"], w.deps)).stopped, "the follow-up is held, then the door closes on the started session")
+  assert.deepEqual(w.held.map((h) => h.relation), ["is-followed-up-by"])
+  w.deps.fetch = fetch
+  assert.equal((await main(["drafts"], w.deps)).stopped, undefined)
+  assert.deepEqual(w.held.map((h) => h.relation), ["is-followed-up-by", "is-traced-in"])
+  assert.equal(w.calls.filter((c) => c.includes("--prompt-name")).length, 1, "one execution on the trace")
+  assert.equal(readFileSync(join(w.root, "sessiondata", "data", "terminal_bindings.jsonl"), "utf8").trim().split("\n").length, 1, "one binding line")
 })
