@@ -112,8 +112,10 @@ NPM_LS="$(npm ls -g --depth=0 passages @miadi/inquiry-weave 2>/dev/null)"
 check_floor() {  # check_floor PKG FLOOR
   local pkg="$1" floor="$2" have
   have="$(printf '%s\n' "$NPM_LS" | sed -n "s/.*[[:space:]]${pkg//\//\\/}@\([0-9][0-9.]*\).*/\1/p" | head -1)"
+  # No npm copy: the one the apt package miadi-chronicle-client carries is what runs (#284).
+  [ -n "$have" ] || have="$(sed -n 's/^ *"version": *"\([0-9][0-9.]*\).*/\1/p' "/usr/lib/miadi-chronicle-client/node_modules/$pkg/package.json" 2>/dev/null | head -1)"
   if [ -z "$have" ]; then
-    printf '  ! %s not installed globally (floor %s)\n' "$pkg" "$floor" >&2
+    printf '  ! %s not installed (floor %s)\n' "$pkg" "$floor" >&2
     FLOOR_MISS=1
     return
   fi
@@ -144,7 +146,8 @@ fi
 if [ "$FLOOR_MISS" -ne 0 ]; then
   say ""
   echo "refusing: this host is below the declared runtime floors." >&2
-  echo "  Fix with:  npm i -g passages@latest @miadi/inquiry-weave@latest" >&2
+  echo "  Fix with:  sudo apt install miadi-chronicle-client   (Miadi's apt repository)" >&2
+  echo "  or, on a host without it:  npm i -g passages@latest @miadi/inquiry-weave@latest" >&2
   echo "  Proceeding would install a skill layer that names commands this host cannot run." >&2
   exit 3
 fi
