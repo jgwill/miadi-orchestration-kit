@@ -227,7 +227,7 @@ export function texts(entries, lastAssistantMessage = "") {
 
 // ---------- the run ----------
 
-function onPath(name, env) {
+export function onPath(name, env) {
   if (name.includes("/")) return existsSync(name) ? name : null;
   for (const dir of str(env.PATH).split(delimiter)) {
     if (!dir) continue;
@@ -236,7 +236,7 @@ function onPath(name, env) {
   return null;
 }
 // The engine's key from the environment, else one line of ~/.env (TYPESAFE_ENV_FILE), read and never printed.
-function withKey(env) {
+export function withKey(env) {
   if (env.JEV_AI_API_KEY) return env;
   try {
     const found = readFileSync(env.TYPESAFE_ENV_FILE || join(homedir(), ".env"), "utf8").split("\n").map((l) => l.match(/^\s*(?:export\s+)?JEV_AI_API_KEY\s*=\s*["']?([^"'\s#]+)/)).find(Boolean);

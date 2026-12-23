@@ -24,5 +24,5 @@ Mia in the same episode.
 The [plugin README](../../claude/mia-episode-companion/README.md) gives the commands and
 operating limits. The checks are implemented in
 [`mia-listen.mjs`](../../claude/mia-episode-companion/scripts/mia-listen.mjs), and the
-review question set is in
-[`questions.json`](../../claude/mia-episode-companion/scripts/jev/questions.json).
+review decision, with its questions, is in
+[`reply-check.dmdf.json`](../../claude/mia-episode-companion/decisions/reply-check.dmdf.json).

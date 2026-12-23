@@ -39,9 +39,8 @@ export MIADI_MIA_COMPANION_PERSON_NAME="<their name>"
 ```
 
 A SessionStart hook (`hooks/person.sh`) tells Mia the name, and the wake
-(`NEW TAKE FROM <NAME>`), the delivery lines, phone-capture's context and Jev's questions
-(`{{person}}` in `scripts/jev/questions.json`) all use it. Unset, they say "the person" and
-Mia is told not to guess a name.
+(`NEW TAKE FROM <NAME>`), the delivery lines and phone-capture's context all use it. Unset,
+they say "the person" and Mia is told not to guess a name.
 
 A second SessionStart hook (`hooks/listener.sh`) runs on a resume. The listener ends with the
 Claude Code process that started it, so a resumed seat that has listened on its episode is told
@@ -119,14 +118,20 @@ it off.
 
 ## The Jev check before a reply
 
-Before a return reaches the person, `scripts/jev-check.mjs` asks Jev the typed questions in
-`scripts/jev/questions.json` about it: does it answer each ask, hand a decision back to him
+Before a return reaches the person, `scripts/jev-check.mjs` runs the reply-check decision on it
+(`decisions/reply-check.dmdf.json`) through `smcx decide`: does it answer each ask, hand a decision back to him
 alone, claim something done without evidence, assume something he did not say, or limit what
-he asked for by citing an outside authority. Mia revises or keeps each flagged sentence and
-says why. A flag never blocks delivery. Each run is kept in
-`~/.miadi/decisions/mia-return.jsonl` for the person's rulings. The model is pinned in the
-questions file. Since 0.6.59 the line also names the session that ran the check (`ran_in`), and the
-questions file by its sha256 (jgwill/miadi-orchestration-kit#183).
+he asked for by citing an outside authority. The document holds the questions, the pinned model, the bar and the
+table that raises the flags. Mia revises or keeps each flagged sentence and
+says why. A flag never blocks delivery, and neither does a check that could not run (exit 1).
+
+A check leaves two lines under one id in `~/.miadi/decisions/`. The runner's is in `reply-check.jsonl`: answers,
+flags, the document's sha256, no text. The return's is in `mia-return.jsonl`: the draft, the facts, each flag, and
+the person's thumbs beside it. Both name the session that ran the check (jgwill/miadi-orchestration-kit#183). With
+two or more takes, `decisions/reply-answers-take.dmdf.json` runs once for each. The script needs `smcx`
+(`@miadi/stateloom-cli` 0.1.11 or later) on PATH or at `MIADI_SMCX`. Until 0.6.59 the questions were in
+`scripts/jev/questions.json` and named the person. The documents keep their words and say "the person"
+(jgwill/miadi-orchestration-kit#187).
 
 ```bash
 node scripts/jev-check.mjs check --episode <dir> --take <id> --draft - --fact "commit abc pushed" <<'MIA'

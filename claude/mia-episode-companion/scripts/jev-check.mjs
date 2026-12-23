@@ -1,44 +1,49 @@
 #!/usr/bin/env node
-// jev-check — before a return reaches the person, ask Jev the questions in jev/questions.json
-// about it, and print each answer with its flag. Step 5 of the mia-episode-companion turn.
+// jev-check — before a return reaches the person, run the reply-check decision on it
+// (decisions/reply-check.dmdf.json) and print each answer with its flag. Step 5 of the
+// mia-episode-companion turn.
 //
 //   node jev-check.mjs check --episode <dir> --take <id> [--take <id>]... --draft <file|->
 //        [--fact "<what this turn did>"]... [--evidence <file>] [--model <m>] [--dry] [--out <file>]
 //   node jev-check.mjs models          # the key's service and models; no inference, no charge
 //
-// What leaves the host: the person's take (its validated English text, the words they typed with it and
-// how many pictures they added, never a picture), the draft, the facts,
-// and the typed questions. Nothing else. The key is read by lane-check's decider from the
-// environment or one literal line of ~/.env, and it is never printed. `--dry` sends nothing.
+// The document holds the questions, the bar and the table that raises the flags. The released runner,
+// `smcx decide` (@miadi/stateloom-cli 0.1.11 or later, on PATH or at MIADI_SMCX), asks and decides. With two
+// or more takes (sent in a row, Episode 587, take 261210221644), decisions/reply-answers-take.dmdf.json runs
+// once for each: does the return answer that take?
 //
-// With two or more takes (sent in a row, Episode 587, take 261210221644), questions.json's per_take adds one
-// question per take, answers_take_<id>: does the return answer that take?
+// What leaves the host: the person's take (its validated English text, the words they typed with it and
+// how many pictures they added, never a picture), the draft, the facts, and the typed questions. Nothing
+// else. The key is read from the environment or one literal line of ~/.env, and it is never printed.
+// `--dry` sends nothing and writes nothing.
 //
 // A flag never blocks delivery, and neither does a check that could not run: the exit code is
 // 0 whenever answers came back, flags or not, and 1 only when the check did not run.
 //
-// Each run appends one record to ${MIADI_DECISIONS_DIR:-~/.miadi/decisions}/mia-return.jsonl,
-// outside every repository, beside lane-check.jsonl and proposal-score.jsonl. The person's
-// rulings on those records are what the thresholds will be set from.
-//
-// The decider is lane-check's (jgwill/smcraft examples/decision-gate/lane-check), imported by
-// path as the kit's proposal scorer does, until it moves into this kit. Set LANE_CHECK_DIR to
-// another checkout.
+// Two lines are kept for a check, outside every repository, in ${MIADI_DECISIONS_DIR:-~/.miadi/decisions}:
+// the runner's, in reply-check.jsonl, which `smcx decide --replay` reads and which holds no text; and the
+// return's, in mia-return.jsonl, with the draft, the facts and each flag, under the same id. The person's
+// thumbs are written beside the second, and the thresholds will be set from them.
 
-import { createHash, randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, hostname, tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { onPath, withKey } from "./compact-gate.mjs";
 import { definedBy, ranIn } from "./ran-in.mjs";
 import { takeMessage, withMessage } from "./take-message.mjs";
-import { fileURLToPath, pathToFileURL } from "node:url";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const LANE_CHECK = process.env.LANE_CHECK_DIR || "/workspace/repos/jgwill/smcraft/examples/decision-gate/lane-check";
+const DECISIONS = resolve(dirname(fileURLToPath(import.meta.url)), "..", "decisions");
+export const MODEL_DOC = join(DECISIONS, "reply-check.dmdf.json");
+export const TAKE_DOC = join(DECISIONS, "reply-answers-take.dmdf.json");
+// Refusals the engine confirms, after which asking again cannot charge twice.
+const ASK_AGAIN = /was not answered: (?:429|502|503|529) from /;
 
 export function parseArgs(argv) {
   const [command, ...rest] = argv;
-  const args = { command, take: [], fact: [], questions: join(HERE, "jev", "questions.json"), dry: false };
+  const args = { command, take: [], fact: [], questions: MODEL_DOC, dry: false };
   for (let i = 0; i < rest.length; i += 1) {
     const flag = rest[i];
     const value = () => {
@@ -74,93 +79,111 @@ export function buildState({ takes, draft, evidence }) {
   return { take, draft: draft.trim(), evidence };
 }
 
-// questions.json says {{person}} where it means the one Mia companions; the name comes from
-// MIADI_MIA_COMPANION_PERSON_NAME on this host, never from the file ("the person" when unset).
-export function loadQuestions(file, env = process.env) {
-  const name = String(env.MIADI_MIA_COMPANION_PERSON_NAME ?? "").trim() || "the person";
-  return JSON.parse(readFileSync(file, "utf8").replaceAll("{{person}}", JSON.stringify(name).slice(1, -1)));
-}
-
-// One question per take, from questions.json's per_take, when there are two or more takes. The one-take case is
-// asks_answered's.
-export function perTakeQuestions(set, takes) {
-  const t = set.per_take;
-  if (!t || takes.length < 2) return {};
-  const fill = (s) => (id) => String(s).replaceAll("{{take}}", id);
-  return Object.fromEntries(takes.map(({ id }) => [`answers_take_${id}`, {
-    ...t, take: id, instructions: fill(t.instructions)(id),
-    criteria: Object.fromEntries(Object.entries(t.criteria ?? {}).map(([k, v]) => [k, fill(v)(id)])),
-  }]));
-}
-
-export function wireQuestions(questions) {
-  return Object.fromEntries(Object.entries(questions).map(([id, q]) => [id, { type: q.type, instructions: q.instructions, criteria: q.criteria }]));
-}
-
-export function isFlagged(question, value) {
-  if (value == null) return null;
-  const when = question.flag_when;
-  return Array.isArray(when) ? when.includes(value) : value === when;
-}
-
 function readDraft(source) {
   if (!source) throw new Error("check needs --draft <file>, or --draft - with the draft on stdin");
   return source === "-" ? readFileSync(0, "utf8") : readFileSync(source, "utf8");
 }
 
-async function loadDecider() {
-  const path = join(LANE_CHECK, "lib", "decider.mjs");
-  if (!existsSync(path)) throw new Error(`lane-check's decider is not at ${path}; set LANE_CHECK_DIR`);
-  return import(pathToFileURL(path).href);
+const readModel = (doc) => JSON.parse(readFileSync(doc, "utf8"));
+const questionsOf = (model) => model.decisions.filter((d) => d.logic?.kind === "question").map((d) => ({ id: d.name, type: d.logic.type }));
+const oneLine = (s) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, 400);
+
+// One question's answer as the return's line has kept it since 0.2.0: its value, one number, and what the number measures.
+export function reading(result, yesAt) {
+  const a = result?.status === "answered" ? result.answer : null;
+  if (a?.type === "noul") return { value: a.yes >= yesAt, p: a.yes, p_measures: "probability that the statement is true", probabilities: null };
+  if (a?.type === "choice") return { value: a.choice, p: a.confidence, p_measures: "confidence in the chosen option", probabilities: a.probabilities };
+  return { value: null, p: null, p_measures: result?.status === "invalid" ? "nothing: the answer failed validation" : "nothing: the question was not answered", probabilities: null };
 }
 
-async function check(args) {
+// One run of a document through the released runner. It throws when nothing was run.
+function smcxDecide(doc, values, { subject, ledger, model, dry, env = process.env }) {
+  const smcx = onPath(env.MIADI_SMCX || "smcx", env);
+  if (!smcx) throw new Error("smcx is not on PATH (npm install -g @miadi/stateloom-cli)");
+  const args = ["--doc", doc, "decide", ...values, "--subject", subject, "--by", `jev-check ${hostname()}`, "--json"];
+  if (model) args.push("--model", model);
+  if (dry) args.push("--dry");
+  else args.push("--ledger", ledger);
+  if (env.MIADI_JEV_CHECK_ANSWERS && !dry) args.push("--answers", env.MIADI_JEV_CHECK_ANSWERS); // tests: a file answers, nothing is sent
+  for (let attempt = 1; ; attempt += 1) {
+    const r = spawnSync(smcx, args, { encoding: "utf8", timeout: 100_000, env: dry || env.MIADI_JEV_CHECK_ANSWERS ? env : withKey(env), maxBuffer: 16 << 20 });
+    let said = null;
+    try { said = JSON.parse(r.stdout); } catch { /* the reason is below */ }
+    if (!said || said.refused) throw new Error(oneLine(said?.refused || r.error?.message || r.stderr || `smcx ended with ${r.status}`));
+    const failed = said.line?.engine?.map((e) => e.error).find(Boolean);
+    if (!failed || attempt === 3 || !ASK_AGAIN.test(failed)) return said;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000 * 2 ** (attempt - 1));
+  }
+}
+
+export function check(args, env = process.env) {
   if (!args.episode) throw new Error("check needs --episode <dir>");
   if (!args.take.length) throw new Error("check needs --take <id>");
-  const set = loadQuestions(args.questions);
+  const doc = resolve(args.questions);
+  const model = readModel(doc);
   const takes = [...new Set(args.take)].map((id) => ({ id, text: readTake(args.episode, id) }));
-  const questions = { ...set.questions, ...perTakeQuestions(set, takes) };
-  const draft = readDraft(args.draft);
   const evidence = [
     ...(args.evidence ? readFileSync(args.evidence, "utf8").split("\n") : []),
     ...args.fact,
   ].map((line) => line.trim()).filter(Boolean);
-  const state = buildState({ takes, draft, evidence });
-  const model = args.model || set.model;
-  const decider = await loadDecider();
-  const request = decider.buildRequest(state, wireQuestions(questions), model);
-  const result = args.dry ? await decider.decideDry(request) : await decider.decideJev(request);
+  const state = buildState({ takes, draft: readDraft(args.draft), evidence });
+  const ledgers = dirname(ledgerPath(args, env));
+  const dir = mkdtempSync(join(tmpdir(), "jev-check-"));
+  let run, perTake;
+  try {
+    const at = (name, text) => { writeFileSync(join(dir, name), text, { mode: 0o600 }); return `${name}=@${join(dir, name)}`; };
+    const values = [at("take", state.take), at("draft", state.draft), at("evidence", evidence.join("\n"))];
+    const opts = { subject: takes.map((t) => `take ${t.id}`).join(", "), model: args.model, dry: args.dry, env };
+    run = smcxDecide(doc, values, { ...opts, ledger: join(ledgers, "reply-check.jsonl") });
+    perTake = takes.length < 2 ? [] : takes.map(({ id }) => ({ id, run: smcxDecide(TAKE_DOC, [...values, `take_id=${id}`], { ...opts, subject: `take ${id}`, ledger: join(ledgers, "reply-answers-take.jsonl") }) }));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  if (!args.dry && run.line?.outcomes?.reply === "not_checked") {
+    throw new Error(oneLine(run.line.engine?.map((e) => e.error).find(Boolean) || "no question was answered"));
+  }
 
-  const answers = Object.entries(questions).map(([id, q]) => {
-    const reading = decider.readAnswer(result.answers?.[id]);
-    return { id, class: q.class, type: q.type, ...(q.take ? { take: q.take } : {}), value: reading.value, p: reading.p, p_measures: reading.p_measures, probabilities: reading.probabilities ?? null, flag: isFlagged(q, reading.value) };
+  const barOf = (m) => m.bars.find((b) => b.name === "yes_at").value;
+  const resultOf = (r, name) => r.run?.results?.find((x) => x.decision === name);
+  const raised = resultOf(run, "flags")?.outcomes ?? [];
+  const answers = questionsOf(model).map(({ id, type }) => {
+    const read = reading(resultOf(run, id), barOf(model));
+    return { id, class: id, type, ...read, flag: read.value === null ? null : raised.includes(`flag_${id}`) };
   });
-  const record = {
-    id: randomUUID(),
-    at: new Date().toISOString(),
+  if (perTake.length) {
+    const bar = barOf(readModel(TAKE_DOC));
+    for (const { id, run: one } of perTake) {
+      const read = reading(resultOf(one, "answers_take"), bar);
+      answers.push({ id: `answers_take_${id}`, class: "answers_take", type: "noul", take: id, ...read, flag: read.value === null ? null : resultOf(one, "take_check")?.outcome === "left_out" });
+    }
+  }
+  const engine = run.line?.engine?.[0] ?? {};
+  const size = (r) => r.requests?.[0]?.estimated_tokens ?? Math.ceil((r.line?.engine?.[0]?.request_bytes ?? 0) / 4);
+  const requested = args.model || model.binding.model;
+  return {
+    id: run.line?.id ?? null,
+    at: run.line?.at ?? new Date().toISOString(),
     kind: "mia-return",
-    questions_version: set.version,
-    decider: result.model ?? model,
-    requested_model: model,
-    run_id: result.billing?.run_id ?? null,
-    sent: Boolean(result.sent),
+    questions_version: model.settings.version,
+    decider: args.dry ? "dry" : engine.model ?? requested,
+    requested_model: requested,
+    run_id: engine.run_id ?? null,
+    sent: Boolean(engine.sent),
     episode: resolve(args.episode),
     takes: takes.map((t) => t.id),
     draft: state.draft,
     draft_sha256: createHash("sha256").update(state.draft).digest("hex"),
     evidence,
-    usage: result.usage ?? null,
-    estimated_input_tokens: decider.estimateTokens(request),
+    usage: engine.paid_input_tokens === undefined ? null : { input_tokens: engine.paid_input_tokens },
+    estimated_input_tokens: [run, ...perTake.map((p) => p.run)].reduce((sum, r) => sum + size(r), 0),
     answers,
     ruling_id: null,
-    ...ranIn(),
-    ...definedBy(args.questions, {
-      name: "mia-return", version: set.version,
-      file: resolve(args.questions) === join(HERE, "jev", "questions.json") ? "claude/mia-episode-companion/scripts/jev/questions.json" : undefined,
-    }),
+    // The runner's line of the same id. A reader that lists a session's decisions counts the check once, there.
+    decision_id: run.line?.id ?? null,
+    ...ranIn(env),
+    ...definedBy(doc, { name: model.settings.name, version: model.settings.version, file: doc === MODEL_DOC ? `claude/mia-episode-companion/decisions/${basename(MODEL_DOC)}` : undefined }),
     outcomes: Object.fromEntries(answers.map((a) => [a.id, a.value])),
   };
-  return record;
 }
 
 function print(record) {
@@ -176,28 +199,33 @@ function print(record) {
     : "no flags.");
 }
 
-function ledgerPath(args) {
-  return args.ledger || join(process.env.MIADI_DECISIONS_DIR || join(homedir(), ".miadi", "decisions"), "mia-return.jsonl");
+function ledgerPath(args, env = process.env) {
+  return args.ledger || join(env.MIADI_DECISIONS_DIR || join(homedir(), ".miadi", "decisions"), "mia-return.jsonl");
+}
+
+// The models the key can use. No inference runs, and nothing is charged.
+async function models(env = process.env) {
+  const key = withKey(env).JEV_AI_API_KEY;
+  if (!key) throw new Error("no JEV_AI_API_KEY in the environment or in ~/.env");
+  const url = `${(env.JEV_AI_BASE_URL || "https://jev-ai.pro/api").replace(/\/+$/, "")}/v1/models`;
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${key}`, Accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error(`${response.status} from ${url}`);
+  console.log(`jev-ai.pro · JEV_AI_API_KEY · ${url}`);
+  for (const model of (await response.json()).models ?? []) console.log(`  ${model.id ?? model.name ?? JSON.stringify(model)}`);
 }
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  if (args.command === "models") {
-    const decider = await loadDecider();
-    const m = await decider.listModels();
-    console.log(`${m.service} · ${m.keyName} · ${m.destination}`);
-    for (const model of m.models) console.log(`  ${model.id ?? model.name ?? JSON.stringify(model)}`);
-    return;
-  }
+  if (args.command === "models") return models();
   if (args.command !== "check") {
     console.log("usage: jev-check.mjs check --episode <dir> --take <id> --draft <file|-> [--fact <line>]... | models");
     process.exitCode = args.command ? 2 : 0;
     return;
   }
-  const record = await check(args);
+  const record = check(args);
   print(record);
   if (args.out) writeFileSync(args.out, `${JSON.stringify(record, null, 2)}\n`);
-  if (record.sent) {
+  if (!args.dry) {
     const path = ledgerPath(args);
     mkdirSync(dirname(path), { recursive: true });
     appendFileSync(path, `${JSON.stringify(record)}\n`);

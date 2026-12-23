@@ -136,7 +136,7 @@ When the turn acts otherwise than an outcome, append a ruling to that model's le
    account stays backstage.
 5. **Jev check.** Pipe the revised return to `scripts/jev-check.mjs check` with the take id
    and one `--fact` per thing this turn actually did (a commit, a push, a file, a call). The
-   wake prints the command. Jev answers the questions in `scripts/jev/questions.json`: does
+   wake prints the command. It runs `decisions/reply-check.dmdf.json` through `smcx decide`: does
    the return answer each ask, hand a decision back to the person alone, claim something done
    without evidence, assume something he did not say, or limit what he asked for by citing
    an outside authority. For each flag, revise once more or keep the sentence and say why,
@@ -145,8 +145,9 @@ When the turn acts otherwise than an outcome, append a ruling to that model's le
    against typed questions, which is where a limit offered as a proposal slipped past both
    draft and editor in Episode 120 (`branches/jev/report.md`). Scoring with our own
    questions is our practice. It is not Wilson's measure and is never presented as his.
-   Each run is kept in `~/.miadi/decisions/mia-return.jsonl`. Thresholds stay unset until
-   the person's rulings on those records set them, together with Mia.
+   Each run is kept in `~/.miadi/decisions/mia-return.jsonl`, and as a replayable line in
+   `reply-check.jsonl` beside it. The document's one bar, 0.5, stays uncalibrated until
+   the person's rulings on those records set it, together with Mia.
 6. **Return, deliver, commit, and re-arm in one message.** Give the final text. In the
    same message, make one Bash call that pipes that exact text to the `reply` command the
    wake prints and runs its commit command if it shows one. The person's phone page is
@@ -471,7 +472,7 @@ Message-ID. A step that could not be done is named with what stopped it, never s
   defect examples, with their canonical sources in Episode 339.
 - `${CLAUDE_PLUGIN_ROOT}/scripts/mia-listen.mjs`: `status`, `await`, `show <take>`,
   `heard <take>`.
-- `${CLAUDE_PLUGIN_ROOT}/scripts/jev-check.mjs`: `check`, `models`. Its questions are data in
-  `scripts/jev/questions.json`, with the model pinned there. The decider is lane-check's
-  (`jgwill/smcraft` `examples/decision-gate/lane-check`), imported by path; `LANE_CHECK_DIR`
-  points at another checkout.
+- `${CLAUDE_PLUGIN_ROOT}/scripts/jev-check.mjs`: `check`, `models`. Its questions, pinned model, bar
+  and table are `decisions/reply-check.dmdf.json`, run by `smcx decide` (`@miadi/stateloom-cli`).
+- `${CLAUDE_PLUGIN_ROOT}/scripts/replay-decisions.mjs`: runs the recorded decisions again from their
+  stored answers and names each one whose outcome changed. It asks no engine.
