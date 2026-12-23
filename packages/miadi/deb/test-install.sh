@@ -455,6 +455,8 @@ PY
     dpkg -s miadi-chronicle-server | sed -n "s/^Version: /installed miadi-chronicle-server /p"
     for cmd in miadi-hooks-interpret plan-insight-register miadi-transcription miadi-episode-capture; do "$cmd" --help >/dev/null; done
     { miadi-hooks --help 2>&1 || true; } | grep -q "usage: miadi-hooks"
+    { miadi-hooks-interpret draft not-an-address 2>&1 || true; } | grep -q "expected a miadi-tmux URI"
+    echo "miadi-hooks-interpret draft reads the address with the inquiry-weave it carries"
     grep -q "^ExecStart=/bin/bash -c .*/usr/bin/miadi-capture-service" /usr/lib/systemd/user/miadi-capture-service.service
     test -z "$(printf "{}" | miadi-chart-pulse stop)" || { echo "miadi-chart-pulse checked a session with no store"; exit 1; }
     printf "%s" "{\"session_id\":\"install\",\"cwd\":\"/tmp\",\"tool_input\":{\"command\":\"git status\"}}" | MIADI_CHART_PULSE_STORE=/tmp/store miadi-chart-pulse record

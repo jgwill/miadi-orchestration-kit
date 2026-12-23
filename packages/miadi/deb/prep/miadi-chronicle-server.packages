@@ -1,7 +1,7 @@
 # The npm packages miadi-chronicle-server carries, exact versions.
-@miadi/capture-service@0.3.5
-@miadi/plan-insight@0.3.9
-@miadi/hooks-core@0.5.2
-@miadi/hooks-interpreter@0.12.0
-@miadi/episode-capture@0.1.6
-@miadi/transcription@0.3.6
+@miadi/capture-service@0.3.7
+@miadi/plan-insight@0.3.10
+@miadi/hooks-core@0.6.2
+@miadi/hooks-interpreter@0.17.0
+@miadi/episode-capture@0.1.8
+@miadi/transcription@0.3.7
