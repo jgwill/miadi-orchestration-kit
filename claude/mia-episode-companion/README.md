@@ -168,6 +168,13 @@ about its work (jgwill/miadi-orchestration-kit#187).
    One typer waits per seat.
 5. A SessionStart hook (matcher `compact`) gives the compacted seat its note and the facts the gate read
    (decision id, the person's last request, background tasks), once.
+6. Inside a turn `/compact` cannot be typed, so a PostToolBatch hook (`hooks/in-turn.sh`, then `compact-gate.mjs
+   tool-batch`) measures the same, at most every 20 seconds. When the context passes the model's `mid_turn_at` bar
+   (80, uncalibrated), it hands the seat one sentence: write your state at this path, start a background `sleep` if
+   work is left, end the turn. It says so once for each crossing, and it asks no engine. The Stop that follows runs
+   the model as always and uses that note, so no second one is asked. A compaction that Claude Code starts on its own
+   gives the note back too. The background `sleep` is there because a compaction starts no turn: without it, unfinished
+   work waits for the next take. In a session that is not a companion's, the hook ends in the shell, before Node starts.
 
 Notes and state: `~/.local/state/miadi-mia-companion/compact-gate/` (`MIADI_MIA_COMPANION_STATE_DIR`). Each act:
 `~/.miadi/decisions/when-to-compact.acts.jsonl`. `node scripts/compact-gate.mjs context --transcript <jsonl>

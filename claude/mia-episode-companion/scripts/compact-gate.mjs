@@ -15,6 +15,11 @@
 //                  before it stops, never when stop_hook_active (no loop). The next Stop starts the
 //                  typer once the note is on disk. compact_now: writes the facts note and starts the
 //                  typer. not_yet, finish_step_first, and a run with no outcome: nothing.
+//   tool-batch     PostToolBatch hook: between two model calls of a turn. /compact cannot be typed while a turn
+//                  runs, so above the model's mid_turn_at bar the seat is handed one sentence, once for each
+//                  crossing: write your state, end the turn. It asks no engine. The next Stop runs the model as
+//                  always and uses that note, so it asks for no second one, and a compaction that Claude Code
+//                  starts on its own gives the note back too.
 //   session-start  SessionStart hook, matcher compact. Gives the compacted seat its note, once.
 //   type           The typer, started detached by stop. Waits until the pane guard answers clear,
 //                  types "/compact <argument naming the note>" in small chunks, checks the input box
@@ -45,7 +50,7 @@ import { fileURLToPath } from "node:url";
 import { isCompanionSeat, tmuxSeat } from "./companion-participation.mjs";
 import { companionOfSession, DEFAULT_COMPANION } from "./companions.mjs";
 
-export const VERSION = "0.1.3";
+export const VERSION = "0.2.0";
 const SCRIPT = fileURLToPath(import.meta.url);
 export const MODEL_DOC = resolve(dirname(SCRIPT), "..", "decisions", "when-to-compact.dmdf.json");
 export const AUTO_BUFFER = 33_000;
@@ -88,7 +93,7 @@ export function bars(doc = MODEL_DOC) {
   const def = JSON.parse(readFileSync(doc, "utf8"));
   const b = Object.fromEntries((def.bars ?? []).map((x) => [x.name, x.value]));
   const compact = (def.decisions ?? []).find((d) => d.name === "compact");
-  return { yes_at: b.yes_at, may_at: b.may_at, must_at: b.must_at, failure: compact?.logic?.failure?.then ?? "finish_step_first", version: def.settings?.version };
+  return { yes_at: b.yes_at, may_at: b.may_at, mid_turn_at: b.mid_turn_at, must_at: b.must_at, failure: compact?.logic?.failure?.then ?? "finish_step_first", version: def.settings?.version };
 }
 
 // ---------- the seat ----------
@@ -443,6 +448,44 @@ function startTyper(env, sid, pane, argument) {
 
 // ---------- the hooks ----------
 
+const paneOf = (pane) => { try { return execFileSync("tmux", ["capture-pane", "-p", "-t", pane], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 3000 }); } catch { return ""; } };
+// File times are coarse (a few ms on Linux): a note written in the same instant as the ask can read as older.
+const writtenSince = (note, at) => { try { const s = statSync(note); return s.size > 0 && s.mtimeMs >= Date.parse(at) - 5000; } catch { return false; } };
+// Between two measures inside a turn. Each reads the transcript's tail, and a turn can run many small calls.
+export const BATCH_STEP_MS = 20_000;
+// From the end of a turn to the note given back took 2 to 4 minutes in the 19 compactions of 2026-12-10 to 2026-12-23.
+const WAKE_AFTER_S = 300;
+export function turnAsk({ note, pct, person }) {
+  return "Not from " + person + ", from the compact gate: the context is at " + pct + "% of the point where Claude Code compacts on its own, and /compact cannot be typed while this turn runs, so at the next safe step write your state at " + note
+    + " (Markdown, under 6,000 characters: the threads open and where each stands, the takes not answered by id, the background tasks with the command that restarts each, what is held and for whom, and the exact next step of this work), run `sleep " + WAKE_AFTER_S + "` in the background if work is left, so that its end wakes you after the compaction, and end the turn.";
+}
+
+// PostToolBatch: once after each batch of tool calls, before the next model call. A subagent's batch is not the seat's.
+export function onToolBatch(input, deps = {}) {
+  const env = deps.env ?? process.env;
+  const now = deps.now ?? Date.now();
+  const sid = str(input?.session_id);
+  if (!sid || input.agent_id) return null;
+  if (!gateOn(env, deps.seat ?? (() => tmuxSeat(env)))) return null;
+  const state = loadState(sid, env);
+  if (now - (state.batch_measured_at ?? 0) < BATCH_STEP_MS) return null;
+  const b = deps.bars ?? bars();
+  if (!(b.mid_turn_at > 0)) return null;
+  const pane = str(env.TMUX_PANE);
+  const m = measure({ entries: (deps.readTail ?? readTail)(str(input.transcript_path)), paneText: deps.paneText ?? (pane ? paneOf(pane) : ""), env });
+  state.batch_measured_at = now;
+  let said = null;
+  if (m.pct !== null && m.pct < b.mid_turn_at) delete state.turn_ask;
+  else if (m.pct !== null && !state.turn_ask) {
+    const note = notePath(sid, env, new Date(now));
+    state.turn_ask = { note, pct: m.pct, asked_at: new Date(now).toISOString() };
+    act(env, { session_id: sid, act: "asked-in-turn", pct: m.pct, source: m.source, tokens: m.tokens, note });
+    said = turnAsk({ note, pct: m.pct, person: str(env.MIADI_MIA_COMPANION_PERSON_NAME).trim() || "the person" });
+  }
+  saveState(state, env);
+  return said;
+}
+
 const seatBy = (env, seat) => [(companionOfSession(seat.session) ?? DEFAULT_COMPANION).id + "-companion " + hostname(), seat.session ? "tmux " + seat.session : "", env.CLAUDE_CODE_SESSION_ID ? "claude " + env.CLAUDE_CODE_SESSION_ID : ""].filter(Boolean).join(" · ");
 
 export function onStop(input, deps = {}) {
@@ -466,9 +509,7 @@ export function onStop(input, deps = {}) {
       return {};
     }
     if (p && p.outcome === "write_state_then_compact" && !p.typer_started) {
-      let written = false;
-      // File times are coarse (a few ms on Linux): a note written in the same instant as the ask can read as older.
-      try { const s = statSync(p.note); written = s.size > 0 && s.mtimeMs >= Date.parse(p.asked_at) - 5000; } catch {}
+      const written = writtenSince(p.note, p.asked_at);
       if (written && pane) { p.typer_started = new Date().toISOString(); typer(compactArgument(p.note)); act(env, { session_id: sid, decision_id: p.decision_id, act: "note-written-typer-started", note: p.note }); }
       else { act(env, { session_id: sid, decision_id: p.decision_id, act: written ? "note-written-no-pane" : "note-not-written", note: p.note }); delete state.pending; }
       saveState(state, env);
@@ -479,7 +520,7 @@ export function onStop(input, deps = {}) {
   const entries = (deps.readTail ?? readTail)(str(input.transcript_path));
   let paneText = "";
   if (deps.paneText !== undefined) paneText = deps.paneText;
-  else if (pane) { try { paneText = execFileSync("tmux", ["capture-pane", "-p", "-t", pane], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 3000 }); } catch {} }
+  else if (pane) paneText = paneOf(pane);
   const m = measure({ entries, paneText, env });
   const b = deps.bars ?? bars();
   state.last_measure = { at: new Date().toISOString(), ...m, may_at: b.may_at };
@@ -492,17 +533,27 @@ export function onStop(input, deps = {}) {
   state.last_decision = { at: new Date().toISOString(), id: run.id ?? null, outcome, decided: Boolean(run.outcome), why: run.why ?? null };
   act(env, { session_id: sid, decision_id: run.id ?? null, outcome, decided: Boolean(run.outcome), why: run.why, pct: m.pct, source: m.source, tokens: m.tokens });
 
-  if (outcome === "write_state_then_compact" || outcome === "compact_now") {
-    const note = notePath(sid, env);
+  // The note written in this turn because the tool-batch hook asked for it. It serves this Stop only: a later turn
+  // moves the work on, and its Stop asks again.
+  const asked = state.turn_ask && !state.turn_ask.stopped_at ? state.turn_ask : null;
+  if (asked) asked.stopped_at = new Date().toISOString();
+  const own = asked && writtenSince(asked.note, asked.asked_at) ? asked : null;
+
+  if (own || outcome === "write_state_then_compact" || outcome === "compact_now") {
+    const note = own?.note ?? notePath(sid, env);
     const decision = { id: run.id ?? null, outcome, rule: run.rule ?? null };
     const request = t.current_request;
-    state.pending = { outcome, decision_id: decision.id, note, pct: m.pct, asked_at: new Date().toISOString(), facts: facts({ decision, pct: m.pct, measured: m, input: { ...input, session_id: sid }, request }) };
-    if (outcome === "write_state_then_compact") {
+    state.pending = { outcome, decision_id: decision.id, note, pct: m.pct, asked_at: own?.asked_at ?? new Date().toISOString(), facts: facts({ decision, pct: m.pct, measured: m, input: { ...input, session_id: sid }, request }) };
+    if (own) act(env, { session_id: sid, decision_id: decision.id, act: "note-written-in-turn", note });
+    // The model lets the seat go on: nothing is typed, and the note waits for the compaction that comes.
+    if (outcome !== "write_state_then_compact" && outcome !== "compact_now") { saveState(state, env); return {}; }
+    if (outcome === "write_state_then_compact" && !own) {
       saveState(state, env);
       return { decision: "block", reason: noteInstructions({ note, decision, pct: m.pct, input }) };
     }
     // deps.deferTyper: turn-end.mjs is handing the seat a keep-posted note to post in this same stop. Typing
     // /compact now would race the seat resuming, so the typer starts at the Stop after the note.
+    // A write_state_then_compact whose note is written is taken up there as well.
     if (pane && deps.deferTyper) { state.pending.typer_deferred = true; act(env, { session_id: sid, decision_id: decision.id, act: "typer-deferred-for-keep-posted" }); }
     else if (pane) { state.pending.typer_started = new Date().toISOString(); typer(compactArgument(note)); }
     else act(env, { session_id: sid, decision_id: decision.id, act: "no-pane-not-typed" });
@@ -515,13 +566,16 @@ export function onSessionStart(input, env = process.env) {
   const sid = str(input?.session_id);
   if (!sid || str(input.source) !== "compact") return null;
   const state = loadState(sid, env);
-  const p = state.pending;
+  // Compacted inside the turn that was asked to write its state: that note is the latest there is.
+  const a = state.turn_ask;
+  const p = a && !a.stopped_at && writtenSince(a.note, a.asked_at) ? { ...a, outcome: "asked in the turn", facts: state.pending?.facts } : state.pending;
   if (!p || p.delivered_at) return null;
   if (p.outcome === "write_state_then_compact" && !existsSync(p.note)) return null;
   const context = deliverContext(p);
   p.delivered_at = new Date().toISOString();
   state.delivered = [...(state.delivered ?? []), { note: p.note, decision_id: p.decision_id, at: p.delivered_at }].slice(-20);
   delete state.pending;
+  delete state.turn_ask;
   saveState(state, env);
   act(env, { session_id: sid, decision_id: p.decision_id, act: "note-given-back", note: p.note });
   return context;
@@ -546,6 +600,12 @@ async function cli() {
     let out = {};
     try { out = onStop(readStdin()); } catch (e) { process.stderr.write("compact-gate: " + (e.message || e) + "\n"); }
     if (out.decision) process.stdout.write(JSON.stringify(out));
+    return 0;
+  }
+  if (cmd === "tool-batch") {
+    let said = null;
+    try { said = onToolBatch(readStdin()); } catch (e) { process.stderr.write("compact-gate: " + (e.message || e) + "\n"); }
+    if (said) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolBatch", additionalContext: said } }));
     return 0;
   }
   if (cmd === "session-start") {
@@ -579,7 +639,7 @@ async function cli() {
     process.stdout.write(JSON.stringify({ ...m, bars: bars() }, null, 2) + "\n");
     return 0;
   }
-  process.stderr.write("usage: compact-gate.mjs stop | session-start | type --session <id> --pane <%N> --argument <text> | context --transcript <jsonl> [--pane <%N>]\n");
+  process.stderr.write("usage: compact-gate.mjs stop | tool-batch | session-start | type --session <id> --pane <%N> --argument <text> | context --transcript <jsonl> [--pane <%N>]\n");
   return 2;
 }
 

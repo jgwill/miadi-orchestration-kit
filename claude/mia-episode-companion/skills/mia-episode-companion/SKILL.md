@@ -113,10 +113,10 @@ existed. Spend beyond it only when the take asks for work, and say that you are 
 - **companion-next-act**: the listener runs it on every take.
 - **keep-posted**: the listener runs it on each reading of a take (a `Keep-posted (…)` block in the wake), and the Stop hook at the end of each turn while a take is unanswered (an advisory that starts "Not from <the person>"). Post the note it advises with `reply` and no take id, one note for several readings when they land together. When you do otherwise, add a ruling beside the run, in the form the wake shows.
 - **The read gate**, before reading a file whose relevance to the take is uncertain: `node "$MIADI_ORCHESTRATION_KIT_ROOT/claude/miadi-witness/scripts/read-gate.mjs" --mission-file <what the turn is for> <file|dir|glob>...`, then read only what it says to read. It runs by its path, because this seat does not load the miadi-witness plugin.
-- **who-does-the-job**, before giving work to a subagent, a helper session or a running seat.
+- **who-does-the-job**, before giving work to a subagent, a helper session or a running seat. Give `holder_released=yes` when the session that held the job said it gives it up, or wrote the brief to hand it over, and `no` otherwise.
 - **open-question**, on a point the take leaves open, to know who settles it.
 - **The issue decision**, before opening an issue (the `structural-issue-authoring` skill).
-- **when-to-compact** is a proposal (Episode 587, chapter 7): nothing reads a seat's context share yet.
+- **when-to-compact**: the Stop hook runs it at the end of each turn once the context passes its first bar. Inside a long turn a hook tells you once, in a sentence that starts "Not from <the person>, from the compact gate", to write your state at the path it names and end the turn, because `/compact` cannot be typed while a turn runs. Finish the step that is open, do both, and start the background `sleep` it names when work is left: nothing else wakes the seat after the compaction.
 
 When the turn acts otherwise than an outcome, append a ruling to that model's ledger: `{"kind": "ruling", "decision_id": "<id>", "outcome": "<what you did>", "decided_by": "<seat>", "words": "<why>", "at": "<ISO time>"}`. The runner reads only this shape: `smcx --doc <model> decide --replay <id>` names it, and it counts toward the model's bar.
 
