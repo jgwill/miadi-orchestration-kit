@@ -60,6 +60,23 @@ not the wheel API). Sibling thought, held not built: a second door at guillaume.
 workspace for observation — the doors principle is William's: *"Depending on the Door you
 enter Guillaume's world, you don't get the content presented the same way."*
 
+## The factory's own skills (jgwill/Miadi `skills/`)
+
+A session started outside the Miadi checkout does not list these. Read the file when its act comes up: `$MIADI_SRC/skills/<name>/SKILL.md`.
+
+| act | skill |
+|---|---|
+| read or answer the factory's mail | `miadi-factory-mail` |
+| which host, site, sign-in or token | `miadi-hosts` |
+| carry a published release to every host | `miadi-factory-delivery` |
+| restart or rebuild :3335, refresh dependencies | `miadi-service-ops` |
+| any write to the chronicle wheel | `chronicle-medicine-wheel` |
+| a dependency between `packages/*` | `miadi-package-truth` |
+| any page, card, row or button | `miadi-ui-signature` |
+| a submodule or a fork the factory runs | `miadi-submodules` |
+| any Python | `miadi-python-env` |
+| staged or stashed work that seems lost | `git-recovery` |
+
 ## The medicine wheel — one live, one dead
 
 - The **miadi-chronicle medicine-wheel** runs on **ilex port 8040**, and gaia reads it directly at ilex's tailnet IP: `MIADI_CHRONICLE_MW_URL`, set once in `/etc/miadi/miadi.env` and printed by `miadi-config get MIADI_CHRONICLE_MW_URL` (jgwill/Miadi#1279). `127.0.0.1:8040` is a local forward kept as a fallback (jgwill/eury `scripts/gaia/`, jgwill/eury#25). Write the wheel as that IP, never as a `tail3b11eb` hostname: the closing guards refuse it. Changing it and what to restart: jgwill/Miadi `skills/chronicle-medicine-wheel`.

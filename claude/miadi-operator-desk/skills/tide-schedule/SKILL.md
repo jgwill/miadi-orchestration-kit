@@ -1,6 +1,6 @@
 ---
 name: tide-schedule
-description: Send a prompt to an agent seat in tmux at a later time with tide schedule, so it arrives when no one is at the keyboard, including after a reboot or after Claude Code's usage limit resets. Use when a person or an agent says "send this at 10:50", "continue after the reset", "the limit cut my message", "schedule a prompt", "resume that seat later", or asks what tide can do for a seat. Covers the commands, the account that owns the queue, one-line text, the margin after a limit reset, how to check a job, and a short map of tide's other doors for agents.
+description: Write to another agent's session with `tide message` (it reads it in the same turn, busy or not), or send a seat a prompt at a later time with `tide schedule`, after a reboot or a usage-limit reset. Load before writing to any other session, and on "tell that agent", "send this at 10:50", "continue after the reset", "schedule a prompt", or a question about what tide can do for a seat.
 ---
 
 # Scheduling a prompt for a seat with tide
@@ -9,7 +9,7 @@ description: Send a prompt to an agent seat in tmux at a later time with tide sc
 
 ## A message to another agent's session: `tide message`
 
-`tide schedule add` types a prompt as saved, and the agent reads it as a person's prompt. To write to another agent as this session, in any local account of this host, use `tide message` from your own seat:
+`tide schedule add` types a prompt as saved, and the agent reads it as a person's prompt. To write to another agent as this session, in any local account of this host or in an account of another host this one steers, use `tide message` from your own seat:
 
 ```sh
 printf '%s' "$text" | tide message miadi-tmux://mia@gaia:episode-587-mia-companion --file -
@@ -19,6 +19,7 @@ printf '%s' "$text" | tide message miadi-tmux://mia@gaia:episode-587-mia-compani
 - It answers within 30 seconds with the job and what became of it: `read at 15:40:12 (PostToolUse)`, or why it still waits. When it still waits after three minutes, your session is told why, then told when it is read.
 - A seat started before its adapter (`miadi-session-observability` 0.1.67) has no inbox until its next prompt. Until then the message is typed once the seat is free, its first line naming you.
 - Several lines are fine, up to 8000 characters.
+- A session on another host is reached over SSH, since ironsilk 0.9.141 on both hosts (jgwill/Miadi#1267). Your environment must name its account in `MIADI_TIDE_SSH_ACCOUNTS`, and `MIADI_TIDE_SSH_OBSERVE` must not: an account named there is read and never written to. On gaia these two are set for the factory service only, so a refusal in a terminal says which one is missing. The recipient sees your address with your host. It can answer only when its own host steers yours.
 
 ## Commands
 

@@ -11,7 +11,7 @@ jgwill/miadi-orchestration-kit#64 (MCP).
 .mcp.json                                                       (inquiry-weave, miadi-voice, medicine-wheel-miadi-chronicle)
 skills/chronicle-episode -> ../../../skills/chronicle-episode   (symlink, not a copy)
 skills/screenwalk-names -> ../../../skills/screenwalk-names
-skills/miadi-chronicle-to-twine -> ../../../skills/miadi-chronicle-to-twine            (and six more, below)
+skills/miadi-chronicle-to-twine -> ../../../skills/miadi-chronicle-to-twine            (and the others, below)
 hooks/hooks.json
 hooks/guard-mkdir-in-chronicle.sh
 hooks/selftest.sh
@@ -32,6 +32,14 @@ checkout. Since 0.3.81 it also links six skills only a server agent can use, cop
 removes the copies in `/etc/claude-code`. Since 0.3.83 it also links `decision-models`, the
 decision models in use and the read-gate rule, which left `/etc/claude-code/CLAUDE.md` at the same
 time, and `miadi-stack-map` holds that file's note on the `MIADI_SHAREDSPARK_SYMPHONY_DIR` name.
+
+Since 0.3.88 it links three more, so that every account that loads this plugin has what a server
+agent does, with no hand-made link in `~/.claude/skills` (jgwill/Miadi#1267): `miadi-run` (start a
+mission from a pinned prompt), `tide-schedule` (write to another session, or schedule a prompt for
+it, moved to the kit's root from the operator desk) and `host-inventory` (a host's services on the
+wheel, jgwill/miadi-orchestration-kit#237). What was measured to choose them, and what was left out
+with its reason, is `rispecs/server-and-client-agents/what-a-server-agent-does-261222.md`. Which
+launch alias loads this plugin, and for what, is `teams/launches.json`.
 
 `claude plugin validate` reports this as a warning and says why, verbatim (measured on
 Claude Code 2.1.261, 2026-09-04):

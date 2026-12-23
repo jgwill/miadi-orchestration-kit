@@ -9,13 +9,13 @@
       "name": "miadi-chronicle-episode-kit",
       "source": "./claude/miadi-chronicle-episode-kit",
       "description": "Creates, adopts, registers, works in, and closes Miadi Chronicle episodes from one host-neutral skill, and refuses mkdir under the chronicle root with a PreToolUse hook that returns the mkepisode invocation instead. For a server agent, an agent with an account on a host that holds the chronicle checkout. It carries the server agent's skills that came from /etc/claude-code.",
-      "version": "0.3.87"
+      "version": "0.3.88"
     },
     {
       "name": "miadi-chronicle-client",
       "source": "./claude/miadi-chronicle-client",
       "description": "Works Miadi Chronicle episodes through the factory connector. Read episode evidence and text, submit requests, and name screenwalks.",
-      "version": "0.1.1"
+      "version": "0.1.2"
     },
     {
       "name": "mia-episode-companion",
@@ -81,7 +81,7 @@
       "name": "miadi-operator-desk",
       "source": "./claude/miadi-operator-desk",
       "description": "The operator desk (T7): William's questions about how the factory works answered from the owning team's text and checked against the tool, kept in a ledger, an unanswered one sent to the team that owns the tool, and a question that comes back turned into a pointer in the skill. Teaches how a cycle closes: what needs the person comes back as an explainer and as circle turns they answer, and the agents act on each answer. Teaches how a repository states what it provides, in its .miadi/capabilities.jsonl. Teaches tide schedule: a prompt sent to an agent seat at a later time, after a reboot or a usage-limit reset.",
-      "version": "0.4.0"
+      "version": "0.4.1"
     },
     {
       "name": "tushell-keeper",

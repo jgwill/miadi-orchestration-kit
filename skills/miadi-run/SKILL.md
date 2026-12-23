@@ -1,20 +1,12 @@
 ---
 name: miadi-run
 description: >
-  Start a terminal mission from one pinned version of a miadiRun prompt
-  (`miadiRun-<yyMMddHHmm>-<tmuxName>-<missionName>` in the tracing provider), in eight
-  verbs: create, resolve, prepare, launch, given, start, prompt, observe. Create makes the person's text a
-  new prompt version and opens its research trace. The launched seat reads its pinned version
-  from the provider with `prompt` and starts the mission without waiting. Prepare pins the version, holds the prompt
-  and its research trace on the episode and asks `tide companion open` for its plan,
-  and never executes. Launch runs only on the person's explicit word. Given records a mission the person handed by
-  hand to a seat that already runs, typing nothing. Start runs create, prepare and `mct new
-  --mission` in one command, opening a new tmux seat on the mission. Every step adds
-  a typed observation (research, preparation, execution, return) to the mission's
-  trace. Triggers on "miadiRun", "miadi-run", "prepare the mission", "launch the
-  mission", "start a session from that prompt", "start a session with that trace",
-  a `miadiRun-…` prompt name (with or without the prompt text after it), or a trace id
-  given as the source of a mission.
+  Start a terminal mission from one pinned version of a `miadiRun-…` prompt, with its
+  research trace and its episode. Verbs: create, resolve, prepare, launch, given, start,
+  prompt, observe. Prepare never executes, and launch needs the person's explicit word.
+  Triggers on "miadiRun", "miadi-run", "prepare the mission", "launch the mission",
+  "start a session from that prompt", a `miadiRun-…` name, or a trace id given as the
+  source of a mission.
 metadata:
   type: skill
   version: 0.12.3
