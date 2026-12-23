@@ -472,6 +472,7 @@ PY
     { miadi-hooks --help 2>&1 || true; } | grep -q "usage: miadi-hooks"
     { miadi-hooks-interpret draft not-an-address 2>&1 || true; } | grep -q "expected a miadi-tmux URI"
     echo "miadi-hooks-interpret draft reads the address with the inquiry-weave it carries"
+    miadi-hooks-interpret --help | grep -q "^  timeline" || { echo "miadi-hooks-interpret has no timeline"; exit 1; }
     grep -q "^ExecStart=/bin/bash -c .*/usr/bin/miadi-capture-service" /usr/lib/systemd/user/miadi-capture-service.service
     test -z "$(printf "{}" | miadi-chart-pulse stop)" || { echo "miadi-chart-pulse checked a session with no store"; exit 1; }
     printf "%s" "{\"session_id\":\"install\",\"cwd\":\"/tmp\",\"tool_input\":{\"command\":\"git status\"}}" | MIADI_CHART_PULSE_STORE=/tmp/store miadi-chart-pulse record
