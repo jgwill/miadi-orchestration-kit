@@ -1,0 +1,307 @@
+{
+  "settings": {
+    "namespace": "miadi.kit",
+    "name": "AgentsAndDoors",
+    "description": "What lets an agent's session do an act on the factory: the host, its account, what is installed, how the session starts, and the door of each act. Spec: 09-specify-each-act-has-a-door.md, jgwill/Miadi#1267."
+  },
+  "entities": [
+    {
+      "name": "Host",
+      "description": "A machine that runs the factory or its agents: gaia, eury, hu, ilex. Set up by the apt packages.",
+      "attributes": [
+        {
+          "name": "name",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "settings_file",
+          "type": "string",
+          "description": "/etc/miadi/miadi.env, this host's values"
+        }
+      ]
+    },
+    {
+      "name": "Account",
+      "description": "A Unix user of a host, bound to one person or agent of the factory",
+      "attributes": [
+        {
+          "name": "user",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "host",
+          "type": "string",
+          "key": "fk"
+        },
+        {
+          "name": "person_id",
+          "type": "string",
+          "description": "MIADI_ACCOUNT_PERSON: whom this account acts for"
+        },
+        {
+          "name": "own_token",
+          "type": "string",
+          "description": "MIADI_ACCOUNT_TOKEN, in the account's own environment. Never printed",
+          "nullable": true
+        }
+      ]
+    },
+    {
+      "name": "Package",
+      "description": "What is released: an apt package on a host, or an npm package a tool server is started from",
+      "attributes": [
+        {
+          "name": "name",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "registry",
+          "type": "string",
+          "description": "apt, npm or PyPI"
+        },
+        {
+          "name": "version",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "Plugin",
+      "description": "A folder of the kit under claude/, given to a session by --plugin-dir or installed in the account",
+      "attributes": [
+        {
+          "name": "name",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "version",
+          "type": "string"
+        },
+        {
+          "name": "installed",
+          "type": "boolean",
+          "description": "installed in the account, or loaded by the launch"
+        }
+      ]
+    },
+    {
+      "name": "Skill",
+      "description": "A text an agent loads when an act matches its description. One body at the kit's root, linked by a plugin",
+      "attributes": [
+        {
+          "name": "name",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "description": "what the session sees at start"
+        }
+      ]
+    },
+    {
+      "name": "ToolServer",
+      "description": "An MCP server a plugin declares, started with the session from a pinned npm version",
+      "attributes": [
+        {
+          "name": "name",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "pin",
+          "type": "string",
+          "description": "the version in the plugin's .mcp.json"
+        },
+        {
+          "name": "tokens",
+          "type": "string",
+          "description": "the variables it reads to know who asks"
+        }
+      ]
+    },
+    {
+      "name": "LaunchAlias",
+      "description": "A shell name that starts an agent with its plugins",
+      "attributes": [
+        {
+          "name": "name",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "same_as",
+          "type": "string",
+          "description": "the alias it is another name for",
+          "nullable": true
+        },
+        {
+          "name": "used_for",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "Session",
+      "description": "One run of an agent in an account",
+      "attributes": [
+        {
+          "name": "session_id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "agent",
+          "type": "string",
+          "description": "claude, codex, hermes, pi"
+        },
+        {
+          "name": "launch_alias",
+          "type": "string",
+          "key": "fk",
+          "nullable": true
+        },
+        {
+          "name": "code_mode",
+          "type": "boolean"
+        }
+      ]
+    },
+    {
+      "name": "Act",
+      "description": "Something agents do on the factory again and again. The list is scripts/factory-acts/acts.json",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "says",
+          "type": "string"
+        },
+        {
+          "name": "changes",
+          "type": "string",
+          "description": "nothing, a record, or who can read or do something"
+        }
+      ]
+    },
+    {
+      "name": "Door",
+      "description": "The one tool, command or folder that does an act",
+      "attributes": [
+        {
+          "name": "name",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "description": "tool, command, folder"
+        },
+        {
+          "name": "file",
+          "type": "string"
+        },
+        {
+          "name": "since",
+          "type": "string",
+          "nullable": true
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "from": "Host",
+      "to": "Account",
+      "cardinality": "1:N",
+      "label": "has"
+    },
+    {
+      "from": "Host",
+      "to": "Package",
+      "cardinality": "N:M",
+      "label": "installs"
+    },
+    {
+      "from": "Account",
+      "to": "Plugin",
+      "cardinality": "N:M",
+      "label": "has installed"
+    },
+    {
+      "from": "Package",
+      "to": "ToolServer",
+      "cardinality": "1:N",
+      "label": "holds the code of"
+    },
+    {
+      "from": "Plugin",
+      "to": "Skill",
+      "cardinality": "N:M",
+      "label": "links"
+    },
+    {
+      "from": "Plugin",
+      "to": "ToolServer",
+      "cardinality": "1:N",
+      "label": "declares"
+    },
+    {
+      "from": "LaunchAlias",
+      "to": "Plugin",
+      "cardinality": "N:M",
+      "label": "loads"
+    },
+    {
+      "from": "LaunchAlias",
+      "to": "Session",
+      "cardinality": "1:N",
+      "label": "starts"
+    },
+    {
+      "from": "Account",
+      "to": "Session",
+      "cardinality": "1:N",
+      "label": "runs"
+    },
+    {
+      "from": "Session",
+      "to": "Act",
+      "cardinality": "N:M",
+      "label": "does"
+    },
+    {
+      "from": "Act",
+      "to": "Door",
+      "cardinality": "N:1",
+      "label": "is done through"
+    },
+    {
+      "from": "ToolServer",
+      "to": "Door",
+      "cardinality": "1:N",
+      "label": "offers"
+    },
+    {
+      "from": "Package",
+      "to": "Door",
+      "cardinality": "1:N",
+      "label": "installs the command of"
+    },
+    {
+      "from": "Skill",
+      "to": "Door",
+      "cardinality": "N:M",
+      "label": "names"
+    }
+  ]
+}
