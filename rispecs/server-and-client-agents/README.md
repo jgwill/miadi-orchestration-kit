@@ -52,7 +52,7 @@ Episode 594 (miadi-chronicle://594) holds it: `milestone-261214-server-and-clien
 | its point | today |
 |---|---|
 | An agent's kind comes from its accounts on a host | done, and unchanged |
-| Two chronicle plugins, server and client | done. The server plugin has since gained `miadi-run`, `tide-schedule`, `host-inventory` and `factory-acts`, and is at 0.3.92 |
+| Two chronicle plugins, server and client | done. The server plugin has since gained `miadi-run`, `tide-schedule`, `host-inventory` and `factory-acts`, and is at 0.3.93 |
 | A lighter `/etc/claude-code/CLAUDE.md` | done, and unchanged: 25,359 bytes |
 | No duplicate skill and no dead link on gaia | changed: two dead links in `~/.claude/skills` of the account `jgi`. Nothing checks this by itself |
 | Two steps done by Codex seats | done |

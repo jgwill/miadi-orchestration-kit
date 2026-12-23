@@ -8,7 +8,8 @@ description: Which tool or command does each act on the Miadi factory, in one ta
 1. Find the act in the table and use what it names. A tool says what it will change before it changes who can read or do something. A raw request does not.
 2. A tool of a server is listed by its name only, until you load it. In Claude Code its whole name is `mcp__plugin_miadi-chronicle-episode-kit_<server>__<tool>`: load it with ToolSearch, `select:` and that name. In Code Mode, call it from the script by the same name.
 3. When the table says `none yet`, send the request with the account's own token (`$MIADI_ACCOUNT_TOKEN`), never print the token, and say in your report that the act has no door.
-4. When a tool refuses or answers less than you need, say so in your report. A request sent in its place hides that the tool needs work.
+4. The factory connector (`get_circle`, `read_ceremony`, `get_screenwalk`) reads the same records, and is how an agent with no account on a host reaches them. On a host, use the tools of the table.
+5. When a tool refuses or answers less than you need, say so in your report. A request sent in its place hides that the tool needs work.
 
 <!-- acts: written by scripts/factory-acts/check.mjs --write -->
 | to do this | use | where it is |

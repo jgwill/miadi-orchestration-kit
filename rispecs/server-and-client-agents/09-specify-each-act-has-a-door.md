@@ -88,6 +88,8 @@ One row for each box of the drawings. `node scripts/factory-acts/check.mjs` fail
 
 - **F16. Setting up an account does not give it the chronicle plugin.** `miadi-config onboard` offers `miadi-session-observability` only. A session has the server plugin when it is started with an alias of `scripts/fn_miadi.sh`, which passes `--plugin-dir`. A session started with `claude` alone has none of the tools of this table. 96 of the 163 sessions measured started without it.
 - **F17. An account's token may answer for a person.** On gaia the account `jgi` answers for Guillaume, so what an agent changes from there is recorded under Guillaume's name. The doors say the name before the change.
+- **F21. Two fresh sessions found the doors.** On 2026-12-23 each was started with the server plugin and one ordinary question that named no tool: who is seated in a circle and what was said there last, and which follow-ups of a screenwalk are open. Both loaded `factory-acts` in their first two steps, then `chronicle_circle` or `chronicle_screenwalk`. Neither sent a request to the app by hand. Both also loaded the factory connector, which this account has too, so the skill now says which one is for whom.
+- **F22. The second session found the tool wrong.** It compared what `chronicle_screenwalk` said of a review's readers with the review service (jgwill/Miadi#1374). `@miadi/inquiry-weave` 0.22.5 carries the correction.
 - **What the episode's drawing leaves out:** which part of an open episode a visitor sees, how a person asks to take part, and the review and screenwalk records themselves. The first two are jgwill/Miadi#1369, the others are linked above by their package.
 
 ## Creative Advancement Scenario
