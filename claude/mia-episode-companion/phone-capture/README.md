@@ -80,6 +80,20 @@ circle and answers the new conversation. It starts no seat. Every route that tak
 conversation's `path` as well, and the page keeps it in its address. A take stored there names its ceremony and
 its conversation in `message.json` (`payload.room`, `payload.companion`). See the plugin's README.
 
+## One ceremony of an episode
+
+A page that shows one ceremony names it: `GET /api/thread?episode=<folder>&ceremony=<id>` answers with
+that ceremony's items alone, and `ceremony=<id>` on `POST /api/takes` or `/api/takes/part` records a
+take for it (`ceremony.mjs`, jgwill/Miadi#1197). This page names none and works as before.
+
+- **The episode's root ceremony**, the one its circle door opened: its thread is what the companion's
+  exchange holds (`ceremonies/<id>/companion/p<n>.jsonl`) and the takes the seat has not read yet. A
+  take stays in the episode's `captures/`, with `ceremony: {id, participation_id?}` in its
+  `capture.json`, and wakes the episode's seat.
+- **Another ceremony** has conversations in folders of their own. A take goes to the one open there. With
+  none open, or several, the answer is a 409 that says so and nothing is stored.
+- A ceremony the episode holds no folder for is a 404.
+
 ## Pictures and typed words
 
 Under Record, a small plus opens a text box and a picture picker (`<companion-extras>` of

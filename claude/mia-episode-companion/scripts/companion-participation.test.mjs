@@ -48,6 +48,8 @@ function stubMiadi(held = {}) {
 test("the root ceremony is the one the episode's circle door opened, else the oldest of the main circle", () => {
   assert.equal(rootCeremony(wheel, FOLDER).id, ROOT);
   assert.equal(rootCeremony({ ...wheel, ceremonies: [wheel.ceremonies[0]] }, FOLDER).id, OTHER);
+  const later = { ...wheel.ceremonies[1], id: "later", timestamp: "2026-02-01T11:00:00Z" };
+  assert.equal(rootCeremony({ ...wheel, ceremonies: [...wheel.ceremonies, later] }, FOLDER).id, "later");
   assert.equal(rootCeremony({ ceremonies: [] }, FOLDER), null);
 });
 
