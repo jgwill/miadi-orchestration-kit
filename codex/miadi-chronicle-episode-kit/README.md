@@ -4,6 +4,6 @@ This kit gives a factory terminal the published `inquiry-weave` MCP and an episo
 
 Install `miadi-chronicle-episode-kit` from the kit's Codex marketplace and start a new session. Use the `chronicle-episode-door` skill for episode operations and the companion `miadi-chronicle-client` plugin for the Factory connector, Talking Circles and Missions.
 
-The MCP server is `@miadi/inquiry-weave@0.22.0`. On a host where apt's `miadi-chronicle-client` carries that same release (0.1.9 and later), the kit runs its `/usr/bin/inquiry-weave-mcp` and downloads nothing. Elsewhere it runs the release through `npx`.
+The MCP server is `@miadi/inquiry-weave@0.22.2`. On a host where apt's `miadi-chronicle-client` carries that same release (0.1.10 and later), the kit runs its `/usr/bin/inquiry-weave-mcp` and downloads nothing. Elsewhere it runs the release through `npx`.
 
 On a Miadi host, `miadi-kit install --seat codex-terminal` installs both kits with the rest of what a Codex terminal seat needs (jgwill/miadi-orchestration-kit#248).
