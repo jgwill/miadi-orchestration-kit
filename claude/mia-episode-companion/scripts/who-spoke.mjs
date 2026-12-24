@@ -14,6 +14,9 @@
 //   tailscale     the login's own display name
 //   login         the login itself
 //
+// `host_checked` is kept on the last two when the host says which logins are its person's: the login is then not
+// theirs. Without it nobody can tell, and `maybeHost` says so, rather than taking the person for a stranger.
+//
 // A request that came through a proxy and named no login (a tagged device, Miadi's public door) is `unsigned`:
 // nobody can say who spoke. A take with no such record, from a recorder that knows no login or from before this
 // was kept, is the host's own person's, as it always was, in a conversation that names no second person.
@@ -47,6 +50,8 @@ export function requester(headers = {}) {
     unsigned: !login && Boolean(headers["x-forwarded-for"]),
   };
 }
+
+const saysItsLogin = (env) => Boolean(str(env.MIADI_MIA_COMPANION_PERSON_LOGIN).replace(/[\s,]/g, ""));
 
 // What this host knows without asking anyone.
 function knownHere(login, people, env) {
@@ -91,12 +96,16 @@ export async function actorOf({ login = "", display = "" } = {}, { people = [], 
     if (person) known = { name: person.name, by: "miadi", person: person.id };
   }
   known ??= display ? { name: display, by: "tailscale" } : { name: login, by: "login" };
-  return { kind: "person", id: login, name: known.name, named_by: known.by, ...(known.person ? { person: known.person } : {}) };
+  return {
+    kind: "person", id: login, name: known.name, named_by: known.by, ...(known.person ? { person: known.person } : {}),
+    ...(["tailscale", "login"].includes(known.by) && saysItsLogin(env) ? { host_checked: true } : {}),
+  };
 }
 
 /**
  * Who recorded a take of the folder `root`: { login, name, by, person? }, { unsigned: true, name } when nobody can
- * say, or null when the take keeps no record of it.
+ * say, or null when the take keeps no record of it. `maybeHost`: only the login's own name is known, and this host has
+ * not said which login is its person's, so it may be them.
  */
 export function speakerOf(root, takeId, { people = (root && readConversation(root)?.people) || [], env = process.env } = {}) {
   let message;
@@ -108,15 +117,17 @@ export function speakerOf(root, takeId, { people = (root && readConversation(roo
   const known = knownHere(login, people, env);
   if (known) return { login, ...known };
   const by = NAMED_BY.has(actor.named_by) && str(actor.name) ? actor.named_by : "login";
-  return { login, name: by === "login" ? login : str(actor.name).slice(0, 80), by, ...(str(actor.person) ? { person: str(actor.person) } : {}) };
+  const maybeHost = ["tailscale", "login"].includes(by) && Boolean(str(env.MIADI_MIA_COMPANION_PERSON_NAME)) && !saysItsLogin(env) && actor.host_checked !== true;
+  return { login, name: by === "login" ? login : str(actor.name).slice(0, 80), by, ...(str(actor.person) ? { person: str(actor.person) } : {}), ...(maybeHost ? { maybeHost } : {}) };
 }
 
 /**
  * Whether a speaker is one of the people this conversation or its ceremony names: true, false, or null when neither
- * names anyone. The ceremony's people are those its `notes.md` names, seated when it opened.
+ * names anyone, or when the speaker may be the host's person. The ceremony's people are those its `notes.md` names,
+ * seated when it opened.
  */
 export function isOneOfThem({ home, conversation = null }, speaker) {
-  if (!speaker?.login) return null;
+  if (!speaker?.login || speaker.maybeHost) return null;
   if (speaker.by === "host" || speaker.by === "conversation") return true;
   const people = conversation?.people ?? [];
   let seats = [];

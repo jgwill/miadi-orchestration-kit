@@ -26,7 +26,7 @@ test("a login is named by the conversation, the host, Miadi, then by its own dis
   assert.deepEqual(await actor("ADA@tail.example", "A. Lovelace"), { kind: "person", id: "ADA@tail.example", name: "Ada", named_by: "host" });
   assert.deepEqual(await actor("grace@tail.example", "G. Hopper"), { kind: "person", id: "grace@tail.example", name: "Grace", named_by: "miadi", person: GRACE });
   assert.equal((await actor("grace@tail.example", "", { people: [{ login: "grace@tail.example", name: "Amazing Grace" }] })).named_by, "conversation");
-  assert.deepEqual(await actor("mary@tail.example", "Mary S"), { kind: "person", id: "mary@tail.example", name: "Mary S", named_by: "tailscale" });
+  assert.deepEqual(await actor("mary@tail.example", "Mary S"), { kind: "person", id: "mary@tail.example", name: "Mary S", named_by: "tailscale", host_checked: true });
   assert.equal((await actor("mary@tail.example", "")).name, "mary@tail.example");
   assert.equal(await actor("", ""), null);
   // A host that names its person and not their login does not take a login for theirs.
@@ -72,6 +72,18 @@ test("a take says who recorded it, and says so when nobody can", () => {
     ["Ada", [ids[0], ids[2]]], ["Grace", [ids[1]]], ["someone not named", [ids[3]]], ["mary@tail.example", [ids[4]]],
   ]);
   assert.deepEqual([namesOf(["Ada"]), namesOf(["Ada", "Grace"]), namesOf(["Ada", "Grace", "Mary"])], ["Ada", "Ada and Grace", "Ada, Grace and Mary"]);
+});
+
+test("a host that has not said which login is its person's takes nobody for a stranger", () => {
+  const root = takes({ 261224100000: person("ada@tail.example"), 261224100100: person("mary@tail.example", { name: "Mary S", named_by: "tailscale", host_checked: true }) });
+  const env = { MIADI_MIA_COMPANION_PERSON_NAME: "Ada" };
+  const ada = speakerOf(root, "261224100000", { env });
+  assert.deepEqual(ada, { login: "ada@tail.example", name: "ada@tail.example", by: "login", maybeHost: true }, "nor for Ada: nobody said so");
+  assert.equal(isOneOfThem({ home: root, conversation: { people: [{ name: "Ada" }] } }, ada), null);
+  // The service that kept the take knew Ada's logins, though this process does not.
+  const mary = speakerOf(root, "261224100100", { env });
+  assert.equal(mary.maybeHost, undefined);
+  assert.equal(isOneOfThem({ home: root, conversation: { people: [{ name: "Ada" }] } }, mary), false);
 });
 
 test("a login none of the ceremony's people is known by is told apart from theirs", () => {

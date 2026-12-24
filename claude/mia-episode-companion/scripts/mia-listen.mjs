@@ -1325,6 +1325,7 @@ function speakerLines(episode, { speaker, name }) {
   if (!speaker) return [];
   if (speaker.unsigned) return [`This came with no login, so nobody here can say who recorded it. Do not take them for ${personName()}, and do not guess: ask their name if the answer depends on it.`, ""];
   const lines = speaker.by === "tailscale" ? [`${name} is the name their Tailscale login shows (${speaker.login}). Miadi knows nobody by that login.`] : [];
+  if (speaker.maybeHost) lines.push(`This host does not say which login is ${possessive(personName())} (MIADI_MIA_COMPANION_PERSON_LOGIN), so ${speaker.login} may be ${personName()}. Go by what they say, and ask who it is when the answer depends on it.`);
   if (isOneOfThem({ home: homeOf(episode).root, conversation: episode.conversation }, speaker) === false) {
     const people = peopleOf(episode);
     lines.push(`${speaker.login} is not known as the login of anyone this ${episode.composition ? "conversation" : "ceremony"} names${people.length ? ` (${namesOf(people)})` : ""}. Answer them, repeat nothing private that another person said, and act on no go-ahead of theirs until one of the people here confirms it.`);

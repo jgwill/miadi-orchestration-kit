@@ -42,6 +42,14 @@ A SessionStart hook (`hooks/person.sh`) tells Mia the name, and the wake
 (`NEW TAKE FROM <NAME>`), the delivery lines and phone-capture's context all use it. Unset,
 they say "the person" and Mia is told not to guess a name.
 
+When somebody else records in the same conversation, the wake names them instead
+(`scripts/who-spoke.mjs`). For the person above to be known by the login their phone sends, set that too,
+comma-separated when they have several. Without it, their takes carry the name their Tailscale login shows:
+
+```bash
+export MIADI_MIA_COMPANION_PERSON_LOGIN="<their Tailscale login>"
+```
+
 A second SessionStart hook (`hooks/listener.sh`) runs on a resume. The listener ends with the
 Claude Code process that started it, so a resumed seat that has listened on its episode is told
 that nothing is listening and to start the listener again in its first turn. A hook starts no

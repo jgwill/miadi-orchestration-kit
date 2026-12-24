@@ -26,6 +26,7 @@ const GRACE = "node:human:1:grace";
 const ADA_PHONE = { "tailscale-user-login": "ada@tail.example", "tailscale-user-name": "A. Lovelace", "x-forwarded-for": "100.64.0.1" };
 const GRACE_PHONE = { "tailscale-user-login": "grace@tail.example", "tailscale-user-name": "G. Hopper", "x-forwarded-for": "100.64.0.2" };
 const MARY_PHONE = { "tailscale-user-login": "mary@tail.example", "tailscale-user-name": "=?utf-8?q?Mary_Sh=C3=A9lley?=", "x-forwarded-for": "100.64.0.3" };
+const ORIGIN = { user: "mia", host: "gaia", cwd: "/srv", multiplexer: "tmux", session: "s", pane: "%1" };
 const NO_LOGIN = { "x-forwarded-for": "100.64.0.4" };
 const WAV = (() => {
   const data = Buffer.alloc(3200), head = Buffer.alloc(44);
@@ -152,7 +153,7 @@ test("a login nobody of the ceremony is known by is named by its own display nam
   try {
     const stranger = await b.record(MARY_PHONE), nobody = await b.record(NO_LOGIN);
     assert.equal(stranger.success, true, "the take is kept: this service refuses nobody the tailnet lets in, as before");
-    assert.deepEqual(b.message(stranger.take).actor, { kind: "person", id: "mary@tail.example", name: "Mary Shélley", named_by: "tailscale" });
+    assert.deepEqual(b.message(stranger.take).actor, { kind: "person", id: "mary@tail.example", name: "Mary Shélley", named_by: "tailscale", host_checked: true });
     const wake = (take) => formatWake(b.episode, scanWorktree(b.root, EPISODE).filter((one) => one.takeId === take));
     assert.match(wake(stranger.take), /^NEW TAKE FROM MARY SHÉLLEY ·/);
     assert.match(wake(stranger.take), /mary@tail\.example is not known as the login of anyone this ceremony names/);
@@ -172,4 +173,92 @@ test("one phone that stops recording says nothing of the other", async () => {
     assert.deepEqual([said.recording, said.recording_by], [true, ["Grace"]]);
     assert.equal((await tell(GRACE_PHONE, false)).recording, false);
   } finally { await b.close(); }
+});
+
+// ---------- the page itself, on two phones ----------
+
+const pw = (() => {
+  for (const from of [process.env.PHONE_CAPTURE_PLAYWRIGHT, join(import.meta.dirname, "..")].filter(Boolean)) {
+    try { return createRequire(join(from, "package.json"))("@playwright/test"); } catch { /* next */ }
+  }
+  return null;
+})();
+
+// The page's player, moved by the test: what a phone started is in window.played, and window.toTheEnd() ends it.
+function player() {
+  const at = new WeakMap();
+  const of = (audio) => {
+    const src = audio.getAttribute("src");
+    if (at.get(audio)?.src !== src) at.set(audio, { src, paused: true, ended: false, time: 0 });
+    return at.get(audio);
+  };
+  const media = HTMLMediaElement.prototype;
+  for (const [name, field] of [["paused", "paused"], ["ended", "ended"]]) Object.defineProperty(media, name, { get() { return of(this)[field]; } });
+  Object.defineProperty(media, "currentTime", { get() { return of(this).time; }, set(v) { of(this).time = v; } });
+  Object.defineProperty(media, "error", { get() { return null; } });
+  window.MediaRecorder = Object.assign(class {}, { isTypeSupported: () => true });
+  window.played = [];
+  media.play = function () {
+    const one = of(this);
+    if (!one.paused) return Promise.resolve();
+    Object.assign(one, { paused: false, ended: false });
+    if (/api\/replies\//.test(one.src || "")) window.played.push(/api\/replies\/([^/]+)/.exec(one.src)[1]);
+    setTimeout(() => { this.dispatchEvent(new Event("play")); this.dispatchEvent(new Event("playing")); }, 0);
+    return Promise.resolve();
+  };
+  media.pause = function () { const one = of(this); if (!one.paused) { one.paused = true; setTimeout(() => this.dispatchEvent(new Event("pause")), 0); } };
+  window.toTheEnd = () => {
+    const audio = document.getElementById("replyAudio");
+    of(audio).time = 9;
+    audio.dispatchEvent(new Event("timeupdate"));
+    Object.assign(of(audio), { paused: true, ended: true });
+    audio.dispatchEvent(new Event("pause"));
+    audio.dispatchEvent(new Event("ended"));
+  };
+  const every = window.setInterval;
+  window.setInterval = (fn, ms) => every(fn, ms === 10000 ? 250 : ms); // the page asks gaia every ten seconds
+}
+
+test("on two phones, each take has its person's name, and each phone plays each reply once", { skip: pw ? false : "no Playwright: set PHONE_CAPTURE_PLAYWRIGHT" }, async () => {
+  const voice = { async render() { return Buffer.from("ID3-mp3-bytes"); } };
+  const b = await trial({ words: ["What is left today?", "Can I see the drawing?"], voice });
+  const browser = await pw.webkit.launch();
+  try {
+    const phone = async (headers) => {
+      const context = await browser.newContext({ ...pw.devices["iPhone 13"], extraHTTPHeaders: headers });
+      await context.addInitScript(player);
+      const page = await context.newPage();
+      page.setDefaultTimeout(60_000);
+      await page.goto(`${b.url}/?episode=${EPISODE}`);
+      return page;
+    };
+    const first = await b.record(ADA_PHONE);
+    const [ada, grace] = await Promise.all([phone(ADA_PHONE), phone(GRACE_PHONE)]);
+    const names = (page) => page.evaluate(() => Object.fromEntries([...document.querySelectorAll("#thread .entry.take")].map((entry) => [entry.dataset.key.split(":")[1], entry.querySelector(".who").firstChild.textContent.trim()])));
+    const reads = (page, wanted) => page.waitForFunction((n) => document.querySelectorAll("#thread .entry.take").length >= n, Object.keys(wanted).length)
+      .then(() => page.waitForFunction((name) => [...document.querySelectorAll("#thread .entry.take .who")].some((who) => who.firstChild.textContent.trim() === name), Object.values(wanted).at(-1)))
+      .catch(() => {}).then(async () => assert.deepEqual(await names(page), wanted));
+    await reads(ada, { [first.take]: "You" });
+    await reads(grace, { [first.take]: "Ada" });
+
+    const second = await b.record(GRACE_PHONE);
+    await reads(ada, { [first.take]: "Ada (you)", [second.take]: "Grace" });
+    await reads(grace, { [first.take]: "Ada", [second.take]: "Grace (you)" });
+
+    // Two replies, one for each person: both phones play both, in order, and neither plays one twice.
+    const one = await b.post("/api/replies", { episode: EPISODE, take: first.take, text: "Ada, two things are left.", origin: ORIGIN });
+    const two = await b.post("/api/replies", { episode: EPISODE, take: second.take, text: "Grace, here it is.", origin: ORIGIN });
+    assert.deepEqual([one.voiced, two.voiced], [true, true], JSON.stringify([one, two]));
+    for (const page of [ada, grace]) {
+      for (const count of [1, 2]) {
+        await page.waitForFunction((n) => window.played.length >= n, count);
+        await page.evaluate(() => window.toTheEnd());
+      }
+      await page.waitForTimeout(1500); // six more looks at gaia
+      assert.deepEqual(await page.evaluate(() => window.played), [one.id, two.id]);
+    }
+  } finally {
+    await browser.close();
+    await b.close();
+  }
 });
