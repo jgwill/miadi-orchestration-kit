@@ -111,10 +111,10 @@ echo "0123456789abcdef0123456789abcdef  s  now"
     return path;
   };
   const seat = { session: "s", pane: "%1" };
-  assert.equal(scheduleWake(seat, "wake", { tide: stub(false) }), "0123456789abcdef0123456789abcdef");
+  assert.equal(await scheduleWake(seat, "wake", { tide: stub(false) }), "0123456789abcdef0123456789abcdef");
   assert.match(readFileSync(log, "utf8"), /--file - --after-limit\n$/);
   writeFileSync(log, "");
-  assert.equal(scheduleWake(seat, "wake", { tide: stub(true) }), "0123456789abcdef0123456789abcdef");
+  assert.equal(await scheduleWake(seat, "wake", { tide: stub(true) }), "0123456789abcdef0123456789abcdef");
   const calls = readFileSync(log, "utf8").trim().split("\n");
   assert.equal(calls.length, 2);
   assert.match(calls[1], /--file -$/);
@@ -236,12 +236,12 @@ test("a seat the usage limit stopped is left to go on by itself at the reset (jg
   };
   const one = { session: "episode-900-mia-companion" };
   const soon = "2026-01-01T14:00:00+00:00";
-  assert.equal(limitHolds(one, { now, tide: tide("free", "another-seat  pending  ", 40, soon) }), false);
-  assert.equal(limitHolds(one, { now, tide: tide("watched", "episode-900-mia-companion  pending  waiting", 40, soon) }), true);
-  assert.equal(limitHolds(one, { now, tide: tide("done", "episode-900-mia-companion  settled  ", 40, soon) }), false);
-  assert.equal(limitHolds(one, { now, tide: tide("used", "", 100, soon) }), true);
-  assert.equal(limitHolds(one, { now, tide: tide("reset", "", 100, "2026-01-01T11:00:00+00:00") }), false);
-  assert.equal(limitHolds(one, { now, tide: join(dir, "absent") }), false, "a tide without usage holds nothing");
+  assert.equal(await limitHolds(one, { now, tide: tide("free", "another-seat  pending  ", 40, soon) }), false);
+  assert.equal(await limitHolds(one, { now, tide: tide("watched", "episode-900-mia-companion  pending  waiting", 40, soon) }), true);
+  assert.equal(await limitHolds(one, { now, tide: tide("done", "episode-900-mia-companion  settled  ", 40, soon) }), false);
+  assert.equal(await limitHolds(one, { now, tide: tide("used", "", 100, soon) }), true);
+  assert.equal(await limitHolds(one, { now, tide: tide("reset", "", 100, "2026-01-01T11:00:00+00:00") }), false);
+  assert.equal(await limitHolds(one, { now, tide: join(dir, "absent") }), false, "a tide without usage holds nothing");
 });
 
 test("a pass gives back what the seat heard and never answered, for a seat waiting at its prompt", async () => {
@@ -387,4 +387,53 @@ test("a seat whose conversation is answered from another account is never woken,
   await wakeTick(options);
   assert.ok(composed > 0, "brought back, it is looked after again");
   assert.equal(companionSeen(FOLDER).wakes, true);
+});
+
+// The capture service runs these passes in the process that answers the phones: while tide thought for 3 to 20 s, every
+// page waited, 11 s in the walk of jgwill/Miadi#1197.
+test("a pass that waits for a slow tide lets the phones be answered meanwhile", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "companion-wake-slow-"));
+  const pane = JSON.stringify(seat("episode-900-mia-companion", join(ROOT, FOLDER)));
+  writeFileSync(join(dir, "tide"), `#!/bin/sh\nsleep 0.6\ncase "$1 $2" in "agents list") echo '${pane}';; "schedule show") echo '{"status":"pending","reason":"busy"}';; esac\n`);
+  chmodSync(join(dir, "tide"), 0o755);
+  writeFileSync(join(process.env.MIADI_MIA_COMPANION_STATE_DIR, `${FOLDER}.wake.json`), JSON.stringify({ state: "handed", job: "job900", takes: ["260101000040"], marks: [] }));
+  const path = process.env.PATH;
+  process.env.PATH = `${dir}:${path}`;
+  let longest = 0;
+  let last = Date.now();
+  const beat = setInterval(() => { longest = Math.max(longest, Date.now() - last); last = Date.now(); }, 20);
+  try {
+    const [record] = await wakeTick({ root: ROOT, folders: new Set([FOLDER]) });
+    longest = Math.max(longest, Date.now() - last);
+    assert.deepEqual([record.waiting, record.status, record.reason], ["job900", "pending", "busy"], "both questions reached tide");
+  } finally {
+    clearInterval(beat);
+    process.env.PATH = path;
+  }
+  assert.ok(longest < 500, `the process was held for ${longest} ms, and tide sleeps 600 ms at each question`);
+});
+
+test("a wake closed by a reply while tide was asked about it stays closed", async () => {
+  const file = join(process.env.MIADI_MIA_COMPANION_STATE_DIR, `${FOLDER}.wake.json`);
+  writeFileSync(file, JSON.stringify({ state: "handed", job: "job901", takes: ["260101000041"], marks: [] }));
+  const [record] = await wakeTick({
+    root: ROOT, panes: [seat("episode-900-mia-companion", join(ROOT, FOLDER))], folders: new Set([FOLDER]), listening: () => false,
+    status: async () => { writeFileSync(file, JSON.stringify({ state: "closed:answered", job: "job901", takes: ["260101000041"], marks: [] })); return { status: "pending", reason: "busy" }; },
+  });
+  assert.match(record.nothing, /closed while tide was asked/);
+  assert.equal(JSON.parse(readFileSync(file, "utf8")).state, "closed:answered");
+});
+
+test("a take answered while tide took its wake is not typed again", async () => {
+  const file = join(process.env.MIADI_MIA_COMPANION_STATE_DIR, `${FOLDER}.wake.json`);
+  writeFileSync(file, "{}");
+  let replied = false;
+  const cancelled = [];
+  await wakeTick({
+    root: ROOT, panes: [seat("episode-900-mia-companion", join(ROOT, FOLDER))], folders: new Set([FOLDER]), giveBack: () => [], heard: () => "2026-01-01T00:00:00.000Z",
+    compose: async () => ({ wake: { version: 1, state: "pending", file: wakeFile, takes: ["260101000042"], marks: [] } }),
+    schedule: async () => { replied = true; return "job902"; }, answered: () => replied, cancel: async (job) => { cancelled.push(job); },
+  });
+  assert.deepEqual(cancelled, ["job902"]);
+  assert.equal(JSON.parse(readFileSync(file, "utf8")).state, "closed:answered");
 });

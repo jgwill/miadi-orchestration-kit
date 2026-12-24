@@ -890,8 +890,8 @@ test("reply --mark still answers in the thread when phone-capture is down, and s
 test("the next-act decision is off with MIADI_MIA_DECIDE=0, and silent when smcx is not found", async () => {
   const { nextActLines } = await import("./mia-listen.mjs");
   const take = { takeId: "t1", english: { text: "Please start the next step." } };
-  assert.deepEqual(nextActLines({ root: "/nowhere" }, take, [], { MIADI_MIA_DECIDE: "0" }), []);
-  assert.deepEqual(nextActLines({ root: "/nowhere" }, take, [], { PATH: "/nonexistent", HOME: "/nonexistent" }), []);
+  assert.deepEqual(await nextActLines({ root: "/nowhere" }, take, [], { MIADI_MIA_DECIDE: "0" }), []);
+  assert.deepEqual(await nextActLines({ root: "/nowhere" }, take, [], { PATH: "/nonexistent", HOME: "/nonexistent" }), []);
 });
 
 // Episode 587, review A4 and A5: a run names its episode and the seat it decides for, and the
@@ -926,8 +926,8 @@ console.log(JSON.stringify({ line: { id: "cna-test-0001", definition: { version:
     { session: "episode-900-ended", pane_id: "%6", agent: agent({ state: "exited", cwd: root }) },
     { session: "shell", pane_id: "%7", agent: null },
   ];
-  const lines = nextActLines(episode, take, [], env, { origin, panes });
-  const listed = nextActLines(episode, take, [], env, { origin, panes: { error: "tide is not on PATH" } });
+  const lines = await nextActLines(episode, take, [], env, { origin, panes });
+  const listed = await nextActLines(episode, take, [], env, { origin, panes: { error: "tide is not on PATH" } });
   const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line));
 
   assert.match(lines[0], /^Next-act decision \(companion-next-act 0\.2\.0, cna-test-0001\): next_act=steer_running_session\.$/);
