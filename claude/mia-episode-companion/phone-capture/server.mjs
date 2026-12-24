@@ -34,6 +34,7 @@ import { ceremonyDrawings, ceremonyOf, drawingHomes, drawingsPage } from "../scr
 import { companionById, companionsFor, DEFAULT_COMPANION } from "../scripts/companions.mjs";
 import { accountsDir, announceService, answeredBy, myAccount, runs } from "../scripts/companion-account.mjs";
 import { companionSeen, seatSeen, wakeAnswered } from "../scripts/companion-wake.mjs";
+import { actorOf, miadiPeople, requester, speakerOf } from "../scripts/who-spoke.mjs";
 import {
   CaptureService,
   ConcatSegmentJoiner,
@@ -288,6 +289,7 @@ const TAKE_ID = /^\d{12}$/;
 function listTakes(dir) {
   const captures = join(dir, "captures");
   if (!existsSync(captures)) return [];
+  const people = readConversation(dir)?.people ?? [];
   return readdirSync(captures, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && TAKE_ID.test(entry.name))
     .map((entry) => {
@@ -338,11 +340,23 @@ function listTakes(dir) {
       const message = sent && (sent.text || sent.pictures.length)
         ? { text: sent.text, pictures: sent.pictures.map((p) => ({ file: basename(p.path), type: p.type, ...(p.name ? { name: p.name } : {}) })) }
         : null;
+      const speaker = speakerOf(dir, take, { people });
       return {
-        kind: "take", take, at: at || statSync(folder).mtime.toISOString(), text, ...(canvas ? { canvas } : {}), ...(message ? { message } : {}),
+        kind: "take", take, at: at || statSync(folder).mtime.toISOString(), text, ...(speaker ? { speaker } : {}), ...(canvas ? { canvas } : {}), ...(message ? { message } : {}),
         ...(transcriptError ? { transcriptError } : {}), ...(recovered ? { recovered } : {}), ...(ceremony ? { ceremony } : {}),
       };
     });
+}
+
+// Who spoke, for the page that asks: `by: { name, you? }` on each take whose recorder is known, and `several` when
+// somebody other than the reader speaks there. A login leaves the service only where no name is known for it.
+function saidBy(items, viewer) {
+  const mine = (speaker) => Boolean(viewer.login) && speaker.login.toLowerCase() === viewer.login.toLowerCase();
+  const several = items.some((item) => item.speaker && !mine(item.speaker));
+  return {
+    several,
+    show: ({ speaker, ...item }) => (speaker ? { ...item, by: { name: speaker.name, ...(mine(speaker) ? { you: true } : {}) } } : item),
+  };
 }
 
 // ---------- marks (smcraft Spec 83) ----------
@@ -855,6 +869,7 @@ export function createApp({
   locate = () => null, log = () => {}, partStaleMs = PART_STALE_MS, recoverEveryMs = RECOVER_EVERY_MS, decisionsLedger = "",
   readGateLedger = "", nextActLedger = "",
   links = {}, transcriptRetryMs = TRANSCRIPT_RETRY_MS,
+  askMiadi = miadiPeople(),
   cancelWake = (job) => execFileAsync("tide", ["schedule", "cancel", job], { timeout: 20_000 }),
   openCompanion = startCompanion, newConversation = startConversation, messagesDir = join(uploadsDir, "messages"), eventsFile = "", pausedStaleMs = PAUSED_STALE_MS,
 }) {
@@ -863,8 +878,9 @@ export function createApp({
   const messages = messageHandler({ drafts, basePath: "/api/messages" });
   const linkBases = { loom: linkBase(links.loom), room: linkBase(links.room) };
   const serial = serializer();
+  let storedIn = 0; // the second the last take's id was made in
   const voicing = new Map(); // reply id → in-flight synthesis, so two taps make one voice
-  const recorders = new Map(); // episode → { recording, since, seen }
+  const recorders = new Map(); // episode → who records there: login → { name, since, seen }
 
   // Binds a stored take to its place. The studio is beside the chronicle, so its takes are bound by a service
   // that reaches both.
@@ -1066,23 +1082,28 @@ export function createApp({
     return { success: true, episode, conversation: { path: made.path, id: made.id, ceremony: made.ceremony, companion: named(companion), people: made.people.map((who) => who.name) } };
   }
 
+  // The people a take of this place may be from, for the name of a login.
+  const nameActor = (from, episode) => actorOf(from, { people: readConversation(folderOf(chronicleRoot, episode))?.people ?? [], ask: askMiadi });
+
+  function recordingIn(episode) {
+    return [...(recorders.get(episode)?.values() ?? [])].filter((one) => Date.now() - one.seen <= RECORDING_STALE_MS);
+  }
+
   function recorderState(episode) {
-    const seen = recorders.get(episode);
-    if (!seen || !seen.recording || Date.now() - seen.seen > RECORDING_STALE_MS) return { recording: false };
-    return { recording: true, since: seen.since };
+    const now = recordingIn(episode);
+    return now.length ? { recording: true, since: now.map((one) => one.since).sort()[0] } : { recording: false };
   }
 
   async function postRecorder(req) {
     const body = await readJson(req);
     episodeDir(chronicleRoot, body.episode);
-    const recording = body.recording === true;
-    const before = recorders.get(body.episode);
-    const now = Date.now();
-    recorders.set(body.episode, {
-      recording,
-      since: recording && before?.recording ? before.since : new Date(now).toISOString(),
-      seen: now,
-    });
+    // Each phone tells of its own microphone: one that stops says nothing of the other.
+    const from = requester(req.headers);
+    const name = body.recording === true ? (await nameActor(from, body.episode))?.name ?? "" : "";
+    const phones = recorders.get(body.episode) ?? new Map();
+    if (body.recording === true) phones.set(from.login, { name, since: phones.get(from.login)?.since ?? new Date().toISOString(), seen: Date.now() });
+    else phones.delete(from.login);
+    recorders.set(body.episode, phones);
     return { success: true, episode: body.episode, ...recorderState(body.episode) };
   }
 
@@ -1101,21 +1122,23 @@ export function createApp({
     return readMarksIn(drawingHomes({ root, folder: place, ...(conversation ? { home, conversation, composition: conversation.composition } : {}) }), { room: linkBases.room });
   }
 
-  function listThread(url) {
+  function listThread(url, viewer = { login: "" }) {
     const episode = url.searchParams.get("episode") || defaultEpisode;
     const ceremony = url.searchParams.get("ceremony") || "";
     const dir = episodeDir(chronicleRoot, episode);
-    if (ceremony) return ceremonyThread(url, episode, dir, ceremony);
-    const said = [...listTakes(dir), ...repliesOf(episode)].sort(byTime).slice(-THREAD_LIMIT);
+    if (ceremony) return ceremonyThread(url, episode, dir, ceremony, viewer);
+    const takes = listTakes(dir);
+    const who = saidBy(takes, viewer);
+    const said = [...takes, ...repliesOf(episode)].sort(byTime).slice(-THREAD_LIMIT).map(who.show);
     // `include=marks` adds the marks this place's companion answers, capped on their own so they never push a take out.
     const items = wantsMarks(url) ? [...said, ...marksOf(episode)].sort(byTime) : said;
-    return { success: true, episode, presence: presenceOf(episode), recorder: recorderState(episode), items };
+    return { success: true, episode, presence: presenceOf(episode), recorder: recorderState(episode), ...(who.several ? { several: true } : {}), items };
   }
 
   // GET /api/thread?episode=&ceremony= — the same items, for one ceremony of the episode. Its companion is the
   // seat a take recorded for it wakes, so the presence is that seat's. An item of a further conversation names
   // its place, where its pictures and files are read.
-  function ceremonyThread(url, episode, dir, named) {
+  function ceremonyThread(url, episode, dir, named, viewer) {
     const room = roomOf(episode, named);
     let said, marks = [];
     if (room.root) {
@@ -1128,10 +1151,12 @@ export function createApp({
       if (wantsMarks(url)) marks = readMarksIn([{ root: dir, rel: ceremonyDrawings(room.id) }], { room: linkBases.room });
     }
     const place = room.place ?? room.conversations.at(-1)?.path ?? null;
+    const who = saidBy(said, viewer);
     return {
       success: true, episode, ceremony: room.id, place,
       presence: place ? presenceOf(place) : { state: "away" }, recorder: recorderState(place ?? episode),
-      items: [...said.sort(byTime).slice(-THREAD_LIMIT), ...marks].sort(byTime),
+      ...(who.several ? { several: true } : {}),
+      items: [...said.sort(byTime).slice(-THREAD_LIMIT).map(who.show), ...marks].sort(byTime),
     };
   }
 
@@ -1214,7 +1239,9 @@ export function createApp({
     if (reply.take || reply.mark) await settleWake(reply.episode);
     // Told to the seat that posts: while the person records, the reply shows on his page and
     // waits in silence until he has sent his take.
-    const recording = recorderState(reply.episode).recording ? { recording: true } : {};
+    const now = recordingIn(reply.episode);
+    const names = [...new Set(now.map((one) => one.name).filter(Boolean))];
+    const recording = now.length ? { recording: true, ...(names.length ? { recording_by: names } : {}) } : {};
     // The text is kept either way: the person can still read and copy it.
     const problem = originProblem(reply.origin);
     const counted = { ...(steps.length ? { steps: steps.length } : {}), ...(mark ? { mark } : {}) };
@@ -1365,13 +1392,18 @@ export function createApp({
 
   // The take pipeline for audio already on disk: import, finalize, transcribe, assign.
   // Runs inside serial(): the capture service holds a single recorder.
-  async function storeFile({ path, bytes, episode, ceremony = "", purpose = "", recordedBy, canvas = null, by = "upload", message = "" }) {
+  async function storeFile({ path, bytes, episode, ceremony = "", purpose = "", from = {}, canvas = null, by = "upload", message = "" }) {
+    const actor = await nameActor(from, episode);
+    // A take's id is its time to the second. Two people who send at once would get one id, and the second take would
+    // replace the first: it waits for the next second.
+    while (Math.floor(Date.now() / 1000) <= storedIn) await new Promise((done) => setTimeout(done, 1005 - (Date.now() % 1000)));
     await service.start({
       import_path: path,
       episode_path: episode,
       source: "phone-capture",
-      ...(recordedBy ? { recorded_by: recordedBy } : {}),
+      ...(actor ? { recorded_by: actor.id } : {}),
     });
+    storedIn = Math.floor(Date.now() / 1000);
     let stopped;
     try {
       stopped = await service.stop({ episode_path: episode });
@@ -1401,8 +1433,9 @@ export function createApp({
       take: stopped.tlid, draft: message, voice: { recording: stopped.filename },
       // A label for a drawing is kept with its example. It is not words for Mia to answer.
       purpose: purpose ? "material" : "message",
-      source: { kind: "phone", system: "phone-capture", instance: hostname() },
-      ...(recordedBy ? { actor: { kind: "person", id: recordedBy } } : {}),
+      // Who spoke (../scripts/who-spoke.mjs): the login and its name, or that the request named no login.
+      source: { kind: "phone", system: "phone-capture", instance: hostname(), ...(from.unsigned ? { unsigned: true } : {}) },
+      ...(actor ? { actor } : {}),
     });
     let assigned;
     try {
@@ -1625,7 +1658,7 @@ export function createApp({
     const meta = readPartMeta(rec) ?? {
       rec, episode, type, extension, purpose,
       ...(canvas ? { canvas } : {}),
-      recordedBy: String(req.headers["tailscale-user-login"] ?? "") || undefined,
+      from: requester(req.headers),
       state: "open", bytes: 0, startedAt: now, diagnostics: [],
     };
     // gaia stored what it held as a take while no part reached it, and the phone kept recording. Episode
@@ -1680,7 +1713,7 @@ export function createApp({
         let file = "";
         try {
           file = await playable(partPath(rec), fresh.extension);
-          const stored = await storeFile({ path: file, bytes: fresh.bytes, episode: fresh.episode, ceremony: fresh.ceremony ?? "", purpose: fresh.purpose, recordedBy: fresh.recordedBy, canvas: fresh.canvas ?? null, by: "recovery", message: fresh.message ?? "" });
+          const stored = await storeFile({ path: file, bytes: fresh.bytes, episode: fresh.episode, ceremony: fresh.ceremony ?? "", purpose: fresh.purpose, from: fresh.from ?? { login: fresh.recordedBy ?? "" }, canvas: fresh.canvas ?? null, by: "recovery", message: fresh.message ?? "" });
           const lastPartAt = fresh.updatedAt ?? fresh.startedAt;
           const supersedes = fresh.recoveredTake;
           noteRecovery(fresh.episode, stored.take, { rec, bytes: fresh.bytes, lastPartAt, recoveredAt: new Date().toISOString(), ...(supersedes ? { supersedes } : {}) });
@@ -1724,7 +1757,7 @@ export function createApp({
     const start = url.searchParams.get("start") || "";
     const message = messageId(url);
     const upload = await receive(req, uploadsDir, extension);
-    const recordedBy = String(req.headers["tailscale-user-login"] ?? "") || undefined;
+    const from = requester(req.headers);
     try {
       const answer = await serial(async () => {
         // Sent again after gaia already stored its parts: answer with that take, never a second one.
@@ -1734,7 +1767,7 @@ export function createApp({
         const longer = earlier?.state === "recovered" && upload.bytes > (earlier.bytes ?? 0);
         if (earlier && earlier.state !== "open" && earlier.take && !longer) return doneAnswer(earlier);
         const canvas = given ?? earlier?.canvas ?? null;
-        const answer = await storeFile({ path: upload.path, bytes: upload.bytes, episode, ceremony, purpose, recordedBy, canvas, message });
+        const answer = await storeFile({ path: upload.path, bytes: upload.bytes, episode, ceremony, purpose, from, canvas, message });
         const partial = longer ? earlier.take : earlier?.recoveredTake;
         if (partial) {
           noteRecovery(earlier.episode || episode, partial, { supersededBy: answer.take });
@@ -1884,7 +1917,7 @@ export function createApp({
         }
       }
       if (req.method === "GET" && url.pathname === "/api/thread") {
-        sendJson(res, 200, listThread(url));
+        sendJson(res, 200, listThread(url, requester(req.headers)));
         return;
       }
       if (url.pathname === "/api/replies") {

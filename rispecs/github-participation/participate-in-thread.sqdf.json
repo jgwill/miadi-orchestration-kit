@@ -1,0 +1,260 @@
+{
+  "settings": {
+    "namespace": "miadi.kit.github_participation",
+    "name": "ParticipateInThread",
+    "description": "Creative Advancement Scenario A in 03-specify.md with safe refusal/uncertainty alternatives. The last comment opens another event instance while preserving Conversation."
+  },
+  "participants": [
+    {
+      "name": "Participant",
+      "actor": "Requester"
+    },
+    {
+      "name": "GitHub",
+      "actor": "GitHub"
+    },
+    {
+      "name": "Observer",
+      "service": "Explicitly activated discovery and verification service"
+    },
+    {
+      "name": "Policy",
+      "service": "Operator-owned policy and deterministic admission"
+    },
+    {
+      "name": "Ledger",
+      "service": "Private durable participant ledger",
+      "holds": [
+        "AgentInstallation",
+        "Repository",
+        "ParticipantGrant",
+        "Conversation",
+        "SourceEvent",
+        "PublicationReceipt",
+        "ActionReceipt"
+      ]
+    },
+    {
+      "name": "Worker",
+      "actor": "Agent"
+    },
+    {
+      "name": "Publisher",
+      "service": "Identity-checked native comment writer and reconciler"
+    }
+  ],
+  "messages": [
+    {
+      "from": "Participant",
+      "to": "GitHub",
+      "label": "Posts a fresh direct mention in an admitted open issue",
+      "carries": "SourceEvent"
+    },
+    {
+      "from": "Observer",
+      "to": "GitHub",
+      "label": "Fetches exact current issue, source and numeric actor"
+    },
+    {
+      "from": "GitHub",
+      "to": "Observer",
+      "label": "Returns verified source and issue identity",
+      "event": "SourceVerified",
+      "state": "Verified",
+      "carries": "SourceEvent"
+    },
+    {
+      "from": "Observer",
+      "to": "Policy",
+      "label": "Resolves all mandatory gates and the current author"
+    },
+    {
+      "from": "Policy",
+      "to": "Ledger",
+      "label": "Admits invitation and persists its engagement floor",
+      "event": "Admit",
+      "state": "Queued",
+      "carries": "SourceEvent"
+    },
+    {
+      "from": "Observer",
+      "to": "GitHub",
+      "label": "Optional source-bound pickup eyes, with a separate receipt",
+      "optional": true
+    },
+    {
+      "from": "Ledger",
+      "to": "Worker",
+      "label": "Submits one bounded issue-owned turn",
+      "event": "StartGeneration",
+      "state": "Generating",
+      "carries": "Conversation"
+    },
+    {
+      "from": "Worker",
+      "to": "Ledger",
+      "label": "Returns complete result and exact continuing session ID",
+      "event": "GenerationCompleted",
+      "state": "Ready",
+      "carries": "Conversation"
+    },
+    {
+      "from": "Publisher",
+      "to": "Policy",
+      "label": "Rechecks current source version, policy, grants and writer identity"
+    },
+    {
+      "from": "Policy",
+      "to": "Publisher",
+      "label": "Authorizes final submission and records durable intent",
+      "event": "AuthorizeWrite",
+      "state": "Publishing",
+      "carries": "PublicationReceipt"
+    },
+    {
+      "from": "Publisher",
+      "to": "GitHub",
+      "label": "Posts exact sanitized Markdown with stable source marker",
+      "carries": "PublicationReceipt"
+    },
+    {
+      "from": "GitHub",
+      "to": "Publisher",
+      "label": "Exact reply readback verifies issue, body and numeric writer",
+      "event": "PublicationVerified",
+      "state": "Complete",
+      "carries": "PublicationReceipt",
+      "reply": true
+    },
+    {
+      "from": "Publisher",
+      "to": "Participant",
+      "label": "Returns the verified reply URL",
+      "reply": true
+    },
+    {
+      "from": "Participant",
+      "to": "GitHub",
+      "label": "Later approved comment continues the same conversation in a NEW source lifecycle",
+      "carries": "SourceEvent"
+    }
+  ],
+  "fragments": [
+    {
+      "kind": "alt",
+      "label": "A mandatory gate or invitation test denies the source",
+      "after": 4,
+      "messages": [
+        {
+          "from": "Policy",
+          "to": "Ledger",
+          "label": "Records denial without submitting a model turn",
+          "event": "Deny",
+          "state": "Denied"
+        }
+      ]
+    },
+    {
+      "kind": "alt",
+      "label": "Source edited, issue closed or authority revoked before writing",
+      "after": 9,
+      "messages": [
+        {
+          "from": "Policy",
+          "to": "Ledger",
+          "label": "Cancels pending publication",
+          "event": "Cancel",
+          "state": "Cancelled"
+        }
+      ]
+    },
+    {
+      "kind": "alt",
+      "label": "Known generation failure with no ambiguous accepted result",
+      "after": 7,
+      "messages": [
+        {
+          "from": "Worker",
+          "to": "Ledger",
+          "label": "Records a known generation failure",
+          "event": "GenerationFailed",
+          "state": "Failed"
+        }
+      ]
+    },
+    {
+      "kind": "alt",
+      "label": "Generation completion is unknown; reconcile the exact accepted turn",
+      "after": 7,
+      "messages": [
+        {
+          "from": "Worker",
+          "to": "Ledger",
+          "label": "Keeps the submitted turn uncertain, not retryable",
+          "event": "GenerationUncertain",
+          "state": "GenerationUnknown"
+        },
+        {
+          "from": "Observer",
+          "to": "Worker",
+          "label": "Queries exact existing session/turn outcome without resubmission"
+        },
+        {
+          "from": "Worker",
+          "to": "Ledger",
+          "label": "Recovers complete result and unchanged session ID",
+          "event": "GenerationReconciled",
+          "state": "Ready"
+        }
+      ]
+    },
+    {
+      "kind": "alt",
+      "label": "Pause after generation preserves the known result without publishing",
+      "after": 8,
+      "messages": [
+        {
+          "from": "Policy",
+          "to": "Ledger",
+          "label": "Holds the known generated response",
+          "event": "Hold",
+          "state": "Held"
+        },
+        {
+          "from": "Policy",
+          "to": "Ledger",
+          "label": "After explicit resume, restores the same known result for revalidation",
+          "event": "ResumeReady",
+          "state": "Ready"
+        }
+      ]
+    },
+    {
+      "kind": "alt",
+      "label": "POST or readback is uncertain; reconcile instead of resending",
+      "after": 11,
+      "messages": [
+        {
+          "from": "GitHub",
+          "to": "Publisher",
+          "label": "Submission/readback outcome is unknown",
+          "event": "PublicationUncertain",
+          "state": "PublicationUnknown"
+        },
+        {
+          "from": "Publisher",
+          "to": "GitHub",
+          "label": "Looks up the exact destination, marker and expected account; no POST"
+        },
+        {
+          "from": "GitHub",
+          "to": "Publisher",
+          "label": "Returns one exact verified existing reply",
+          "event": "PublicationReconciled",
+          "state": "Complete",
+          "reply": true
+        }
+      ]
+    }
+  ]
+}

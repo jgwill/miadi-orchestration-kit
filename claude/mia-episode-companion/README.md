@@ -42,6 +42,14 @@ A SessionStart hook (`hooks/person.sh`) tells Mia the name, and the wake
 (`NEW TAKE FROM <NAME>`), the delivery lines and phone-capture's context all use it. Unset,
 they say "the person" and Mia is told not to guess a name.
 
+When somebody else records in the same conversation, the wake names them instead
+(`scripts/who-spoke.mjs`). For the person above to be known by the login their phone sends, set that too,
+comma-separated when they have several. Without it, their takes carry the name their Tailscale login shows:
+
+```bash
+export MIADI_MIA_COMPANION_PERSON_LOGIN="<their Tailscale login>"
+```
+
 A second SessionStart hook (`hooks/listener.sh`) runs on a resume. The listener ends with the
 Claude Code process that started it, so a resumed seat that has listened on its episode is told
 that nothing is listening and to start the listener again in its first turn. A hook starts no
@@ -272,7 +280,11 @@ of a few minutes when Safari's recorder failed at Stop, and the page said nothin
 - **When the phone never finishes**, the service turns parts that stopped growing for three
   minutes into a take in the episode. A take sent later under that id gets that take back,
   never a second one.
-- **A reply that arrives while another plays** waits for it to end, then plays.
+- **A reply that arrives while another plays** waits for it to end, then plays. It waits as well when the person started
+  that one by hand, or paused it.
+- **What the person missed plays when they come back to the page** (0.6.65, Episode 587, take 261224093820): every
+  message they have not heard, oldest first, one after the other. Where Safari wants a touch, the page says how many
+  wait, and one touch on Hear Mia plays them all. See `phone-capture/README.md`.
 
 A take is not left without its words, and a recording does not lose its end in silence (0.6.31,
 Episode 587, take 261210220649). On 2026-12-10 gaia's network dropped at 02:50:20Z while the

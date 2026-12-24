@@ -1,0 +1,99 @@
+{
+  "settings": {
+    "namespace": "miadi.kit.github_participation",
+    "name": "ParticipationAdmission",
+    "version": "0.1.0",
+    "description": "Deterministic admission from validated source/policy facts. No question, engine, credential or autonomous grant administration.",
+    "notes": "Proposed single admission contract for 03-specify.md. eligible is computed by verified identity/source/scope/grant/time/pause gates, not by an LLM. Missing/invalid inputs fail closed before evaluation. Revalidate facts before publication; a prior allow is not a durable grant."
+  },
+  "inputs": [
+    {
+      "name": "eligible",
+      "type": "boolean",
+      "description": "All mandatory enabled/pause, actor identity, nonself, interaction/scope, source/issue validity and time gates passed."
+    },
+    {
+      "name": "event_kind",
+      "type": "string",
+      "description": "Adapter-verified fact; never taken from model prose or email display names."
+    },
+    {
+      "name": "assignment_verified",
+      "type": "boolean",
+      "description": "Adapter-verified fact; never taken from model prose or email display names."
+    },
+    {
+      "name": "direct_mention",
+      "type": "boolean",
+      "description": "Adapter-verified fact; never taken from model prose or email display names."
+    },
+    {
+      "name": "currently_assigned",
+      "type": "boolean",
+      "description": "Adapter-verified fact; never taken from model prose or email display names."
+    },
+    {
+      "name": "engaged",
+      "type": "boolean",
+      "description": "Adapter-verified fact; never taken from model prose or email display names."
+    }
+  ],
+  "decisions": [
+    {
+      "name": "admission",
+      "requires": [
+        "eligible",
+        "event_kind",
+        "assignment_verified",
+        "direct_mention",
+        "currently_assigned",
+        "engaged"
+      ],
+      "logic": {
+        "kind": "table",
+        "hit": "first",
+        "rules": [
+          {
+            "when": "Any failed mandatory gate denies participation",
+            "if": "not eligible",
+            "then": "deny"
+          },
+          {
+            "when": "A verified current assignment event activates the issue",
+            "if": "event_kind == \"assigned\" and assignment_verified",
+            "then": "assigned"
+          },
+          {
+            "when": "A direct approved comment mention invites participation",
+            "if": "event_kind == \"comment\" and direct_mention",
+            "then": "mention"
+          },
+          {
+            "when": "A comment on an issue currently assigned to the agent continues it",
+            "if": "event_kind == \"comment\" and currently_assigned",
+            "then": "assigned"
+          },
+          {
+            "when": "An engaged issue accepts an approved follow-up",
+            "if": "event_kind == \"comment\" and engaged",
+            "then": "conversation"
+          },
+          {
+            "when": "An ordinary uninvited first comment or unsupported event is not an invitation",
+            "if": "otherwise",
+            "then": "deny"
+          }
+        ],
+        "failure": {
+          "then": "deny"
+        }
+      },
+      "outcomes": [
+        "deny",
+        "mention",
+        "assigned",
+        "conversation"
+      ]
+    }
+  ]
+}

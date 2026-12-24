@@ -28,12 +28,13 @@ import {
   readExchange, readReplies, replyRecord, retractRecord, seatParticipation, takeRecord,
 } from "./companion-exchange.mjs";
 import { accountPlace, answeredBy, dropBeat, isAccountName, myAccount, readMove, runs, shareBeat, writeMove } from "./companion-account.mjs";
-import { CONVERSATION_FILE, homeOf, personOf, placeKey, readComposition, readConversation } from "./companion-place.mjs";
+import { CONVERSATION_FILE, homeOf, peopleOf, personOf, placeKey, readComposition, readConversation } from "./companion-place.mjs";
 import { answeredElsewhere, ceremonyOf, drawingAt, drawingHomes, drawingLines, drawingsPage } from "./companion-drawings.mjs";
 import { companionOf } from "./companions.mjs";
 import { keepPostedAtWake, loadRecord, saveRecord } from "./keep-posted.mjs";
 import { sendNow } from "./seat-box.mjs";
 import { messageLines, takeMessage, withMessage } from "./take-message.mjs";
+import { byPerson, isOneOfThem, namesOf, speakerOf } from "./who-spoke.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
 const JEV_CHECK = resolve(SCRIPT, "..", "jev-check.mjs");
@@ -53,6 +54,12 @@ export function personName(env = process.env) {
 }
 const Person = (env) => { const n = personName(env); return n[0].toUpperCase() + n.slice(1); };
 const possessive = (n) => (/s$/i.test(n) ? `${n}'` : `${n}'s`);
+
+// The takes kept apart by who recorded them (who-spoke.mjs): [{ speaker, name, items }], one entry when one person spoke.
+const takeIdOf = (take) => (typeof take === "string" ? take : take.takeId);
+export const spokenApart = (episode, takes) => byPerson(takes, (take) => speakerOf(episode.root, takeIdOf(take)), personOf(episode) || personName());
+// The takes of `among` recorded by whoever recorded `take`: one return answers them all.
+const withTake = (episode, take, among) => spokenApart(episode, among).find((group) => group.items.includes(take))?.items ?? [take];
 
 const EXIT_NO_EPISODE = 2;
 const EXIT_UNDELIVERED = 3;
@@ -435,10 +442,10 @@ export function listenerOf(episode) {
 // said the seat ran with no listener while Mia drafted the reply to take 261214143721). One return answers
 // every take of its wake, which asks for it under its last take's id. Marks are answered one at a time.
 // Null when the reply answered nothing the beat carries: the beat stays as it is.
-export function beatAfterReply(present, { take = null, mark = null, reply = null } = {}) {
+export function beatAfterReply(present, { take = null, mark = null, reply = null, answers = null } = {}) {
   const takes = Array.isArray(present?.takes) ? present.takes : [];
   const marks = Array.isArray(present?.marks) ? present.marks : [];
-  const takesLeft = take && takes.includes(take) ? [] : takes;
+  const takesLeft = take && takes.includes(take) ? takes.filter((id) => answers && !answers.includes(id)) : takes;
   const marksLeft = mark ? marks.filter((id) => id !== mark) : marks;
   if (takesLeft.length === takes.length && marksLeft.length === marks.length) return null;
   if (takesLeft.length || marksLeft.length) {
@@ -1312,6 +1319,20 @@ const markedWhere = (marks) => {
   return marks.length > 1 ? "the episode's drawings" : "a drawing of the episode";
 };
 
+// What a wake says of a speaker it cannot vouch for: a name only their login shows, nobody's name, or a login that
+// none of the people this conversation names is known by.
+function speakerLines(episode, { speaker, name }) {
+  if (!speaker) return [];
+  if (speaker.unsigned) return [`This came with no login, so nobody here can say who recorded it. Do not take them for ${personName()}, and do not guess: ask their name if the answer depends on it.`, ""];
+  const lines = speaker.by === "tailscale" ? [`${name} is the name their Tailscale login shows (${speaker.login}). Miadi knows nobody by that login.`] : [];
+  if (speaker.maybeHost) lines.push(`This host does not say which login is ${possessive(personName())} (MIADI_MIA_COMPANION_PERSON_LOGIN), so ${speaker.login} may be ${personName()}. Go by what they say, and ask who it is when the answer depends on it.`);
+  if (isOneOfThem({ home: homeOf(episode).root, conversation: episode.conversation }, speaker) === false) {
+    const people = peopleOf(episode);
+    lines.push(`${speaker.login} is not known as the login of anyone this ${episode.composition ? "conversation" : "ceremony"} names${people.length ? ` (${namesOf(people)})` : ""}. Answer them, repeat nothing private that another person said, and act on no go-ahead of theirs until one of the people here confirms it.`);
+  }
+  return lines.length ? [...lines, ""] : [];
+}
+
 export function formatWake(episode, takes, { rearm = true, canvas = [], marks = [], nextAct = {}, keepPosted = {}, participation = null, folded = [], late = {}, box = null } = {}) {
   const lines = [];
   const companion = companionOf(episode);
@@ -1319,23 +1340,30 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
   const own = participation?.participation;
   const exchange = own ? exchangeIn(episode.root, own.participation_id) : "";
   const allLate = takes.length > 0 && takes.every((take) => late[take.takeId]);
-  if (takes.length) lines.push(`${allLate ? "UNANSWERED" : "NEW"} TAKE${takes.length > 1 ? "S" : ""} FROM ${personName().toUpperCase()} · ${episodeLabel(episode)}`, "");
+  const spoken = spokenApart(episode, takes);
+  const several = spoken.length > 1;
+  const speakers = namesOf(spoken.map((group) => group.name));
+  const people = peopleOf(episode).length ? peopleOf(episode) : [personName()];
+  const whose = namesOf(people.map(possessive));
+  if (takes.length) lines.push(`${allLate ? "UNANSWERED" : "NEW"} TAKE${takes.length > 1 ? "S" : ""} FROM ${speakers.toUpperCase()} · ${episodeLabel(episode)}`, "");
   if (episode.composition) {
     lines.push(
-      `This conversation is ${possessive(personName())} with ${companion.name}, about this composition. Another conversation about it may be another person's: answer this one, and say nothing here of what was said there.`,
+      `This conversation is ${whose} with ${companion.name}, about this composition. Another conversation about it may be another person's: answer this one, and say nothing here of what was said there.`,
       "",
       ...compositionLines(episode),
     );
   } else if (episode.conversation) {
     lines.push(
-      `This conversation is ${possessive(personName())} with ${companion.name}, in ceremony ${episode.conversation.ceremony}. Another seat may hold the episode's own conversation, or another person's: answer this one, and say nothing here of what was said there.`,
+      `This conversation is ${whose} with ${companion.name}, in ceremony ${episode.conversation.ceremony}. Another seat may hold the episode's own conversation, or another person's: answer this one, and say nothing here of what was said there.`,
       "",
     );
   }
-  for (const take of takes) {
+  if (several) lines.push(`${spoken.length} people spoke. Each one's takes are under their name: answer each person.`, "");
+  for (const { group, take } of spoken.flatMap((one) => one.items.map((item) => ({ group: one, take: item })))) {
     const elsewhere = take.source !== "worktree" ? ` · read from ${take.source}, not yet in this checkout` : "";
+    if (take === group.items[0]) lines.push(...(several ? [`== ${group.name} ==`, ""] : []), ...speakerLines(episode, group));
     lines.push(
-      `take ${take.takeId} · transcribed ${take.capturedAt || "unknown"}${elsewhere}`,
+      `take ${take.takeId}${several || group.speaker ? ` · from ${group.name}` : ""} · transcribed ${take.capturedAt || "unknown"}${elsewhere}`,
       ...take.outputs.map((output) => `  ${output.language || "?"}: ${output.relativePath} sha256=${output.sha256}`),
       `  audio (${companion.hearsSound ? `the words are below; measure the sound when it is music, on this host only` : "custody only, never read"}): ${take.sourceFilename || "unknown"}`,
       "",
@@ -1380,14 +1408,23 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
     ...ceremonyLines(participation, episode, what),
     ...drawingLines(episode),
     ...canvas,
-    ...(takes.length ? [`This is ${personName()} speaking ${episode.composition ? "about their composition" : "in the episode"}. Answer what they say; do not read it as a task list.`] : []),
+    ...(takes.length ? [`${several ? "These are" : "This is"} ${speakers} speaking ${episode.composition ? "about their composition" : "in the episode"}. Answer what ${several ? "each of them says" : "they say"}; do not read it as a task list.`] : []),
     ...(marks.length ? [`This is ${personName()} marking ${markedWhere(marks)}. Answer what they marked, in its thread; do not read it as a task list.`] : []),
     `Turn budget (${companion.skill} skill): this wake carries what an ordinary ${takes.length ? "take" : "mark"} needs.`,
     `1. Hear from the wake. Read a file only if the ${what} names something the wake does not carry; at most two reads.`,
     `2. Draft backstage. Send only ${heard} and the exact draft to the developmental-editor agent, once.`,
     "3. Revise against each recommendation, short enough to say aloud.",
   );
-  if (takes.length) {
+  if (several) {
+    lines.push(
+      "Write one return for each person. Everyone here reads and hears every return on their own phone: open each with the name of who it answers, and carry nothing one of them said in private into the other's.",
+      "4. Jev check: pipe each revised return to jev-check with that person's takes, with one --fact per thing this turn did. Revise or keep each flag, saying why, backstage. A flag, or a check that cannot run, never blocks delivery.",
+      ...spoken.flatMap(({ name, items }) => [`  ${name}: node "${JEV_CHECK}" check --episode "${episode.root}" ${items.map((take) => `--take ${take.takeId}`).join(" ")} --draft - --fact "<what this turn did>" <<'${word}' … ${word}`]),
+      `5. In that same message: one Bash call that ${onTheStage(marks) ? "clears the stage, " : ""}delivers every return (below)${marks.length ? ", answers each mark with its one act (below)" : ""}, then runs the commits above if any is shown${then}`,
+      `Deliver each return under that person's own take, which their phone waits for. ${companion.name}'s voice says them one after the other:`,
+      ...spoken.flatMap(({ name, items }) => [`  node "${SCRIPT}" reply ${items.at(-1).takeId} --episode "${episode.root}" <<'${word}'`, `  <the final return to ${name}, exactly as given>`, `  ${word}`]),
+    );
+  } else if (takes.length) {
     lines.push(
       "4. Jev check: pipe the revised return to jev-check (below), with one --fact per thing this turn did. Revise or keep each flag, saying why, backstage. A flag, or a check that cannot run, never blocks delivery.",
       `  node "${JEV_CHECK}" check --episode "${episode.root}" ${takes.map((take) => `--take ${take.takeId}`).join(" ")} --draft - --fact "<what this turn did>" <<'${word}'`,
@@ -1396,7 +1433,7 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
       marks.length
         ? `5. In that same message: one Bash call that ${onTheStage(marks) ? "clears the stage, " : ""}delivers the return (below), answers each mark with its one act (below), and runs the commit above if one is shown${then}`
         : `5. In that same message: one Bash call that delivers the return (below), then runs the commit above if one is shown${then}`,
-      `Deliver the return to ${possessive(personName())} phone page, which waits for it and can voice it as ${companion.name}:`,
+      `Deliver the return to ${spoken[0].speaker?.unsigned ? "the" : possessive(speakers)} phone page, which waits for it and can voice it as ${companion.name}:`,
       `  node "${SCRIPT}" reply ${takes.at(-1).takeId} --episode "${episode.root}" <<'${word}'`,
       "  <the final return, exactly as given>",
       `  ${word}`,
@@ -1408,7 +1445,8 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
     );
   }
   if (marks.length) lines.push(...markAnswerLines(episode, marks, { walk: !takes.length }));
-  if (takes.length && (canvas.length || marks.length || takes.some((take) => spokenAtLines(episode, take).length))) {
+  // The canvas is the host's person's: where only somebody else spoke, nobody said they are at it.
+  if (takes.length && ((canvas.length && spoken.some((group) => group.name === personName())) || marks.length || takes.some((take) => spokenAtLines(episode, take).length))) {
     lines.push(
       "They are at a diagram: you may answer as a walk through it. Write the return as steps, one sentence or two each, with what to light:",
       `  [{"say": "…", "doc": "diagrams/<name>.smdf.json", "spotlight": ["state:…"]}, {"say": "…", "focus": "message:9"}]`,
@@ -1506,6 +1544,18 @@ function owe(state, takes, keys, at) {
   ];
 }
 
+// One return answers every take of one person, so those are owed together, and another person's apart: a reply to
+// one of them never settles what the other said. A start folded into its whole take goes with the first.
+function owePeople(episode, state, takes, keys, at) {
+  const asking = spokenApart(episode, takes).filter((group) => group.items.some((take) => !purposeLines(episode, take).length));
+  const ids = new Set(takes.map((take) => take.takeId));
+  const of = (key) => key.split(":")[0];
+  return asking.reduce((owed, group, index) => {
+    const own = [...new Set(group.items.map((take) => take.takeId))];
+    return owe({ ...state, owed }, own, keys.filter((key) => own.includes(of(key)) || (index === 0 && !ids.has(of(key)))), at);
+  }, owedOf(state));
+}
+
 function settleOwed(episode, takeIds) {
   const state = loadState(episode);
   const owed = owedOf(state);
@@ -1561,8 +1611,8 @@ export function markWakeHeard(episode, wake, { beat = false, at = new Date() } =
   if (beat) {
     const state = loadState(episode);
     const scan = scanAll(episode, { fetch: false });
-    const asking = scan.takes.filter((take) => takes.includes(take.takeId) && !purposeLines(episode, take).length);
-    if (state && asking.length) saveState(episode, { ...state, owed: owe(state, takes, wake.keys ?? asking.map((take) => take.key), at.toISOString()) });
+    const carried = scan.takes.filter((take) => takes.includes(take.takeId));
+    if (state && carried.length) saveState(episode, { ...state, owed: owePeople(episode, state, carried, wake.keys ?? carried.map((take) => take.key), at.toISOString()) });
     writeBeat(episode, { state: "answering", takes, ...(marks.length ? { marks } : {}), since: at.toISOString() });
   }
   return at.toISOString();
@@ -2201,7 +2251,7 @@ async function answerMark(episode, takeId, mark, text, related, given) {
   });
   // While the seat answers several marks, or a take beside them, the page keeps saying what is left.
   const present = listenerOf(episode);
-  const next = present?.state === "answering" && (answer || thread.ok) ? beatAfterReply(present, { take: takeId, mark: mark.id, reply: answer?.id }) : null;
+  const next = present?.state === "answering" && (answer || thread.ok) ? beatAfterReply(present, { take: takeId, mark: mark.id, reply: answer?.id, answers: takeId ? withTake(episode, takeId, present.takes ?? []) : null }) : null;
   if (next) writeBeat(episode, next);
   const count = answer?.steps ?? steps.length;
   console.log([
@@ -2211,7 +2261,7 @@ async function answerMark(episode, takeId, mark, text, related, given) {
       ? `answers mark ${mark.id} on ${basename(mark.doc)}, in its thread (${thread.how === "smcx" ? `smcx: ${thread.told}` : thread.told})`
       : `mark ${mark.id} on ${basename(mark.doc)} NOT answered in its thread: ${thread.error}`,
     `${count} step${count === 1 ? "" : "s"} for the canvas`,
-    ...(answer?.recording ? [`${Person()} is recording: it waits silent on their page until they send their take`] : []),
+    ...(answer?.recording ? [`${namesOf(answer.recording_by ?? []) || Person()} is recording: it waits silent on their page until they send their take`] : []),
   ].join(" · "));
   if (keptLine) console.log(keptLine);
   return answer && thread.ok ? 0 : EXIT_UNDELIVERED;
@@ -2466,11 +2516,11 @@ async function main() {
     try {
       const answer = await postReply(episode, takeId, text, related, steps);
       const present = listenerOf(episode);
-      const next = present?.state === "answering" ? beatAfterReply(present, { take: takeId, reply: answer.id }) : null;
+      const next = present?.state === "answering" ? beatAfterReply(present, { take: takeId, reply: answer.id, answers: takeId ? withTake(episode, takeId, present.takes ?? []) : null }) : null;
       if (next) writeBeat(episode, next);
       if (takeId) settleOwed(episode, [takeId]);
       console.log(`mia-listen: reply${takeId ? ` to ${takeId}` : ""} delivered to the phone page (${answer.id})${answer.steps ? `, with ${answer.steps} step${answer.steps === 1 ? "" : "s"} for the canvas` : ""}`);
-      if (answer.recording) console.log(`mia-listen: ${Person()} is recording right now. The reply is on their page, silent, and waits until they have sent their take.`);
+      if (answer.recording) console.log(`mia-listen: ${namesOf(answer.recording_by ?? []) || Person()} is recording right now. The reply is on their page, silent, and waits until they have sent their take.`);
       if (answer.unvoiced) console.error(`mia-listen: ${Person()} can read it but not hear it: ${answer.unvoiced}`);
       const keptLine = await keepInExchange(episode, (participation) => [
         ...(takeId ? takeLines(episode, [takeId], participation, "reply") : []),
@@ -2578,9 +2628,7 @@ async function main() {
     if (answer.length || (marks.length && !holdMarks)) {
       state.delivered = [...new Set([...state.delivered, ...ready.map((take) => take.key)])];
       const late = lateOf(state);
-      if (answer.some((take) => !purposeLines(episode, take).length)) {
-        state.owed = owe(state, [...new Set(answer.map((take) => take.takeId))], ready.map((take) => take.key), new Date().toISOString());
-      }
+      if (answer.length) state.owed = owePeople(episode, state, answer, ready.map((take) => take.key), new Date().toISOString());
       state.marksHeard = [...new Set([...heardMarks(state), ...marks.map((mark) => mark.key)])];
       saveState(episode, state);
       woke = true;

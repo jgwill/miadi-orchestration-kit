@@ -17,6 +17,7 @@ import { companionOf } from "./companions.mjs";
 import { apiBase, call, isCompanionSeat, rootCeremony, tmuxSeat } from "./companion-participation.mjs";
 import { stateDir } from "./mia-listen.mjs";
 import { takeMessage } from "./take-message.mjs";
+import { speakerOf } from "./who-spoke.mjs";
 
 export const EXCHANGE_SCHEMA = "miadi.companion-exchange.v1";
 export const MAX_STEPS = 24;
@@ -193,12 +194,14 @@ export function takeRecord(episodeRoot, take, participation, { via, now = new Da
   const english = take.english ?? take.outputs?.find((o) => o.language === "en") ?? take.outputs?.[0];
   const seen = readJson(join(dir, "canvas.json"));
   const message = takeMessage(episodeRoot, take.takeId);
+  const speaker = speakerOf(episodeRoot, take.takeId);
   const at = str(capture?.storedAt) || str(take.capturedAt) || now.toISOString();
   return {
     ...head(participation, "take", take.takeId, at),
     item_id: take.takeId,
     capture: `captures/${take.takeId}/capture.json`,
-    ...(str(capture?.recorded_by) ? { recorded_by: str(capture.recorded_by) } : {}),
+    ...(speaker?.login || str(capture?.recorded_by) ? { recorded_by: speaker?.login || str(capture.recorded_by) } : {}),
+    ...(speaker?.login ? { spoken_by: speaker.name } : {}),
     ...(english ? { transcript: { path: english.relativePath, sha256: english.sha256, language: english.language || "en" } } : {}),
     ...(message ? { message: { path: `captures/${take.takeId}/message.json`, typed: !!message.text, pictures: message.pictures.map((picture) => picture.relativePath) } } : {}),
     ...(seen?.doc ? { canvas: { doc: relPath(episodeRoot, seen.doc), ...(seen.kind ? { kind: seen.kind } : {}), ...(seen.focus ? { focus: seen.focus } : {}) } } : {}),
