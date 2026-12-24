@@ -26,6 +26,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { accountsDir, answeredBy } from "./companion-account.mjs";
 import { folderOf, homeOf, personOf, placeAt, placeKey } from "./companion-place.mjs";
 import { companionOfCommand, companionOfSession } from "./companions.mjs";
 import { sendLeftText } from "./seat-box.mjs";
@@ -210,8 +211,11 @@ export async function wakeTick({
   const results = [];
   const found = companionSeats(listed, root, folders ?? companionFolders());
   const companions = new Map();
+  const accounts = accountsDir(root);
+  const awayFrom = (folder) => answeredBy({ dir: accounts, key: placeKey(folder) });
   for (const [folder, seats] of found) {
-    const { seat, why } = wakeTarget(seats);
+    const away = awayFrom(folder);
+    const { seat, why } = away ? { why: `it is answered from the ${away.account} account` } : wakeTarget(seats);
     companions.set(folder, seat ? { session: seat.session, wakes: true } : { session: "", wakes: false, why });
   }
   lastSeats = { at: Date.now(), folders: new Set(found.keys()), companions };
@@ -230,6 +234,12 @@ export async function wakeTick({
     const left = await sendBox({ pane: seat.pane, memory: boxes });
     if (left?.state === "sent") results.push({ folder, box: true, seat: seat.session, sent: `${left.partial ? "a text longer than its box" : `a text of ${left.text.length} characters`} left in the input box, sent with Enter` });
     if (left?.state === "stuck") results.push({ folder, box: true, seat: seat.session, held: `a text in the input box is not sent: ${left.why}` });
+    // Moved to another account: its seat hears the takes, and the one that stays here is never woken for them.
+    const away = awayFrom(folder);
+    if (away) {
+      results.push({ folder, seat: seat.session, nothing: `answered from the ${away.account} account` });
+      continue;
+    }
     const episode = findEpisode(folderOf(root, folder));
     if (!episode) continue;
     const handed = readWake(episode);

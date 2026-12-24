@@ -1,7 +1,7 @@
 // node --test claude/mia-episode-companion/scripts/companion-wake.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -364,4 +364,27 @@ test("a pass sends the text left in the companion's input box, listener or not, 
   assert.match(logged[1], /a text longer than its box/);
   assert.match(logged[2], /is not sent: Enter was pressed and the text is still there/);
   assert.doesNotMatch(logged.join("\n"), /private/);
+});
+
+test("a seat whose conversation is answered from another account is never woken, and is not the one a take wakes", async () => {
+  const { accountsDir, writeMove } = await import("./companion-account.mjs");
+  const { hostname } = await import("node:os");
+  const at = { dir: accountsDir(ROOT), key: FOLDER };
+  const panes = [seat("episode-900-mia-companion", join(ROOT, FOLDER))];
+  let composed = 0;
+  const options = {
+    root: ROOT, panes, folders: new Set([FOLDER]), schedule: () => "job9", status: () => "pending", listening: () => false,
+    giveBack: () => { composed += 1; return []; }, compose: async () => { composed += 1; return { reason: "nothing unheard" }; },
+  };
+  writeMove(at, { account: "nobody", host: hostname() });
+  try {
+    const [moved] = await wakeTick(options);
+    assert.deepEqual([moved.nothing, composed], ["answered from the nobody account", 0]);
+    assert.deepEqual(companionSeen(FOLDER), { session: "", wakes: false, why: "it is answered from the nobody account" });
+  } finally {
+    rmSync(at.dir, { recursive: true });
+  }
+  await wakeTick(options);
+  assert.ok(composed > 0, "brought back, it is looked after again");
+  assert.equal(companionSeen(FOLDER).wakes, true);
 });

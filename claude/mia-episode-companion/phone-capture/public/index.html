@@ -509,6 +509,7 @@
     var href = presence && presence.state === "away" && !companionWakes(presence) ? roomUrl(place(), "#diagrams") : "";
     if (conversation) href = ""; // the room opens the episode's own seat; a recording opens this one
     if (!elsewhere.hidden) href = ""; // one listens in another conversation, a touch away
+    if (presence && presence.account) href = ""; // her seat is in another account: the room would open a second one
     if (href) ask.setAttribute("href", href);
     ask.hidden = !href;
   }
@@ -875,6 +876,11 @@
       answered: who.name + " has answered. The session is getting ready to listen again.",
     }[seen.state] || "No session is listening " + (conversation ? "in this conversation" : "on this episode") + ". A take you record "
       + (startSeat.checked ? "starts " + who.name + "'s companion seat." : "waits here until one starts.");
+    // Her seat runs in another account of gaia (scripts/companion-account.mjs): none is started or woken here.
+    if (seen.account) {
+      if (seen.state === "away") listening.textContent = who.name + " answers " + here() + " from the " + seen.account + " account, and is not listening right now. A take you record waits for " + who.whom + ".";
+      else listening.textContent = listening.textContent.replace(/^A session is listening on this episode\.$/, who.name + " is listening on this episode.") + " " + who.She + " is in the " + seen.account + " account.";
+    }
     if (seen.state === "waking") {
       var held = heldBecause(seen.why);
       listening.textContent = who.name + "'s companion seat" + (seen.session ? " (" + seen.session + ")" : "") + " has not read "
@@ -1024,7 +1030,7 @@
       name.textContent = mia ? companion().name : "You";
       who.appendChild(name);
       var meta = document.createElement("span");
-      meta.textContent = (mia ? "" : "take " + item.take + " · ") + when(item.at);
+      meta.textContent = (mia ? "" : "take " + item.take + " · ") + when(item.at) + (item.account ? " · from the " + item.account + " account" : "");
       who.appendChild(meta);
       if (mia && !item.unvoiced) {
         var hear = document.createElement("button");

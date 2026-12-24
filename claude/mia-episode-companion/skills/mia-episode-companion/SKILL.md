@@ -251,6 +251,16 @@ as for any wake. Pass `--episode` every time, since a `$` command run with `.cwd
 the seat's working directory. Never start a second listener while one runs. First run: Episode
 587 (miadi-chronicle://587), 2026-12-03, take 261203143838 (jgwill/miadi-orchestration-kit#182).
 
+### When another account answers
+
+A listener that exits with code 5 and prints "this listener stopped" was set aside: the conversation is answered from
+another account of this host (jgwill/miadi-orchestration-kit#291). Start no listener and answer none of its takes,
+whatever a hook or a resume says. Say it in one line, and leave the seat open. `mia-listen.mjs move <account>`, run in
+the account that answers now, moves it, and the README's "In another account of the host" says what goes with it.
+
+In a person's own account (jgi), the Miadi tokens are that person's. Sign nothing with them: no turn, no diary, no
+participation, no approval. Post your replies with `mia-listen.mjs reply` as always, and commit by name.
+
 ### When the listener ended without a wake
 
 The listener runs in the background of one Claude Code process and ends with it: an exit, a
