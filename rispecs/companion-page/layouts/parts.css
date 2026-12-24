@@ -36,6 +36,7 @@ button:focus-visible, .box:focus-visible, input:focus-visible, textarea:focus-vi
 /* The controls: Record, what the page says, and the companion's voice. */
 .controls { grid-area:controls; display:flex; flex-direction:column; gap:8px; padding:6px 16px 12px; }
 .record { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; min-height:72px; padding:8px 18px; border:0; border-radius:20px; background:var(--accent); color:var(--on-accent); font-size:1.3rem; font-weight:800; }
+.record span, .record time { white-space:nowrap; }
 .record.live { background:var(--live); color:#2b0906; }
 .record time { font:700 1.3rem ui-monospace, monospace; }
 .record:disabled { opacity:.55; }
@@ -72,7 +73,6 @@ textarea { display:block; width:100%; padding:10px 12px; border:1px solid var(--
 .entry header .small { color:var(--muted); }
 .entry header .hear { margin-right:-10px; width:44px; height:44px; background:none; color:var(--accent); }
 .entry header time { font-size:.84rem; }
-.thumb { width:38px; }
 .thumb.down svg { transform:scaleY(-1); }
 .thumb.on { color:var(--accent) !important; }
 .entry p + p { margin-top:.7em; }
@@ -91,7 +91,8 @@ textarea { display:block; width:100%; padding:10px 12px; border:1px solid var(--
 .card { display:inline-flex; align-items:center; gap:8px; max-width:100%; min-height:44px; padding:6px 14px; border:1px solid var(--edge); border-radius:12px; background:var(--lift); color:var(--ink); font-size:.92rem; text-align:left; }
 .card .ic { color:var(--accent); }
 .entry blockquote { margin-top:8px; padding-left:10px; border-left:2px solid var(--line); font-size:.94rem; }
-.newer { position:absolute; z-index:6; left:50%; transform:translateX(-50%); min-height:44px; padding:8px 18px; border:1px solid var(--edge); border-radius:22px; background:#16261f; color:var(--accent); font-size:.95rem; font-weight:700; box-shadow:0 6px 18px rgba(0,0,0,.45); }
+#page > .newer { min-height:44px; }
+.newer { position:absolute; z-index:6; left:50%; transform:translateX(-50%); padding:8px 18px; border:1px solid var(--edge); border-radius:22px; background:#16261f; color:var(--accent); font-size:.95rem; font-weight:700; box-shadow:0 6px 18px rgba(0,0,0,.45); }
 
 /* A drawing, and what is pointed at. */
 .drawing { display:none; grid-area:drawing; flex-direction:column; background:#0e1a16; }

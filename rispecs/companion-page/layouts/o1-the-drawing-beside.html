@@ -38,8 +38,8 @@
     .note { white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
     .head { align-items:flex-start; padding-top:10px; }
     .controls { padding-top:10px; }
-    [data-menu="open"] .list { top:auto; bottom:16px; }
-    [data-menu="open"]:not([data-drawing="open"]) .list { top:84px; bottom:auto; }
+    [data-menu="open"] .list { top:auto; bottom:16px; left:calc(19rem + 8px); max-height:calc(100% - 32px); }
+    #page[data-menu="open"]:not([data-drawing="open"]) .list { top:12px; bottom:auto; }
   }
   /* On its side: the words at the left, the drawing at the right. */
   @container page (min-width:62rem) and (min-height:34rem) {
@@ -48,7 +48,7 @@
     [data-drawing="open"] .words { border-left:0; border-top:1px solid var(--line); }
     [data-drawing="open"] .drawing { border-bottom:0; border-left:1px solid var(--line); }
     [data-drawing="open"] .record { min-height:72px; }
-    #page[data-menu="open"] .list { top:84px; bottom:auto; }
+    #page[data-menu="open"] .list { top:100px; bottom:auto; left:12px; max-height:calc(100% - 116px); }
     [data-drawing="open"] .newer { left:12.5rem; }
   }
 </style>

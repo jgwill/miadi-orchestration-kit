@@ -26,7 +26,8 @@
   .adding-box { grid-area:box; }
   .add, .pause { grid-area:add; width:52px !important; height:64px !important; margin:0 !important; border:1px solid var(--line); border-radius:18px; background:var(--panel); }
   .live .add { display:none; }
-  .record { grid-area:record; min-height:64px; }
+  .record { grid-area:record; min-height:64px; flex-wrap:wrap; gap:0 8px; padding:6px 10px; font-size:1.15rem; }
+  .record time { font-size:1.15rem; }
   .voice { grid-area:voice; padding:0; border:0; background:none; }
   .voice .hear { width:52px; height:64px; border:1px solid var(--line); border-radius:18px; background:var(--panel); }
   .voice .what, .voice .copy { display:none; }
@@ -52,7 +53,7 @@
     .add, .pause { width:44px !important; height:44px !important; border:0; background:none; }
     .says { padding:0; -webkit-line-clamp:4; }
     .drawing { grid-area:words; border-right:1px solid var(--line); }
-    [data-menu="open"] .list { left:auto; right:12px; width:26rem; top:100px; max-height:calc(100% - 116px); }
+    [data-menu="open"] .list { left:auto; right:12px; width:26rem; top:120px; max-height:calc(100% - 136px); }
     .newer { top:14px; left:calc(50% - 10.5rem); }
   }
 </style>

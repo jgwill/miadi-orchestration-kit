@@ -1,0 +1,24 @@
+{
+  "title": "Three layouts for the companion's page",
+  "opening": [
+    "You asked for a page that fits your iPhone, and for a different one on a tablet. These are three ways of using the room, each as a page that works at every size, on an invented conversation.",
+    "Recommended: O3 on the phone and O1 on the tablet. The build starts when you have chosen. Touch a picture to see it larger, or try a layout on the device you are holding."
+  ],
+  "layouts": [
+    { "code": "O1", "name": "The drawing beside", "file": "o1-the-drawing-beside.html", "chosen": "Recommended on the tablet",
+      "what": "The drawing stands with the words, and the box her voice is on lights up while the words are read.",
+      "points": ["Tablet: words, drawing and Record are on the screen together.", "Phone: the drawing takes the place of the words, and Record stays at the top.", "Opening a drawing moves the words you were reading into a narrower column."] },
+    { "code": "O2", "name": "The conversations beside", "file": "o2-the-conversations-beside.html",
+      "what": "The conversations of the episode stand beside the one that is open.",
+      "points": ["Tablet: one touch opens another conversation.", "Phone: one screen for the list, and one for the conversation.", "An open drawing covers the words and Record, so you do not see that you are recording."] },
+    { "code": "O3", "name": "The controls under the thumb", "file": "o3-the-controls-under-the-thumb.html", "chosen": "Recommended on the phone",
+      "what": "Record is at the bottom of the phone, and the words have the rest of the screen, a little larger.",
+      "points": ["Phone: the words have 488 of the 664 px, and today they have 292. O1 and O2 give them 404.", "Tablet: Record is at the bottom, or at the right when the tablet is on its side.", "An open drawing covers the words. Record stays."] }
+  ],
+  "critic": [
+    "An agent read the pictures twice, and nobody has held these layouts in hand yet. It read them as a person who records while walking, and as a person who sits with a tablet and a drawing. It put O3 first on the phone, because Record is near the thumb and stays when a drawing opens. It put O1 first on the tablet, upright and on its side, because the words and the drawing are seen together.",
+    "What it found, for the build to repair: the arrows' words are too small on a phone, the same gold marks the box she speaks about and the box you point at, a box moves a little when the recording starts, and the plus becomes a pause in the same place.",
+    "With one layout on each device, Record is at the bottom of the phone and in the left column of the tablet. Its colour and its words stay the same, and what stands around it does not: on the phone, her voice is a key beside Record, and on the tablet a named bar under it."
+  ],
+  "closing": "Not known yet: whether the browser's own bar on your iPhone disturbs Record at the bottom. Trying O3 on it answers that."
+}

@@ -18,10 +18,10 @@ const states = { talk: "", drawing: "open=drawing&state=playing", recording: "op
 const wanted = (name) => only.every((word) => name.includes(word));
 const browser = await webkit.launch();
 const said = [];
-// One page a size, all sizes at once: a new page for each picture took most of the time.
-await Promise.all(Object.entries(sizes).map(async ([size, [width, height]]) => {
+// One page a size, one size after the other: this machine is shared, and four at once wait for each other when it is busy.
+for (const [size, [width, height]] of Object.entries(sizes)) {
   const jobs = Object.entries(layouts).flatMap(([layout, file]) => Object.entries(states).map(([state, search]) => ({ name: `${layout}-${size}-${state}`, file, search }))).filter((job) => wanted(job.name));
-  if (!jobs.length) return;
+  if (!jobs.length) continue;
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: Number(process.env.SCALE || 2), isMobile: true, hasTouch: true });
   const page = await context.newPage();
   let name = "";
@@ -31,10 +31,10 @@ await Promise.all(Object.entries(sizes).map(async ([size, [width, height]]) => {
     await page.goto(`${pathToFileURL(join(here, `${job.file}.html`))}${job.search ? `?${job.search}` : ""}`);
     await page.waitForSelector("html[data-ready]");
     (await page.evaluate(measure)).forEach((line) => said.push(`${name}: ${line}`));
-    await page.screenshot({ path: join(out, `${name}.png`) });
+    await page.screenshot({ path: join(out, `${name}.png`), timeout: 120000 });
   }
   await context.close();
-}));
+}
 await browser.close();
 console.log(said.length ? said.sort().join("\n") : "Nothing wider than its screen, nothing smaller than a finger.");
 process.exitCode = said.length ? 1 : 0;
@@ -44,11 +44,12 @@ function measure() {
   const width = innerWidth;
   const page = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth);
   if (page > width) found.push(`the page is ${page} wide in ${width}`);
-  for (const el of document.querySelectorAll("#page > *, .column")) if (el.clientWidth && el.scrollWidth > el.clientWidth + 1) found.push(`${el.className} is ${el.scrollWidth} wide in ${el.clientWidth}`);
+  // A row of names that is meant to be moved with the finger, inside itself, is not a page that slides.
+  for (const el of document.querySelectorAll("#page > *:not(.tabs), .column")) if (el.clientWidth && el.scrollWidth > el.clientWidth + 1) found.push(`${el.className} is ${el.scrollWidth} wide in ${el.clientWidth}`);
   for (const el of document.querySelectorAll("button, input, textarea")) {
     const box = el.getBoundingClientRect();
     if (!box.width || getComputedStyle(el).visibility === "hidden") continue;
-    if (box.height < 43.5 || box.width < 37.5) found.push(`${el.getAttribute("aria-label") || el.textContent} is ${Math.round(box.width)} by ${Math.round(box.height)}`);
+    if (box.height < 43.5 || box.width < 43.5) found.push(`${el.getAttribute("aria-label") || el.textContent} is ${Math.round(box.width)} by ${Math.round(box.height)}`);
   }
   return [...new Set(found)];
 }
