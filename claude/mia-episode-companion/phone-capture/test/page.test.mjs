@@ -407,7 +407,7 @@ test("after the take is sent with ?play=0, the reply that waited is offered, not
   await h.tap();
   await settle(60);
   assert.equal(h.recorderPosts.at(-1), false, "gaia was told the microphone closed");
-  assert.match(h.elements.replyNotice.textContent, /Mia replied while you were recording/);
+  assert.equal(h.elements.replyNotice.textContent, "1 message you have not heard. Tap Hear Mia to hear it.");
   assert.doesNotMatch(String(h.elements.replyAudio.src || ""), /api\/replies\/r-new/, "the waiting reply is offered, not played");
   assert.equal(h.elements.thread.hidden, false, "the conversation is on the page after the take is sent");
   assert.equal(h.elements.thread.appended.length, 3, "every take and reply is in it");
@@ -432,7 +432,7 @@ test("after the take is sent, the replies that arrived while he recorded play by
   await h.tap();
   await settle(60);
   assert.equal(h.elements.replyAudio.getAttribute("src"), "api/replies/r-a/audio", "the oldest waiting reply plays without a tap");
-  assert.match(h.elements.replyNotice.textContent, /1 more of her replies wait after this one/);
+  assert.match(h.elements.replyNotice.textContent, /^Mia's message of .* waits\. It plays when this one ends\.$/);
   h.elements.replyAudio.paused = true;
   h.elements.replyAudio.ended = true;
   await h.elements.replyAudio.fire("ended");
