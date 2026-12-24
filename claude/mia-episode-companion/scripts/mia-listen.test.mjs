@@ -5,7 +5,7 @@ import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1421,4 +1421,26 @@ test("the wake says what became of a text left in the seat's input box", async (
 test("send says when no text waits, in no episode folder either", () => {
   const out = spawnSync("node", [SCRIPT, "send"], { cwd: tmpdir(), encoding: "utf8", env: { ...process.env, TMUX_PANE: "" } });
   assert.deepEqual([out.status, out.stdout.trim()], [4, "mia-listen: no text waits in this seat's input box"]);
+});
+
+// The whole walk of jgwill/Miadi#1197: a companion crashed, its listener stayed, and every page said "listening".
+test("a listener ends when the companion it runs under has crashed, and no longer says it listens", { skip: existsSync("/proc/self/stat") ? false : "no /proc" }, async () => {
+  const fx = fixture();
+  const claude = join(mkdtempSync(join(tmpdir(), "mia-seat-")), "claude"); // a process of that name
+  symlinkSync("/bin/bash", claude);
+  const seat = spawn(claude, ["-c", '"$0" "$@" & echo $!; wait', process.execPath, SCRIPT, "await", "--no-fetch", "--interval", "5", "--timeout", "60", "--episode", fx.episodeRoot], {
+    env: { ...process.env, MIADI_MIA_COMPANION_STATE_DIR: fx.state }, stdio: ["ignore", "pipe", "ignore"],
+  });
+  const listener = Number(await new Promise((done) => seat.stdout.once("data", (text) => done(String(text).trim()))));
+  const beat = join(fx.state, `${FOLDER}.listening.json`);
+  const until = async (seconds, holds) => { for (let i = 0; i < seconds * 10 && !holds(); i += 1) await new Promise((done) => setTimeout(done, 100)); return holds(); };
+  const runs = () => { try { process.kill(listener, 0); return true; } catch { return false; } };
+  try {
+    assert.ok(await until(30, () => existsSync(beat)), "it listens while its companion runs");
+    seat.kill("SIGKILL");
+    assert.ok(await until(20, () => !runs()), "it still runs 20 s after its companion crashed");
+    assert.equal(existsSync(beat), false, "no page may read that somebody listens");
+  } finally {
+    try { process.kill(listener, "SIGKILL"); } catch { /* it ended */ }
+  }
 });

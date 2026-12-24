@@ -65,6 +65,7 @@ const EXIT_NO_EPISODE = 2;
 const EXIT_UNDELIVERED = 3;
 const EXIT_TIMEOUT = 4;
 const EXIT_ELSEWHERE = 5; // another account of this host answers this conversation
+const EXIT_SEAT_ENDED = 6; // the companion this listener woke is gone
 
 // ---------- capture validation ----------
 
@@ -362,6 +363,34 @@ function stopBeating(episode) {
   try { rmSync(heartbeatPath(episode), { force: true }); } catch { /* nothing to remove */ }
   const at = accountPlace(episode);
   if (readMove(at)?.account === myAccount()) try { dropBeat(at); } catch { /* it goes stale in two minutes */ }
+}
+
+// The Claude Code process a listener runs under, by its id and the moment it started, or null when there is none (a
+// person's terminal) or the host has no /proc. A companion that crashes leaves its listener running: it went on saying
+// "listening", every page repeated it, and the next take would have been heard by nobody (jgwill/Miadi#1197).
+function processAt(pid) {
+  const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+  const after = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+  return { name: stat.slice(stat.indexOf("(") + 1, stat.lastIndexOf(")")), state: after[0], parent: Number(after[1]), started: after[19] };
+}
+export function seatProcess(from = process.ppid) {
+  try {
+    for (let pid = from; pid > 1;) {
+      const one = processAt(pid);
+      if (one.name === "claude") return { pid, started: one.started };
+      pid = one.parent;
+    }
+  } catch { /* no /proc, or a process that just ended: not known */ }
+  return null;
+}
+export function seatEnded(seat) {
+  if (!seat) return false;
+  try {
+    const now = processAt(seat.pid);
+    return now.started !== seat.started || now.state === "Z";
+  } catch (error) {
+    return error?.code === "ENOENT" || error?.code === "ESRCH";
+  }
 }
 
 function loadState(episode) {
@@ -1849,7 +1878,8 @@ const USAGE = `usage: mia-listen.mjs <command> [--episode <dir>] [--no-fetch]
   status              what this seat has heard and what is waiting, takes and marks
   await               block until an unheard take validates or a mark on the episode's drawings
                       waits on an agent (smcraft Spec 83), print them as one wake, exit 0
-                      [--interval <sec>=20] [--timeout <sec>=0 (none)] → exit 4 on timeout
+                      [--interval <sec>=20] [--timeout <sec>=0 (none)] → exit 4 on timeout, 6 when the
+                      companion it runs under has ended
   show <take-id>      print a take as a wake without marking it heard
   heard <take-id>     mark a take heard without printing it; no reply is owed to it any more
   send                press Enter on the text the person left in this seat's own input box, so it arrives whole
@@ -2598,8 +2628,13 @@ async function main() {
     process.on(signal, () => { stopBeating(episode); process.exit(signal === "SIGINT" ? 130 : 143); });
   }
   process.on("exit", () => { if (!woke) stopBeating(episode); });
+  const seat = seatProcess();
 
   for (;;) {
+    if (seatEnded(seat)) {
+      console.error(`mia-listen: this listener stopped: its companion (process ${seat.pid}) has ended.`);
+      return EXIT_SEAT_ENDED;
+    }
     const away = answeredBy(accountPlace(episode));
     if (away) {
       console.log(`mia-listen: this listener stopped. ${setAside(episode, away)}`);
