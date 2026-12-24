@@ -280,7 +280,11 @@ of a few minutes when Safari's recorder failed at Stop, and the page said nothin
 - **When the phone never finishes**, the service turns parts that stopped growing for three
   minutes into a take in the episode. A take sent later under that id gets that take back,
   never a second one.
-- **A reply that arrives while another plays** waits for it to end, then plays.
+- **A reply that arrives while another plays** waits for it to end, then plays. It waits as well when the person started
+  that one by hand, or paused it.
+- **What the person missed plays when they come back to the page** (0.6.65, Episode 587, take 261224093820): every
+  message they have not heard, oldest first, one after the other. Where Safari wants a touch, the page says how many
+  wait, and one touch on Hear Mia plays them all. See `phone-capture/README.md`.
 
 A take is not left without its words, and a recording does not lose its end in silence (0.6.31,
 Episode 587, take 261210220649). On 2026-12-10 gaia's network dropped at 02:50:20Z while the
