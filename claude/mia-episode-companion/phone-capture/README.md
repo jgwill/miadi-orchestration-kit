@@ -322,9 +322,15 @@ ask. That changes who can enter, so it is not done here. Nothing is open to more
   ignore `.webm`, so a Chrome recording is refused rather than risking raw audio in history.
 - **A failed transcription still stores the take**, and says why: in the service log and in
   `captures/<take>/transcript-error.json` (reason, try, when gaia tries again), which the page and
-  `mia-listen status` read. gaia tries again after 1, 5 and 15 minutes; the page's **Retry
-  transcription** posts `/api/takes/<take>/transcribe {episode}` (transcribe, then assign). The
-  listener holds such a bundle as waiting until a transcript exists.
+  `mia-listen status` read. The page's **Retry transcription** posts
+  `/api/takes/<take>/transcribe {episode}` (transcribe, then assign). The listener holds such a bundle as
+  waiting until a transcript exists. What gaia does by itself depends on the reason:
+  - *The service that writes the words was not reached* (gaia has no internet, or no answer in two minutes):
+    gaia looks for it every 15 s with an empty request and asks for the words as soon as it answers, in every
+    conversation and for every companion, with nothing to press. Such a take is `"unreached": true`. The time the
+    service was away uses none of the tries below.
+    A service that answers and is lost while it is asked is asked again a minute later, ten times at most.
+  - *The service answered and refused*: gaia tries again after 1, 5 and 15 minutes, then stops.
 - **gaia not receiving is said at once.** A part that fails, or gets no answer in 15 s, shows a
   red line while recording; parts resend from what gaia holds. A recording gaia recovered while
   the phone went on is reopened by the phone's next part and sent again from its start; the whole
@@ -334,6 +340,14 @@ ask. That changes who can enter, so it is not done here. Nothing is open to more
   reloaded or closed page when it opens again (`GET /api/takes/part?rec=` says what gaia holds),
   and sends a Stop & send that failed again by itself (5, 15, 30, 60, 120 s) and when the phone
   is back online.
+- **A recording is sent by the page that makes it.** Every page of this address shares that storage, Mia's and the
+  other companions'. The page holds a lock in the recording's name (Web Locks) until it is stored. Another open page
+  leaves it alone, and sends it when the first is closed before it did.
+- **What gaia holds is said from its last byte.** `GET /api/takes/part?rec=` answers `whole: true` as soon as the whole
+  recording is on gaia's disk, while the words are still being written, and `words` and `heard` once it is a take. A
+  recording sent twice is one take, a short one too. One that comes longer than what was stored is stored as well and
+  names the shorter in `recovery.json`: it is never answered "already stored". A service that stops before it stored a
+  whole recording stores it when it is back.
 - **Who recorded** is the `Tailscale-User-Login` header that `tailscale serve` adds. It is
   kept as `recorded_by` in the take's context, and with their name as `actor` in `message.json`
   (see "Two people in one conversation").
@@ -367,6 +381,9 @@ the same reason.
 `test/unheard.test.mjs` runs the page in WebKit with a player the test moves: what was missed plays oldest first, and
 what was heard, or was there before, stays silent. `test/widths.test.mjs` gives every place that shows words a long one,
 and nothing scrolls sideways at 320, 375, 390, 430 and 440 px.
+
+`test/safe-recording.test.mjs` runs the page in WebKit against the real service on an invented chronicle, with two
+companions' pages open on one phone.
 
 `test/scrolled-stop.test.mjs` runs the page in WebKit at an iPhone's size: scrolled down to the last
 reply while recording, the document itself has not scrolled, the controls stay at the top, and one tap

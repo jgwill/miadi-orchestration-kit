@@ -994,6 +994,26 @@ test("a take without its words shows why and when gaia tries again, and Retry tr
   assert.deepEqual(texts, ["The end of what I said."]);
 });
 
+test("while the service that writes the words does not answer, the page says that gaia asks again by itself, and no hour goes by unkept", async () => {
+  const at = new Date().toISOString();
+  const waits = /^The sound is on gaia\. Its words are not written yet: the service that writes them does not answer\. gaia asks again by itself as soon as it does\.$/;
+  const h = harness({
+    thread: () => [{ kind: "take", take: "260922090000", at, text: "", transcriptError: { error: "fetch failed", attempts: 1, at, nextAt: at, unreached: true } }],
+    takeAnswer: { success: true, take: "260922090000", english: "", listening: true, transcriptError: "fetch failed", transcriptRetryAt: at, transcriptUnreached: true },
+  });
+  await settle(30);
+  await h.tap();
+  await settle(60);
+  await h.tap();
+  await settle(60);
+  const [why, again] = findAll(h.elements.thread, (node) => node.className === "retry")[0].appended;
+  assert.match(why.textContent, waits);
+  assert.equal(again.textContent, "Retry transcription", "the button stays");
+  const head = findAll(h.elements.resultHead, () => true).map((node) => node.text ?? node.textContent ?? "").join("");
+  assert.match(head, /gaia asks again by itself as soon as it does\. Mia hears it then\./);
+  assert.doesNotMatch(head, /fetch failed|tries again at/);
+});
+
 test("a take gaia recovered says its end may be missing, and which take holds the whole recording", async () => {
   const at = new Date().toISOString();
   const h = harness({ thread: () => [
