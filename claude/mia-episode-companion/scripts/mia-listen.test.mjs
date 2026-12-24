@@ -1,5 +1,7 @@
 // node --test claude/mia-episode-companion/scripts/mia-listen.test.mjs
-import { test } from "node:test";
+// Most of these tests run the listener as a person's terminal does and wait for its polls: the file takes 3 to 4
+// minutes on a quiet host and up to 14 at a load of 30. A shorter time limit cuts it before its end.
+import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -9,6 +11,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SCRIPT = fileURLToPath(new URL("./mia-listen.mjs", import.meta.url));
+// Node sends a test's result when the event loop turns, and a test that waits on a child process holds the loop. Without
+// this turn the results of the last 20 tests all came at the end, and a run cut by a time limit read as stopped after 36.
+beforeEach(() => new Promise((done) => setImmediate(done)));
 // Hermetic: no child ever reaches a real Miadi when it looks for its participation (spec D2, D3).
 process.env.MIADI_API_URL = "http://127.0.0.1:9";
 delete process.env.MIADI_MIA_COMPANION_CEREMONY;

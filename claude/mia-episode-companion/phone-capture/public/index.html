@@ -929,16 +929,24 @@
   // page scrolls by as much, before the browser paints. Their own scroll changes no such distance, so the two are
   // told apart even when they come together. Measured on the screen instead, a change that landed between a scroll and its event was
   // lost, one time in four (jgwill/miadi-orchestration-kit#280). The controls at the top may grow or shrink over it.
+  // A browser that is busy tells of their first scroll late, and a change above that landed before was lost too. So the
+  // entry is remembered before they scroll, and their scroll is read from where the page stands (theyRead).
   var newer = document.getElementById("newer");
   var reading = false; // the person scrolled, and is not at the top of the page
   var held = null; // { key, down }: the entry they read, and how far down the page it stands
+  var stood = 0; // where the page stood when that entry was remembered
   var bringing = 0; // until when a smooth scroll of this page's own goes on
   function dockBottom() {
     return button.parentNode && button.parentNode.getBoundingClientRect ? button.parentNode.getBoundingClientRect().bottom : 0;
   }
+  function theyRead() {
+    var top = document.body.scrollTop;
+    if (!reading && held && Date.now() >= bringing && top > 0 && Math.abs(top - stood) >= 1) reading = true;
+    return reading;
+  }
   function rememberPlace() {
     held = null;
-    if (!reading) return;
+    stood = document.body.scrollTop;
     var from = dockBottom();
     for (var i = 0; i < thread.children.length; i += 1) {
       var box = thread.children[i].getBoundingClientRect();
@@ -946,7 +954,8 @@
     }
   }
   function holdPlace() {
-    if (!reading || !held) return;
+    if (!theyRead()) { rememberPlace(); return; }
+    if (!held) return;
     for (var i = 0; i < thread.children.length; i += 1) {
       if (thread.children[i].getAttribute("data-key") !== held.key) continue;
       var down = thread.children[i].getBoundingClientRect().top + document.body.scrollTop;
@@ -963,7 +972,7 @@
     document.body.addEventListener("touchstart", theyScroll, { passive: true });
     document.body.addEventListener("wheel", theyScroll, { passive: true });
     document.body.addEventListener("scroll", function () {
-      if (Date.now() < bringing) return;
+      if (Date.now() < bringing) { rememberPlace(); return; }
       holdPlace(); // a change above that is not put back yet comes first
       reading = document.body.scrollTop > 0;
       if (!reading) newer.hidden = true;
@@ -977,7 +986,7 @@
   // controls, so the person never scrolls to find what just arrived (take 261008075240).
   // When they are reading further down, it waits under a button instead (take 261223082828).
   function showNewest() {
-    if (reading) { newer.hidden = false; return; }
+    if (theyRead()) { newer.hidden = false; return; }
     newer.hidden = true;
     try {
       var first = thread.firstChild;
@@ -1410,7 +1419,7 @@
       if (on && !li.classList.contains("here")) {
         li.classList.add("here");
         var box = li.getBoundingClientRect();
-        if (!reading && (box.top < 0 || box.bottom > window.innerHeight)) {
+        if (!theyRead() && (box.top < 0 || box.bottom > window.innerHeight)) {
           bringing = Date.now() + 900;
           li.scrollIntoView({ block: "nearest", behavior: "smooth" });
         }

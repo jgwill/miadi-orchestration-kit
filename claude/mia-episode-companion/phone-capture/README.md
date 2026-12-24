@@ -289,7 +289,9 @@ Six hermetic tests with a temp chronicle, a stub transcriber, a stub wheel, and 
 
 `test/reading-place.test.mjs` runs the page in WebKit too: while the person reads further down, what they
 read stays at the same pixel when the lines above change and when a reply arrives, and a button says that a
-new message is there (jgwill/miadi-orchestration-kit#280).
+new message is there (jgwill/miadi-orchestration-kit#280). It reads the place in each painted frame and waits no
+fixed time, so a busy host gives the same answer. `test/page.test.mjs` runs the page on a clock the test holds, for
+the same reason.
 
 `test/scrolled-stop.test.mjs` runs the page in WebKit at an iPhone's size: scrolled down to the last
 reply while recording, the document itself has not scrolled, the controls stay at the top, and one tap
