@@ -564,7 +564,7 @@ test("gaia says what it holds of a recording: none, then open with its bytes, th
   try {
     const rec = "rec-test-0009";
     const held = async () => (await fetch(`${b.url}/api/takes/part?episode=${EPISODE}&rec=${rec}`)).json();
-    assert.deepEqual(await held(), { success: true, rec, state: "none", bytes: 0, take: null, updatedAt: null });
+    assert.deepEqual(await held(), { success: true, rec, state: "none", bytes: 0, take: null, whole: false, updatedAt: null });
     await part(b, rec, 0, Buffer.from("not really aac, "));
     const open = await held();
     assert.equal(open.state, "open");
@@ -576,6 +576,78 @@ test("gaia says what it holds of a recording: none, then open with its bytes, th
     assert.equal(after.state, "stored");
     assert.equal(after.take, stored.take);
     assert.equal((await fetch(`${b.url}/api/takes/part?rec=no`)).status, 400);
+  } finally {
+    b.close();
+  }
+});
+
+test("a recording another page sent while it was still made keeps its end: the longer one is stored, and names the shorter", async () => {
+  const b = await bridge({ transcriber: stubTranscriber });
+  const whole = async (rec, words) => (await fetch(`${b.url}/api/takes?episode=${EPISODE}&rec=${rec}`, { method: "POST", headers: { "content-type": "audio/mp4" }, body: Buffer.from(words) })).json();
+  const kept = (take) => JSON.parse(readFileSync(join(b.chronicleRoot, EPISODE, "captures", take, "recovery.json"), "utf8"));
+  try {
+    // The end comes with Stop & send.
+    await part(b, "rec-test-0020", 0, Buffer.from("the start, "));
+    const short = await whole("rec-test-0020", "the start, the middle, ");
+    const long = await whole("rec-test-0020", "the start, the middle, and the end");
+    assert.notEqual(long.take, short.take);
+    assert.equal(long.already, undefined, "more of it is not 'already stored'");
+    assert.equal(long.supersedes, short.take);
+    assert.equal(kept(short.take).supersededBy, long.take);
+    assert.equal((await whole("rec-test-0020", "the start, the middle, and the end")).already, "stored", "the same again is one take");
+    assert.equal((await whole("rec-test-0020", "the start, ")).take, long.take, "and so is a shorter one");
+
+    // The end comes in parts, and the page that made it is closed before Stop: gaia still has all it was sent.
+    const early = await whole("rec-test-0021", "one, two, ");
+    const reopened = await (await part(b, "rec-test-0021", 10, Buffer.from("three"))).json();
+    assert.deepEqual([reopened.reopened, reopened.bytes], [true, 0]);
+    await part(b, "rec-test-0021", 0, Buffer.from("one, two, three"));
+    assert.deepEqual(await b.recover({ now: Date.now() + 10_000 }), [], "it may still be going on");
+    const [found] = await b.recover({ now: Date.now() + 10 * 60_000 });
+    assert.equal(kept(early.take).supersededBy, found.take);
+  } finally {
+    b.close();
+  }
+});
+
+test("gaia says that it holds a recording whole while its words are still being written, and a short one sent twice is one take", async () => {
+  let written;
+  const words = new Promise((done) => { written = done; });
+  const b = await bridge({ transcriber: { name: "stub", async transcribe() { await words; return { transcription: "Short.", translation: "Short.", model: "stub", language: "en" }; } } });
+  const rec = "rec-test-0022"; // a few seconds: Stop came before its first part
+  const send = async () => (await fetch(`${b.url}/api/takes?episode=${EPISODE}&rec=${rec}`, { method: "POST", headers: { "content-type": "audio/mp4" }, body: Buffer.from("a short one") })).json();
+  const where = async () => (await fetch(`${b.url}/api/takes/part?rec=${rec}`)).json();
+  try {
+    const first = send();
+    let said = await where();
+    for (let turn = 0; !said.whole && turn < 100; turn += 1) { await new Promise((done) => setTimeout(done, 20)); said = await where(); }
+    assert.deepEqual([said.state, said.whole, said.bytes, said.coming], ["open", true, 11, 11]);
+    assert.deepEqual(await b.recover({ now: Date.now() + 10 * 60_000 }), [], "it is being stored: nothing recovers it beside that");
+    const second = send(); // the first answer was lost, and the phone sent it again
+    written();
+    const [one, two] = [await first, await second];
+    assert.equal(two.already, "stored");
+    assert.equal(two.take, one.take);
+    said = await where();
+    assert.deepEqual([said.state, said.take, said.whole, said.words, said.heard], ["stored", one.take, true, { state: "here" }, false]);
+  } finally {
+    written();
+    b.close();
+  }
+});
+
+test("a recording that arrived whole before the service stopped is stored at the next sweep, and its end is not said to be missing", async () => {
+  const b = await bridge({ transcriber: stubTranscriber });
+  const rec = "rec-test-0023", uploads = join(b.base, "uploads"), now = new Date().toISOString();
+  try {
+    mkdirSync(uploads, { recursive: true });
+    writeFileSync(join(uploads, `rec-${rec}.part`), "all of it");
+    writeFileSync(join(uploads, `rec-${rec}.json`), JSON.stringify({ rec, episode: EPISODE, type: "audio/mp4", extension: "m4a", state: "open", whole: true, bytes: 9, startedAt: now, updatedAt: now, diagnostics: [], from: { login: "" } }));
+    const [found] = await b.recover({ now: Date.now() });
+    assert.equal(found.success, true);
+    const said = await (await fetch(`${b.url}/api/takes/part?rec=${rec}`)).json();
+    assert.deepEqual([said.state, said.take, said.whole], ["stored", found.take, true]);
+    assert.equal(existsSync(join(b.chronicleRoot, EPISODE, "captures", found.take, "recovery.json")), false);
   } finally {
     b.close();
   }
