@@ -201,10 +201,18 @@ is on the disk. Measured on gaia (6 cores, no graphics card), in a container wit
 |---|---|---|---|---|---|---|
 | small | 0.5 GB | 0.8 GB | 114 s | 0 of 147 words | 133 s | 4 of 143 |
 | medium | 1.5 GB | 2.1 GB | 301 s | 0 of 147 | 371 s | 4 of 143 |
-| large-v3, the library's default | 2.9 GB | | being measured | | being measured | |
+| large-v3, the library's default | 2.9 GB | 3.5 GB | 643 s | 0 of 86 | 800 s | 3 of 79 |
 
-- Processor time is the fair measure: the machine was busy, and the elapsed time followed its load.
-- "Words wrong" counts a number written in digits as right. **A synthetic voice is clear.** A person walking outside, singing, or speaking
+- Processor time is the fair measure: the machine was busy, and the elapsed time followed its load. Each run loads its
+  model, which a job that keeps it in memory does once. large-v3 was measured on the first 24 s and 28 s only.
+- **On this machine the default model is slower than the recording**, even with every processor given to it: 800 s of
+  processor time on six processors is more than two minutes for one minute of sound. The small one fits.
+- **The larger models were not more accurate here.** In French each of the three missed the key of the piece: "la mineur"
+  became "là mineur" or "lamineur". The English that large-v3 made of it said "in the minor". The key is what Orpheus needs
+  most, so it takes it from the sound (`music.mjs hear`), not from the words. The tool accepts a list of words to expect
+  (`--invite`), not tried.
+- The English of the 24 s of French took 243 s of processor time more.
+- "Wrong" counts words, and takes a number written in digits as right. **A synthetic voice is clear.** A person walking outside, singing, or speaking
   two languages in one sentence was not tried, and will give more errors. The service outside uses large-v3.
 - A new install of the library fails until `av` is held at 16.1.0. Its authors are told in the questions prepared for them.
 
@@ -213,7 +221,7 @@ is on the disk. Measured on gaia (6 cores, no graphics card), in a container wit
 | code | step | where |
 |---|---|---|
 | K1 | A second `Transcriber` beside Groq's. The interface exists: a file in, the words and their English out. It runs the library's tool, and is chosen by one setting of the host. Groq stays the default | `@miadi/capture-service`, jgwill/Miadi |
-| K2 | The English. A companion wakes on it, and the library's tool writes the original language only. Either the tool gains it, from the same model in a second pass, or the seat reads the original words. For French, a second pass doubles the time | the library, or `mia-listen` |
+| K2 | The English. A companion wakes on it, and the library's tool writes the original language only. Either the tool gains it, from the same model in a second pass, or the seat reads the original words. For French, the second pass adds three quarters of the time | the library, or `mia-listen` |
 | K3 | One transcription at a time on a host, as a job (W8 of 05), at a low priority, with the model kept in memory between two recordings. The page says that the words are being written. The present limit of 120 s for a call is too short | `phone-capture` |
 | K4 | `miadi-music check orpheus` accepts either way for "words", and says which one the host uses | `miadi-music` |
 | K5 | A trial with real recordings, each chosen by the person who made it, against the words they say are right. The person decides from it which model is enough | Episode 587 |
