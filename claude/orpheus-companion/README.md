@@ -41,7 +41,8 @@ Hooks load when a session starts and do not change while it runs.
 - ironsilk 0.9.129 (miadi-tide 0.1.81) for the seat, and `@miadi/voice` with the persona `orpheus`.
 - `music.mjs`: ffmpeg, fluidsynth with a General MIDI SoundFont, abc2midi, and a built jgwill/Miadi checkout
   (`MIADI_SRC`) for `@miadi/ava8-measure`, `@miadi/songbird` and `@miadi/jeremyai`. It says what is missing and
-  exits 2. Nothing it reads leaves the host.
+  exits 2. Nothing `music.mjs` reads leaves the host. The words of a recording are another matter: phone-capture sends
+  its sound to Groq to have them written.
 
 ## Orpheus in a ceremony, under its own name
 
