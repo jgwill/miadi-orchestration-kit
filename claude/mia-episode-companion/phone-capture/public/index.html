@@ -1565,6 +1565,8 @@
     entry.appendChild(row);
   }
 
+  // The words of a take gaia holds, while the service outside that writes them does not answer: nothing to press.
+  var WORDS_WAIT = "The sound is on gaia. Its words are not written yet: the service that writes them does not answer. gaia asks again by itself as soon as it does.";
   // A take stored without its words: why, when gaia tries again, and a retry the person can tap
   // (Guillaume, Episode 587, take 261210220649), so he never has to come to a terminal for it.
   function transcriptRow(item) {
@@ -1572,9 +1574,9 @@
     row.className = "retry";
     var why = document.createElement("span");
     var failed = item.transcriptError;
-    why.textContent = failed
-      ? "Transcription failed: " + failed.error + (failed.nextAt ? " · gaia tries again at " + when(failed.nextAt) : "")
-      : "";
+    why.textContent = !failed ? ""
+      : failed.unreached ? WORDS_WAIT
+      : "Transcription failed: " + failed.error + (failed.nextAt ? " · gaia tries again at " + when(failed.nextAt) : "");
     var again = document.createElement("button");
     again.type = "button";
     again.textContent = "Retry transcription";
@@ -2670,7 +2672,9 @@
       if (wasKept) resultHead.appendChild(document.createTextNode(" It is the recording this phone kept when the page closed or reloaded."));
       var seen = answer.presence || { state: answer.listening ? "listening" : "away" };
       showListening(seen);
-      resultHead.appendChild(document.createTextNode(answer.transcriptError
+      resultHead.appendChild(document.createTextNode(answer.transcriptUnreached
+        ? " " + WORDS_WAIT + " " + companion().name + " hears it then."
+        : answer.transcriptError
         ? " Transcription failed, so no session will wake yet: " + String(answer.transcriptError).replace(/\.$/, "") + "."
           + (answer.transcriptRetryAt ? " gaia tries again at " + when(answer.transcriptRetryAt) + "." : "")
           + " Retry transcription is on the take below."

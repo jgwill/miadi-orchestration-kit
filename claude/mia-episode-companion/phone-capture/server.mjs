@@ -39,6 +39,7 @@ import {
   CaptureService,
   ConcatSegmentJoiner,
   FileImportDriver,
+  GROQ_TRANSCRIPTIONS_URL,
   GroqTranscriber,
   mimeOf,
   resolveConfig,
@@ -76,6 +77,14 @@ const execFileAsync = promisify(execFile);
 // from its parts without words, nothing said why, and nothing tried again until Mia ran it by hand.
 // The reason is kept beside the take, where the page and the listener read it.
 const TRANSCRIPT_RETRY_MS = [60_000, 5 * 60_000, 15 * 60_000];
+// Those pauses are for a recording the service refused. When the service itself was not reached, gaia looks for it this
+// often, which costs one empty request, and asks as soon as it answers. Episode 598, take 261224170754: gaia had its
+// internet back at 17:18, its next try was at 17:31, and the person had to press Retry transcription.
+const LOOK_EVERY_MS = 15_000;
+// A service that answers and is lost while it is asked is asked again after the first pause, this many times: each one
+// sends the whole sound again.
+const LOST_TRIES = 10;
+const unreached = (error) => error?.name === "TimeoutError" || /^(fetch failed|terminated)$/.test(error?.message ?? "");
 const TRANSCRIPT_ERROR = "transcript-error.json";
 // A take gaia recovered from parts says so, with when the last part reached it, so a missing end is
 // never silent. When the phone later sends the whole recording, each of the two takes names the other.
@@ -311,6 +320,7 @@ function listTakes(dir) {
           transcriptError = {
             error: String(kept.error ?? "").slice(0, 500), at: String(kept.at ?? ""),
             attempts: Number.isInteger(kept.attempts) ? kept.attempts : 1, nextAt: typeof kept.nextAt === "string" ? kept.nextAt : null,
+            ...(kept.unreached === true ? { unreached: true } : {}),
           };
         } catch {}
       }
@@ -883,6 +893,8 @@ export function createApp({
   locate = () => null, log = () => {}, partStaleMs = PART_STALE_MS, recoverEveryMs = RECOVER_EVERY_MS, decisionsLedger = "",
   readGateLedger = "", nextActLedger = "",
   links = {}, transcriptRetryMs = TRANSCRIPT_RETRY_MS,
+  // Whether the service that writes the words answers at all: a promise of true or false. Without it, every failure waits its pause.
+  wordsServiceAnswers = null, lookEveryMs = LOOK_EVERY_MS,
   askMiadi = miadiPeople(),
   cancelWake = (job) => execFileAsync("tide", ["schedule", "cancel", job], { timeout: 20_000 }),
   openCompanion = startCompanion, newConversation = startConversation, messagesDir = join(uploadsDir, "messages"), eventsFile = "", pausedStaleMs = PAUSED_STALE_MS,
@@ -1435,12 +1447,13 @@ export function createApp({
     }
 
     let english = "";
-    let transcriptError = "";
+    let transcriptError = "", away = false;
     try {
       const transcribed = await service.transcribe({ filename: stopped.filename });
       english = transcribed.transcription.english || transcribed.transcription.translation || "";
     } catch (error) {
       transcriptError = error instanceof Error ? error.message : String(error);
+      away = Boolean(wordsServiceAnswers) && unreached(error);
     }
     // Bound either way: the audio is safe in its episode, and a later
     // transcription re-stores the bundle rather than duplicating it.
@@ -1482,8 +1495,8 @@ export function createApp({
     // Kept beside the take and in the log, on every path that stores one (the recovery path used to drop it).
     const failure = transcriptError
       ? keepTranscriptFailure({
-        episode, take: stopped.tlid, error: transcriptError, by, attempts: 1, tries: 0,
-        nextAt: transcriptRetryMs.length ? Date.now() + transcriptRetryMs[0] : null,
+        episode, take: stopped.tlid, error: transcriptError, by, attempts: 1, tries: 0, away,
+        nextAt: away ? Date.now() + lookEveryMs : transcriptRetryMs.length ? Date.now() + transcriptRetryMs[0] : null,
       })
       : null;
     const presence = presenceOf(episode);
@@ -1502,7 +1515,7 @@ export function createApp({
       ...(purpose ? { purpose } : {}),
       ...(canvas ? { canvas: true } : {}),
       ...(withIt ? { with: withIt } : {}),
-      ...(transcriptError ? { transcriptError, transcriptRetryAt: failure.nextAt } : {}),
+      ...(transcriptError ? { transcriptError, transcriptRetryAt: failure.nextAt, ...(failure.unreached ? { transcriptUnreached: true } : {}) } : {}),
     };
   }
 
@@ -1519,7 +1532,8 @@ export function createApp({
   }
 
   // ---------- a take stored without its transcript ----------
-  // gaia's own tries wait in uploads/take-<take>.retry.json: {episode, take, tries, nextAt}.
+  // gaia's own tries wait in uploads/take-<take>.retry.json: {episode, take, tries, nextAt}, and `unreached` when it was
+  // the service that did not answer. Its nextAt is then the first look, and the looks after it are not written down.
   const retryPath = (take) => join(uploadsDir, `take-${take}.retry.json`);
   function readJsonFile(path) {
     try { return JSON.parse(readFileSync(path, "utf8")); } catch (_) { return null; }
@@ -1540,10 +1554,10 @@ export function createApp({
     return name;
   }
 
-  function keepTranscriptFailure({ episode, take, error, by, attempts, tries = 0, nextAt = null }) {
+  function keepTranscriptFailure({ episode, take, error, by, attempts, tries = 0, nextAt = null, away = false }) {
     const record = {
       take, error: String(error).slice(0, 2000), at: new Date().toISOString(), by, attempts,
-      nextAt: nextAt ? new Date(nextAt).toISOString() : null,
+      nextAt: nextAt ? new Date(nextAt).toISOString() : null, ...(away && nextAt ? { unreached: true } : {}),
     };
     try {
       writeFileSync(join(episodeDir(chronicleRoot, episode), "captures", take, TRANSCRIPT_ERROR), `${JSON.stringify(record, null, 2)}\n`);
@@ -1553,13 +1567,13 @@ export function createApp({
     try {
       if (nextAt) {
         mkdirSync(uploadsDir, { recursive: true });
-        writeFileSync(retryPath(take), `${JSON.stringify({ episode, take, tries, nextAt: record.nextAt })}\n`, { mode: 0o600 });
+        writeFileSync(retryPath(take), `${JSON.stringify({ episode, take, tries, nextAt: record.nextAt, ...(record.unreached ? { unreached: true } : {}) })}\n`, { mode: 0o600 });
       } else {
         rmSync(retryPath(take), { force: true });
       }
     } catch (_) { /* the take and its reason are kept; only gaia's own next try is lost */ }
-    log(`take ${take}: transcription failed (try ${attempts}, ${by}): ${record.error}${record.nextAt ? `; gaia tries again at ${record.nextAt}` : "; gaia does not try again by itself"}`);
-    return { error: record.error, at: record.at, attempts, nextAt: record.nextAt };
+    log(`take ${take}: transcription failed (try ${attempts}, ${by}): ${record.error}${record.unreached ? `; gaia looks for the service from ${record.nextAt}, every ${lookEveryMs / 1000} s, and asks again as soon as it answers` : record.nextAt ? `; gaia tries again at ${record.nextAt}` : "; gaia does not try again by itself"}`);
+    return { error: record.error, at: record.at, attempts, nextAt: record.nextAt, ...(record.unreached ? { unreached: true } : {}) };
   }
 
   // Transcribe a stored take and bind its words to the episode, as Mia did by hand for take
@@ -1587,23 +1601,31 @@ export function createApp({
         const tries = (Number.isInteger(waiting?.tries) ? waiting.tries : 0) + (by === "gaia" ? 1 : 0);
         // A take the library no longer holds will not transcribe on a later try either.
         const gone = Number(error?.status) === 404 || error?.name === "TakeNotFoundError";
+        const away = !gone && Boolean(wordsServiceAnswers) && unreached(error);
         let nextAt = null;
-        if (!gone && by === "gaia" && tries < transcriptRetryMs.length) nextAt = Date.now() + transcriptRetryMs[tries];
-        if (!gone && by !== "gaia" && waiting?.nextAt) nextAt = Date.parse(waiting.nextAt) || null;
-        const transcriptError = keepTranscriptFailure({ episode, take, error: why, by, attempts, tries, nextAt });
+        // `tries` counts what gaia asked once the service answered: the time it was away uses none of them.
+        const pause = away ? tries < LOST_TRIES && transcriptRetryMs[0] : transcriptRetryMs[tries];
+        if (!gone && by === "gaia" && pause) nextAt = Date.now() + pause;
+        if (!gone && by !== "gaia") nextAt = Date.parse(waiting?.nextAt) || (away ? Date.now() + lookEveryMs : null);
+        const transcriptError = keepTranscriptFailure({ episode, take, error: why, by, attempts, tries, nextAt, away });
         return { success: false, episode, take, error: why, transcriptError };
       }
     });
   }
 
-  // gaia's own tries, each when its pause is over. Runs beside recoverParts.
-  async function retryTranscripts({ now = Date.now() } = {}) {
+  // gaia's own tries, each when its pause is over, and those that wait for the service once it answers. One round at a
+  // time: a look that comes due while another round still asks joins it.
+  let round = null;
+  const retryTranscripts = (options) => (round ??= tryTranscripts(options).finally(() => { round = null; }));
+  async function tryTranscripts({ now = Date.now() } = {}) {
     let names = [];
     try { names = readdirSync(uploadsDir).filter((name) => /^take-\d{12}\.retry\.json$/.test(name)); } catch (_) { return []; }
     const tried = [];
+    let answers = null; // asked once a round, and only when a take waits for it
     for (const name of names) {
       const waiting = readJsonFile(join(uploadsDir, name));
       if (!waiting || !(Date.parse(waiting.nextAt) <= now)) continue;
+      if (waiting.unreached && wordsServiceAnswers && !(answers ??= await wordsServiceAnswers())) continue;
       try {
         tried.push(await retryTranscript({ episode: waiting.episode, take: waiting.take, by: "gaia" }));
       } catch (error) {
@@ -1760,11 +1782,14 @@ export function createApp({
   }
   const sweep = () => {
     try { drafts.sweep(MESSAGE_KEEP_MS); } catch (_) { /* the next sweep tries again */ }
-    return recoverParts().catch(() => {}).then(() => retryTranscripts().catch(() => {}));
+    return recoverParts().catch(() => {});
   };
+  const look = () => retryTranscripts().catch(() => {});
   if (recoverEveryMs > 0) {
     setTimeout(sweep, 5_000).unref?.();
     setInterval(sweep, recoverEveryMs).unref?.();
+    setTimeout(look, 5_000).unref?.();
+    setInterval(look, lookEveryMs).unref?.();
   }
 
   async function storeTake(req, url) {
@@ -2061,11 +2086,15 @@ async function main() {
   service.registryClient = new StudioRegistry(service.registryClient);
   // The same take library. It only binds a stored take to a composition's conversation.
   const studio = new CaptureService({ config: { ...config, chronicleRoot: dirname(resolve(chronicleRoot)) }, ...parts, registryClient: service.registryClient });
+  // Any answer will do, a refusal too: it says that the service is there. No key and no sound go with it.
+  const wordsService = new URL("/", GROQ_TRANSCRIPTIONS_URL);
+  const wordsServiceAnswers = () => fetch(wordsService, { method: "HEAD", signal: AbortSignal.timeout(5_000) }).then(() => true, () => false);
   const flushed = await service.flushPending().catch(() => ({ delivered: 0, remaining: -1 }));
 
   const handle = createApp({
     service,
     studio,
+    wordsServiceAnswers,
     chronicleRoot,
     uploadsDir: join(stateDir, "uploads"),
     repliesDir: join(stateDir, "replies"),

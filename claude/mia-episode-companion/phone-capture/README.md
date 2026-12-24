@@ -322,9 +322,15 @@ ask. That changes who can enter, so it is not done here. Nothing is open to more
   ignore `.webm`, so a Chrome recording is refused rather than risking raw audio in history.
 - **A failed transcription still stores the take**, and says why: in the service log and in
   `captures/<take>/transcript-error.json` (reason, try, when gaia tries again), which the page and
-  `mia-listen status` read. gaia tries again after 1, 5 and 15 minutes; the page's **Retry
-  transcription** posts `/api/takes/<take>/transcribe {episode}` (transcribe, then assign). The
-  listener holds such a bundle as waiting until a transcript exists.
+  `mia-listen status` read. The page's **Retry transcription** posts
+  `/api/takes/<take>/transcribe {episode}` (transcribe, then assign). The listener holds such a bundle as
+  waiting until a transcript exists. What gaia does by itself depends on the reason:
+  - *The service that writes the words was not reached* (gaia has no internet, or no answer in two minutes):
+    gaia looks for it every 15 s with an empty request and asks for the words as soon as it answers, in every
+    conversation and for every companion, with nothing to press. Such a take is `"unreached": true`. The time the
+    service was away uses none of the tries below.
+    A service that answers and is lost while it is asked is asked again a minute later, ten times at most.
+  - *The service answered and refused*: gaia tries again after 1, 5 and 15 minutes, then stops.
 - **gaia not receiving is said at once.** A part that fails, or gets no answer in 15 s, shows a
   red line while recording; parts resend from what gaia holds. A recording gaia recovered while
   the phone went on is reopened by the phone's next part and sent again from its start; the whole
