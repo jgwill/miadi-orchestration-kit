@@ -23,13 +23,13 @@ The one who receives the letter has none of your conversation. A first draft of 
 
    | answer | what you do |
    |---|---|
-   | `send` | the letter is complete. To someone outside, it leaves on the yes of the person it speaks for |
-   | `revise` | once more from step 6, with `--revision 2`. No second reading unless the content changed |
+   | `send` | the letter is complete. To someone outside, it leaves on the yes of the person it speaks for. Tell them any `doubt` that is left |
+   | `revise` | once more from step 6, with `--revision 2`. No second reading unless the content changed. A line `doubt` says what the engine is not sure of |
    | `hold` | the letter waits. Tell the person what is not settled and who can settle it |
    | `not_checked` | the engine did not answer. Decide, and say so in one line |
 
    When you act otherwise, add a ruling to `~/.miadi/decisions/letter-leaves.jsonl` (the form is in `mia-episode-companion`).
-8. **Deliver.** By mail: the skill `mia-correspondence`, with the text as the body and `letter.json` attached for an agent. By another means: the same two files. Keep both where the relation is kept (the episode, the ceremony, the mission folder), with the date, the means and the message's id beside them.
+8. **Deliver.** By mail: the skill `mia-correspondence`, with the text as the body and `letter.json` attached for an agent. The text has to be enough alone: the JSON is there to answer by id and to check one against the other, and readers who had it understood no more than those who did not. By another means: the same two files. Keep both where the relation is kept (the episode, the ceremony, the mission folder), with the date, the means and the message's id beside them.
 
 `letter.example.json` and `letter.example.md` in this folder are one invented letter in its two forms.
 
@@ -37,9 +37,10 @@ The one who receives the letter has none of your conversation. A first draft of 
 
 - **parties.** `knows` is the field that decides the rest: what each reader already knows of this subject. When you are not sure, write that they do not know it.
 - **intentions, goals.** What the person wants to exist, then the results that lead there. A smaller goal names the larger one. `later` says that this letter expects nothing for it.
-- **asks.** One act each. `asked_by` is the one who wants it: when it is not you, `said_in` names where they said it, by address. `complete_when` says what to send back, and what to send when the answer is no or a part. A permission is its own ask, and the act it allows comes `after` it.
+- **asks.** One act each. `asked_by` is the one who wants it: when it is not you, `said_in` names where they said it, by address. `complete_when` says what to send back, and what to send when the answer is no or a part. A permission is its own ask, and the act it allows comes `after` it. The thing it is about says who will see it (`open_to`), how long it stays, and whether it can be taken back (`kept`).
 - **choices, options.** `leads_to` is what happens once the way is taken, and what it costs. If it says the same as `statement`, it is not a consequence. `needs` says who brings it. When you recommend one, say that it is your recommendation and why.
 - **claims.** Where things stand, at a time. `made_not_tried` is not `in_use`. The evidence is something this reader can open.
+- **things.** `where` is the address, or where the reader finds it. Look it up when you do not have it.
 - **dates.** `says` is how the text writes it, with the place whose clock it is. A date that asks nothing is an `information`.
 - **terms.** Each name or word a reader may not know.
 - **missing.** What the reader needs and the letter does not hold. Leave it in the letter: a reader who is told that something is open can still answer.
