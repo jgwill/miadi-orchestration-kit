@@ -29,7 +29,7 @@ import { buildOnDisk } from "./build.mjs";
 import { startCompanion, startState } from "./companion-start.mjs";
 import { startConversation } from "./conversations.mjs";
 import { ceremonyBlock, ceremonyRoom, inRootCeremony } from "./ceremony.mjs";
-import { ceremonyAbout, ceremonyCircle, folderOf, homeId, listCompositions, listConversations, parseComposition, parsePlace, placeKey, readComposition, readConversation, STUDIO } from "../scripts/companion-place.mjs";
+import { ceremonyAbout, ceremonyCircle, folderOf, homeId, listCompositions, listConversations, parseComposition, parsePlace, placeKey, readComposition, readConversation, rootCeremony, STUDIO } from "../scripts/companion-place.mjs";
 import { ceremonyDrawings, ceremonyOf, drawingHomes, drawingsPage } from "../scripts/companion-drawings.mjs";
 import { companionById, companionsFor, DEFAULT_COMPANION } from "../scripts/companions.mjs";
 import { accountsDir, announceService, answeredBy, myAccount, runs } from "../scripts/companion-account.mjs";
@@ -477,17 +477,22 @@ export function linkBase(value) {
   return /^https?:\/\/[^\s"'<>]+$/.test(base) ? base : "";
 }
 
-// The phone page's address for one episode, which a handoff carries to a phone as a QR code.
-// `tailscale serve` publishes the service at the https address its public base names. A loopback
-// or plain-http base is not reachable from a phone, so it names no link.
-export function handoffLink(publicBase, episode) {
+// The page's own address as a phone reaches it, or null. `tailscale serve` publishes the service at the https
+// address its public base names. A loopback or plain-http base is not reachable from a phone.
+function publicPage(publicBase) {
   let url;
   try {
     url = new URL(String(publicBase ?? "").trim());
   } catch {
     return null;
   }
-  if (url.protocol !== "https:" || ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) return null;
+  return url.protocol !== "https:" || ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ? null : url;
+}
+
+// The phone page's address for one episode, which a handoff carries to a phone as a QR code.
+export function handoffLink(publicBase, episode) {
+  const url = publicPage(publicBase);
+  if (!url) return null;
   url.pathname = "/";
   url.search = "";
   url.hash = "";
@@ -885,7 +890,10 @@ export function createApp({
   // The pictures and typed words of a message, held here until its recording is stored.
   const drafts = new MessageDrafts(messagesDir);
   const messages = messageHandler({ drafts, basePath: "/api/messages" });
-  const linkBases = { loom: linkBase(links.loom), room: linkBase(links.room) };
+  // `page` is this page's own origin: Miadi lets that one, and no other, read what a person's sign-in there opens to
+  // them (its lib/phone-page-origin.ts, jgwill/Miadi#1197).
+  const own = publicPage(service.config.publicBaseUrl)?.origin;
+  const linkBases = { loom: linkBase(links.loom), room: linkBase(links.room), ...(own ? { page: own } : {}) };
   const serial = serializer();
   let storedIn = 0; // the second the last take's id was made in
   const voicing = new Map(); // reply id → in-flight synthesis, so two taps make one voice
@@ -1048,15 +1056,21 @@ export function createApp({
     return { success: true, episode, companions: companionsFor({ composition }).map(named), conversations: placesIn(episode) };
   }
 
+  // The ceremony a conversation is held in, and its talking circle as that ceremony's notes name it.
+  function heldIn(root, ceremony) {
+    const circle = ceremony ? ceremonyCircle(root, ceremony) : null;
+    return { ...(ceremony ? { ceremony } : {}), ...(circle ? { circle } : {}) };
+  }
+
   function placesIn(episode, further = listConversations(episodeDir(chronicleRoot, episode))) {
     const root = folderOf(chronicleRoot, episode);
     const shown = (path) => { const seen = presenceOf(path); return { state: seen.state, start: seen.start?.state ?? "", ...(seen.companion?.wakes === true ? { wakes: true } : {}) }; };
     return [
-      ...(parseComposition(episode) ? [] : [{ path: episode, people: [], companion: named(DEFAULT_COMPANION), presence: shown(episode) }]),
-      ...further.map(({ path, id, companion, people, ceremony, at }) => {
-        const circle = ceremonyCircle(root, ceremony);
-        return { path, id, ceremony, at, about: ceremonyAbout(root, ceremony), ...(circle ? { circle } : {}), companion: named(companionById(companion)), people: people.map((person) => person.name), presence: shown(path) };
-      }),
+      // The episode's own conversation is held in its root ceremony, when it has one.
+      ...(parseComposition(episode) ? [] : [{ path: episode, people: [], ...heldIn(root, rootCeremony(root)), companion: named(DEFAULT_COMPANION), presence: shown(episode) }]),
+      ...further.map(({ path, id, companion, people, ceremony, at }) => (
+        { path, id, ...heldIn(root, ceremony), at, about: ceremonyAbout(root, ceremony), companion: named(companionById(companion)), people: people.map((person) => person.name), presence: shown(path) }
+      )),
     ];
   }
 

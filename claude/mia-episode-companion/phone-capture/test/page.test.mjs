@@ -96,7 +96,7 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
   const ids = ["choices", "find", "filter", "matches", "elsewhere", "elsewhereSays", "elsewhereList", "listening", "record", "timer", "status", "result", "resultHead", "transcript",
     "replyControls", "replyNotice", "thread", "replyAudio", "hearReply", "copyReply", "replyStatus", "autoplay", "ask", "links",
     "startSeatRow", "startSeat", "link", "pause", "extras", "talkRow", "talk", "talkNew", "talkPerson", "talkWith", "talkStart", "talkCancel", "newer",
-    "menu", "title", "menuState", "menuNote", "episodeLabel", "talkHead", "says"];
+    "menu", "title", "menuState", "menuNote", "noteText", "whereOpen", "whereWords", "where", "ways", "episodeLabel", "talkHead", "says"];
   const elements = Object.fromEntries(ids.map((id) => [id, element(id)]));
   elements.startSeat.checked = /<input id="startSeat"[^>]* checked>/.test(HTML);
   const made = [];

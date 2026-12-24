@@ -285,6 +285,9 @@ of a few minutes when Safari's recorder failed at Stop, and the page said nothin
 - **What the person missed plays when they come back to the page** (0.6.65, Episode 587, take 261224093820): every
   message they have not heard, oldest first, one after the other. Where Safari wants a touch, the page says how many
   wait, and one touch on Hear Mia plays them all. See `phone-capture/README.md`.
+- **The talking circle a conversation is held in** (0.6.69, Episode 587, take 261223173153): one touch opens the ceremony
+  or its circle on Miadi, and a touch on the top says which circle it is, who is seated and the intention in full. Miadi
+  answers those to the person it knows, with the sign-in they have there. See `phone-capture/README.md`.
 
 A take is not left without its words, and a recording does not lose its end in silence (0.6.31,
 Episode 587, take 261210220649). On 2026-12-10 gaia's network dropped at 02:50:20Z while the

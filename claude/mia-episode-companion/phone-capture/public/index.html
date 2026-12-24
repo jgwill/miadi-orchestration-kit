@@ -28,7 +28,7 @@
   companion-menu { --companion-menu-background:#0f1d18; --companion-menu-line:var(--line); --companion-menu-on:var(--mint); --companion-menu-busy:var(--gold); --companion-menu-off:var(--gold); }
   companion-menu .menu, .elsewhere { margin:0; padding:0; border:0; min-width:0; }
   companion-menu .menu { display:flex; flex-direction:column; gap:18px; }
-  companion-menu h2 { margin:0 0 8px; color:var(--gold); font-size:.8rem; font-weight:700; }
+  companion-menu h2, .where h2 { margin:0 0 8px; color:var(--gold); font-size:.8rem; font-weight:700; }
   /* On an iPhone the keyboard covers the page without making it smaller. The menu ends above it, so its last result is reached. */
   companion-menu:not([pinned])::part(panel) { max-height:min(var(--room, 80vh), calc(var(--seen, 100vh) - 86px)); }
   :root:not(.no-menu) companion-menu:not(:defined) .menu { display:none; }
@@ -95,6 +95,12 @@
   .beside > * { grid-area:1 / 1; }
   .beside .timer { justify-self:center; pointer-events:none; }
   .beside companion-extras { color:var(--ink); }
+  /* The ways to the ceremony and its circle stand where Pause does, and leave it the place while a take is in hand. */
+  .ways { justify-self:end; display:flex; gap:2px; margin-right:-8px; }
+  .ways a { display:inline-flex; align-items:center; gap:5px; min-height:44px; margin:-4px 0; padding:0 8px; color:var(--ink); font-size:13px; text-decoration:none; opacity:.72; }
+  .ways a:active { opacity:1; }
+  .ways a span, .where .links-row a span, .where .aside a span { display:grid; }
+  .timer:not(:empty) ~ .ways { display:none; }
   .pause { justify-self:end; display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:4px 10px; border:0; border-radius:18px; background:none; color:var(--ink); font-size:13px; opacity:.72; }
   .pause svg { width:14px; height:14px; fill:currentColor; }
   .pause[aria-pressed="true"] { opacity:1; color:var(--mint); }
@@ -171,6 +177,41 @@
   .ask { display:inline-flex; align-items:center; min-height:44px; color:var(--gold); font-size:.9rem; font-weight:700; text-underline-offset:3px; }
   .ask[hidden], .links-row[hidden] { display:none; }
   .links-row { display:flex; flex-wrap:wrap; gap:8px; }
+  /* A link opens another tab, and an iPhone stops the microphone of the one it leaves. */
+  #choices:disabled a { opacity:.5; pointer-events:none; }
+  /* Where the conversation is held. The second line of the top opens it over the page, and it adds no height. */
+  #menuNote { display:block; }
+  companion-menu[data-take] { --companion-menu-busy:var(--live); }
+  #menuState[data-take] { color:var(--live); font-weight:700; }
+  #noteText, #whereWords { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #noteText { display:block; }
+  #whereOpen { display:flex; align-items:center; gap:5px; width:100%; margin:0; padding:0; border:0; background:none; color:inherit; font:inherit; text-align:left; }
+  #noteText[hidden], #whereOpen[hidden] { display:none; }
+  #whereWords { min-width:0; }
+  #whereOpen svg { display:block; flex:none; transition:transform .15s; }
+  #whereOpen[aria-expanded="true"] svg { transform:rotate(180deg); }
+  .menu[data-where] > * { display:none; }
+  .menu:not([data-where]) > .where { display:none; }
+  .menu[data-where] > .where { display:flex; }
+  /* The part itself, wherever a layout places it. */
+  .where { display:flex; flex-direction:column; gap:16px; }
+  .where p { margin:0; overflow-wrap:anywhere; }
+  .where .circle { font-size:1.05rem; font-weight:700; }
+  .where > div > .links-row { margin-top:12px; }
+  .where .links-row a, .where .links-row button { flex:1 1 0; display:flex; flex-wrap:wrap; align-items:center; align-content:center; justify-content:center; gap:0 7px; min-height:48px; padding:6px 10px; border:1px solid var(--line); border-radius:11px; background:var(--panel); color:var(--mint); font:inherit; font-size:.92rem; font-weight:700; }
+  .where .links-row small { flex-basis:100%; text-align:center; font-weight:400; }
+  .where .links-row[hidden] { display:none; }
+  .where .state-line { display:flex; align-items:flex-start; gap:8px; }
+  .where .state-line svg { flex:none; margin-top:.22em; }
+  .where .state-line.closed { margin-top:6px; }
+  .where .why { white-space:pre-wrap; }
+  .where .why + .why, .where .seats + .seats { margin-top:8px; }
+  .where .seats span { color:var(--muted); }
+  .where .aside { color:var(--muted); font-size:.92rem; }
+  /* The turns are one quiet way more to the same ceremony. */
+  .where .turns { margin:-6px 0 0; }
+  .where .turns a { display:inline-flex; align-items:center; gap:7px; min-height:44px; color:inherit; text-decoration:none; }
+  .where .turns svg { color:var(--mint); }
   .links-row a { flex:1 1 auto; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:0 10px; border:1px solid var(--line); border-radius:11px; background:var(--panel); color:var(--mint); font-size:.92rem; font-weight:700; text-decoration:none; }
   .entry .mark-links a { display:inline-flex; align-items:center; gap:5px; min-height:44px; color:var(--mint); text-decoration:none; font-weight:700; }
   .entry .mark-links svg, .entry .answers svg, .entry .pin svg { display:block; flex:none; }
@@ -203,7 +244,7 @@
     <companion-menu id="menu" label="Episode and conversations" pinned>
     <h1 slot="title" id="title">Speak to your companion</h1>
     <span slot="state" id="menuState"></span>
-    <span slot="note" id="menuNote"></span>
+    <span slot="note" id="menuNote"><span id="noteText"></span><button id="whereOpen" type="button" aria-expanded="false" hidden><span id="whereWords"></span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button></span>
     <fieldset id="choices" class="menu">
     <form id="find" class="find" role="search">
       <label for="filter" id="episodeLabel">Choose an episode or a composition</label>
@@ -221,6 +262,7 @@
       </form>
     </div>
     <div id="links" class="links-row" hidden></div>
+    <section id="where" class="where" aria-label="Where this conversation is held"></section>
     </fieldset>
     </companion-menu>
     <fieldset id="elsewhere" class="elsewhere" hidden>
@@ -235,6 +277,7 @@
     <div class="beside">
       <companion-extras id="extras" base="api/messages"></companion-extras>
       <div id="timer" class="timer" aria-live="off"></div>
+      <nav id="ways" class="ways" aria-label="On Miadi" hidden></nav>
       <button id="pause" class="pause" type="button" aria-pressed="false" hidden></button>
     </div>
     <div id="says" class="says">
@@ -285,7 +328,11 @@
   var menu = document.getElementById("menu");
   var title = document.getElementById("title");
   var menuState = document.getElementById("menuState");
-  var menuNote = document.getElementById("menuNote");
+  var noteText = document.getElementById("noteText");
+  var whereOpen = document.getElementById("whereOpen");
+  var whereWords = document.getElementById("whereWords");
+  var where = document.getElementById("where");
+  var ways = document.getElementById("ways");
   var episodeLabel = document.getElementById("episodeLabel");
   var talkNew = document.getElementById("talkNew");
   var talkPerson = document.getElementById("talkPerson");
@@ -533,19 +580,203 @@
     return found ? Number(found[1]) : null;
   }
 
-  // In the menu: the episode's room and its drawings (lane U, U14: the page was an island).
+  // The ceremony this conversation is held in and its talking circle: a further conversation's folder is in its
+  // ceremony, and the episode's own is held in its root ceremony. Null about a composition.
+  function heldHere() {
+    var one = talks.filter(function (each) { return each.path === place(); })[0];
+    var named = /\/ceremonies\/([^/]+)\//.exec(conversation);
+    var ceremony = (named && named[1]) || (one && one.ceremony) || "";
+    return ceremony ? { ceremony: ceremony, circle: (one && one.circle) || null, about: (one && one.about) || "" } : null;
+  }
+  function ceremonyUrl(held, more) { return bases.room && held ? bases.room + "/ceremony/" + encodeURIComponent(held.ceremony) + (more || "") : ""; }
+  function circleUrl(held) { return bases.room && held && held.circle && held.circle.id ? bases.room + "/circles/" + encodeURIComponent(held.circle.id) : ""; }
+
+  // In the menu: the episode's room and its drawings (lane U, U14: the page was an island). The ceremony and its circle
+  // are one touch away, beside the plus. Drawn again only when a link changed, so a touch is kept.
+  var linksKey = "", anyWay = false;
   function showLinks() {
     var episode = place();
+    var held = heldHere();
+    var further = !!conversation && !!held;
     var room = roomUrl(episode, "");
+    var out = !room ? [] : [
+      [room, "Open the room"],
+      // The ceremony of a further conversation holds its own drawings, beside the episode's.
+      [further ? ceremonyUrl(held, "/drawings") : "", "Open this ceremony's drawings"],
+      [roomUrl(episode, "#diagrams"), further ? "Open the episode's drawings" : "Open the drawings"],
+    ].filter(function (one) { return one[0]; });
+    var near = [[ceremonyUrl(held), "Ceremony"], [circleUrl(held), "Circle"]].filter(function (one) { return one[0]; });
+    var key = JSON.stringify([out, near]);
+    if (key === linksKey) return;
+    linksKey = key;
     linksRow.textContent = "";
-    if (!room) { linksRow.hidden = true; return; }
-    linksRow.appendChild(linkOut(room, "Open the room", true));
-    // The ceremony of the open conversation holds its own drawings, beside the episode's.
-    var ceremony = /\/ceremonies\/([^/]+)\//.exec(conversation);
-    if (ceremony) linksRow.appendChild(linkOut(bases.room + "/ceremony/" + encodeURIComponent(ceremony[1]) + "/drawings", "Open this ceremony's drawings", true));
-    linksRow.appendChild(linkOut(roomUrl(episode, "#diagrams"), ceremony ? "Open the episode's drawings" : "Open the drawings", true));
-    linksRow.hidden = false;
+    out.forEach(function (one) { linksRow.appendChild(linkOut(one[0], one[1], true)); });
+    linksRow.hidden = !out.length;
+    ways.textContent = "";
+    near.forEach(function (one) { ways.appendChild(linkOut(one[0], one[1])); });
+    anyWay = near.length > 0;
+    showWays();
   }
+  function showWays() { ways.hidden = inHand() || !anyWay; }
+
+  // ---------- where this conversation is held: a part of its own ----------
+  // A box given to it says which circle and ceremony these are. The circle and the first words of the intention are what
+  // gaia gives this page already. The rest is asked of Miadi when `show` is called, by the person's own browser and with
+  // their own sign-in there: this page asks nobody who they are, and Miadi knows who may read a ceremony. It says no word
+  // of a turn, and `clear` keeps nothing (jgwill/Miadi#1197, Episode 587, take 261223173153). It knows nothing of the
+  // menu that holds it today, so a layout can place it elsewhere.
+  function circlePart(box) {
+    var held = null, glance = null, asked = 0;
+    async function ask() {
+      var mine = asked += 1;
+      if (!bases.room) { glance = { state: "silent" }; draw(); return; }
+      if (!glance) { glance = { state: "asking" }; draw(); }
+      var stop = new AbortController();
+      var patience = setTimeout(function () { stop.abort(); }, 15000);
+      var said;
+      try {
+        var response = await fetch(ceremonyUrl(held).replace("/ceremony/", "/api/ceremony/") + "/glance", { credentials: "include", cache: "no-store", signal: stop.signal });
+        var body = await response.json();
+        said = response.ok ? { state: "read", body: body } : { state: { 401: "sign-in", 403: "outside" }[response.status] || "silent", reader: body.reader };
+      } catch (_) { said = { state: "silent" }; }
+      clearTimeout(patience);
+      if (mine !== asked) return;
+      // Without an answer, what the same person read a moment ago stays, and it says since when.
+      if (said.state === "silent" && glance.body) said = { state: "read", body: glance.body, at: glance.at, late: true };
+      else said.at = new Date(Date.now()).toISOString();
+      glance = said;
+      draw();
+    }
+    function draw() { drawHeld(box, held, glance, ask); }
+    return {
+      shows: function () { return !!held; },
+      show: function (which) {
+        if (!held || held.ceremony !== which.ceremony) glance = null;
+        held = which;
+        ask();
+      },
+      // gaia said more of the same ceremony, or Miadi's address: drawn again, and nothing new is asked.
+      heldNow: function (which) { if (held && which && held.ceremony === which.ceremony) { held = which; draw(); } },
+      again: function () { if (held) ask(); },
+      clear: function () { asked += 1; held = glance = null; box.textContent = ""; },
+    };
+  }
+
+  function piece(into, tag, words, className) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (words) node.textContent = words;
+    into.appendChild(node);
+    return node;
+  }
+  function onDay(iso) {
+    var d = new Date(iso);
+    if (isNaN(d)) return "";
+    return d.toDateString() === new Date().toDateString() ? "at " + when(iso) : "on " + d.toLocaleDateString([], { month: "short", day: "numeric" }) + " at " + when(iso);
+  }
+  // A state is a drawn sign and its words, in the shapes the Miadi app gives them.
+  var STATES = {
+    closed: '<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+    asking: '<circle cx="12" cy="12" r="9" stroke-dasharray="4 3.1"/>',
+    outside: '<circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/>',
+    silent: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
+  };
+  function stateLine(into, state, words, className) {
+    var line = piece(into, "p", "", "state-line " + className);
+    if (STATES[state]) {
+      line.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + STATES[state] + "</svg>";
+    }
+    piece(line, "span", words);
+    return line;
+  }
+  function drawHeld(where, held, glance, ask) {
+    var read = glance && glance.state === "read" ? glance.body : null;
+    where.textContent = "";
+    var top = piece(where, "div");
+    piece(top, "h2", "Talking circle");
+    piece(top, "p", (read && read.circle && read.circle.name) || (held.circle && held.circle.name) || "This ceremony names no circle", "circle");
+    if (read && read.ceremony.closed) stateLine(top, "closed", "This ceremony is closed.", "closed");
+    // Each way says what it opens. Not signed in, the way in comes first. Outside the circle, its ceremony is refused, and
+    // the circle's page is where an invitation code is entered.
+    var state = glance ? glance.state : "asking";
+    if (bases.room && state !== "sign-in") {
+      var row = piece(top, "div", "", "links-row");
+      [[state === "outside" ? "" : ceremonyUrl(held), "Ceremony", "this gathering"], [circleUrl(held), "Circle", "the people in it"]].forEach(function (one) {
+        if (one[0]) piece(row.appendChild(linkOut(one[0], one[1])), "small", one[2]);
+      });
+      row.hidden = !row.lastChild;
+    }
+    // Who is seated stands before the intention, which can fill the screen.
+    if (read) {
+      var seated = piece(where, "div");
+      piece(seated, "h2", "Who is seated");
+      var names = function (list) { return list.map(function (one) { return one.name + (one.facilitates ? " (facilitates)" : ""); }).join(" · "); };
+      var people = names(read.seated.filter(function (one) { return one.being !== "agent"; }));
+      var agents = names(read.seated.filter(function (one) { return one.being === "agent"; }));
+      if (people) piece(seated, "p", people, "seats");
+      if (agents) { var line = piece(seated, "p", "", "seats"); piece(line, "span", "Agents: "); line.appendChild(document.createTextNode(agents)); }
+      if (read.unnamed) piece(seated, "p", read.unnamed + (people || agents ? " more" : "") + (read.unnamed === 1 ? " seat" : " seats") + " without a name.", "seats");
+      if (!people && !agents && !read.unnamed) piece(seated, "p", "Nobody yet.", "seats");
+      var turns = read.turns;
+      var spoken = piece(where, "p", "", "aside");
+      if (!turns.count) spoken.textContent = "Nobody has spoken in the ceremony itself" + (read.ceremony.closed ? "." : " yet.");
+      else {
+        spoken.className = "aside turns";
+        spoken.appendChild(linkOut(ceremonyUrl(held, "#turns"), turns.count + (turns.count === 1 ? " turn spoken, " : " turns spoken, the last ") + (turns.last.by ? "by " + turns.last.by + " " : "") + onDay(turns.last.at)));
+      }
+    }
+    var why = read ? read.ceremony.intentions : held.about ? [held.about] : [];
+    if (why.length || read) {
+      var reason = piece(where, "div");
+      piece(reason, "h2", read ? "Why this ceremony" : "Why this ceremony, in its first words");
+      (why.length ? why : ["No intention was written when it was opened."]).forEach(function (one) { piece(reason, "p", one, "why"); });
+    }
+    if (read && !glance.late) return;
+    var aside = stateLine(where, read ? "silent" : state, read ? "Miadi did not answer now. This is what it said at " + when(glance.at) + "." : {
+      asking: "Asking Miadi for the whole intention and who is seated…",
+      "sign-in": "Miadi shows the whole intention and who is seated to the people of this circle. Sign in there, then come back here.",
+      outside: "You are signed in on Miadi" + (glance && glance.reader ? " as " + glance.reader : "") + ", and this circle is not open to you."
+        + (circleUrl(held) ? " If you were given an invitation code, enter it on the circle's page." : "") + " You can still speak with " + companion().name + " here.",
+      silent: bases.room ? "Miadi did not answer. It has the whole intention and who is seated." : "This page knows no address for Miadi, so it cannot ask who is seated.",
+    }[state], "aside");
+    aside.setAttribute("role", "status");
+    if (state !== "sign-in" && !(bases.room && (state === "silent" || read))) return;
+    var next = piece(where, "div", "", "links-row");
+    if (state === "sign-in") {
+      var door = linkOut(bases.room + "/me?next=" + encodeURIComponent("/ceremony/" + held.ceremony), "Sign in on Miadi");
+      door.addEventListener("click", function (event) { event.stopPropagation(); }); // this stays open, and reads again on return
+      next.appendChild(door);
+    } else {
+      var again = piece(next, "button", "Ask again");
+      again.type = "button";
+      again.addEventListener("click", function () { again.disabled = true; again.textContent = "Asking…"; ask(); });
+    }
+  }
+
+  // Its place today: the second line of the top opens it in the menu's panel, over the page.
+  var circle = circlePart(where);
+  function openWhere() {
+    var held = heldHere();
+    if (circle.shows()) { closeWhere(); openMenu(false); return; }
+    if (!held) return;
+    choices.setAttribute("data-where", "");
+    whereOpen.setAttribute("aria-expanded", "true");
+    menu.setAttribute("label", "Where this conversation is held");
+    openMenu(true);
+    circle.show(held);
+  }
+  function closeWhere() {
+    if (!circle.shows()) return;
+    choices.removeAttribute("data-where");
+    whereOpen.setAttribute("aria-expanded", "false");
+    menu.setAttribute("label", "Episode and conversations");
+    circle.clear();
+  }
+  // The whole line of the top opens it, but for the menu's own button: its words are 19 px high, and Record is just below.
+  menu.addEventListener("click", function (event) {
+    var on = event.composedPath().map(function (node) { return (node.classList && node.classList.value) || ""; });
+    if (on.indexOf("bar") !== -1 && on.indexOf("toggle") === -1 && heldHere()) openWhere();
+  });
 
   // Nobody listening: the room's diagrams section is where a writer opens Mia's seat
   // (jgwill/Miadi#825).
@@ -918,12 +1149,44 @@
     var at = place();
     title.textContent = at ? nameHere() : "Speak to your companion";
     episodeLabel.textContent = at ? "Another episode or composition" : "Choose an episode or a composition";
-    menuNote.textContent = (conversation && (abouts[conversation] || (talkers[conversation] ? talkers[conversation] + ", with " + companion().name : "")))
+    var words = (conversation && (abouts[conversation] || (talkers[conversation] ? talkers[conversation] + ", with " + companion().name : "")))
       || (at && !isComposition(at) ? nameOf(home) : "");
+    var held = !!words && !!heldHere();
+    // The episode's own conversation says its circle first, as the others do. "Episode 587" is said just above.
+    if (held && !conversation && heldHere().circle) words = heldHere().circle.name.replace(/^Episode \d+\s+/, "") + " · " + words;
+    noteText.textContent = held ? "" : words;
+    whereWords.textContent = held ? words : "";
+    noteText.hidden = held;
+    whereOpen.hidden = !held;
     var now = !at || !presence || !canTalk() ? null : unreached() ? ["off", "No connection"] : thereNow(companion().name, presence);
-    menuState.textContent = now ? now[1] + (now[0] === "off" && !unreached() && !elsewhere.hidden ? " here" : "") : "";
-    if (now) menu.setAttribute("signal", now[0]); else menu.removeAttribute("signal");
+    headSays = now ? now[1] + (now[0] === "off" && !unreached() && !elsewhere.hidden ? " here" : "") : "";
+    headSignal = now ? now[0] : "";
+    sayState();
     if (at) menu.removeAttribute("pinned"); else menu.setAttribute("pinned", "");
+  }
+
+  // Who listens. What the menu opens covers Stop, the time and what goes wrong with a take, so while one is in hand
+  // the top says those.
+  var headSays = "", headSignal = "";
+  function sayState() {
+    var over = state === "recording" && menu.getAttribute("open") !== null;
+    var words = over ? (linkLost ? "Not arriving " : pausedAt ? "Paused " : "Recording ") : headSays;
+    if (!over || menuState.getAttribute("data-take") !== words) menuState.textContent = words;
+    if (over) {
+      if (menuState.getAttribute("data-take") !== words) {
+        var time = document.createElement("span");
+        time.setAttribute("aria-hidden", "true"); // a screen reader hears the state, not each second
+        menuState.appendChild(time);
+        menuState.setAttribute("data-take", words);
+      }
+      menuState.lastChild.textContent = mmss(elapsed());
+      menu.setAttribute("data-take", "");
+    } else {
+      menuState.removeAttribute("data-take");
+      menu.removeAttribute("data-take");
+    }
+    var signal = over ? "busy" : headSignal;
+    if (signal) menu.setAttribute("signal", signal); else menu.removeAttribute("signal");
   }
 
   function openMenu(open) {
@@ -1755,7 +2018,7 @@
   // Drawn again only when something in it changed: a line drawn again under a finger loses the touch.
   var talkKey = "";
   function showTalkers(list) {
-    talks = list;
+    talks = list || []; // showHead reads it after a take is stored: a throw there would say the take was not
     talkers = {};
     withWhom = {};
     abouts = {};
@@ -1775,6 +2038,8 @@
       choiceLine(talk, "", "Start another conversation", "", PLUS, function () { talkNew.hidden = false; talkPerson.focus(); }).className = "start-one";
     }
     talkRow.hidden = false;
+    showLinks();
+    circle.heldNow(heldHere());
     showListening(presence);
     if (!busy() && current && !current.unvoiced) hearButton.textContent = "Hear " + companion().name;
   }
@@ -1838,7 +2103,8 @@
   // Who is there is read again each time the menu opens.
   // An episode opened since the page was is found too.
   menu.addEventListener("menu-change", function (event) {
-    if (!event.detail.open) { filter.value = ""; every = false; drawMatches(); return; }
+    sayState();
+    if (!event.detail.open) { closeWhere(); filter.value = ""; every = false; drawMatches(); return; }
     if (talkNew.hidden) loadTalkers();
     readEpisodes().then(drawMatches).catch(function () {});
   });
@@ -1873,7 +2139,7 @@
   // Keep looking while the page is open, and the moment it comes back to the front:
   // iOS stops timers in a backgrounded tab, which is how a reply was missed.
   setInterval(function () { if (document.visibilityState !== "visible") return; loadLatestReply(); loadThread(); if (nobodyListens()) loadTalkers(); }, 10000);
-  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { back(); loadThread(); loadTalkers(); } });
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { back(); loadThread(); loadTalkers(); circle.again(); } });
   if (window.addEventListener) ["online", "offline"].forEach(function (name) { window.addEventListener(name, function () { loadThread(); }); });
 
   // One of these texts shows at a time, the first that has words: what went wrong, a reply that waits, what the
@@ -1918,6 +2184,7 @@
     var s = elapsed();
     timer.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
     if (linkLost && state === "recording") showLost();
+    sayState();
   }
 
   // ---------- finding an episode or a composition ----------
@@ -2073,11 +2340,12 @@
     lockChoices();
     drawPause();
     sayWaiting();
+    sayState();
   }
 
   // A recording stays in its conversation: nothing in the menu moves the page elsewhere until it is sent.
   function inHand() { return state === "starting" || state === "recording" || state === "sending"; }
-  function lockChoices() { choices.disabled = elsewhere.disabled = inHand(); }
+  function lockChoices() { choices.disabled = elsewhere.disabled = inHand(); showWays(); }
 
   // ---------- pause ----------
   // The clock counts what is recorded, so the time spent paused is taken off it.
