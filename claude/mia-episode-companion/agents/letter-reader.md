@@ -34,7 +34,8 @@ for a stranger.
 - **K2 One act, one hand.** Each ask is one act, says who asks for it, and is asked of someone who can do it.
 - **K3 The order.** What has to be settled first comes first. A permission comes before the act it allows, and the ask
   that waits for it says so.
-- **K4 A complete answer.** The reader knows what to send back, and what to send when the answer is no or a part.
+- **K4 A complete answer.** The reader knows what to send back, and what to send when the answer is no or a part. For a
+  permission, they also know who will see what they give, how long it stays, and whether it can be taken back.
 - **K5 The purpose.** Each ask and each choice serves the goal it names, and the text gives the reason the reader needs
   to weigh it.
 - **K6 A real choice.** The ways differ. What a way leads to is a consequence, and not the way said again. What it needs

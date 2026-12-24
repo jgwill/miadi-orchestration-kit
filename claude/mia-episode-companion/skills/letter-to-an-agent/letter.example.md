@@ -7,9 +7,9 @@ Ada wants one watering schedule for both greenhouses, ready for March, made from
 
 WHAT IS ASKED
 
-A1 (needed). Ben, may the two logs be kept on the comparison page, https://greenhouse.example/compare ? That is the page where Ada sees the readings of a greenhouse, day by day. Only Ada and you could open them there, signed in. This question is mine. A yes, a no, or the condition that makes it a yes is a complete answer.
+A1 (needed). Ben, may the two logs be kept on the comparison page, https://greenhouse.example/compare ? That is the page where Ada sees the readings of a greenhouse, day by day. Only Ada and you could open them there, signed in. They stay until you ask Ada to delete them, on any day. This question is mine. A yes, a no, or the condition that makes it a yes is a complete answer.
 
-A2 (needed). Tamsin, once Ben has said yes to A1, Ada asks for the two logs, attached to your answer: south-2026-10.csv and south-2026-11.csv. They hold one line every ten minutes, with the temperature and the relative humidity (how much water the air holds, in percent of the most it can hold). Send both files as they are. If one is missing or has holes, send what there is and name the days that lack. They are needed by D1.
+A2 (needed). Tamsin, once Ben has said yes to A1, Ada asks for the two logs, attached to your answer: south-2026-10.csv and south-2026-11.csv, in the folder logs/south/ of Ben's computer. They hold one line every ten minutes, with the temperature and the relative humidity (how much water the air holds, in percent of the most it can hold). Send both files as they are. If one is missing or has holes, send what there is and name the days that lack. They are needed by D1.
 
 A3 (needed). Ben, Ada asks if a sensor was moved in October or November, and on which day. "None was moved" and "nobody remembers" are answers too. There is no date for this one.
 

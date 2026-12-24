@@ -2,9 +2,9 @@
   "settings": {
     "namespace": "miadi.factory",
     "name": "LetterLeaves",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "The last step before a letter to another agent leaves: send it, revise it once more, or hold it, and which cause explains what is missing.",
-    "notes": "Written on 2026-12-24 for jgwill/miadi-orchestration-kit#293. Run by scripts/letter.mjs decide, after the check by code and the letter-reader's one reading. The counts come from code and from the writer. The four questions ask what neither of them sees."
+    "notes": "Written on 2026-12-24 for jgwill/miadi-orchestration-kit#293. Run by scripts/letter.mjs decide, after the check by code and the letter-reader's one reading. The counts come from code and from the writer. The four questions ask what neither of them sees. 0.2.0, the same day: `unexplained` asks whether a word stops an answer, and a doubt that only the engine holds no longer keeps a letter from leaving after the last revision. On six letters read three times each, the first wording gave 0.44 to 0.50 on a clean invented letter, 0.70 to 0.73 on the same with a word unexplained, 0.73 to 0.74 on a real letter and 0.90 on the mail it replaces. The new one gave 0.21 to 0.23, 0.68 to 0.73, 0.65 to 0.69 and 0.80 to 0.85. No wording told the real letter from two copies of it with explanations removed."
   },
   "binding": {
     "model": "jev-1.14.0",
@@ -85,7 +85,7 @@
       "name": "flag_at",
       "value": 0.7,
       "calibrated_from": 0,
-      "description": "A fault is read as present at or above it. A starting line: on 2026-12-24 an undamaged letter was read twice at 0.45 to 0.53 on both faults, and letters with that fault put in at 0.75 to 0.98. The person and Mia set it from the rulings."
+      "description": "A fault is read as present at or above it. A starting line, from the readings in the notes above. The person and Mia set it from the rulings."
     },
     {
       "name": "act_at",
@@ -103,7 +103,7 @@
       "name": "revisions_at_most",
       "value": 2,
       "calibrated_from": 0,
-      "description": "After this many revisions, a letter that is still not clear waits instead of being revised again."
+      "description": "After this many revisions, a doubt that only the engine holds is told to the person with the letter, and no longer asks for another revision. What the code or the reader names is always repaired first."
     }
   ],
   "decisions": [
@@ -134,10 +134,10 @@
       "logic": {
         "kind": "question",
         "type": "noul",
-        "instructions": "Does `text` use a name, an abbreviation or a word that a reader needs in order to act, that `text` does not explain and that `readers` does not say they know?",
+        "instructions": "Is there a request or a choice in `text` that a reader named in `readers` cannot answer because of a word or a name that `text` leaves unexplained?",
         "criteria": {
-          "true": "At least one name, abbreviation or word needed to act is neither explained in `text` nor known to the readers.",
-          "false": "Every name, abbreviation or word needed to act is explained in `text` or known to the readers."
+          "true": "A reader would have to ask what a word or a name means before answering a request or a choice.",
+          "false": "A reader can answer each request and each choice without asking what a word or a name means."
         }
       },
       "requires": [
@@ -279,9 +279,9 @@
             "then": "not_checked"
           },
           {
-            "when": "the form still lacks something after the last revision allowed",
+            "when": "only the engine still doubts the form, after the last revision allowed",
             "if": "missing_cause.outcome == \"form\" and revision >= revisions_at_most",
-            "then": "hold"
+            "then": "send"
           },
           {
             "when": "the form lacks something",

@@ -182,13 +182,19 @@
           "name": "where",
           "type": "text",
           "nullable": true,
-          "description": "Its address."
+          "description": "Its address, or where the reader finds it. Look it up when you do not have it."
         },
         {
           "name": "open_to",
           "type": "text",
           "nullable": true,
           "description": "Who can open it, and any limit its owner has set on sharing it."
+        },
+        {
+          "name": "kept",
+          "type": "text",
+          "nullable": true,
+          "description": "For something the reader is asked to hand over or allow: how long it stays there, and whether it can be taken back."
         }
       ]
     },

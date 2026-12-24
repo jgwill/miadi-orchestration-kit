@@ -71,6 +71,7 @@
       "id": "T1",
       "name": "the logs of the south greenhouse",
       "kind": "files",
+      "where": "logs/south/",
       "properties": {
         "count": 2,
         "files": [
@@ -79,7 +80,8 @@
         ],
         "holds": "one line every ten minutes, with the temperature and the relative humidity"
       },
-      "open_to": "Ben, and whom Ben allows."
+      "open_to": "Ben, and whom Ben allows.",
+      "kept": "On the page until Ben asks Ada to delete them, on any day."
     },
     {
       "id": "T2",

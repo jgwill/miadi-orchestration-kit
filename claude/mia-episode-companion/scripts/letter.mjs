@@ -117,6 +117,11 @@ export function checkStructure(letter, erd = readJson(DIAGRAM)) {
   const served = new Set([...rows(letter, "Ask"), ...rows(letter, "Choice")].map((r) => r.serves));
   for (const g of rows(letter, "Goal")) if (g.when === "now" && !served.has(g.id) && !rows(letter, "Goal").some((s) => s.part_of === g.id)) notes.push(`${g.id}: a goal for now that no ask and no choice serves`);
   for (const f of rows(letter, "Claim")) if (isEmpty(f.evidence)) notes.push(`${f.id}: nothing named shows it`);
+  for (const a of rows(letter, "Ask")) {
+    const t = a.kind === "permission" ? rows(letter, "Thing").find((x) => x.id === a.about) : null;
+    if (a.kind === "permission" && (!t || isEmpty(t.open_to) || isEmpty(t.kept))) notes.push(`${a.id}: a permission. Say who will open what is given (open_to), how long it stays and whether it can be taken back (kept)`);
+  }
+  for (const t of rows(letter, "Thing")) if (isEmpty(t.where)) notes.push(`${t.id}: no address. Say how the reader finds it, or look it up`);
   for (const d of rows(letter, "Date")) if (d.kind === "deadline" && !rows(letter, "Ask").some((a) => a.by === d.id)) notes.push(`${d.id}: a deadline that binds no ask`);
   if (!rows(letter, "Ask").length && !rows(letter, "Choice").length) notes.push("letter: it asks nothing. A plain message is enough");
   return { errors, notes };
@@ -195,7 +200,7 @@ export function textOf(letter) {
   part(h.why, [...rows(letter, "Intention"), ...rows(letter, "Goal")].map((g) => `- ${stop(g.statement)}`));
   part(h.asks, rows(letter, "Ask").flatMap((a) => [
     `${a.id} (${h[a.needed]}). ${h.asks_(name(a.asked_by), name(a.asked_of))}: ${stop(a.statement)} ${h.full}: ${stop(a.complete_when)}${a.after ? ` ${h.after} ${a.after}.` : ""} ${a.by ? stop(a.by) : h.none}`, ""]));
-  part(h.things, rows(letter, "Thing").map((t) => `- ${stop(t.name)}${t.where ? ` ${t.where} .` : ""}${t.properties ? ` ${stop(plain(t.properties))}` : ""}${t.open_to ? ` ${h.open}: ${stop(t.open_to)}` : ""}`));
+  part(h.things, rows(letter, "Thing").map((t) => `- ${stop(t.name)}${t.where ? ` ${t.where} .` : ""}${t.properties ? ` ${stop(plain(t.properties))}` : ""}${t.open_to ? ` ${h.open}: ${stop(t.open_to)}` : ""}${t.kept ? ` ${stop(t.kept)}` : ""}`));
   part(h.stands, rows(letter, "Claim").map((f) => `${f.id}. ${stop(f.statement)} (${states[f.state]}${f.evidence ? `, ${f.evidence}` : ""})`));
   part(h.choices, rows(letter, "Choice").flatMap((c) => [
     `${c.id} (${h[c.needed]}). ${stop(c.question)} ${h.full}: ${stop(c.complete_when)}${c.recommended ? ` ${name(c.recommended_by)} ${h.recommends} ${c.recommended}: ${stop(c.why)}` : ""}`, "",
@@ -265,6 +270,18 @@ function decide(letter, text, args, env = process.env) {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
+/** The engine's questions that crossed their bar, so that a "revise" says where to look. The bars are the model's own. */
+export function doubtsOf(answers = {}, model = readJson(MODEL_DOC)) {
+  const bar = (name) => model.bars.find((b) => b.name === name).value;
+  const asks = { reader_can_act: "a reader may not know who asks, whether it is needed, or what to send back", unexplained: "a word or a name may stop a reader from answering", disagrees: "the text may say more than its structure, or something else" };
+  return Object.entries(asks).flatMap(([name, what]) => {
+    const yes = answers[name]?.noul;
+    if (typeof yes !== "number") return [];
+    const over = name === "reader_can_act" ? yes < bar("act_at") : yes >= bar("flag_at");
+    return over ? [`doubt  ${what} (${name} ${yes}, bar ${bar(name === "reader_can_act" ? "act_at" : "flag_at")})`] : [];
+  });
+}
+
 const MEANS = {
   send: "The letter can leave. To someone outside, it leaves on the yes of the person it speaks for.",
   revise: "Revise once more, then run the reader's recommendations and this again.",
@@ -320,7 +337,8 @@ function main() {
     const { leaves, missing_cause } = said.line.outcomes;
     const n = said.line.rule?.leaves;
     const why = readJson(MODEL_DOC).decisions.find((d) => d.name === "leaves").logic.rules[n - 1]?.when ?? "the engine did not answer";
-    console.log([...lines(found), `${leaves} · what is missing: ${missing_cause} · rule ${n ?? "failure"}: ${why}`, MEANS[leaves] ?? "", `run ${said.line.id}`].filter(Boolean).join("\n"));
+    const doubts = doubtsOf(said.line.answers);
+    console.log([...lines(found), ...doubts, `${leaves} · what is missing: ${missing_cause} · rule ${n ?? "failure"}: ${why}`, MEANS[leaves] ?? "", leaves === "send" && doubts.length ? "Tell the person the doubt above with the letter. It is the engine's, and it names no word." : "", `run ${said.line.id}`].filter(Boolean).join("\n"));
     return;
   }
   console.log("usage: letter.mjs new | check | text | packet | decide | answers | diagram");
