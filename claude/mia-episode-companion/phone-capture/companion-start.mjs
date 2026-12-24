@@ -11,7 +11,7 @@ import { accountPlace, answeredBy } from "../scripts/companion-account.mjs";
 import { folderOf, parsePlace, placeKey } from "../scripts/companion-place.mjs";
 import { companionSeats, wakeTarget } from "../scripts/companion-wake.mjs";
 import { companionOf, companionOfSession, DEFAULT_COMPANION } from "../scripts/companions.mjs";
-import { findEpisode, holdForSeat, tidePanes } from "../scripts/mia-listen.mjs";
+import { findEpisode, holdForSeat, tidePanesApart } from "../scripts/mia-listen.mjs";
 
 const starts = new Map(); // episode folder -> { state: starting|started|used|failed, takes, at, session, detail }
 
@@ -36,6 +36,8 @@ export function openSeat(episodeRoot, { tide = "tide", timeoutMs = 240_000, comp
           const refused = refusalIn(stdout);
           if (refused) { resolve({ ok: false, refused: true, detail: refused }); return; }
           const said = `${stdout || ""}\n${stderr || ""}`.split("\n").map((line) => line.trim()).filter(Boolean);
+          // tide's instructions to a person at a terminal, last lines first, said nothing to a person on a phone.
+          if (said.some((line) => /ACTIVE_CONTROLLER/.test(line))) { resolve({ ok: false, refused: true, detail: "tide is in observer mode in this account. In a terminal there, run: tide mode controller" }); return; }
           resolve({ ok: false, detail: (said.slice(-2).join(" ") || String(error.message).split("\n")[0]).slice(0, 300) });
           return;
         }
@@ -68,17 +70,18 @@ export async function startCompanion({ root, folder, takes = [], panes, open = o
     record.takes = [...new Set([...record.takes, ...takes])];
     return startState(folder);
   }
-  const listed = panes ?? tidePanes();
+  // Kept before tide is asked: a second take that arrives meanwhile joins this start.
+  const started = { state: "starting", takes, at: now().toISOString() };
+  starts.set(folder, started);
+  const listed = panes ?? await tidePanesApart();
   const seats = companionSeats(Array.isArray(listed) ? listed : [], root, new Set([placeKey(folder)])).get(folder) ?? [];
   // A seat the wake goes to is used. Helpers launched with the plugin in the episode folder, none of them the
   // companion, hear nothing: the companion is opened beside them.
   const target = seats.length ? wakeTarget(seats).seat ?? seats.find((seat) => companionOfSession(seat.session)) : null;
   if (target) {
-    starts.set(folder, { state: "used", takes, at: now().toISOString(), session: target.session });
+    Object.assign(started, { state: "used", session: target.session });
     return startState(folder);
   }
-  const started = { state: "starting", takes, at: now().toISOString() };
-  starts.set(folder, started);
   started.done = Promise.resolve(open(episode.root, { companion: companionOf(episode) })).then((result) => {
     Object.assign(started, result?.ok ? { state: "started", session: result.session || "" } : { state: "failed", detail: result?.detail || "tide companion open failed" });
     return startState(folder);

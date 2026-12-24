@@ -15,7 +15,7 @@
 // from the object store (fetch, never merge) beside the working tree.
 
 import { createHash, randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import {
   accessSync, constants as fsConstants, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync,
 } from "node:fs";
@@ -66,6 +66,7 @@ const EXIT_NO_EPISODE = 2;
 const EXIT_UNDELIVERED = 3;
 const EXIT_TIMEOUT = 4;
 const EXIT_ELSEWHERE = 5; // another account of this host answers this conversation
+const EXIT_SEAT_ENDED = 6; // the companion this listener woke is gone
 
 // ---------- capture validation ----------
 
@@ -363,6 +364,34 @@ function stopBeating(episode) {
   try { rmSync(heartbeatPath(episode), { force: true }); } catch { /* nothing to remove */ }
   const at = accountPlace(episode);
   if (readMove(at)?.account === myAccount()) try { dropBeat(at); } catch { /* it goes stale in two minutes */ }
+}
+
+// The Claude Code process a listener runs under, by its id and the moment it started, or null when there is none (a
+// person's terminal) or the host has no /proc. A companion that crashes leaves its listener running: it went on saying
+// "listening", every page repeated it, and the next take would have been heard by nobody (jgwill/Miadi#1197).
+function processAt(pid) {
+  const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+  const after = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+  return { name: stat.slice(stat.indexOf("(") + 1, stat.lastIndexOf(")")), state: after[0], parent: Number(after[1]), started: after[19] };
+}
+export function seatProcess(from = process.ppid) {
+  try {
+    for (let pid = from; pid > 1;) {
+      const one = processAt(pid);
+      if (one.name === "claude") return { pid, started: one.started };
+      pid = one.parent;
+    }
+  } catch { /* no /proc, or a process that just ended: not known */ }
+  return null;
+}
+export function seatEnded(seat) {
+  if (!seat) return false;
+  try {
+    const now = processAt(seat.pid);
+    return now.started !== seat.started || now.state === "Z";
+  } catch (error) {
+    return error?.code === "ENOENT" || error?.code === "ESRCH";
+  }
 }
 
 function loadState(episode) {
@@ -1174,7 +1203,7 @@ const NEXT_ACT_DOC = resolve(SCRIPT, "..", "..", "decisions", "companion-next-ac
 // Each run names its episode and the seat it decides for (--subject, --by), so a person traces a
 // reply to its run without knowing the host's ledger (Episode 587, review A4). The situation names
 // the sessions running for the episode, so session_holds_it can answer yes (review A5).
-export function nextActLines(episode, take, canvas = [], env = process.env, { origin, panes } = {}) {
+export async function nextActLines(episode, take, canvas = [], env = process.env, { origin, panes } = {}) {
   if (env.MIADI_MIA_DECIDE === "0" || !existsSync(NEXT_ACT_DOC)) return [];
   const spoken = str(take?.english?.text).trim();
   if (!spoken) return [];
@@ -1187,7 +1216,7 @@ export function nextActLines(episode, take, canvas = [], env = process.env, { or
   const situation = [
     `The take arrived in ${label}.`,
     ...canvas.filter((line) => typeof line === "string" && line.trim()),
-    ...sessionsSituation(episode, seat, panes === undefined ? tidePanes(env) : panes),
+    ...sessionsSituation(episode, seat, panes === undefined ? await tidePanesApart(env) : panes),
     "What the person authorized earlier in the conversation is known to the seat, not to the listener.",
   ].join("\n");
   let dir = "";
@@ -1209,7 +1238,7 @@ export function nextActLines(episode, take, canvas = [], env = process.env, { or
     }
     let out = "";
     try {
-      out = execFileSync("smcx", args, { encoding: "utf8", timeout: 120_000, env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
+      out = await runApart("smcx", args, { timeout: 120_000, env: childEnv });
     } catch (error) {
       if (error?.code === "ENOENT") return [];
       out = str(error?.stdout);
@@ -1258,14 +1287,38 @@ export function seatName(origin) {
 
 // The panes of the running tmux server and the agent in each (`tide agents list --json`, one
 // object per pane). An object with the reason when tide cannot answer.
+const panesIn = (out) => out.split("\n").filter((line) => line.trim()).flatMap((line) => {
+  try { return [JSON.parse(line)]; } catch { return []; }
+});
+const noPanes = (error) => ({ error: error?.code === "ENOENT" ? "tide is not on PATH" : message(error).split("\n")[0].slice(0, 160) });
 export function tidePanes(env = process.env) {
   try {
-    const out = execFileSync("tide", ["agents", "list", "--json"], { encoding: "utf8", timeout: 20_000, env, stdio: ["ignore", "pipe", "ignore"] });
-    return out.split("\n").filter((line) => line.trim()).flatMap((line) => {
-      try { return [JSON.parse(line)]; } catch { return []; }
-    });
+    return panesIn(execFileSync("tide", ["agents", "list", "--json"], { encoding: "utf8", timeout: 20_000, env, stdio: ["ignore", "pipe", "ignore"] }));
   } catch (error) {
-    return { error: error?.code === "ENOENT" ? "tide is not on PATH" : message(error).split("\n")[0].slice(0, 160) };
+    return noPanes(error);
+  }
+}
+
+// A command waited for without holding this process. The capture service runs its pass, and starts a companion, in the
+// process that answers the phones: tide takes 3 to 20 s to answer on a loaded host, and every page waited with it
+// (jgwill/Miadi#1197). Resolves its stdout. The error carries `stderr` and `stdout`, as execFileSync's does.
+export function runApart(command, args, { input = "", timeout = 20_000, env = process.env } = {}) {
+  return new Promise((done, failed) => {
+    const child = execFile(command, args, { encoding: "utf8", timeout, env, maxBuffer: 16 << 20 }, (error, stdout, stderr) => {
+      if (!error) return done(stdout);
+      if (error.killed && error.signal) error.message = `${command} did not answer in ${Math.round(timeout / 1000)} s`;
+      failed(Object.assign(error, { stdout, stderr }));
+    });
+    child.stdin?.on("error", () => { /* it ended without reading */ });
+    child.stdin?.end(input);
+  });
+}
+
+export async function tidePanesApart(env = process.env) {
+  try {
+    return panesIn(await runApart("tide", ["agents", "list", "--json"], { env }));
+  } catch (error) {
+    return noPanes(error);
   }
 }
 
@@ -1690,7 +1743,8 @@ export async function composeWake(episode, { settleMs = STABILITY_POLL_MS, wait 
   const canvas = await canvasContext(process.env, { skip: marks.map((mark) => mark.id), episode: episode.root, marksOnly: !answer.length });
   const remembered = cachedParticipation(episode);
   const keeping = startKeepPosted(episode, answer, remembered ? { participation: remembered } : null);
-  const nextAct = Object.fromEntries(answer.map((take) => [take.takeId, nextActLines(episode, take, canvas)]));
+  const nextAct = {};
+  for (const take of answer) nextAct[take.takeId] = await nextActLines(episode, take, canvas);
   const keepPosted = await keeping;
   const before = talking;
   talking = personOf(episode); // the capture service writes wakes for several conversations, one at a time
@@ -1825,7 +1879,8 @@ const USAGE = `usage: mia-listen.mjs <command> [--episode <dir>] [--no-fetch]
   status              what this seat has heard and what is waiting, takes and marks
   await               block until an unheard take validates or a mark on the episode's drawings
                       waits on an agent (smcraft Spec 83), print them as one wake, exit 0
-                      [--interval <sec>=20] [--timeout <sec>=0 (none)] → exit 4 on timeout
+                      [--interval <sec>=20] [--timeout <sec>=0 (none)] → exit 4 on timeout, 6 when the
+                      companion it runs under has ended
   show <take-id>      print a take as a wake without marking it heard
   heard <take-id>     mark a take heard without printing it; no reply is owed to it any more
   send                press Enter on the text the person left in this seat's own input box, so it arrives whole
@@ -2589,8 +2644,13 @@ async function main() {
   process.on("exit", () => { if (!woke) stopBeating(episode); });
   // Not waited for: a Miadi that is slow to answer never delays hearing a take.
   joinWhenKnown(episode).then((result) => { if (result) console.error(`mia-listen: ${contextLine(result, episode)}`); }, () => {});
+  const seat = seatProcess();
 
   for (;;) {
+    if (seatEnded(seat)) {
+      console.error(`mia-listen: this listener stopped: its companion (process ${seat.pid}) has ended.`);
+      return EXIT_SEAT_ENDED;
+    }
     const away = answeredBy(accountPlace(episode));
     if (away) {
       console.log(`mia-listen: this listener stopped. ${setAside(episode, away)}`);
@@ -2664,7 +2724,8 @@ async function main() {
       // The seat's participation names its exchange line, which keep-posted reads for what was already said.
       const participation = await seatParticipation(episode);
       const keeping = startKeepPosted(episode, answer, participation);
-      const nextAct = Object.fromEntries(answer.map((take) => [take.takeId, nextActLines(episode, take, canvas)]));
+      const nextAct = {};
+      for (const take of answer) nextAct[take.takeId] = await nextActLines(episode, take, canvas);
       // The seat heard these takes: their lines go into its exchange before the wake names it (spec D3).
       if (answer.length) {
         const keptLine = await keepInExchange(episode, (p) => takeLines(episode, answer.map((take) => take.takeId), p, "listener", scan), { seat: participation });

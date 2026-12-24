@@ -1158,8 +1158,8 @@
     whereWords.textContent = held ? words : "";
     noteText.hidden = held;
     whereOpen.hidden = !held;
-    var now = !at || !presence || !canTalk() ? null : thereNow(companion().name, presence);
-    headSays = now ? now[1] + (now[0] === "off" && !elsewhere.hidden ? " here" : "") : "";
+    var now = !at || !presence || !canTalk() ? null : unreached() ? ["off", "No connection"] : thereNow(companion().name, presence);
+    headSays = now ? now[1] + (now[0] === "off" && !unreached() && !elsewhere.hidden ? " here" : "") : "";
     headSignal = now ? now[0] : "";
     sayState();
     if (at) menu.removeAttribute("pinned"); else menu.setAttribute("pinned", "");
@@ -1210,6 +1210,11 @@
       return;
     }
     if (!seen || !place()) { listening.textContent = ""; listening.className = "listening"; return; }
+    if (unreached()) {
+      listening.className = "listening none";
+      listening.textContent = "This phone does not reach gaia now, so this page cannot say who is listening. What you record is kept on this phone, and goes when the connection is back.";
+      return;
+    }
     var takes = (seen.takes || []).join(", ");
     var who = companion();
     listening.textContent = {
@@ -1231,6 +1236,9 @@
     }
     if (seen.state === "away" && seen.start && seen.start.state === "starting") {
       listening.textContent = who.name + "'s seat is starting " + here() + ". " + who.She + " hears your take when it is ready.";
+    } else if (seen.state === "away" && seen.seat !== true && seen.start && seen.start.state === "failed") {
+      // The promise that a take starts her stood here after a start that failed, and the take waited without a word.
+      listening.textContent = who.name + "'s seat did not start: " + String(seen.start.detail || "no reason was given").replace(/\.$/, "") + ". Your take is kept " + here() + ", and Start companion tries again.";
     } else if (companionWakes(seen)) {
       listening.textContent = (conversation ? who.name + "'s companion seat (" : "The episode's companion seat (") + seen.companion.session + ") is here with no listener running. A take you record wakes it.";
     }
@@ -1238,6 +1246,7 @@
   }
 
   function waitingLabel(take) {
+    if (unreached()) return "No connection. Waiting for it to come back… ";
     var state = presence ? presence.state : "";
     if (state === "away" && companionWakes(presence)) return "Waking the companion seat… ";
     if (state === "waking") return "Waiting for the companion seat to be free… ";
@@ -1250,11 +1259,29 @@
   // controls. Oldest-first put a reply that landed mid-take at the bottom of forty entries,
   // where the person could not read it while speaking (take 261008074903). It is rebuilt only
   // when something new arrived, so reading is not disturbed.
+  // Whether gaia answers this phone. Off its network the page kept saying "Mia is listening" for as long as it was
+  // open (jgwill/Miadi#1197). One request that fails is asked again 3 s later, and the second says it.
+  var missed = 0, askAgain = null;
+  function unreached() { return missed > 1; }
+  function reached(yes) {
+    var before = unreached();
+    missed = yes ? 0 : missed + 1;
+    clearTimeout(askAgain);
+    askAgain = missed === 1 ? setTimeout(loadThread, 3000) : null;
+    if (before !== unreached()) showListening(presence);
+  }
+
   async function loadThread() {
     var episode = place();
     if (!episode) { thread.hidden = true; return; }
     try {
-      var answer = await (await fetch("api/thread?episode=" + encodeURIComponent(episode) + "&include=marks")).json();
+      // A network that is gone may leave a request without an answer: 15 s counts as none.
+      var asked = await Promise.race([fetch("api/thread?episode=" + encodeURIComponent(episode) + "&include=marks"), new Promise(function (_, late) { setTimeout(late, 15000); })])
+        .catch(function () { return null; });
+      if (episode !== place()) return;
+      reached(!!asked);
+      if (!asked) return;
+      var answer = await asked.json();
       if (!answer.success || episode !== place()) return;
       if (answer.presence) showListening(answer.presence);
       var items = answer.items || [];
@@ -2113,6 +2140,7 @@
   // iOS stops timers in a backgrounded tab, which is how a reply was missed.
   setInterval(function () { if (document.visibilityState !== "visible") return; loadLatestReply(); loadThread(); if (nobodyListens()) loadTalkers(); }, 10000);
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { back(); loadThread(); loadTalkers(); circle.again(); } });
+  if (window.addEventListener) ["online", "offline"].forEach(function (name) { window.addEventListener(name, function () { loadThread(); }); });
 
   // One of these texts shows at a time, the first that has words: what went wrong, a reply that waits, what the
   // recorder does, what is awaited, how many messages wait for their touch, and who listens.
