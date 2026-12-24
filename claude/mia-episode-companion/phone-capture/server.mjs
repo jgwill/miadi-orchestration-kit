@@ -32,6 +32,7 @@ import { ceremonyBlock, ceremonyRoom, inRootCeremony } from "./ceremony.mjs";
 import { ceremonyAbout, ceremonyCircle, folderOf, homeId, listCompositions, listConversations, parseComposition, parsePlace, placeKey, readComposition, readConversation, STUDIO } from "../scripts/companion-place.mjs";
 import { ceremonyDrawings, ceremonyOf, drawingHomes, drawingsPage } from "../scripts/companion-drawings.mjs";
 import { companionById, companionsFor, DEFAULT_COMPANION } from "../scripts/companions.mjs";
+import { accountsDir, announceService, answeredBy, myAccount, runs } from "../scripts/companion-account.mjs";
 import { companionSeen, seatSeen, wakeAnswered } from "../scripts/companion-wake.mjs";
 import {
   CaptureService,
@@ -267,8 +268,7 @@ export function listenerState(dir, episode) {
     if (beat.state === "answering") return age > ANSWERING_STALE_MS ? AWAY : { state: "answering", takes, marks };
     if (age > LISTENER_STALE_MS) return AWAY;
     if (beat.state === "answered") return { state: "answered", takes, marks };
-    try { process.kill(beat.pid, 0); } catch { return AWAY; }
-    return { state: "listening" };
+    return runs(beat.pid) ? { state: "listening" } : AWAY;
   } catch {
     return AWAY;
   }
@@ -776,6 +776,8 @@ function publicReply(reply, repliesDir, feedback = null) {
   const problem = voiced ? null : originProblem(reply.origin);
   return {
     id: reply.id, episode: reply.episode, take: reply.take, text: reply.text, seat: reply.seat, at: reply.at,
+    // A companion that answered from another account than this service's says so on the page.
+    ...(reply.origin?.user && reply.origin.user !== myAccount() ? { account: String(reply.origin.user).slice(0, 32) } : {}),
     audio: voiced ? `api/replies/${reply.id}/audio` : null,
     ...(problem ? { unvoiced: `This reply cannot be voiced: ${problem}.` } : {}),
     ...(feedback?.get(reply.id) ? { feedback: feedback.get(reply.id) } : {}),
@@ -894,6 +896,11 @@ export function createApp({
     return room;
   }
 
+  // The other account of this host that answers in a place, or null when it is `account`, this service's own unless
+  // told (scripts/companion-account.mjs).
+  const accounts = accountsDir(chronicleRoot);
+  const awayFrom = (episode, account = myAccount()) => answeredBy({ dir: accounts, key: placeKey(episode) }, account);
+
   // Who answers in a place: its conversation's companion, else Mia.
   function companionAt(episode) {
     const found = parsePlace(episode) ? readConversation(folderOf(chronicleRoot, episode)) : null;
@@ -904,6 +911,9 @@ export function createApp({
   // pass saw a Mia seat in the episode (it wakes it on a take), and a seat started from this page
   // (jgwill/miadi-orchestration-kit#193, phase 3).
   function presenceOf(episode) {
+    // Answered from another account: that seat's own heartbeat, and no seat to wake or start here.
+    const away = awayFrom(episode);
+    if (away) return { ...listenerState(accounts, episode), account: away.account, seat: true, companion: null, start: null, takeStarts: true };
     return { ...(wakingState(episode) ?? listenerState(listenerDir, episode)), seat: seatSeen(episode), companion: companionSeen(episode), start: startState(episode), takeStarts: true };
   }
 
@@ -976,7 +986,7 @@ export function createApp({
   const alone = new Set(); // takes sent with start=0, for a transcript that arrives later
   async function bringCompanion({ episode, take, purpose = "", start = "" }) {
     if (start === "0") alone.add(take);
-    if (purpose || alone.has(take)) return null;
+    if (purpose || alone.has(take) || awayFrom(episode)) return null;
     if (start !== "1") {
       const seen = presenceOf(episode);
       if (seen.state !== "away" || seen.companion?.wakes === true) return null;
@@ -1175,6 +1185,12 @@ export function createApp({
     if (!text) throw new Refusal(400, "a reply needs text, or steps that say something");
     if (text.length > MAX_REPLY_CHARS) throw new Refusal(413, `a reply is limited to ${MAX_REPLY_CHARS} characters`);
     if (body.take !== undefined && !/^\d{12}$/.test(String(body.take))) throw new Refusal(400, "take must be a 12-digit take id");
+    // One account answers a conversation, and this is where two seats that both believe they do are told apart.
+    const from = typeof body.origin?.user === "string" ? body.origin.user : "";
+    const away = body.take !== undefined || body.mark ? awayFrom(body.episode, from) : null;
+    if (away && (from || away.moved)) {
+      throw new Refusal(409, `this conversation is answered from the ${away.account} account, and this answer comes from ${from ? `the ${from} account` : "a seat that does not name its account"}. It was not posted`);
+    }
     const reply = {
       id: randomUUID(),
       episode: body.episode,
@@ -2012,6 +2028,7 @@ async function main() {
     eventsFile: process.env.MIADI_COMPANION_EVENTS || join(process.env.MIADI_HOME || join(homedir(), ".miadi"), "companion", "events.jsonl"),
     links: { loom: process.env.MIADI_PHONE_CAPTURE_LOOM_URL, room: process.env.MIADI_PHONE_CAPTURE_ROOM_URL },
   });
+  try { announceService(chronicleRoot); } catch (error) { console.error(`[phone-capture] this service's account is not announced to the other accounts: ${error.message}`); }
   createServer(handle).listen(port, host, () => {
     console.log(`[phone-capture] http://${host}:${port} → ${publicUrl}`);
     console.log(`[phone-capture] chronicle ${chronicleRoot} · takes ${config.takesDir} · wheel ${config.mwApiUrl}`);

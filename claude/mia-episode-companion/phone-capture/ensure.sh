@@ -124,6 +124,14 @@ fi
 command -v node >/dev/null || report "📱 phone-capture not started: node is not on PATH" "phone-capture could not start: node missing."
 command -v curl >/dev/null || report "📱 phone-capture not started: curl is not on PATH" "phone-capture could not start: curl missing."
 
+# The service of a host runs in one account, and it said which when it started (scripts/companion-account.mjs). A session
+# of another account uses it: it cannot restart it, and starting its own would take the port and split the conversations.
+owner="$(node "$here/../scripts/companion-account.mjs" service "$root" 2>/dev/null)"
+if [ -n "$owner" ] && ! answering; then
+  report "📱 phone-capture does not answer. It runs in the $owner account, and is not started from this one" \
+    "phone-capture runs in the $owner account of this host and does not answer now. It is started there, never from this account."
+fi
+
 mkdir -p "$state"
 exec 9>"$state/ensure.lock"
 command -v flock >/dev/null && flock -w 30 9
@@ -132,7 +140,7 @@ started=""
 restarted=""
 # A running service whose code differs from disk is restarted, but only while idle,
 # so a plugin update reaches the phone without anyone restarting anything.
-if answering; then
+if [ -z "$owner" ] && answering; then
   health="$(curl -s -m 2 "http://127.0.0.1:$port/api/health")"
   running_build="$(printf '%s' "$health" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const h=JSON.parse(s);process.stdout.write([h.build||"",h.pid||"",h.capture?.state||""].join("|"))}catch{}})')"
   IFS="|" read -r build pid cstate <<<"$running_build"

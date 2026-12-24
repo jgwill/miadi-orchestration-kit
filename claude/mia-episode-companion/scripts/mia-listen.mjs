@@ -14,7 +14,7 @@
 // Takes recorded on the phone reach gaia through git, so `origin/<branch>` is read
 // from the object store (fetch, never merge) beside the working tree.
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import {
   accessSync, constants as fsConstants, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync,
@@ -27,10 +27,11 @@ import {
   cachedParticipation, exchangeIn, importExchange, keepRecords, lineToRetract, markRecord, participationById, participationLine, phoneCaptureReplies,
   readExchange, readReplies, replyRecord, retractRecord, seatParticipation, takeRecord,
 } from "./companion-exchange.mjs";
+import { accountPlace, answeredBy, dropBeat, isAccountName, myAccount, readMove, runs, shareBeat, writeMove } from "./companion-account.mjs";
 import { CONVERSATION_FILE, homeOf, personOf, placeKey, readComposition, readConversation } from "./companion-place.mjs";
 import { answeredElsewhere, ceremonyOf, drawingAt, drawingHomes, drawingLines, drawingsPage } from "./companion-drawings.mjs";
 import { companionOf } from "./companions.mjs";
-import { keepPostedAtWake } from "./keep-posted.mjs";
+import { keepPostedAtWake, loadRecord, saveRecord } from "./keep-posted.mjs";
 import { sendNow } from "./seat-box.mjs";
 import { messageLines, takeMessage, withMessage } from "./take-message.mjs";
 
@@ -56,6 +57,7 @@ const possessive = (n) => (/s$/i.test(n) ? `${n}'` : `${n}'s`);
 const EXIT_NO_EPISODE = 2;
 const EXIT_UNDELIVERED = 3;
 const EXIT_TIMEOUT = 4;
+const EXIT_ELSEWHERE = 5; // another account of this host answers this conversation
 
 // ---------- capture validation ----------
 
@@ -337,10 +339,12 @@ function heartbeatPath(episode) {
 }
 
 function writeBeat(episode, fields) {
+  const beat = { ...fields, at: new Date().toISOString() };
   try {
     mkdirSync(stateDir(), { recursive: true });
-    writeFileSync(heartbeatPath(episode), `${JSON.stringify({ ...fields, at: new Date().toISOString() })}\n`, { mode: 0o600 });
+    writeFileSync(heartbeatPath(episode), `${JSON.stringify(beat)}\n`, { mode: 0o600 });
   } catch { /* a heartbeat that cannot be written must not stop the seat */ }
+  try { shareBeat(accountPlace(episode), beat); } catch { /* the phone page then says nobody listens */ }
 }
 
 function beat(episode, since) {
@@ -349,6 +353,8 @@ function beat(episode, since) {
 
 function stopBeating(episode) {
   try { rmSync(heartbeatPath(episode), { force: true }); } catch { /* nothing to remove */ }
+  const at = accountPlace(episode);
+  if (readMove(at)?.account === myAccount()) try { dropBeat(at); } catch { /* it goes stale in two minutes */ }
 }
 
 function loadState(episode) {
@@ -371,8 +377,19 @@ function saveState(episode, state) {
 // someone before, never a wake for this seat. Except a take from the last few
 // minutes: the person records, then starts the session in that episode, and that
 // take is meant for it. Only a first baseline is affected.
+// In a conversation moved to this account, what was heard before the move is what the giving account said: a take
+// it answered never wakes this seat, and one it left unanswered does.
 function ensureState(episode, takes) {
   const existing = loadState(episode);
+  const move = readMove(accountPlace(episode));
+  if (move?.heard && move.account === myAccount() && existing?.move !== move.id) {
+    const state = {
+      version: STATE_VERSION, episode: episode.folder, createdAt: existing?.createdAt ?? new Date().toISOString(),
+      baseline: move.heard.baseline ?? [], delivered: move.heard.delivered ?? [], marksHeard: move.heard.marksHeard ?? [], move: move.id,
+    };
+    saveState(episode, state);
+    return { state, created: false };
+  }
   if (existing) return { state: existing, created: false };
   const fresh = Date.now() - CATCH_UP_MS;
   const state = {
@@ -406,8 +423,7 @@ export function listenerOf(episode) {
     if (beat.state === "answering") return age > ANSWERING_STALE_MS ? null : beat;
     if (age > HEARTBEAT_STALE_MS) return null;
     if (beat.state === "answered") return beat;
-    process.kill(beat.pid, 0); // a heartbeat from a process that died is not a listener
-    return beat;
+    return runs(beat.pid) ? beat : null; // a heartbeat from a process that died is not a listener
   } catch {
     return null;
   }
@@ -1581,6 +1597,8 @@ export function withdrawWake(episode, { takes = [], marks = [] } = {}, { why = "
 // `seatIdle`: the caller saw the seat waiting at its prompt, so an answering beat is a turn that ended
 // without re-arming, and nobody listens.
 export async function composeWake(episode, { settleMs = STABILITY_POLL_MS, wait = sleep, at = () => new Date(), seatIdle = false } = {}) {
+  const away = answeredBy(accountPlace(episode));
+  if (away) return { reason: `answered from the ${away.account} account` };
   const written = readWake(episode);
   // Closed because the seat answered it in its own turn (phone-capture settles it): what it carried is heard.
   if (written?.state === "closed:answered" && !written.heardAt) writeWake(episode, { ...written, heardAt: markWakeHeard(episode, written, { at: at() }) });
@@ -1693,11 +1711,20 @@ function ceremonyStatusLine(episode, seat) {
     : participationLine(seat ?? { none: why }, episode);
 }
 
+function accountStatusLine(episode) {
+  const at = accountPlace(episode);
+  const away = answeredBy(at);
+  if (away) return `account: answered from ${away.account}, not from ${myAccount()}${away.since ? `, since ${utcMinute(away.since)}` : ""}. A listener started here stops at once`;
+  const move = readMove(at);
+  return `account: ${myAccount()}${move ? `, moved from ${move.from} at ${utcMinute(move.at)}` : ""}`;
+}
+
 function printStatus(episode, state, scan, created, marks, seat = null) {
   const pending = unheard(state, scan.takes);
   const lastDelivered = state.delivered.at(-1);
   console.log([
     `mia-listen · ${episodeLabel(episode)}`,
+    accountStatusLine(episode),
     ceremonyStatusLine(episode, seat),
     `sources: worktree${episode.git ? ` + ${episode.git.upstream}` : " (not a git checkout)"}`,
     `state: ${statePath(episode)}${created ? " (new baseline taken now)" : ""}`,
@@ -1736,6 +1763,7 @@ function parseArgs(argv) {
     else if (arg === "--asked-by") args.askedBy = argv[++i] ?? "";
     else if (arg === "--dry-run") args.dryRun = true;
     else if (arg === "--command") args.command = true;
+    else if (arg === "--now") args.now = true;
     else if (arg === "-h" || arg === "--help") args.help = true;
     else args._.push(arg);
   }
@@ -1770,6 +1798,10 @@ const USAGE = `usage: mia-listen.mjs <command> [--episode <dir>] [--no-fetch]
                       act: the reply carries the mark, the same words go into its thread (through
                       smcx, which tells the hub, else written in the sidecar), and without --steps
                       one step lights what was marked
+  move <account>      have another account of this host answer this conversation, from now on (mia, jgi). Run in
+                      the account that answers it now, whose listener then stops by itself. What was heard goes
+                      with it: no take is lost and none is answered twice. Refused while a take is being answered:
+                      [--now] gives that take to the other account, and a reply this one still posts is refused
   exchange import     write the exchange lines (spec D3) for what was said before the exchange existed: each
                       reply this participation's session posted (phone-capture's replies/<episode>.jsonl) and
                       each take the seat heard or a reply answered, matched by id, once. Replies other sessions
@@ -2211,10 +2243,81 @@ async function retractLine(episode, args) {
   }
 }
 
+// ---------- one account answers (companion-account.mjs) ----------
+
+const moveCommand = (episode, from, to) => `sudo -n -u ${from} -H bash -lc 'node ${SCRIPT} move ${to} --episode ${episode.root}'`;
+
+function setAside(episode, away) {
+  return `${shortLabel(episode)} is answered from the ${away.account} account${away.since ? ` since ${utcMinute(away.since)}` : ", where the capture service runs"}, not from ${myAccount()}. `
+    + `Start no listener here and answer none of its takes: they are heard there. To bring it to ${myAccount()}: ${moveCommand(episode, away.account, myAccount())}`;
+}
+
+function accountExists(name) {
+  try { execFileSync("id", ["-u", name], { stdio: "ignore" }); return true; } catch { return false; }
+}
+
+// Gives this conversation to another account. The record is written once and is the only change the other side
+// needs: its listener starts from what was heard here, this one's stops at its next poll, and the capture service
+// neither wakes nor opens a seat here. A take heard and not answered goes with it, unheard.
+function moveTo(episode, args) {
+  const to = args._[1];
+  const me = myAccount();
+  if (!isAccountName(to) || !accountExists(to)) {
+    console.error(`mia-listen: move takes an account of this host (got '${to ?? ""}')`);
+    return EXIT_NO_EPISODE;
+  }
+  const at = accountPlace(episode);
+  const away = answeredBy(at);
+  const already = away ? away.account === to : to === me;
+  if (already) {
+    console.log(`mia-listen: ${shortLabel(episode)} is already answered from the ${to} account`);
+    return 0;
+  }
+  if (away) {
+    console.error(`mia-listen: ${shortLabel(episode)} is answered from the ${away.account} account, which gives it: ${moveCommand(episode, away.account, to)}`);
+    return EXIT_ELSEWHERE;
+  }
+  const beat = listenerOf(episode);
+  const answering = beat?.state === "answering" ? [...(beat.takes ?? []), ...(beat.marks ?? []).map((id) => `mark ${id}`)] : [];
+  if (answering.length && !args.now) {
+    console.error(`mia-listen: not moved. ${answering.join(", ")} is being answered here now. Move once the reply is posted, or with --now to have ${to} answer it instead`);
+    return EXIT_UNDELIVERED;
+  }
+  const wake = readWake(episode);
+  const withdrawn = wake ? withdrawWake(episode, wake, { why: "moved" }) : null;
+  if (withdrawn?.error && !args.now) {
+    console.error(`mia-listen: not moved. The capture service's wake for ${(wake.takes ?? []).join(", ") || "a mark"} is being typed into the seat here (${withdrawn.error}). Move once it is answered, or with --now to have ${to} answer it instead`);
+    return EXIT_UNDELIVERED;
+  }
+  const scan = scanAll(episode, { fetch: false });
+  const { state } = ensureState(episode, scan.takes);
+  const owed = new Set(owedOf(state).flatMap((one) => one.keys));
+  const heard = {
+    baseline: state.baseline.filter((key) => !owed.has(key)),
+    delivered: state.delivered.filter((key) => !owed.has(key)),
+    marksHeard: heardMarks(state).filter((key) => !(beat?.marks ?? []).some((id) => answering.length && key.includes(`#${id}@`))),
+  };
+  const move = writeMove(at, { version: 1, id: randomUUID(), place: episode.folder, host: hostname(), account: to, from: me, at: new Date().toISOString(), heard });
+  dropBeat(at);
+  saveState(episode, { ...state, owed: [] });
+  // The seat here is not asked at its turn's end for a note about a take the other account answers.
+  const posted = loadRecord(process.env, episode.folder);
+  if (posted) saveRecord(process.env, { ...posted, takes: {}, pending: undefined });
+  const waiting = scan.takes.filter((take) => !heard.baseline.includes(take.key) && !heard.delivered.includes(take.key)).map((take) => take.takeId);
+  console.log([
+    `mia-listen: ${shortLabel(episode)} is answered from the ${to} account since ${utcMinute(move.at)}`,
+    `  unheard, and given with it: ${waiting.length ? waiting.join(", ") : "none"}`,
+    `  a listener of ${me} stops by itself at its next poll (20 s); the seat stays, and starts none again`,
+    `  a seat in ${to} listens with: node ${SCRIPT} await --episode ${episode.root}`,
+    `  to bring it back: ${moveCommand(episode, to, me)}`,
+  ].join("\n"));
+  return 0;
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const command = args._[0] ?? "status";
-  if (args.help || !["status", "await", "show", "heard", "reply", "wake", "exchange", "send"].includes(command)) {
+  if (args.help || !["status", "await", "show", "heard", "reply", "wake", "exchange", "send", "move"].includes(command)) {
     console.log(USAGE);
     return args.help ? 0 : EXIT_NO_EPISODE;
   }
@@ -2241,6 +2344,8 @@ async function main() {
     return EXIT_NO_EPISODE;
   }
   talking = personOf(episode);
+
+  if (command === "move") return moveTo(episode, args);
 
   if (command === "status") {
     const scan = scanAll(episode, { fetch: args.fetch });
@@ -2299,6 +2404,12 @@ async function main() {
     if (takeId !== undefined && !/^\d{12}$/.test(takeId)) {
       console.error("mia-listen: reply takes an optional 12-digit take id, and the return on stdin");
       return EXIT_NO_EPISODE;
+    }
+    // An answer comes from the account the conversation is in. A note, with no take and no mark, may come from any.
+    const away = takeId || args.mark !== undefined ? answeredBy(accountPlace(episode)) : null;
+    if (away) {
+      console.error(`mia-listen: not posted. ${setAside(episode, away)}`);
+      return EXIT_ELSEWHERE;
     }
     // --mark: the one act that answers a mark (review R3). The mark is found before anything
     // is posted, so a wrong id or a sidecar that does not parse changes nothing.
@@ -2414,6 +2525,11 @@ async function main() {
   process.on("exit", () => { if (!woke) stopBeating(episode); });
 
   for (;;) {
+    const away = answeredBy(accountPlace(episode));
+    if (away) {
+      console.log(`mia-listen: this listener stopped. ${setAside(episode, away)}`);
+      return EXIT_ELSEWHERE;
+    }
     beat(episode, listeningSince);
     const scan = scanAll(episode, { fetch: args.fetch });
     const { state, created } = ensureState(episode, scan.takes);

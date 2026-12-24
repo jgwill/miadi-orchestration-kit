@@ -793,6 +793,20 @@ test("while the companion seat answers a take, the page says so, not that no lis
   assert.equal(h.elements.ask.hidden, true, "no Ask Mia to listen while she answers");
 });
 
+// Her seat may run in another account of gaia (jgwill/miadi-orchestration-kit#291).
+test("where Mia answers from another account, the page says which, and offers no second seat", async () => {
+  const said = async (seen) => {
+    const h = harness({ links: LINKS, presence: () => ({ account: "jgi", seat: true, companion: null, start: null, ...seen }) });
+    await settle(60);
+    assert.equal(h.elements.startSeatRow.hidden, true);
+    assert.equal(h.elements.ask.hidden, true);
+    return h.elements.listening.textContent;
+  };
+  assert.equal(await said({ state: "listening" }), "Mia is listening on this episode. She is in the jgi account.");
+  assert.equal(await said({ state: "answering", takes: ["261224093323"] }), "Mia is answering take 261224093323. She is in the jgi account.");
+  assert.equal(await said({ state: "away" }), "Mia answers in this episode from the jgi account, and is not listening right now. A take you record waits for her.");
+});
+
 test("Mia seats that leave no companion to wake keep the page's away notice and its Ask link", async () => {
   const h = harness({ presence: () => ({ state: "away", seat: true, companion: { session: "", wakes: false, why: "2 Mia seats …" }, start: null }) });
   await settle(60);

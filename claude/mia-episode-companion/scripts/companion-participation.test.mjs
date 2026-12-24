@@ -32,6 +32,7 @@ function stubMiadi(held = {}) {
     calls.push({ method: init.method ?? "GET", pathname, auth: init.headers?.authorization, body: init.body ? JSON.parse(init.body) : undefined });
     const answer = (status, json) => ({ ok: status < 400, status, json: async () => json });
     if (pathname === "/api/chronicle/episodes/900/wheel") return answer(200, wheel);
+    if (pathname === "/api/identity/me") return answer(200, { person: init.headers?.authorization === "Bearer seat-token" ? { name: "Mia", being: "agent" } : { name: "Ada", being: "human" } });
     const m = pathname.match(/^\/api\/ceremony\/([^/]+)\/participations$/);
     if (m && (init.method ?? "GET") === "GET") return answer(200, { participations: held[m[1]] ?? [] });
     if (m && init.method === "POST") {
@@ -116,4 +117,13 @@ test("the body names the session as ontology-core's AgentSessionRef does", () =>
   const body = participationBody({ sessionId: "sid", episode, tmux: {}, origin: "routed", at: new Date(0) });
   assert.deepEqual(Object.keys(body.session).sort(), ["agent", "cwd", "host", "resume_command", "session_id"]);
   assert.equal(body.session_type, undefined);
+});
+
+test("in a person's own account the token is theirs, and the companion signs nothing with it", async () => {
+  const miadi = stubMiadi();
+  const result = await join({ episode, sessionId: "sid-3", tmux: { session: "episode-900-mia-companion" }, env: { ...env, MIADI_ACCOUNT_TOKEN: "person-token" }, fetchImpl: miadi.fetchImpl });
+  assert.equal(result.state, "refused");
+  assert.match(result.why, /answers as Ada, not as an agent. Sign nothing with it/);
+  assert.equal(miadi.calls.filter((c) => c.method === "POST").length, 0);
+  assert.match(contextLine(result, episode), /was not written in ceremony .*Sign nothing with it in this seat/);
 });

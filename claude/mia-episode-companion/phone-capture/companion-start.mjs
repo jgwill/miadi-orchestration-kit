@@ -7,6 +7,7 @@
 // second one started.
 import { execFile } from "node:child_process";
 
+import { accountPlace, answeredBy } from "../scripts/companion-account.mjs";
 import { folderOf, parsePlace, placeKey } from "../scripts/companion-place.mjs";
 import { companionSeats, wakeTarget } from "../scripts/companion-wake.mjs";
 import { companionOf, companionOfSession, DEFAULT_COMPANION } from "../scripts/companions.mjs";
@@ -59,6 +60,8 @@ function refusalIn(stdout) {
 export async function startCompanion({ root, folder, takes = [], panes, open = openSeat, hold = holdForSeat, now = () => new Date() }) {
   const episode = findEpisode(folderOf(root, folder));
   if (!episode) return { state: "failed", takes, detail: "no such episode" };
+  const away = answeredBy(accountPlace(episode));
+  if (away) return { state: "held", takes, detail: `this conversation is answered from the ${away.account} account, and the take waits for the companion there` };
   hold(episode, takes);
   const record = starts.get(folder);
   if (record?.state === "starting") {

@@ -42,6 +42,9 @@ Arguments: `$ARGUMENTS`
    Tell the person in one line that Mia is listening on that episode, and how many takes are
    unheard. If takes are already unheard, the listener wakes at once. That is expected.
 
+When it exits with code 5, another account of this host answers this conversation. Say so in one line with the
+command it printed, and start no listener.
+
 When the background task exits with a wake, follow the skill's turn: hear, draft,
 developmental-editor agent, revise, return, re-arm. In code mode the wake arrives as a
 background-task notification: read the wake from the output file of the task it names, and

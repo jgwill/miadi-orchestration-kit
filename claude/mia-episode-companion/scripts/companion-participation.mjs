@@ -112,6 +112,12 @@ export async function join({ episode, sessionId, tmux = {}, ceremony = "", env =
     const listed = await call(base, `/api/ceremony/${encodeURIComponent(target.id)}/participations`, token, { fetchImpl });
     const mine = (listed?.participations ?? []).find((p) => p?.session?.session_id === sessionId && p?.role === "companion");
     if (mine) return { state: "present", ceremony: target, participation: mine };
+    // The token says who signs. In a person's own account it is the person's, and a companion never signs as them
+    // (Episode 587, 2026-12-24: a seat opened in jgi would have joined its ceremony as Guillaume).
+    const { person } = await call(base, "/api/identity/me", token, { fetchImpl });
+    if (person?.being !== "agent") {
+      return { state: "refused", ceremony: target, why: `MIADI_ACCOUNT_TOKEN answers as ${str(person?.name) || "someone Miadi does not name"}, not as an agent. Sign nothing with it in this seat: no participation, no turn, no diary, no approval` };
+    }
     const body = participationBody({ sessionId, episode, tmux, origin, at, joinedAt });
     if (dryRun) return { state: "dry-run", ceremony: target, body };
     const written = await call(base, `/api/ceremony/${encodeURIComponent(target.id)}/participations`, token, { method: "POST", body, fetchImpl });

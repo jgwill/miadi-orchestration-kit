@@ -101,6 +101,32 @@ runs, as `UNANSWERED TAKE FROM <NAME>` with the time it was first heard. The nex
 one hour, up to four hours. While a usage limit holds the seat, nothing is given back: Claude Code or tide has it go
 on at the reset first (`tide usage`, jgwill/Miadi#850). `reply <take>` and `heard <take>` end it, and `status` lists what is owed.
 
+### In another account of the host
+
+One account answers a conversation at a time (0.6.64, jgwill/miadi-orchestration-kit#291). Until someone moves it, that
+is the account the capture service runs in. To have another one answer, run this in the account that answers now:
+
+```bash
+node …/mia-listen.mjs move jgi --episode <dir>      # an episode's folder, or a conversation's
+```
+
+- The listener here stops at its next poll and says who answers. It refuses to start again, and so does a reply to a
+  take or a mark. The seat stays open.
+- What was heard goes with the conversation. A seat in the other account hears what is unheard, and nothing twice.
+- While a take is being answered, the move is refused. `--now` gives that take to the other account, and the answer
+  this one still posts is refused.
+- The capture service wakes and opens no seat for it. The phone page says "Mia is in the jgi account", on the state
+  line and beside each reply from there. Nothing wakes a seat in the other account: a take waits until it listens.
+- `move mia`, run in jgi, brings it back. It needs no session in jgi, so it works when that account is at its limit.
+- A new seat knows nothing of the conversation. Write it a handoff and open it with
+  `tide companion open --episode <N> --brief <file> --run`, in the account it runs in.
+- In a person's own account, `MIADI_ACCOUNT_TOKEN` is that person's. The seat then writes no participation, and signs
+  nothing with it. Mia's own account can record the seat's place in the ceremony:
+  `companion-participation.mjs join --episode <dir> --session <its Claude session id> --tmux <its tmux session>`.
+
+`mia-listen.mjs status` says which account answers. `scripts/companion-account.mjs` keeps the record in
+`.companion-accounts/`, beside the chronicle root.
+
 ### A text left in the seat's input box
 
 What the person types in the companion's terminal and leaves there is sent with Enter (0.6.54,
@@ -394,7 +420,7 @@ conversation's folder all the same, under the conversation's name.
 ## Limits
 
 - Replies are read in this conversation, not in the Episode Recorder's ceremony view.
-- One state file per episode per host. Two sessions listening on the same episode share it,
+- One state file per episode per account. Two sessions of one account listening on the same episode share it,
   and the first to wake takes the take. Another person's conversation in the episode has its own.
 - `await` runs `git fetch` on the episode's upstream every 20 seconds. A failed fetch is
   reported once, and the listener continues on the ref it already has.
@@ -405,6 +431,7 @@ conversation's folder all the same, under the conversation's name.
 node --test claude/mia-episode-companion/scripts/mia-listen.test.mjs
 node --test claude/mia-episode-companion/scripts/compact-gate.test.mjs
 node --test claude/mia-episode-companion/scripts/keep-posted.test.mjs
+node --test claude/mia-episode-companion/scripts/companion-account.test.mjs
 ```
 
 This builds a bare origin, a gaia clone, and an ilex clone. It proves five things: the
