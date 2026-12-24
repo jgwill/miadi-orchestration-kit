@@ -360,7 +360,8 @@
   var messages = {}; // the replies of this conversation the page has read, by id
   var arrived = {}; // those that came while the page was open
   var looked = false; // the page has read this conversation's replies once
-  // `from` is when this browser began to remember. What was written before counts as heard.
+  // `from` is when this browser began to remember. What was written before counts as heard, except what came since
+  // the take they still waited on when they left.
   var heard = { from: "", ids: {} };
   var HEARD_KEPT = 400;
   function readHeard() {
@@ -368,7 +369,11 @@
       var kept = JSON.parse(recall("heard"));
       if (kept && kept.from && kept.ids) heard = { from: kept.from, ids: Object.assign({}, kept.ids, heard.ids) };
     } catch (_) {}
-    if (!heard.from) { heard.from = new Date(Date.now()).toISOString(); remember("heard", JSON.stringify(heard)); }
+    if (heard.from) return;
+    var left = 0;
+    try { left = JSON.parse(recall("waiting") || "{}").since || 0; } catch (_) {}
+    heard.from = new Date(left || Date.now()).toISOString();
+    remember("heard", JSON.stringify(heard));
   }
   readHeard();
   function markHeard(id) {
@@ -484,7 +489,11 @@
   }
   if (rulingsBox) loadRulings();
 
-  function holdsReply() { return replyAudio.loop !== true && (replyAudio.getAttribute("src") || "").indexOf("api/replies/") === 0; }
+  // The id of the reply the player holds, or null. While they record it may not be the one shown.
+  function inPlayer() {
+    var src = replyAudio.getAttribute("src") || "";
+    return replyAudio.loop !== true && src.indexOf("api/replies/") === 0 ? src.split("/")[2] : null;
+  }
 
   var THUMB = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 10.5v9H4.5v-9zM7.5 10.5l3.5-6.5a2 2 0 0 1 2.5 2.2l-.6 3.3h5.4a2 2 0 0 1 2 2.4l-1.3 6.2a2 2 0 0 1-2 1.4H7.5"/></svg>';
 
@@ -716,7 +725,7 @@
     if (fresh.length) {
       refused = false;
       if (voicingId === null) {
-        if (holdsReply() && !busy()) {
+        if (inPlayer() && !busy()) {
           replyAudio.pause();
           replyAudio.removeAttribute("src");
           replyAudio.hidden = true;
@@ -1340,14 +1349,17 @@
     tellRecorder(false);
   }
 
-  // gaia lists the last ten. When none of them was heard, the ones before come from the conversation.
+  // gaia lists the last ten. When the page may have missed some before them, those come from the conversation: only
+  // what came since this browser began to remember, never the history.
   async function replies(episode) {
     var answer = await (await fetch("api/replies?episode=" + encodeURIComponent(episode))).json();
     if (answer.success) showListening(answer.presence);
     var found = answer.success ? answer.replies : [];
-    if (found.length < 10 || !isUnheard(found[found.length - 1])) return found;
+    var oldest = found[found.length - 1];
+    function since(item) { return new Date(item.at) > new Date(heard.from); }
+    if (found.length < 10 || messages[oldest.id] || (!looked && !since(oldest))) return found;
     var all = await (await fetch("api/thread?episode=" + encodeURIComponent(episode))).json();
-    var before = (all.items || []).filter(function (item) { return item.kind === "reply" && !found.some(function (r) { return r.id === item.id; }); });
+    var before = (all.items || []).filter(function (item) { return item.kind === "reply" && since(item) && !found.some(function (r) { return r.id === item.id; }); });
     return found.concat(before.reverse());
   }
 
@@ -1365,7 +1377,7 @@
   function back() {
     readHeard();
     freeToPlay();
-    if (autoplay.checked && voicingId !== null && holdsReply() && replyAudio.paused === true && !heard.ids[voicingId]) playReply();
+    if (autoplay.checked && voicingId !== null && inPlayer() && replyAudio.paused === true && !heard.ids[voicingId]) playReply();
     loadLatestReply(true);
   }
 
@@ -1460,15 +1472,22 @@
 
   // The player's own ▶ starts a reply too.
   replyAudio.addEventListener("play", function () {
-    if (voicingId === null && current && holdsReply()) { voicingId = current.id; refused = false; sayWaiting(); }
+    var id = inPlayer();
+    if (voicingId !== null || !current || !id) return;
+    if (id !== current.id && messages[id]) show(messages[id]);
+    voicingId = id;
+    refused = false;
+    sayWaiting();
   });
-  // A pause is the person's when the page is still in front of them a moment later. iOS pauses too, when it takes
-  // the page away.
+  // A pause is the person's when the page stayed in front of them a moment longer. iOS pauses too, when it takes the
+  // page away, and its timers may stop with it until they are back.
+  var leaves = 0;
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState !== "visible") leaves += 1; });
   replyAudio.addEventListener("pause", function () {
-    var id = voicingId;
-    if (id === null || !holdsReply() || replyAudio.ended || !(replyAudio.currentTime > 0)) return;
+    var id = voicingId, before = leaves;
+    if (id === null || !inPlayer() || replyAudio.ended || !(replyAudio.currentTime > 0)) return;
     setTimeout(function () {
-      if (document.visibilityState === "visible" && (voicingId !== id || replyAudio.paused)) markHeard(id);
+      if (document.visibilityState === "visible" && leaves === before && (voicingId !== id || replyAudio.paused)) markHeard(id);
     }, 400);
   });
   replyAudio.addEventListener("playing", function () {
@@ -1525,10 +1544,10 @@
   // The next one starts when the one playing ends. The element was started by a tap or a primed play, so iOS lets
   // it go on to the next source. While an answer is still awaited, silence holds the audio open for it.
   replyAudio.addEventListener("ended", function () {
-    if (!holdsReply()) return;
-    var id = voicingId || (current && current.id);
+    var id = inPlayer();
+    if (!id) return;
     voicingId = null;
-    if (id) markHeard(id);
+    markHeard(id);
     if (busy()) return;
     if ((autoplay.checked || onward) && playNext()) return;
     if (waiting) holdAudioOpen();
@@ -2084,7 +2103,7 @@
     recMessage = "";
     stopped();
     voicingId = null;
-    onward = false;
+    onward = refused = false; // this tap is the touch Safari asked for
     quiet(null);
     releaseAudioHold();
     setState("starting");

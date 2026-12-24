@@ -75,9 +75,9 @@ const EARLIER = { kind: "reply", id: "before", take: null, text: "Said long ago.
 let browser = null; // one for all the tests: each has its own context
 after(() => browser?.close());
 
-async function open(work, { query = "" } = {}) {
+async function open(work, { query = "", history = [EARLIER] } = {}) {
   const { webkit, devices } = pw;
-  const gaia = { said: { [EPISODE]: [EARLIER], [OTHER]: [] }, silent: new Set() };
+  const gaia = { said: { [EPISODE]: history, [OTHER]: [] }, silent: new Set() };
   const json = (body) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   browser ??= await webkit.launch();
   const context = await browser.newContext({ ...devices["iPhone 13"] });
@@ -263,6 +263,39 @@ test("more than ten wait: the oldest is still the first", { skip }, () => open(a
   await page.evaluate(() => window.comeBack());
   await played(["m0"]);
   await notice("12 more messages wait. They play when this one ends, oldest first.");
+}));
+
+test("more than ten came to a long conversation: its history stays silent", { skip }, () => open(async ({ page, say, played, notice }) => {
+  await page.evaluate(() => window.leave());
+  say(...Array.from({ length: 13 }, (_, i) => said(`m${i}`, i + 1)));
+  await page.evaluate(() => window.comeBack());
+  await played(["m0"]);
+  await notice("12 more messages wait. They play when this one ends, oldest first.");
+}, { history: Array.from({ length: 14 }, (_, i) => ({ ...EARLIER, id: `h${i}`, at: `2026-10-01T10:${10 + i}:00.000Z` })) }));
+
+test("the phone stops a message, they come back at once, and Safari wants a touch: it is not heard yet", { skip }, () => open(async ({ page, say, played, settled, row }) => {
+  say(said("first", 1));
+  await played(["first"]);
+  await page.evaluate(() => {
+    sessionStorage.setItem("touchFirst", "1");
+    window.listen(5);
+    document.getElementById("replyAudio").pause();
+    setTimeout(() => { window.leave(); window.comeBack(); }, 50);
+  });
+  await page.waitForTimeout(600); // longer than the page waits to tell their pause from the phone's
+  await settled();
+  assert.match(await row("first").textContent(), /New/);
+}));
+
+test("the first opening of this version plays what came since the take they were waiting on, and nothing older", { skip }, () => open(async ({ page, say, go, played }) => {
+  const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+  say({ ...EARLIER, id: "older", at: ago(30) }, { ...EARLIER, id: "since", at: ago(5) });
+  await page.evaluate(([episode, since]) => {
+    localStorage.clear();
+    localStorage.setItem("waiting", JSON.stringify({ episode, take: "261224093820", since }));
+  }, [EPISODE, Date.now() - 10 * 60_000]);
+  await go();
+  await played(["since"]);
 }));
 
 test("a message that cannot be voiced is named, and the one after it plays", { skip }, () => open(async ({ page, say, played }) => {
