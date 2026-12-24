@@ -356,6 +356,17 @@ load the host's policy files. The plugin cannot reduce that.
 
 The skill `mia-correspondence` is Mia's turn for a mail, used first when Ava writes to Mia: read, trace, draft, the developmental editor, the send in the thread, and a thread record so the next mail resumes the same seat. The correspondent's half is `ava-writes-to-mia` in the ava-companion plugin (jgwill/miadi-orchestration-kit#178).
 
+## Writing to another agent
+
+The skill `letter-to-an-agent` makes a letter for someone who was not in the conversation, an agent or a person. The content is first a JSON structure (who asks, goals, asks, choices, where things stand, what is missing and why), then a text a person reads. `scripts/letter.mjs` checks both, the agent `letter-reader` reads them once, and the decision `letter-leaves` says send, revise or hold. Nothing in it sends a letter.
+
+```bash
+node scripts/letter.mjs new > letter.json                     # an empty structure, each field saying what it holds
+node scripts/letter.mjs check letter.json --text letter.md    # what is wrong in either, or between them
+```
+
+In a trial of 2026-12-24, readers who knew nothing stated 27 of 30 facts from such a letter, and 22 from the plain mail it replaces. What was measured, and its limits: `rispecs/letter-to-an-agent/letter-to-an-agent.spec.md` (jgwill/miadi-orchestration-kit#293).
+
 ## Several people in one episode
 
 Every episode has one conversation with Mia. Another person can have their own in the same episode, at the

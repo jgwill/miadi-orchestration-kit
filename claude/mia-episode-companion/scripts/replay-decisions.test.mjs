@@ -1,6 +1,6 @@
 // node --test claude/mia-episode-companion/scripts/replay-decisions.test.mjs
 // The recorded runs of each model give today what they gave when they ran. No engine is asked. The fixture holds
-// runs of 2026-12-03 to 2026-12-23: their stored answers, values and outcomes, and no word of a take, no subject
+// runs of 2026-12-03 to 2026-12-24: their stored answers, values and outcomes, and no word of a take, no subject
 // and no name. On a host with ledgers of its own, each of their runs is replayed too.
 import { test } from "node:test";
 import assert from "node:assert/strict";
