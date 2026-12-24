@@ -407,7 +407,7 @@ test("after the take is sent with ?play=0, the reply that waited is offered, not
   await h.tap();
   await settle(60);
   assert.equal(h.recorderPosts.at(-1), false, "gaia was told the microphone closed");
-  assert.match(h.elements.replyNotice.textContent, /Mia replied while you were recording/);
+  assert.equal(h.elements.replyNotice.textContent, "1 message you have not heard. Tap Hear Mia to hear it.");
   assert.doesNotMatch(String(h.elements.replyAudio.src || ""), /api\/replies\/r-new/, "the waiting reply is offered, not played");
   assert.equal(h.elements.thread.hidden, false, "the conversation is on the page after the take is sent");
   assert.equal(h.elements.thread.appended.length, 3, "every take and reply is in it");
@@ -432,12 +432,45 @@ test("after the take is sent, the replies that arrived while he recorded play by
   await h.tap();
   await settle(60);
   assert.equal(h.elements.replyAudio.getAttribute("src"), "api/replies/r-a/audio", "the oldest waiting reply plays without a tap");
-  assert.match(h.elements.replyNotice.textContent, /1 more of her replies wait after this one/);
+  assert.match(h.elements.replyNotice.textContent, /^Mia's message of .* waits\. It plays when this one ends\.$/);
   h.elements.replyAudio.paused = true;
   h.elements.replyAudio.ended = true;
   await h.elements.replyAudio.fire("ended");
   await settle(10);
   assert.equal(h.elements.replyAudio.getAttribute("src"), "api/replies/r-b/audio", "then the next one");
+});
+
+// Safari refuses a sound on a page just opened. Their tap on Record earns it, so what waited plays after Send.
+test("what Safari refused when the page opened plays by itself once a take is sent", async () => {
+  const waits = { id: "r-waits", take: null, text: "Said while they were away.", at: new Date(Date.now() + 3600_000).toISOString(), audio: null };
+  const h = harness({ pollEvery: 20, extraReplies: () => [waits] });
+  let touched = false;
+  h.elements.replyAudio.play = () => (touched ? Promise.resolve() : Promise.reject(Object.assign(new Error("a touch is needed"), { name: "NotAllowedError" })));
+  await settle(60);
+  assert.equal(h.elements.replyNotice.textContent, "1 message you have not heard. Tap Hear Mia to hear it.");
+  touched = true;
+  h.tap();
+  await settle(40);
+  await h.tap();
+  await settle(60);
+  assert.equal(h.elements.replyAudio.getAttribute("src"), "api/replies/r-waits/audio");
+  assert.equal(h.elements.replyAudio.loop, false, "her voice plays, not the silence");
+});
+
+// The message that came mid-take is shown, and the player still holds the one before it.
+test("the player's own ▶ counts for the message it holds, not for the newer one shown", async () => {
+  const h = harness({ search: "?episode=" + EPISODE + "&play=0", pollEvery: 20, extraReplies: (ms) => (ms < 60 ? [OLD] : [NEW, OLD]) });
+  await settle(15);
+  await h.elements.hearReply.fire("click");
+  h.tap();
+  await settle(140);
+  await h.tap();
+  await settle(60);
+  assert.equal(h.elements.replyAudio.getAttribute("src"), "api/replies/r-old/audio");
+  await h.elements.replyAudio.fire("play");
+  await h.elements.replyAudio.fire("ended");
+  await settle(20);
+  assert.equal(h.elements.replyNotice.textContent, "1 message you have not heard. Tap Hear Mia to hear it.");
 });
 
 // Guillaume, Episode 44, 2026-11-16: "the message was playing. And then your new message came

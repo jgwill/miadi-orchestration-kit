@@ -14,10 +14,12 @@
      261207195859). With the document still, the toolbar stays and Stop takes the first tap (#208). */
   html { height:100%; overflow:hidden; overscroll-behavior:none; }
   /* The page keeps the reader's place itself (holdPlace), the same way in every browser: Safari has no scroll anchoring. */
-  body { margin:0; height:100%; overflow-y:auto; overflow-anchor:none; overscroll-behavior-y:contain; -webkit-overflow-scrolling:touch;
+  body { margin:0; height:100%; overflow:hidden auto; overflow-anchor:none; overscroll-behavior-y:contain; -webkit-overflow-scrolling:touch;
          background:var(--bg); color:var(--ink); font:16px/1.45 -apple-system, system-ui, sans-serif; }
-  /* The margins sit on main, not on body: the controls stick to the top of body's scroll area. */
-  main { max-width: 552px; margin: 0 auto; display:flex; flex-direction:column; gap:16px;
+  /* The margins sit on main, not on body: the controls stick to the top of body's scroll area. A word longer than the
+     line folds inside its own box. An address of 606 characters typed with a take made the page twice as wide as the
+     phone, and a finger dragged it to the side (Guillaume, take 261224100817). */
+  main { max-width: 552px; overflow-wrap:break-word; margin: 0 auto; display:flex; flex-direction:column; gap:16px;
          padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
   h1 { font-size: 1.15rem; margin: 4px 0 0; }
   label { display:block; color:var(--gold); font-size:.8rem; font-weight:700; margin-bottom:6px; }
@@ -145,6 +147,7 @@
   .entry .thumb svg { display:block; }
   .entry .steps { margin:8px 0 0; padding:0; list-style:none; display:flex; flex-direction:column; gap:4px; }
   .entry .steps li { display:flex; gap:9px; padding:6px 8px; border-radius:10px; font-size:.92rem; color:var(--ink); }
+  .entry .steps li > :last-child, .entry .retry > :first-child, .entry .who > span:not(.thumbs), .entry .related .sound { min-width:0; }
   .entry .steps li .n { flex:none; width:20px; height:20px; border-radius:50%; border:1px solid var(--line); color:var(--muted); font-size:.72rem; font-weight:800; display:flex; align-items:center; justify-content:center; margin-top:1px; }
   .entry .steps li .title { display:block; font-weight:800; font-size:.82rem; color:var(--muted); }
   .entry .steps li.here { background:#2c2a1c; box-shadow:inset 3px 0 0 var(--gold); }
@@ -163,7 +166,7 @@
   .entry .related { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
   .entry .related .sound { flex:1 1 100%; font-size:.85rem; }
   .entry .related .sound audio { width:100%; margin-top:4px; }
-  .entry .related a { font-size:.8rem; padding:6px 10px; border:1px solid var(--line); border-radius:10px; color:var(--ink); text-decoration:none; background:#1d2a25; }
+  .entry .related a { max-width:100%; font-size:.8rem; padding:6px 10px; border:1px solid var(--line); border-radius:10px; color:var(--ink); text-decoration:none; background:#1d2a25; }
   /* The ways out of this page, and the marks on the episode's drawings (lane U, U1 and U14). */
   .ask { display:inline-flex; align-items:center; min-height:44px; color:var(--gold); font-size:.9rem; font-weight:700; text-underline-offset:3px; }
   .ask[hidden], .links-row[hidden] { display:none; }
@@ -183,7 +186,7 @@
   .entry.mark .mark-state { margin-top:8px; font-size:.8rem; color:var(--muted); }
   .entry.mark .mark-state.waits { color:var(--gold); }
   .entry.mark .mark-links { display:flex; flex-wrap:wrap; gap:0 18px; font-size:.82rem; }
-  .entry .answers { display:flex; align-items:flex-start; gap:5px; margin-top:6px; font-size:.8rem; color:var(--muted); }
+  .entry .answers { overflow-wrap:anywhere; display:flex; align-items:flex-start; gap:5px; margin-top:6px; font-size:.8rem; color:var(--muted); }
   .entry .answers svg { margin-top:2px; }
   .entry .retry { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:8px; font-size:.82rem; color:var(--live); }
   .entry .retry button { flex:none; }
@@ -342,7 +345,7 @@
   var recorder = null, stream = null, chunks = [], startedAt = 0, tick = null, wakeLock = null;
   var state = "loading", pending = null;
   var current = null, waiting = null, presence = null, needsTap = false;
-  var threadKey = "", unheard = {}, heartbeat = null;
+  var threadKey = "", heartbeat = null;
   var WAIT_MS = 15 * 60 * 1000;
   var RECORDER_BEAT_MS = 15000;
 
@@ -350,18 +353,64 @@
   // started playing, and iOS gave the audio session to it: the take was cut (Episode 339).
   function busy() { return state === "starting" || state === "recording"; }
 
-  // Her voice is playing (not the silence that holds the audio session open).
-  var queued = [];
-  // The reply being voiced, from play() until it ends. iOS can report the element paused while
-  // her voice is still rendering, and a reply that arrived then cut off the one he had started
-  // (the person, Episode 44, 2026-11-16).
+  // What the person has not heard plays when they come back to the page or open it, oldest first, one after the
+  // other (Guillaume, 2026-12-24, take 261224093820: two messages came while they were away, and only the last
+  // one played). Shown is not heard: a message is heard when it was played to its end, or stopped by the person.
+  // This browser remembers it, so a message heard once never plays again by itself.
+  var messages = {}; // the replies of this conversation the page has read, by id
+  var arrived = {}; // those that came while the page was open
+  var looked = false; // the page has read this conversation's replies once
+  // `from` is when this browser began to remember. What was written before counts as heard, except what came since
+  // the take they still waited on when they left.
+  var heard = { from: "", ids: {} };
+  var HEARD_KEPT = 400;
+  function readHeard() {
+    try {
+      var kept = JSON.parse(recall("heard"));
+      if (kept && kept.from && kept.ids) heard = { from: kept.from, ids: Object.assign({}, kept.ids, heard.ids) };
+    } catch (_) {}
+    if (heard.from) return;
+    var left = 0;
+    try { left = JSON.parse(recall("waiting") || "{}").since || 0; } catch (_) {}
+    heard.from = new Date(left || Date.now()).toISOString();
+    remember("heard", JSON.stringify(heard));
+  }
+  readHeard();
+  function markHeard(id) {
+    readHeard(); // another tab may have written since
+    if (heard.ids[id]) return;
+    heard.ids[id] = (messages[id] || current || {}).at || heard.from;
+    var ids = Object.keys(heard.ids).sort(function (a, b) { return new Date(heard.ids[a]) - new Date(heard.ids[b]); });
+    ids.splice(0, Math.max(0, ids.length - HEARD_KEPT)).forEach(function (old) {
+      if (new Date(heard.ids[old]) > new Date(heard.from)) heard.from = heard.ids[old];
+      delete heard.ids[old];
+    });
+    remember("heard", JSON.stringify(heard));
+    sayWaiting();
+    loadThread();
+  }
+  function isUnheard(reply) {
+    return !reply.unvoiced && !heard.ids[reply.id] && (!!arrived[reply.id] || new Date(reply.at) > new Date(heard.from));
+  }
+  function unheardOnes() {
+    return Object.keys(messages).map(function (id) { return messages[id]; }).filter(isUnheard)
+      .sort(function (a, b) { return new Date(a.at) - new Date(b.at); });
+  }
+
+  // The reply in the player, from play() until it ends: playing, still rendering, or paused in the middle. Until
+  // then no other takes its place (the person, Episode 44, 2026-11-16, and take 261224093820).
   var voicingId = null;
-  // Replies that arrived while he recorded, played in order once the take is sent.
-  var heldDuringTake = [];
-  // Replies already on the page: shown, queued or played. Only a reply the page has not seen
-  // joins the sequence and may play by itself. Once he taps ▶ himself, the sequence is over
-  // and each reply plays only when he chooses it (the person, 2026-10-12, take 261012193110).
-  var seen = {};
+  var aside = {}; // the person chose a later one: these wait for Hear Mia, or for their return to the page
+  var silent = {}; // their voice could not be rendered: the ones after them still play
+  var refused = false; // the browser wants a touch before any sound
+  var onward = false; // Hear Mia was touched: the rest follows, also with auto-play off
+  function freeToPlay() { aside = {}; silent = {}; refused = false; }
+
+  // The person stopped the reply in the player, by its pause, by another message, or by Record.
+  function stopped() {
+    if (voicingId !== null && replyAudio.currentTime > 0) markHeard(voicingId);
+  }
+
   async function giveFeedback(item, value) {
     try {
       var response = await fetch("api/replies/" + item.id + "/feedback", {
@@ -440,10 +489,10 @@
   }
   if (rulingsBox) loadRulings();
 
-  function speaking() {
-    if (replyAudio.loop === true || replyAudio.ended) return false;
-    if ((replyAudio.getAttribute("src") || "").indexOf("api/replies/") !== 0) return false;
-    return !replyAudio.paused || (voicingId !== null && !(replyAudio.readyState >= 3));
+  // The id of the reply the player holds, or null. While they record it may not be the one shown.
+  function inPlayer() {
+    var src = replyAudio.getAttribute("src") || "";
+    return replyAudio.loop !== true && src.indexOf("api/replies/") === 0 ? src.split("/")[2] : null;
   }
 
   var THUMB = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 10.5v9H4.5v-9zM7.5 10.5l3.5-6.5a2 2 0 0 1 2.5 2.2l-.6 3.3h5.4a2 2 0 0 1 2 2.4l-1.3 6.2a2 2 0 0 1-2 1.4H7.5"/></svg>';
@@ -649,70 +698,120 @@
     replyControls.hidden = !visible;
   }
 
-  // Auto-play is for a reply that arrives while the page is open. One already there when
-  // the page opens is shown, not played: iOS would refuse it and leave "Tap ▶ below".
-  function showReply(reply, arrived) {
-    var isNew = !current || current.id !== reply.id;
-    // A reply that arrives while another is playing waits for it to end, as it waits
-    // while the person records (the person, Episode 120, 2026-10-12: "it cuts me off").
-    if (isNew && speaking()) {
-      if (seen[reply.id]) return;
-      seen[reply.id] = true;
-      unheard[reply.id] = true; // still New in the conversation if a tap empties the sequence
-      if (!queued.some(function (r) { return r.id === reply.id; })) queued.push(reply);
-      replyNotice.textContent = companion().name + " replied again at " + when(reply.at) + ". It plays when this one ends.";
-      threadKey = "";
-      loadThread();
-      return;
-    }
+  // The controls stand for one reply: the one in the player, or else the last one.
+  function show(reply) {
     current = reply;
-    seen[reply.id] = true;
-    if (isNew) loadThread().then(showNewest);
-    if (isNew && busy()) {
-      unheard[reply.id] = true;
-      if (!heldDuringTake.some(function (r) { return r.id === reply.id; })) heldDuringTake.push(reply);
-      replyNotice.textContent = companion().name + " replied at " + when(reply.at) + ". Read it just below. " + companion().Her + " voice waits until you have sent your take.";
-    }
-    if (isNew && !busy()) {
-      voicingId = null;
-      replyAudio.pause();
-      replyAudio.removeAttribute("src");
-      replyAudio.hidden = true;
-    }
     hearButton.textContent = reply.unvoiced ? "No voice" : "Hear " + companion().name;
-    hearButton.disabled = !!reply.unvoiced;
+    hearButton.disabled = !!reply.unvoiced && !unheardOnes().length;
     copyButton.textContent = "Copy";
+    replyStatus.textContent = reply.unvoiced ? reply.unvoiced + " Read it here or copy it." : "";
     showReplyBox(true);
-    if (reply.unvoiced) {
-      releaseAudioHold();
-      replyStatus.textContent = reply.unvoiced + " Read it here or copy it.";
-      return;
+  }
+
+  // The replies as gaia holds them, newest first.
+  function takeIn(found, returned) {
+    var fresh = found.filter(function (r) { return !messages[r.id]; });
+    fresh.forEach(function (r) { if (looked) arrived[r.id] = true; });
+    found.forEach(function (r) { messages[r.id] = r; });
+    looked = true;
+    if (waiting && found.some(function (r) { return r.take && r.take === waiting.take; })) {
+      stopWaiting();
+      rememberWait();
+      replyStatus.textContent = "";
     }
-    if (isNew) replyStatus.textContent = "";
-    if (isNew && autoplay.checked && arrived !== false && !busy() && !unheard[reply.id] && !soundPlaying()) playReply();
+    if (!found.length) { if (!current) showReplyBox(false); return; }
+    // The one they paused before they left gives way to what they have not heard.
+    if (returned && voicingId !== null && replyAudio.paused === true && heard.ids[voicingId] && unheardOnes().length) voicingId = null;
+    if (fresh.length) {
+      refused = false;
+      if (voicingId === null) {
+        if (inPlayer() && !busy()) {
+          replyAudio.pause();
+          replyAudio.removeAttribute("src");
+          replyAudio.hidden = true;
+        }
+        show(found[0]);
+      }
+      loadThread().then(showNewest);
+    }
+    sayWaiting();
+    if (!startWaiting() && fresh.length && found[0].unvoiced && !waiting) releaseAudioHold();
+  }
+
+  // How many wait, and what makes them play. Only this line's own words are taken away again.
+  var saidWaiting = "";
+  var waitsForThem = false; // nothing plays until they touch Hear Mia: what is sent or awaited is said first
+  function sayWaiting() {
+    var who = companion();
+    var rest = unheardOnes().filter(function (r) { return r.id !== voicingId; });
+    var next = rest.filter(function (r) { return !aside[r.id] && !silent[r.id]; });
+    var one = rest.length === 1;
+    waitsForThem = false;
+    var count = one ? "1 message you have not heard. " : rest.length + " messages you have not heard. ";
+    var words = "";
+    if (rest.length && busy()) {
+      words = (one ? who.name + " replied at " + when(rest[0].at) + ". Read it just below. " : count + "Read them just below. ")
+        + who.Her + " voice waits until you have sent your take.";
+    } else if (rest.length && inHand() && autoplay.checked) {
+      words = count + (one ? "It plays" : "They play") + " when your take is sent.";
+    } else if (next.length && voicingId !== null && (autoplay.checked || onward)) {
+      words = next.length === 1 ? who.name + "'s message of " + when(next[0].at) + " waits. It plays when this one ends."
+        : next.length + " more messages wait. They play when this one ends, oldest first.";
+    } else if (rest.length) {
+      waitsForThem = true;
+      words = count + "Tap Hear " + who.name + (one ? " to hear it" : ": they play one after the other, oldest first")
+        + (voicingId !== null ? ", after this one." : ".");
+    }
+    if (words) replyNotice.textContent = words;
+    else if (saidWaiting && replyNotice.textContent === saidWaiting) replyNotice.textContent = "";
+    saidWaiting = words;
+  }
+
+  function playNext() {
+    var next = unheardOnes().filter(function (r) { return !aside[r.id] && !silent[r.id]; })[0];
+    if (!next) { onward = false; return false; }
+    show(next);
+    playReply();
+    return true;
+  }
+
+  // What waits starts by itself, unless something is in the player, the person speaks, or the browser wants a touch.
+  function startWaiting() {
+    if (!autoplay.checked || inHand() || refused || voicingId !== null || soundPlaying()) return false;
+    return playNext();
   }
 
   // The audio renders on demand, so play() starts inside the tap and needs no second one.
   // On arrival there is no tap, so Safari allows it only if this element was played
-  // before: priming it on the Record tap is what earns that.
-  function playReply() {
+  // before: priming it on the Record tap is what earns that. When Safari refuses, the page says how many wait,
+  // and one touch on Hear Mia starts at the oldest.
+  function playReply(byHand) {
     if (!current || busy()) return;
     measureSteps(current);
-    voicingId = current.id;
-    delete unheard[current.id];
-    replyNotice.textContent = "";
+    var id = current.id;
+    voicingId = id;
     replyAudio.loop = false;
-    var src = "api/replies/" + current.id + "/audio";
-    if (replyAudio.getAttribute("src") !== src) replyAudio.src = src;
+    var src = "api/replies/" + id + "/audio";
+    if (replyAudio.getAttribute("src") !== src || replyAudio.error) replyAudio.src = src;
     replyAudio.hidden = false;
     hearButton.textContent = "Voicing…";
     hearButton.disabled = true;
     quiet(replyAudio);
+    sayWaiting();
+    function ready(words) {
+      if (!current || current.id !== id) return;
+      hearButton.textContent = words;
+      hearButton.disabled = false;
+    }
     var started = replyAudio.play();
     if (started && started.catch) {
-      started.catch(function () {
-        hearButton.textContent = "Tap ▶ below";
-        hearButton.disabled = false;
+      started.then(function () { ready("Hear " + companion().name); }).catch(function (why) {
+        var wantsTouch = voicingId === id && !!why && why.name === "NotAllowedError";
+        ready(wantsTouch && byHand ? "Tap ▶ below" : "Hear " + companion().name);
+        if (!wantsTouch) return;
+        voicingId = null;
+        refused = true;
+        sayWaiting();
       });
     }
   }
@@ -730,26 +829,6 @@
       var started = replyAudio.play();
       if (started && started.catch) started.catch(function () {});
     } catch (_) {}
-  }
-
-  // Replies that arrived while he recorded play as soon as the take is sent, oldest first,
-  // each after the one before (the person, Episode 44, 2026-11-16: "as soon as I press send
-  // ... it's going to start playing"). The element still plays the silence started at Stop,
-  // so only its source changes and iOS lets it go on without a tap.
-  function playHeld() {
-    var held = heldDuringTake.splice(0).filter(function (r) { return unheard[r.id] && !r.unvoiced; });
-    if (!held.length || !autoplay.checked) return false;
-    held.sort(function (a, b) { return String(a.at).localeCompare(String(b.at)); });
-    var first = held.shift();
-    held.reverse().forEach(function (r) {
-      if (!queued.some(function (q) { return q.id === r.id; })) queued.unshift(r);
-    });
-    current = first;
-    seen[first.id] = true;
-    showReplyBox(true);
-    playReply();
-    replyNotice.textContent = queued.length ? queued.length + " more of " + companion().her + " replies wait after this one." : "";
-    return true;
   }
 
   function releaseAudioHold() {
@@ -918,7 +997,7 @@
       var items = answer.items || [];
       var there = answer.presence ? answer.presence.state + ":" + answer.presence.seat + ":" + (answer.presence.start ? answer.presence.start.state : "") : "";
       var key = episode + "|" + there + "|" + items.map(function (item) {
-        return (item.id || item.take) + ":" + (item.text || "").length + (unheard[item.id] ? "u" : "") + (item.feedback || "")
+        return (item.id || item.take) + ":" + (item.text || "").length + (item.kind === "reply" && isUnheard(item) ? "u" : "") + (item.feedback || "")
           + (item.transcriptError ? ":e" + item.transcriptError.attempts + (item.transcriptError.nextAt || "") : "")
           + (item.recovered ? ":r" + (item.recovered.supersededBy || "") + (item.recovered.supersedes || "") : "")
           + (item.kind === "mark" ? ":" + item.status + ":" + (item.replies || []).length : "");
@@ -1022,7 +1101,7 @@
       if (item.kind !== "reply" && item.kind !== "take") return; // a kind this page does not know yet
       var mia = item.kind === "reply";
       var entry = document.createElement("div");
-      entry.className = "entry " + (mia ? "mia" : "take") + (mia && unheard[item.id] ? " unheard" : "");
+      entry.className = "entry " + (mia ? "mia" : "take") + (mia && isUnheard(item) ? " unheard" : "");
       entry.setAttribute("data-key", mia ? "reply:" + item.id : "take:" + item.take);
       var who = document.createElement("div");
       who.className = "who";
@@ -1035,17 +1114,16 @@
       if (mia && !item.unvoiced) {
         var hear = document.createElement("button");
         hear.type = "button";
-        hear.textContent = unheard[item.id] ? "▶ New" : "▶";
+        hear.textContent = isUnheard(item) ? "▶ New" : "▶";
         hear.addEventListener("click", function () {
           if (busy()) { replyNotice.textContent = "Send your take first. Then tap ▶ to hear " + companion().whom + "."; return; }
-          queued.length = 0;
-          replyNotice.textContent = "";
-          seen[item.id] = true;
-          current = item;
-          showReplyBox(true);
-          playReply();
-          threadKey = "";
-          loadThread();
+          if (voicingId !== item.id) { stopped(); voicingId = null; }
+          // They start here: what came after it follows, and the earlier ones wait.
+          freeToPlay();
+          onward = false;
+          unheardOnes().forEach(function (r) { if (r.id !== item.id && new Date(r.at) < new Date(item.at)) aside[r.id] = true; });
+          show(item);
+          playReply(true);
         });
         who.appendChild(hear);
       }
@@ -1269,29 +1347,38 @@
     if (heartbeat) clearInterval(heartbeat);
     heartbeat = null;
     tellRecorder(false);
-    var waitingIds = Object.keys(unheard);
-    if (waitingIds.length) replyNotice.textContent = autoplay.checked
-      ? companion().name + " replied while you were recording. " + companion().Her + " replies play as soon as your take is sent."
-      : companion().name + " replied while you were recording. Tap ▶ New in the conversation when you are ready.";
   }
 
-  async function replies(episode, take) {
-    var query = "api/replies?episode=" + encodeURIComponent(episode) + (take ? "&take=" + take : "");
-    var answer = await (await fetch(query)).json();
+  // gaia lists the last ten. When the page may have missed some before them, those come from the conversation: only
+  // what came since this browser began to remember, never the history.
+  async function replies(episode) {
+    var answer = await (await fetch("api/replies?episode=" + encodeURIComponent(episode))).json();
     if (answer.success) showListening(answer.presence);
-    return answer.success ? answer.replies : [];
+    var found = answer.success ? answer.replies : [];
+    var oldest = found[found.length - 1];
+    function since(item) { return new Date(item.at) > new Date(heard.from); }
+    if (found.length < 10 || messages[oldest.id] || (!looked && !since(oldest))) return found;
+    var all = await (await fetch("api/thread?episode=" + encodeURIComponent(episode))).json();
+    var before = (all.items || []).filter(function (item) { return item.kind === "reply" && since(item) && !found.some(function (r) { return r.id === item.id; }); });
+    return found.concat(before.reverse());
   }
 
-  // Coming back later is a supported way to hear her: the latest reply is shown on open,
-  // and a new one appears on its own while the page is open.
-  async function loadLatestReply() {
-    if (!place() || waiting) return;
+  async function loadLatestReply(returned) {
+    var episode = place();
+    if (!episode) return;
     try {
-      var found = await replies(place());
-      if (!found.length) { if (!current) showReplyBox(false); return; }
-      if (seen[found[0].id] || (current && current.id === found[0].id)) return; // a reply already seen never plays again by itself
-      showReply(found[0], !!current);
+      var found = await replies(episode);
+      if (episode === place()) takeIn(found, returned);
     } catch (_) {}
+  }
+
+  // The person is back: what they have not heard plays. A message the phone cut off while they were away goes on
+  // where it stood.
+  function back() {
+    readHeard();
+    freeToPlay();
+    if (autoplay.checked && voicingId !== null && inPlayer() && replyAudio.paused === true && !heard.ids[voicingId]) playReply();
+    loadLatestReply(true);
   }
 
   // The episode and the auto-play choice belong in the URL, so a reload, a bookmark or a
@@ -1335,7 +1422,7 @@
       document.removeEventListener("click", once, true);
       document.removeEventListener("touchend", once, true);
       needsTap = false;
-      if (waiting && event && event.target !== button) holdAudioOpen();
+      if (waiting && voicingId === null && event && event.target !== button) holdAudioOpen();
     }
     document.addEventListener("click", once, true);
     document.addEventListener("touchend", once, true);
@@ -1356,14 +1443,9 @@
     async function check() {
       var elapsed = Math.floor((Date.now() - since) / 1000);
       try {
-        var found = await replies(episode, take);
-        if (found.length) {
-          stopWaiting();
-          rememberWait();
-          replyStatus.textContent = "";
-          showReply(found[0]);
-          return;
-        }
+        var found = await replies(episode);
+        if (episode === place()) takeIn(found);
+        if (!waiting || waiting.take !== take) return;
       } catch (_) {}
       if (Date.now() - since > WAIT_MS) {
         stopWaiting();
@@ -1375,16 +1457,39 @@
       replyStatus.textContent = waitingLabel(take) + Math.floor(elapsed / 60) + ":" + String(elapsed % 60).padStart(2, "0")
         + (needsTap ? " · Tap anywhere once so " + companion().her + " reply plays by itself." : "");
     }
-    waiting = { timer: setInterval(check, 4000) };
+    waiting = { timer: setInterval(check, 4000), take: take };
     check();
   }
 
   hearButton.addEventListener("click", function () {
     if (busy()) { replyNotice.textContent = "Send your take first. Then tap Hear " + companion().name + "."; return; }
-    queued.length = 0;
-    playReply();
+    freeToPlay();
+    var first = unheardOnes()[0];
+    onward = !!first;
+    if (voicingId === null && first) show(first);
+    playReply(true);
   });
 
+  // The player's own ▶ starts a reply too.
+  replyAudio.addEventListener("play", function () {
+    var id = inPlayer();
+    if (voicingId !== null || !current || !id) return;
+    if (id !== current.id && messages[id]) show(messages[id]);
+    voicingId = id;
+    refused = false;
+    sayWaiting();
+  });
+  // A pause is the person's when the page stayed in front of them a moment longer. iOS pauses too, when it takes the
+  // page away, and its timers may stop with it until they are back.
+  var leaves = 0;
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState !== "visible") leaves += 1; });
+  replyAudio.addEventListener("pause", function () {
+    var id = voicingId, before = leaves;
+    if (id === null || !inPlayer() || replyAudio.ended || !(replyAudio.currentTime > 0)) return;
+    setTimeout(function () {
+      if (document.visibilityState === "visible" && leaves === before && (voicingId !== id || replyAudio.paused)) markHeard(id);
+    }, 400);
+  });
   replyAudio.addEventListener("playing", function () {
     hearButton.textContent = "Hear " + companion().name;
     hearButton.disabled = false;
@@ -1436,16 +1541,16 @@
   replyAudio.addEventListener("pause", markStep);
   replyAudio.addEventListener("play", function () { measureSteps(current); });
 
-  // The next queued reply starts when the one playing ends. The element was started by a
-  // tap or a primed play, so iOS lets it go on to the next source.
+  // The next one starts when the one playing ends. The element was started by a tap or a primed play, so iOS lets
+  // it go on to the next source. While an answer is still awaited, silence holds the audio open for it.
   replyAudio.addEventListener("ended", function () {
-    if (replyAudio.loop !== true) voicingId = null;
-    if (replyAudio.loop === true || busy()) return;
-    var next = queued.shift();
-    if (!next) return;
-    replyNotice.textContent = queued.length ? queued.length + " more of " + companion().her + " replies wait after this one." : "";
-    showReply(next, false);
-    playReply();
+    var id = inPlayer();
+    if (!id) return;
+    voicingId = null;
+    markHeard(id);
+    if (busy()) return;
+    if ((autoplay.checked || onward) && playNext()) return;
+    if (waiting) holdAudioOpen();
   });
 
   // The player only knows that the audio failed. The server knows why, so ask it.
@@ -1455,15 +1560,19 @@
     hearButton.disabled = false;
     var src = replyAudio.getAttribute("src") || "";
     if (!current || src.indexOf("api/replies/") !== 0) return;
-    replyStatus.textContent = companion().Her + " voice could not be rendered.";
     var id = current.id;
+    var said = "The message of " + when(current.at) + " could not be voiced";
+    silent[id] = true;
+    if (!busy() && (autoplay.checked || onward)) playNext();
+    sayWaiting();
+    replyStatus.textContent = said + ".";
     fetch("api/replies/" + id + "/voice", { method: "POST" })
       .then(function (response) { return response.json(); })
       .then(function (answer) {
-        if (!current || current.id !== id) return;
+        if (replyStatus.textContent !== said + ".") return;
         replyStatus.textContent = answer.success
-          ? companion().Her + " voice is ready now. Tap Hear " + companion().name + "."
-          : companion().Her + " voice could not be rendered: " + answer.error;
+          ? "The voice of the message of " + when((messages[id] || {}).at) + " is ready now. Tap Hear " + companion().name + "."
+          : said + ": " + answer.error;
       })
       .catch(function () {});
   });
@@ -1472,6 +1581,8 @@
     remember("autoplay", autoplay.checked ? "1" : "0");
     urlKeepsState();
     if (!autoplay.checked) releaseAudioHold();
+    startWaiting(); // within their touch, which Safari asks for
+    sayWaiting();
   });
 
   copyButton.addEventListener("click", async function () {
@@ -1524,8 +1635,14 @@
     startSeat.checked = true;
     stopWaiting();
     rememberWait();
+    stopped(); // its controls leave with the conversation, so its voice stops too
+    voicingId = null;
+    quiet(null);
     current = null;
-    unheard = {};
+    messages = {};
+    arrived = {};
+    looked = onward = false;
+    freeToPlay();
     threadKey = "";
     reading = false;
     held = null;
@@ -1722,16 +1839,17 @@
   // Keep looking while the page is open, and the moment it comes back to the front:
   // iOS stops timers in a backgrounded tab, which is how a reply was missed.
   setInterval(function () { if (document.visibilityState !== "visible") return; loadLatestReply(); loadThread(); if (nobodyListens()) loadTalkers(); }, 10000);
-  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { loadLatestReply(); loadThread(); loadTalkers(); } });
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { back(); loadThread(); loadTalkers(); } });
 
   // One of these texts shows at a time, the first that has words: what went wrong, a reply that waits, what the
-  // recorder does, what is awaited, and who listens.
+  // recorder does, what is awaited, how many messages wait for their touch, and who listens.
   var says = document.getElementById("says");
   var sayer = null, turned = false;
   function pickSay() {
     var failed = / error/.test(status.className);
-    var now = [link, failed ? status : replyNotice, failed ? replyNotice : status, replyStatus, listening]
-      .filter(function (one) { return !one.hidden && one.textContent; })[0] || null;
+    var order = waitsForThem && replyNotice.textContent === saidWaiting ? [link, status, replyStatus, replyNotice, listening]
+      : [link, failed ? status : replyNotice, failed ? replyNotice : status, replyStatus, listening];
+    var now = order.filter(function (one) { return !one.hidden && one.textContent; })[0] || null;
     if (now !== sayer) turned = false;
     if (sayer && sayer !== now) sayer.removeAttribute("data-now");
     if (now) now.setAttribute("data-now", "");
@@ -1919,6 +2037,7 @@
     button.disabled = !pickType() || !canTalk() || next === "loading" || next === "starting" || next === "sending";
     lockChoices();
     drawPause();
+    sayWaiting();
   }
 
   // A recording stays in its conversation: nothing in the menu moves the page elsewhere until it is sent.
@@ -1982,7 +2101,9 @@
     if (state !== "idle" && state !== "retry") return;
     pending = null;
     recMessage = "";
+    stopped();
     voicingId = null;
+    onward = refused = false; // this tap is the touch Safari asked for
     quiet(null);
     releaseAudioHold();
     setState("starting");
@@ -2273,7 +2394,7 @@
       timer.textContent = "";
       setState("idle");
       loadThread();
-      playHeld();
+      startWaiting(); // what came while they spoke plays now: only the source changes, so iOS lets it go on without a tap
       // Wait even when nobody is listening: a session can start at any moment, and her
       // reply should still play by itself when it comes.
       if (answer.transcriptError) releaseAudioHold(); else waitForReply(episode, answer.take);

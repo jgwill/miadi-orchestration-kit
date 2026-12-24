@@ -179,6 +179,13 @@ After Stop & send, the page waits for up to 15 minutes, polling every 4 seconds.
 Mia's reply to that take with **Hear Mia** and **Copy**. Opening the page later shows the
 latest reply for the selected episode.
 
+- **What they have not heard** (0.6.65, Episode 587, take 261224093820). When the person opens the page or comes back
+  to it, the messages they have not heard play, oldest first, one after the other. Shown is not heard: a message is
+  heard once it played to its end, or once the person stopped it. The browser remembers it (`heard` in its storage), so
+  a message heard once never plays again by itself. On the first opening of this version, what was there before counts
+  as heard, except what came since the take they still waited on. Safari may want a touch first: the page then says how
+  many wait, and one touch on Hear Mia starts at the oldest. A ▶ in the conversation starts at that message, and the
+  earlier ones wait for Hear Mia. With auto-play off (`?play=0`), only a touch plays.
 - **Delivery.** The Mia seat runs `mia-listen.mjs reply <take>` with its return on stdin,
   and the wake prints that command. It reads the seat's tmux origin in that same
   invocation. `POST /api/replies` is refused (403) for anything `tailscale serve`
@@ -292,6 +299,10 @@ read stays at the same pixel when the lines above change and when a reply arrive
 new message is there (jgwill/miadi-orchestration-kit#280). It reads the place in each painted frame and waits no
 fixed time, so a busy host gives the same answer. `test/page.test.mjs` runs the page on a clock the test holds, for
 the same reason.
+
+`test/unheard.test.mjs` runs the page in WebKit with a player the test moves: what was missed plays oldest first, and
+what was heard, or was there before, stays silent. `test/widths.test.mjs` gives every place that shows words a long one,
+and nothing scrolls sideways at 320, 375, 390, 430 and 440 px.
 
 `test/scrolled-stop.test.mjs` runs the page in WebKit at an iPhone's size: scrolled down to the last
 reply while recording, the document itself has not scrolled, the controls stay at the top, and one tap
