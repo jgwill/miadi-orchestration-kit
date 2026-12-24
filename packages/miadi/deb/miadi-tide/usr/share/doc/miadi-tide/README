@@ -98,6 +98,9 @@ Server
   host (ironsilk 0.9.144, jgwill/Miadi#1403).
   Its listener is typed by its full name, which a session just started already
   knows (ironsilk 0.9.145, jgwill/Miadi#1406).
+  A companion hosted in another agent's account takes part in a ceremony under its
+  own name once the host names it, MIADI_ORPHEUS_PERSON for Orpheus (ironsilk
+  0.9.146, jgwill/Miadi#1408).
   A seat is resumed as itself, never as another agent that had signed its pane
   (ironsilk 0.9.128).
   A boot cut short while tmux restores its sessions no longer makes the next one
