@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1512">
+<title>O3, the controls under the thumb</title>
+<link rel="stylesheet" href="parts.css">
+<style>
+  /* O3. The words have the whole height, and Record stands where the thumb is: at the bottom of a phone and of a
+     tablet held upright, in a column at the right of a tablet on its side. */
+  /* The menu lies over the page, so nothing under it moves. */
+  [data-menu="open"] .shade { display:block; }
+  [data-menu="open"] .head { z-index:12; }
+  [data-menu="open"] .list { display:block; position:absolute; z-index:11; top:calc(env(safe-area-inset-top) + 60px); left:12px; right:12px; max-width:26rem; max-height:calc(100% - 84px); border:1px solid var(--line); border-radius:18px; box-shadow:0 16px 40px rgba(0,0,0,.45); }
+  #page { grid-template:"head" auto "words" 1fr "controls" auto / 100%; }
+  .words { border-bottom:1px solid var(--line); }
+  .entry { font-size:1.06rem; }
+  .column { padding-bottom:28px; }
+  .drawing { grid-area:words; z-index:3; }
+  .drawing header .back { display:grid; } .drawing .close { display:none; }
+  .drawing footer { padding-bottom:8px; }
+  .controls { display:grid; grid-template:"says says says" auto "box box box" auto "voice record add" auto / 52px minmax(0, 1fr) 52px; gap:8px 10px; padding:8px 14px max(12px, env(safe-area-inset-bottom)); background:#0f1d18; }
+  .beside { display:contents; }
+  .says { grid-area:says; min-height:1.3em; -webkit-line-clamp:2; text-align:center; }
+  .adding-box { grid-area:box; }
+  .add, .pause { grid-area:add; width:52px !important; height:64px !important; margin:0 !important; border:1px solid var(--line); border-radius:18px; background:var(--panel); }
+  .live .add { display:none; }
+  .record { grid-area:record; min-height:64px; }
+  .voice { grid-area:voice; padding:0; border:0; background:none; }
+  .voice .hear { width:52px; height:64px; border:1px solid var(--line); border-radius:18px; background:var(--panel); }
+  .voice .what, .voice .copy { display:none; }
+  .newer { top:calc(env(safe-area-inset-top) + 70px); }
+  @container page (min-width:42rem) and (min-height:34rem) {
+    #page { grid-template-columns:100%; }
+    .entry { font-size:1.12rem; }
+    .controls { grid-template:"voice record says" auto "box box box" auto / minmax(0, 1fr) minmax(15rem, 1.1fr) minmax(0, 1fr); align-items:center; gap:10px 16px; padding-inline:20px; }
+    .says { text-align:left; padding-right:60px; }
+    .add, .pause { grid-area:says; justify-self:end; }
+    .voice { padding:4px; border:1px solid var(--line); background:var(--panel); }
+    .voice .hear { width:48px; height:52px; border:0; background:var(--lift); }
+    .voice .what { display:grid; } .voice .copy { display:grid; } .voice small { display:none; }
+  }
+  @container page (min-width:62rem) and (min-height:34rem) {
+    #page { grid-template:"words head" auto "words controls" 1fr / minmax(0, 1fr) 21rem; }
+    .words { border-bottom:0; border-top:0; border-right:1px solid var(--line); }
+    .head { padding:12px 16px; align-items:flex-start; background:#0f1d18; }
+    .where > div:first-child { display:block; }
+    .note { white-space:normal; }
+    .controls { display:flex; flex-direction:column; align-items:stretch; padding:12px 16px max(20px, env(safe-area-inset-bottom)); }
+    .voice { order:1; } .voice small { display:inline; } .beside { order:2; display:flex; margin-top:auto; } .adding-box { order:3; } .record { order:4; min-height:132px; border-radius:26px; }
+    .add, .pause { width:44px !important; height:44px !important; border:0; background:none; }
+    .says { padding:0; -webkit-line-clamp:4; }
+    .drawing { grid-area:words; border-right:1px solid var(--line); }
+    [data-menu="open"] .list { left:auto; right:12px; width:26rem; top:100px; max-height:calc(100% - 116px); }
+    .newer { top:14px; left:calc(50% - 10.5rem); }
+  }
+</style>
+</head>
+<body data-layout="controls">
+<div id="frame"><main id="page"></main></div>
+<script src="conversation.js"></script>
+<script src="parts.js"></script>
+</body>
+</html>
