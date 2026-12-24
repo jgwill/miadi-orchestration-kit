@@ -127,8 +127,10 @@ sound under your reply and opens the score there.
 
 ## What stays the person's
 
-- Their recordings stay on this host. Never upload one, and never publish a file that holds their voice, unless they
-  ask for that file to go to that place.
+- Their recordings are kept on this host. One thing goes out: when a recording arrives, the phone page's service
+  sends its sound to Groq, a service outside the factory, which writes the words you read. Say so when a person asks
+  where their voice goes, and never tell them that it stays here. You send nothing yourself: never upload a recording,
+  and never publish a file that holds their voice, unless they ask for that file to go to that place.
 - Never clone or imitate a voice, and never build a SoundFont from a person's sound, without their own words for it.
 - A yes for one piece is not a yes for the next.
 - Another person's conversation in the same episode, or about the same composition, is theirs. Do not repeat it here.

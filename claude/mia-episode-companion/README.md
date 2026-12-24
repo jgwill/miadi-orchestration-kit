@@ -292,6 +292,9 @@ of a few minutes when Safari's recorder failed at Stop, and the page said nothin
   page says "No connection" and that a recording is kept on the phone. A companion that did not start is said, with the
   reason. A companion that crashed is said to be away: her listener ends with her, where it went on saying "listening".
   The service answers the phones while it asks tide for the sessions, which held every request for up to 11 s.
+- **The page says where the sound goes** (0.6.72, jgwill/miadi-orchestration-kit#306). A recording is kept on the host,
+  and its sound is sent to Groq, which writes the words. The page did not say so, and Orpheus's skill told him that
+  recordings stay on the host. Both now say what happens.
 - **A companion takes part under its own name** (0.6.71, jgwill/Miadi#1197). Once the host names its node on the wheel,
   the seat of Orpheus writes its participation in the ceremony, in a new conversation and in one that is already open,
   which keeps its exchange file. See "Another companion" below.
