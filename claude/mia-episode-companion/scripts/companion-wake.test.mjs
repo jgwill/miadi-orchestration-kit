@@ -1,7 +1,7 @@
 // node --test claude/mia-episode-companion/scripts/companion-wake.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -394,23 +394,21 @@ test("a seat whose conversation is answered from another account is never woken,
 test("a pass that waits for a slow tide lets the phones be answered meanwhile", async () => {
   const dir = mkdtempSync(join(tmpdir(), "companion-wake-slow-"));
   const pane = JSON.stringify(seat("episode-900-mia-companion", join(ROOT, FOLDER)));
-  writeFileSync(join(dir, "tide"), `#!/bin/sh\nsleep 0.6\ncase "$1 $2" in "agents list") echo '${pane}';; "schedule show") echo '{"status":"pending","reason":"busy"}';; esac\n`);
+  // This tide answers only when a timer of this process lets it: a process held by its call never does.
+  writeFileSync(join(dir, "tide"), `#!/bin/sh\ntouch "${dir}/ask.$$"\nfor i in $(seq 60); do [ -e "${dir}/go.$$" ] && break; [ $i = 60 ] && touch "${dir}/held"; sleep 0.05; done\ncase "$1 $2" in "agents list") echo '${pane}';; "schedule show") echo '{"status":"pending","reason":"busy"}';; esac\n`);
   chmodSync(join(dir, "tide"), 0o755);
   writeFileSync(join(process.env.MIADI_MIA_COMPANION_STATE_DIR, `${FOLDER}.wake.json`), JSON.stringify({ state: "handed", job: "job900", takes: ["260101000040"], marks: [] }));
   const path = process.env.PATH;
   process.env.PATH = `${dir}:${path}`;
-  let longest = 0;
-  let last = Date.now();
-  const beat = setInterval(() => { longest = Math.max(longest, Date.now() - last); last = Date.now(); }, 20);
+  const phones = setInterval(() => { for (const one of readdirSync(dir)) if (one.startsWith("ask.")) writeFileSync(join(dir, one.replace("ask", "go")), ""); }, 20);
   try {
     const [record] = await wakeTick({ root: ROOT, folders: new Set([FOLDER]) });
-    longest = Math.max(longest, Date.now() - last);
     assert.deepEqual([record.waiting, record.status, record.reason], ["job900", "pending", "busy"], "both questions reached tide");
   } finally {
-    clearInterval(beat);
+    clearInterval(phones);
     process.env.PATH = path;
   }
-  assert.ok(longest < 500, `the process was held for ${longest} ms, and tide sleeps 600 ms at each question`);
+  assert.equal(existsSync(join(dir, "held")), false, "the phones waited for tide");
 });
 
 test("a wake closed by a reply while tide was asked about it stays closed", async () => {

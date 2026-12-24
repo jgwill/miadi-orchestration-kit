@@ -36,6 +36,8 @@ export function openSeat(episodeRoot, { tide = "tide", timeoutMs = 240_000, comp
           const refused = refusalIn(stdout);
           if (refused) { resolve({ ok: false, refused: true, detail: refused }); return; }
           const said = `${stdout || ""}\n${stderr || ""}`.split("\n").map((line) => line.trim()).filter(Boolean);
+          // tide's instructions to a person at a terminal, last lines first, said nothing to a person on a phone.
+          if (said.some((line) => /ACTIVE_CONTROLLER/.test(line))) { resolve({ ok: false, refused: true, detail: "tide is in observer mode in this account. In a terminal there, run: tide mode controller" }); return; }
           resolve({ ok: false, detail: (said.slice(-2).join(" ") || String(error.message).split("\n")[0]).slice(0, 300) });
           return;
         }

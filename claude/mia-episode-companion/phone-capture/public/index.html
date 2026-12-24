@@ -973,6 +973,9 @@
     }
     if (seen.state === "away" && seen.start && seen.start.state === "starting") {
       listening.textContent = who.name + "'s seat is starting " + here() + ". " + who.She + " hears your take when it is ready.";
+    } else if (seen.state === "away" && seen.seat !== true && seen.start && seen.start.state === "failed") {
+      // The promise that a take starts her stood here after a start that failed, and the take waited without a word.
+      listening.textContent = who.name + "'s seat did not start: " + String(seen.start.detail || "no reason was given").replace(/\.$/, "") + ". Your take is kept " + here() + ", and Start companion tries again.";
     } else if (companionWakes(seen)) {
       listening.textContent = (conversation ? who.name + "'s companion seat (" : "The episode's companion seat (") + seen.companion.session + ") is here with no listener running. A take you record wakes it.";
     }

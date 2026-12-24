@@ -1,10 +1,10 @@
 // node --test test/companion-start.test.mjs — phase 3 of jgwill/miadi-orchestration-kit#193.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { forgetStarts, startCompanion, startDone, startState } from "../companion-start.mjs";
+import { forgetStarts, openSeat, startCompanion, startDone, startState } from "../companion-start.mjs";
 
 const FOLDER = "2026-12-06-episode-902-start-fixture";
 
@@ -78,25 +78,38 @@ test("two takes sent at once, with a slow tide: one companion starts, and the ph
   forgetStarts();
   const root = chronicle();
   const dir = mkdtempSync(join(tmpdir(), "companion-start-slow-"));
-  writeFileSync(join(dir, "tide"), "#!/bin/sh\nsleep 0.6\n");
+  // This tide ends only when a timer of this process lets it: a process held by its call never does.
+  writeFileSync(join(dir, "tide"), `#!/bin/sh\nfor i in $(seq 100); do [ -e "${dir}/go" ] && exit 0; sleep 0.05; done\ntouch "${dir}/held"\n`);
   chmodSync(join(dir, "tide"), 0o755);
   const path = process.env.PATH;
   process.env.PATH = `${dir}:${path}`;
   let opened = 0;
   const open = async () => { opened += 1; return { ok: true, session: "episode-902-mia-companion" }; };
-  let longest = 0;
-  let last = Date.now();
-  const beat = setInterval(() => { longest = Math.max(longest, Date.now() - last); last = Date.now(); }, 20);
+  const phone = setTimeout(() => writeFileSync(join(dir, "go"), ""), 50);
   try {
     const answers = await Promise.all(["261206220000", "261206220100"].map((take) => startCompanion({ root, folder: FOLDER, takes: [take], hold: () => {}, open })));
-    longest = Math.max(longest, Date.now() - last);
     assert.deepEqual(answers.map((one) => one.state), ["starting", "starting"]);
   } finally {
-    clearInterval(beat);
+    clearTimeout(phone);
     process.env.PATH = path;
   }
   await startDone(FOLDER);
   assert.equal(opened, 1);
   assert.deepEqual(startState(FOLDER).takes, ["261206220000", "261206220100"]);
-  assert.ok(longest < 500, `the process was held for ${longest} ms, and tide sleeps 600 ms`);
+  assert.equal(existsSync(join(dir, "held")), false, "the phones waited for tide");
+});
+
+// The whole walk of jgwill/Miadi#1197: the page got the end of tide's instructions, "Or omit --run to get a dry-run…".
+test("a tide in observer mode is said as such, with the command that changes it", async () => {
+  const tide = join(mkdtempSync(join(tmpdir(), "companion-start-")), "tide");
+  writeFileSync(tide, `#!/bin/sh
+echo "  From your local terminal run:"
+echo "    tide mode controller"
+echo "  Or omit --run to get a dry-run with the exact tmux commands to run yourself."
+echo "⚠ Opening a companion seat requires ACTIVE_CONTROLLER mode."
+exit 2
+`);
+  chmodSync(tide, 0o755);
+  const answer = await openSeat("/c/2026-12-06-episode-902-start-fixture", { tide });
+  assert.deepEqual([answer.ok, answer.detail], [false, "tide is in observer mode in this account. In a terminal there, run: tide mode controller"]);
 });

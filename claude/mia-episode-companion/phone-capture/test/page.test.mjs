@@ -1113,3 +1113,11 @@ test("one request that fails says nothing: it is asked again 3 s later", async (
   assert.equal(h.calls.filter((call) => call.url.startsWith("api/thread")).length, asked + 1);
   assert.match(h.elements.menuState.textContent, /is listening/);
 });
+
+// The whole walk of jgwill/Miadi#1197: a take left for a companion that had crashed, in an account where tide starts nobody.
+test("a companion that did not start is said, with the reason, where the page promised that a take starts her", async () => {
+  const h = harness({ presence: () => ({ state: "away", seat: false, takeStarts: true, start: { state: "failed", takes: ["260922090000"], detail: "tide is in observer mode." } }) });
+  await settle(30);
+  assert.match(h.elements.listening.textContent, /Mia's seat did not start: tide is in observer mode\. Your take is kept/);
+  assert.doesNotMatch(h.elements.listening.textContent, /A take you record starts/);
+});
