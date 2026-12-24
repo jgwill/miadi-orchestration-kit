@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { ACCOUNTS_FOLDER, accountPlace, accountsDir, announceService, answeredBy, isAccountName, runs, serviceElsewhere, writeMove } from "./companion-account.mjs";
+import { loadRecord, saveRecord } from "./keep-posted.mjs";
 import { findEpisode, writeWake } from "./mia-listen.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./mia-listen.mjs", import.meta.url));
@@ -163,4 +164,15 @@ test("a wake tide still holds is withdrawn with the move, and one it is typing k
   assert.match((await as(HOME, w, ["move", OTHER], { env })).out, /given with it: 260101000001/);
   assert.equal(wakeOf().state, "closed:moved");
   assert.match(readFileSync(join(w.base, "tide.log"), "utf8"), /^schedule cancel 0{32}$/m);
+});
+
+test("the seat that gave a take away is not asked at its turn's end to write about it", async () => {
+  const w = world();
+  take(w, "260101000001");
+  const env = { ...process.env, MIADI_MIA_COMPANION_STATE_DIR: join(w.base, `state-${HOME}`) };
+  await listen(HOME, w);
+  saveRecord(env, { folder: FOLDER, episode_root: w.episode, session_id: "sid", takes: { "260101000001": { readings: [] } }, pending: { take: "260101000001" } });
+  assert.equal((await as(HOME, w, ["move", OTHER, "--now"])).code, 0);
+  const kept = loadRecord(env, FOLDER);
+  assert.deepEqual([kept.session_id, kept.takes, kept.pending], ["sid", {}, undefined]);
 });

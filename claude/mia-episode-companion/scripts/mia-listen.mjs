@@ -31,7 +31,7 @@ import { accountPlace, answeredBy, dropBeat, isAccountName, myAccount, readMove,
 import { CONVERSATION_FILE, homeOf, personOf, placeKey, readComposition, readConversation } from "./companion-place.mjs";
 import { answeredElsewhere, ceremonyOf, drawingAt, drawingHomes, drawingLines, drawingsPage } from "./companion-drawings.mjs";
 import { companionOf } from "./companions.mjs";
-import { keepPostedAtWake } from "./keep-posted.mjs";
+import { keepPostedAtWake, loadRecord, saveRecord } from "./keep-posted.mjs";
 import { sendNow } from "./seat-box.mjs";
 import { messageLines, takeMessage, withMessage } from "./take-message.mjs";
 
@@ -2300,6 +2300,9 @@ function moveTo(episode, args) {
   const move = writeMove(at, { version: 1, id: randomUUID(), place: episode.folder, host: hostname(), account: to, from: me, at: new Date().toISOString(), heard });
   dropBeat(at);
   saveState(episode, { ...state, owed: [] });
+  // The seat here is not asked at its turn's end for a note about a take the other account answers.
+  const posted = loadRecord(process.env, episode.folder);
+  if (posted) saveRecord(process.env, { ...posted, takes: {}, pending: undefined });
   const waiting = scan.takes.filter((take) => !heard.baseline.includes(take.key) && !heard.delivered.includes(take.key)).map((take) => take.takeId);
   console.log([
     `mia-listen: ${shortLabel(episode)} is answered from the ${to} account since ${utcMinute(move.at)}`,
