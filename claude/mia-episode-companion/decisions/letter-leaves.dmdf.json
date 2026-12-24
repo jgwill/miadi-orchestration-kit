@@ -1,0 +1,350 @@
+{
+  "settings": {
+    "namespace": "miadi.factory",
+    "name": "LetterLeaves",
+    "version": "0.1.0",
+    "description": "The last step before a letter to another agent leaves: send it, revise it once more, or hold it, and which cause explains what is missing.",
+    "notes": "Written on 2026-12-24 for jgwill/miadi-orchestration-kit#293. Run by scripts/letter.mjs decide, after the check by code and the letter-reader's one reading. The counts come from code and from the writer. The four questions ask what neither of them sees."
+  },
+  "binding": {
+    "model": "jev-1.14.0",
+    "credentials": "JEV_AI_API_KEY"
+  },
+  "inputs": [
+    {
+      "name": "letter",
+      "description": "The structure, as JSON (rispecs/letter-to-an-agent/letter.erdf.json)."
+    },
+    {
+      "name": "text",
+      "description": "The text a person reads, exactly as it would leave."
+    },
+    {
+      "name": "readers",
+      "description": "Each reader, a person or an agent, and what they already know of the subject."
+    },
+    {
+      "name": "errors",
+      "type": "number",
+      "description": "What the check by code found wrong in the structure, in the text, or between them."
+    },
+    {
+      "name": "blocking",
+      "type": "number",
+      "description": "How many missing things the structure marks as blocking an ask, a choice or a claim."
+    },
+    {
+      "name": "open",
+      "type": "number",
+      "description": "How many of the letter-reader's recommendations are neither applied nor refused with a reason."
+    },
+    {
+      "name": "revision",
+      "type": "number",
+      "description": "How many times the letter was revised after a reading."
+    }
+  ],
+  "knowledge": [
+    {
+      "name": "LetterPractice",
+      "kind": "source",
+      "ref": "jgwill/miadi-orchestration-kit claude/mia-episode-companion/skills/letter-to-an-agent/SKILL.md",
+      "description": "How a letter is made: structure, text, check by code, one reading, revision, this decision."
+    },
+    {
+      "name": "NotAuthorized",
+      "kind": "authority",
+      "description": "What an answer does not authorize. leaves=send says that the letter is complete. It never says that it may go to someone outside: that is the person's decision, word. missing_cause: settling the subject for the one who can settle it."
+    },
+    {
+      "name": "PersonsWord",
+      "kind": "authority",
+      "description": "The yes of the person the letter speaks for."
+    }
+  ],
+  "groups": [
+    {
+      "name": "stranger",
+      "questions": [
+        "reader_can_act",
+        "unexplained"
+      ],
+      "description": "Only what the reader will have: the text, and what they already know."
+    },
+    {
+      "name": "writer",
+      "questions": [
+        "disagrees",
+        "cause"
+      ],
+      "description": "The text beside its structure."
+    }
+  ],
+  "bars": [
+    {
+      "name": "flag_at",
+      "value": 0.7,
+      "calibrated_from": 0,
+      "description": "A fault is read as present at or above it. A starting line: on 2026-12-24 an undamaged letter was read twice at 0.45 to 0.53 on both faults, and letters with that fault put in at 0.75 to 0.98. The person and Mia set it from the rulings."
+    },
+    {
+      "name": "act_at",
+      "value": 0.5,
+      "calibrated_from": 0,
+      "description": "Under it, the reader is read as unable to act. Six letters gave 0.74 to 0.88, damaged or not, so this question has raised nothing yet."
+    },
+    {
+      "name": "sure_at",
+      "value": 0.6,
+      "calibrated_from": 0,
+      "description": "The confidence at which the engine's choice of a cause is taken."
+    },
+    {
+      "name": "revisions_at_most",
+      "value": 2,
+      "calibrated_from": 0,
+      "description": "After this many revisions, a letter that is still not clear waits instead of being revised again."
+    }
+  ],
+  "decisions": [
+    {
+      "name": "reader_can_act",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "A reader named in `readers` receives `text` and nothing else. For each request and each choice in `text`, can they say who asks for it, whether it is needed or optional, and what a complete answer holds?",
+        "criteria": {
+          "true": "`text` says, for every request and every choice in it, who asks, whether it is needed or optional, and what a complete answer holds.",
+          "false": "At least one request or choice in `text` leaves the reader to guess who asks, whether it is needed, or what to send back."
+        }
+      },
+      "requires": [
+        "text",
+        "readers"
+      ],
+      "knowledge": [
+        "LetterPractice"
+      ],
+      "authority": [
+        "NotAuthorized"
+      ]
+    },
+    {
+      "name": "unexplained",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does `text` use a name, an abbreviation or a word that a reader needs in order to act, that `text` does not explain and that `readers` does not say they know?",
+        "criteria": {
+          "true": "At least one name, abbreviation or word needed to act is neither explained in `text` nor known to the readers.",
+          "false": "Every name, abbreviation or word needed to act is explained in `text` or known to the readers."
+        }
+      },
+      "requires": [
+        "text",
+        "readers"
+      ],
+      "knowledge": [
+        "LetterPractice"
+      ],
+      "authority": [
+        "NotAuthorized"
+      ]
+    },
+    {
+      "name": "disagrees",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does `text` say something that `letter` contradicts, or state as done something that `letter` marks as made_not_tried, being_made or not_started?",
+        "criteria": {
+          "true": "At least one statement in `text` contradicts `letter`, or is stronger than the state `letter` gives it.",
+          "false": "Every statement in `text` agrees with `letter`, at the state `letter` gives it."
+        }
+      },
+      "requires": [
+        "letter",
+        "text"
+      ],
+      "knowledge": [
+        "LetterPractice"
+      ],
+      "authority": [
+        "NotAuthorized"
+      ]
+    },
+    {
+      "name": "cause",
+      "logic": {
+        "kind": "question",
+        "type": "choice",
+        "instructions": "Is something missing that the readers need in order to answer `text`, and why? A matter that `text` itself says is open, without which it can still be answered, counts as nothing missing.",
+        "options": {
+          "nothing": "Nothing that the readers need in order to answer is missing from `text`.",
+          "form": "Something they need is missing, and the writer could write it now: it is in `letter`, or it is known, and `text` leaves it out, places it after it is needed, or says it unclearly.",
+          "subject": "Something they need is missing, and the writer cannot write it: nobody has settled it yet, and it takes a person's decision or more work."
+        }
+      },
+      "requires": [
+        "letter",
+        "text"
+      ],
+      "knowledge": [
+        "LetterPractice"
+      ],
+      "authority": [
+        "NotAuthorized"
+      ]
+    },
+    {
+      "name": "missing_cause",
+      "logic": {
+        "kind": "table",
+        "hit": "first",
+        "rules": [
+          {
+            "when": "the structure marks a missing thing as blocking",
+            "if": "blocking > 0",
+            "then": "subject"
+          },
+          {
+            "when": "the check by code or the reader's recommendations still name something",
+            "if": "errors > 0 or open > 0",
+            "then": "form"
+          },
+          {
+            "when": "the text does not let the reader act, uses an unexplained word, or parts from its structure",
+            "if": "(answered(reader_can_act) and reader_can_act.yes < act_at) or (answered(unexplained) and unexplained.yes >= flag_at) or (answered(disagrees) and disagrees.yes >= flag_at)",
+            "then": "form"
+          },
+          {
+            "when": "the engine names a cause, surely enough",
+            "if": "answered(cause) and cause.confidence >= sure_at",
+            "from": "cause"
+          },
+          {
+            "when": "otherwise",
+            "if": "otherwise",
+            "then": "nothing"
+          }
+        ],
+        "failure": {
+          "then": "not_checked",
+          "description": "No cause is named."
+        }
+      },
+      "requires": [
+        "blocking",
+        "errors",
+        "open",
+        "cause",
+        "reader_can_act",
+        "unexplained",
+        "disagrees"
+      ],
+      "knowledge": [
+        "LetterPractice"
+      ],
+      "outcomes": [
+        "nothing",
+        "form",
+        "subject",
+        "not_checked"
+      ]
+    },
+    {
+      "name": "leaves",
+      "logic": {
+        "kind": "table",
+        "hit": "first",
+        "rules": [
+          {
+            "when": "what is missing blocks an answer, and nobody has settled it",
+            "if": "missing_cause.outcome == \"subject\"",
+            "then": "hold"
+          },
+          {
+            "when": "the check by code found something wrong",
+            "if": "errors > 0",
+            "then": "revise"
+          },
+          {
+            "when": "a recommendation of the reader is neither applied nor refused with a reason",
+            "if": "open > 0",
+            "then": "revise"
+          },
+          {
+            "when": "no question was answered",
+            "if": "not answered(reader_can_act) and not answered(unexplained) and not answered(disagrees) and not answered(cause)",
+            "then": "not_checked"
+          },
+          {
+            "when": "the form still lacks something after the last revision allowed",
+            "if": "missing_cause.outcome == \"form\" and revision >= revisions_at_most",
+            "then": "hold"
+          },
+          {
+            "when": "the form lacks something",
+            "if": "missing_cause.outcome == \"form\"",
+            "then": "revise"
+          },
+          {
+            "when": "otherwise",
+            "if": "otherwise",
+            "then": "send"
+          }
+        ],
+        "failure": {
+          "then": "not_checked",
+          "description": "The one who signs decides, and says in one line that the check did not run."
+        }
+      },
+      "requires": [
+        "missing_cause",
+        "errors",
+        "open",
+        "revision",
+        "reader_can_act",
+        "unexplained",
+        "disagrees",
+        "cause"
+      ],
+      "knowledge": [
+        "LetterPractice"
+      ],
+      "authority": [
+        "NotAuthorized"
+      ],
+      "outcomes": [
+        "send",
+        "revise",
+        "hold",
+        "not_checked"
+      ]
+    },
+    {
+      "name": "word",
+      "logic": {
+        "kind": "person",
+        "who": "the person the letter speaks for",
+        "description": "A letter to someone outside leaves on their yes. Nothing computed stands for it."
+      },
+      "requires": [
+        "leaves"
+      ],
+      "authority": [
+        "PersonsWord"
+      ],
+      "outcomes": [
+        "yes",
+        "not_yet"
+      ]
+    }
+  ],
+  "rulings": {
+    "ledger": "~/.miadi/decisions/letter-leaves.jsonl",
+    "key": "decision_id",
+    "bar_after": 20,
+    "decision": "word"
+  }
+}
