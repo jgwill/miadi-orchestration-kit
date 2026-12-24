@@ -27,6 +27,7 @@ function element(id) {
       this.appended.push(child);
       if (child.selected || this.appended.length === 1) this.value = child.value;
     },
+    focus() {}, blur() {},
     removeAttribute(name) { delete this.attributes[name]; },
     setAttribute(name, value) { this.attributes[name] = value; },
     getAttribute(name) { return this.attributes[name] ?? null; },
@@ -43,7 +44,7 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
   const docHandlers = {}, winHandlers = {};
   const started = Date.now();
   const recorderPosts = [];
-  const ids = ["episode", "filter", "matches", "listening", "record", "timer", "status", "result", "resultHead", "transcript",
+  const ids = ["choices", "find", "filter", "matches", "elsewhere", "elsewhereSays", "elsewhereList", "listening", "record", "timer", "status", "result", "resultHead", "transcript",
     "replyControls", "replyNotice", "thread", "replyAudio", "hearReply", "copyReply", "replyStatus", "autoplay", "ask", "links",
     "startSeatRow", "startSeat", "link", "pause", "extras", "talkRow", "talk", "talkNew", "talkPerson", "talkWith", "talkStart", "talkCancel", "newer",
     "menu", "title", "menuState", "menuNote", "episodeLabel", "talkHead", "says"];
@@ -225,37 +226,43 @@ test("the link decides the reading: ?play=0 turns auto-play off, ?play=1 turns i
   assert.equal(plain.elements.autoplay.checked, true, "on by default when the link says nothing");
 });
 
-test("typing 044 lists the episode as a tappable row, and tapping it selects it", async () => {
+const found = (h) => h.elements.matches.appended.filter((one) => one.className === "match").map((one) => words(one.appended[0]));
+
+test("typing 044 shows the episode, and a touch chooses it; what is typed alone chooses nothing", async () => {
   const h = harness({ search: "" });
   await settle(30);
-  assert.equal(h.elements.episode.value, "");
+  assert.equal(h.elements.title.textContent, "Speak to your companion");
+  assert.equal(found(h).length, 2, "with nothing typed, the episodes stand there");
   h.elements.filter.value = "044";
   await h.elements.filter.fire("input");
-  const rows = h.elements.matches.appended;
-  assert.equal(rows.length, 1, "the match is shown under the field");
-  assert.match(rows[0].textContent, /Episode 44 · teaching/);
+  assert.deepEqual(found(h), ["Episode 44Teaching academic foundations of miaco"]);
   assert.equal(h.elements.matches.hidden, false);
+  assert.equal(h.elements.record.disabled, true, "nothing is chosen yet");
 
-  await rows[0].fire("click");
+  await h.elements.matches.appended[0].appended[0].fire("click");
   await settle(30);
-  assert.equal(h.elements.episode.value, "2026-06-10-episode-044-teaching-academic-foundations-of-miaco");
-  assert.equal(h.elements.filter.value, "", "the filter clears once an episode is picked");
+  assert.equal(h.elements.title.textContent, "Episode 44");
+  assert.equal(h.calls.filter((c) => c.url.startsWith("api/thread")).at(-1).url, "api/thread?episode=2026-06-10-episode-044-teaching-academic-foundations-of-miaco&include=marks");
+  assert.equal(h.elements.filter.value, "", "the field clears once an episode is chosen");
+  assert.equal(h.elements.matches.hidden, true);
   assert.equal(h.elements.record.disabled, false, "Record is ready");
 });
 
-test("every episode is listed, and the filter finds an old one by number", async () => {
-  const h = harness();
+test("with an episode chosen, typing another number leaves the page and its takes where they are", async () => {
+  const h = harness({ pollEvery: 20 });
   await settle(30);
-  assert.equal(h.elements.episode.appended.length, 2, "both episodes are offered, not a capped slice");
   h.elements.filter.value = "44";
   await h.elements.filter.fire("input");
-  assert.deepEqual(h.elements.episode.appended.map((o) => o.value), ["2026-06-10-episode-044-teaching-academic-foundations-of-miaco"]);
+  assert.deepEqual(found(h), ["Episode 44Teaching academic foundations of miaco"]);
+  await settle(60);
+  assert.equal(h.elements.title.textContent, "Episode 900");
+  assert.deepEqual([...new Set(h.calls.filter((c) => c.url.startsWith("api/thread")).map((c) => c.url))], ["api/thread?episode=" + EPISODE + "&include=marks"]);
 });
 
 test("a link with no episode chooses none: Ada picks before anything records", async () => {
   const h = harness({ search: "" });
   await settle(30);
-  assert.equal(h.elements.episode.value, "", "nothing is preselected");
+  assert.equal(h.elements.title.textContent, "Speak to your companion", "nothing is preselected");
   assert.equal(h.elements.record.disabled, true, "Record waits for a choice");
   assert.match(h.elements.status.textContent, /Choose the episode/);
   h.tap();
@@ -420,10 +427,15 @@ test("a recorder error keeps what it captured, says why, offers Send, and tells 
   assert.ok(told, "gaia is told what the page saw");
   assert.equal(told.name, "UnknownError");
   h.calls.length = 0;
+  h.elements.filter.value = "44";
+  await h.elements.filter.fire("input");
+  await h.elements.matches.appended[0].appended[0].fire("click");
+  assert.equal(h.elements.title.textContent, "Episode 44", "the page may go elsewhere while it waits");
   h.elements.record.fire("click");
   await settle(60);
   const sent = h.calls.filter((c) => c.url.startsWith("api/takes?"));
   assert.equal(sent.length, 1, "the captured audio is sent");
+  assert.ok(sent[0].url.startsWith("api/takes?episode=" + EPISODE + "&"), "to the episode it was recorded in");
   assert.match(sent[0].url, new RegExp("&rec=" + told.rec + "$"), "under the same recording id, so gaia never stores it twice");
 });
 

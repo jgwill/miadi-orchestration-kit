@@ -386,7 +386,6 @@ test("on the phone: someone else starts a conversation, records in it, and the e
     assert.equal(new URL(page.url()).searchParams.get("episode"), path);
     await page.reload();
     await page.getByText("Grace, with Mia").first().waitFor();
-    assert.equal(await page.locator("#episode").inputValue(), EPISODE);
     assert.equal(await shown.getAttribute("open"), null, "the menu closes on a choice");
     const dock = () => page.locator(".dock").evaluate((node) => node.getBoundingClientRect().height);
     const idle = await dock();
@@ -396,8 +395,7 @@ test("on the phone: someone else starts a conversation, records in it, and the e
     assert.equal(await page.locator("#listening").isVisible(), false, "one text at a time");
     await page.waitForFunction(() => document.getElementById("timer").textContent);
     assert.equal(await dock(), idle, "the controls are as high while recording");
-    assert.deepEqual(await lines.evaluateAll((all) => all.map((one) => one.disabled)), [true, true, true], "a recording stays in its conversation");
-    assert.deepEqual(await page.evaluate(() => [document.getElementById("episode").disabled, document.getElementById("filter").disabled]), [true, true]);
+    assert.deepEqual(await page.locator("#talk button, #filter").evaluateAll((all) => all.map((one) => one.matches(":disabled"))), [true, true, true, true], "a recording stays in its conversation");
     await page.locator("#record").tap();
     await page.waitForFunction(() => /is in the episode/.test(document.getElementById("resultHead").textContent));
     await page.locator(".entry.take").waitFor();
@@ -441,7 +439,7 @@ test("on the phone: a composition is chosen, a conversation about it is started,
     page.on("pageerror", (error) => { if (!/due to access control checks/.test(error.message)) errors.push(error.message); });
     await page.goto(`${b.url}/?play=0`);
     await page.locator("#filter").fill("ava 9");
-    await page.getByRole("button", { name: "Composition · Ava 900 (aureon)" }).tap();
+    await page.getByRole("button", { name: /^Ava 900/ }).tap();
     await page.getByText("To speak about this composition, start a conversation, or choose one already started.").waitFor();
     assert.equal(await page.locator("#record").isDisabled(), true, "nothing is recorded before there is someone to hear it");
     await page.getByLabel("Name of the person who talks").fill("Grace");
@@ -454,7 +452,6 @@ test("on the phone: a composition is chosen, a conversation about it is started,
     await page.reload();
     await page.getByRole("heading", { name: "Ava 900" }).waitFor();
     await page.getByText("Grace, with Orpheus").first().waitFor();
-    assert.equal(await page.locator("#episode").inputValue(), PIECE);
     await page.locator("#record").tap();
     await page.waitForFunction(() => document.getElementById("record").textContent === "Stop & send");
     await page.locator("#record").tap();
@@ -469,7 +466,8 @@ test("on the phone: a composition is chosen, a conversation about it is started,
     await page.goto(`${b.url}/?episode=${encodeURIComponent(PIECE)}&play=0`);
     await page.getByRole("heading", { name: "Conversations about this composition" }).waitFor(); // open by itself: there is one to choose
     assert.deepEqual((await page.locator("#talk button").allInnerTexts()).map((text) => text.split("\n")[0]), ["Grace, with Orpheus", "Start another conversation"]);
-    await page.locator("#episode").selectOption(EPISODE);
+    await page.locator("#filter").fill("903");
+    await page.locator("#filter").press("Enter");
     await page.getByRole("heading", { name: "Episode 903" }).waitFor();
     await page.locator("#talk button").first().filter({ hasText: "The episode's own conversation" }).waitFor({ state: "attached" });
     assert.equal(await page.locator("#record").isDisabled(), false);

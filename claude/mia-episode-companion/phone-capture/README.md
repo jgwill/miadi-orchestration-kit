@@ -76,18 +76,35 @@ tide (jgwill/miadi-orchestration-kit#193, phase 3; by itself since 0.6.36, Episo
 (`path` is the episode's folder), then each further one with its `path`, its `people`, its ceremony and
 whether its seat listens. `POST /api/conversations {episode, person, companion}` (`companion` is `mia` unless named, one of the answer's
 `companions`) opens a ceremony in the episode's main
-circle and answers the new conversation. `about` is what a conversation's ceremony is for, the first line of the
-intention in its `notes.md`. It starts no seat. Every route that takes `episode` takes a
+circle and answers the new conversation. `about` is what a conversation's ceremony is for: the intention in its
+`notes.md`, up to the first stop where it has said something (four words), cut at a word. `circle` is the talking circle
+it is held in, `{id, name}`, and `presence.wakes` is true when a take wakes a seat that has no listener. It starts no seat.
+`GET /api/conversations/open` answers the same lists for every episode and composition that holds further
+conversations, by path (`homes`), for the page's search. The Miadi app passes `/api/episodes` on to its writers and not this
+door, so what a ceremony is for stays out of the list of episodes. Every route that takes `episode` takes a
 conversation's `path` as well, and the page keeps it in its address. A take stored there names its ceremony and
 its conversation in `message.json` (`payload.room`, `payload.companion`). See the plugin's README.
 
 ## The menu
 
 With an episode or a composition chosen, one line stands above Record: a menu button, the episode, and who is
-listening. In a further conversation, a second line says what it is about. The menu opens over the page, so nothing
-under it moves. It holds the conversations, the room, the drawings, and another episode or composition. With
-nothing chosen, the choices stand in the page. A recording locks the choices until it is sent. It opens by itself for a
-composition whose conversation is not chosen, since Record waits for one.
+listening. A second line gives the episode's name, or the circle and the title of a further conversation. The menu opens
+over the page, so nothing under it moves. It holds a search field, the conversations, the room and the drawings. With
+nothing chosen, the field and the newest episodes stand in the page. A recording locks the choices until it is sent. The menu
+opens by itself for a composition whose conversation is not chosen, since Record waits for one.
+
+**Reaching a conversation takes one gesture** (jgwill/Miadi#1197, Episode 587, take 261223173532). The field finds an episode or a
+composition by its number, its name, what a conversation in it is about, or its talking circle, accents and hyphens
+apart. An episode's further conversations stand in its result, with who listens, and one touch opens any of them. A touch on the
+episode itself takes the page there at once, address included, and the menu stays open on its conversations when it has
+several. Enter takes the only match, or the episode whose number was typed.
+
+**The page's place changes only on a touch or a key** (`enter()`). Until 0.6.60 the page read its place from a list
+that the field narrowed: typing a number moved the page, a take would have gone there, the address kept the earlier episode
+and a reload put it back. An address that names an episode gaia does not hold chooses none. It used to open the newest.
+
+Where nobody listens and a companion is there in another conversation of the episode, the page says so above Record, with
+the way there. The read gate's verdicts are one line that opens.
 
 What the page says stands in one place under the time, two lines high whatever it says, so nothing under it moves. One
 text shows at a time: what went wrong, a reply that waits, what the recorder does, what is awaited, then who listens. A
