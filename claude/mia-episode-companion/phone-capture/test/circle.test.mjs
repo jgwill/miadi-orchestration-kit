@@ -113,6 +113,8 @@ function fakeRecorder() {
     constructor() { this.mimeType = "audio/mp4"; this.state = "inactive"; }
     start() { this.state = "recording"; }
     stop() { this.state = "inactive"; setTimeout(() => this.onstop?.(), 10); }
+    pause() { this.state = "paused"; }
+    resume() { this.state = "recording"; }
   };
 }
 
@@ -174,7 +176,7 @@ test("a touch on the line at the top says the intention in full and who is seate
     assert.ok(said.includes(INTENTION.split("\n").at(-1)), "the intention is whole");
     assert.match(said, /Grace \(facilitates\) · Ada · Hedy · Mary/);
     assert.match(said, /Agents: Mia · Orpheus · Ava · Miette/);
-    assert.match(said, /3 turns, the last by Grace on Dec 23 at/);
+    assert.match(said, /3 turns spoken, the last by Grace on Dec 23 at/);
     assert.deepEqual((await hrefs("#where a")).map(([, address]) => address), [ceremonyAt(SEASON), circleAt(CIRCLE), ceremonyAt(SEASON, "#turns")]);
     assert.equal(await page.locator("#filter").isVisible(), false, "it stands alone in the menu's place");
     await shot("3-where");
@@ -192,18 +194,28 @@ test("a touch on the line at the top says the intention in full and who is seate
     await where.getByText("Who is seated").waitFor();
     await line.tap();
     assert.equal(await where.isVisible(), false, "a second touch closes it");
+    // The whole line of the top answers, so a thumb needs not find the small words above Record.
+    const bar = await page.locator("companion-menu").evaluate((menu) => { const box = menu.shadowRoot.querySelector(".bar").getBoundingClientRect(); return [box.right, box.top, box.bottom]; });
+    assert.ok(bar[2] - bar[1] >= 44, `it is ${bar[2] - bar[1]} px high`);
+    for (const y of [bar[1] + 2, bar[2] - 2]) {
+      await page.touchscreen.tap(bar[0] - 20, y);
+      await where.getByText("Who is seated").waitFor();
+      await page.touchscreen.tap(bar[0] - 20, y);
+      await where.waitFor({ state: "hidden" });
+    }
   });
 });
 
 test("a person Miadi does not know reads the way to sign in, and the rest once they come back", { skip }, async () => {
-  await phone(TALK, async ({ page, context, line, where, signIn, shot }) => {
+  await phone(TALK, async ({ page, context, line, where, signIn, hrefs, shot }) => {
     await line.tap();
     const door = where.getByRole("link", { name: "Sign in on Miadi" });
     await door.waitFor();
     assert.equal(await door.getAttribute("href"), `${room}/me?next=${encodeURIComponent(`/ceremony/${SEASON}`)}`);
     const said = await where.innerText();
-    assert.match(said, /Seasons meet Weavers/);
+    assert.match(said, /Seasons meet Weavers[\s\S]*Why this ceremony, in its first words/);
     assert.doesNotMatch(said, /Grace|Hedy|until they are done/);
+    assert.equal((await hrefs("#where a")).length, 1, "the way in is the one way");
     await shot("5-sign-in");
     const [opened] = await Promise.all([context.waitForEvent("page"), door.tap()]);
     await signIn("ada");
@@ -214,19 +226,27 @@ test("a person Miadi does not know reads the way to sign in, and the rest once t
     // Signed in as somebody else since: what was read goes.
     await signIn("cleo");
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-    await where.getByText("You are signed in on Miadi as Cleo, and this circle is not open to you.").waitFor();
+    await where.getByText("You are signed in on Miadi as Cleo, and this circle is not open to you. If you were given an invitation code, enter it on the circle's page. You can still speak with Mia here.").waitFor();
+    assert.deepEqual((await hrefs("#where a")).map(([, address]) => address), [circleAt(CIRCLE)], "the ceremony would refuse them, and the circle's page takes a code");
     assert.doesNotMatch(await where.innerText(), /Grace|Hedy|until they are done/);
     await shot("6-outside");
   }, { who: "" });
 });
 
-test("when Miadi does not answer, the page says so and keeps the ways there", { skip }, async () => {
+test("when Miadi does not answer, the page says so, keeps the ways there and what was read, and asks again on a touch", { skip }, async () => {
   open = false;
-  await phone(TALK, async ({ line, where, hrefs, shot }) => {
+  await phone(TALK, async ({ page, line, where, hrefs, shot }) => {
     await line.tap();
-    await where.getByText(/Miadi did not answer here/).waitFor();
+    await where.getByText("Miadi did not answer. It has the whole intention and who is seated.").waitFor();
     assert.deepEqual((await hrefs("#where a")).map(([, address]) => address), [ceremonyAt(SEASON), circleAt(CIRCLE)]);
     await shot("7-silent");
+    open = true;
+    await where.getByRole("button", { name: "Ask again" }).tap();
+    await where.getByText(/Grace \(facilitates\)/).waitFor();
+    open = false; // they unlock the phone where the signal is weak
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await where.getByText(/^Miadi did not answer now\. This is what it said at /).waitFor();
+    assert.match(await where.innerText(), /Grace \(facilitates\)/, "what they read stays");
   });
 });
 
@@ -236,7 +256,7 @@ test("the episode's own conversation shows the circle of its root ceremony, and 
   await phone(EPISODE, async ({ page, line, ways, hrefs, top, shot }) => {
     await ways.nth(1).waitFor();
     assert.deepEqual(await hrefs("#ways a"), [["Ceremony", ceremonyAt(ROOT)], ["Circle", circleAt("circle:1797000000000:root05")]]);
-    assert.equal((await line.innerText()).trim(), "What a season is made of");
+    assert.equal((await line.innerText()).trim(), "Root Circle · What a season is made of", "its circle first, as the other conversations say theirs");
     assert.deepEqual((await hrefs("#links a")).map(([words]) => words), ["Open the room", "Open the drawings"]);
     withCircle = await top("#record");
     await page.locator("#says").waitFor();
@@ -255,12 +275,17 @@ test("while a take is in hand no way out stands beside Stop, and the intention c
     await page.locator("#record").tap();
     await page.locator("#record", { hasText: "Stop & send" }).waitFor();
     assert.equal(await page.locator("#ways").isVisible(), false);
+    await page.getByRole("button", { name: "Pause" }).waitFor();
     await shot("9-recording");
     await line.tap();
     await where.getByText("Who is seated").waitFor();
+    // What it covers is said at the top: that the take goes on, and its time.
+    await page.locator("#menuState", { hasText: /^Recording 0:0[1-9]$/ }).waitFor();
+    await shot("9-recording-where");
     assert.deepEqual(await page.locator("#where a, #links a").evaluateAll((all) => [...new Set(all.map((one) => getComputedStyle(one).pointerEvents))]), ["none"]);
     await line.tap();
     assert.equal(await page.locator("#record").innerText(), "Stop & send");
+    assert.equal((await page.locator("#menuState").innerText()).trim(), "Mia is listening", "with Stop in sight again, the top says who listens");
   });
 });
 
@@ -270,8 +295,8 @@ test("on the smallest phone the ways stand clear of the plus, and a circle named
     assert.deepEqual(await hrefs("#ways a"), [["Ceremony", ceremonyAt(UNNAMED)]]);
     answer = (id) => ({ ceremony: { id, type: "talking_circle", direction: "east", opened: "2026-12-23T18:00:00.000Z", closed: true, intentions: [] }, circle: null, seated: [], unnamed: 2, turns: { count: 0, last: null } });
     await line.tap();
-    await where.getByText("2 seats have no name on the wheel.").waitFor();
-    assert.match(await where.innerText(), /The small table[\s\S]*This ceremony is closed\. No turn was spoken in it\.[\s\S]*No intention was written when it was opened\./);
+    await where.getByText("2 seats without a name.").waitFor();
+    assert.match(await where.innerText(), /The small table\s+This ceremony is closed\.[\s\S]*Nobody has spoken in the ceremony itself\.[\s\S]*No intention was written when it was opened\./);
     await shot("10-small-phone");
   }, { width: 320 });
   await phone(TALK, async ({ page, ways }) => {

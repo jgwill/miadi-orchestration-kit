@@ -181,6 +181,8 @@
   #choices:disabled a { opacity:.5; pointer-events:none; }
   /* Where the conversation is held. The second line of the top opens it over the page, and it adds no height. */
   #menuNote { display:block; }
+  companion-menu[data-take] { --companion-menu-busy:var(--live); }
+  #menuState[data-take] { color:var(--live); font-weight:700; }
   #noteText, #whereWords { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #noteText { display:block; }
   #whereOpen { display:flex; align-items:center; gap:5px; width:100%; margin:0; padding:0; border:0; background:none; color:inherit; font:inherit; text-align:left; }
@@ -195,13 +197,21 @@
   .where { display:flex; flex-direction:column; gap:16px; }
   .where p { margin:0; overflow-wrap:anywhere; }
   .where .circle { font-size:1.05rem; font-weight:700; }
-  .where .links-row { margin-top:12px; }
-  .where .links-row a { flex:1 1 0; gap:7px; min-height:48px; }
+  .where > div > .links-row { margin-top:12px; }
+  .where .links-row a, .where .links-row button { flex:1 1 0; display:flex; flex-wrap:wrap; align-items:center; align-content:center; justify-content:center; gap:0 7px; min-height:48px; padding:6px 10px; border:1px solid var(--line); border-radius:11px; background:var(--panel); color:var(--mint); font:inherit; font-size:.92rem; font-weight:700; }
+  .where .links-row small { flex-basis:100%; text-align:center; font-weight:400; }
+  .where .links-row[hidden] { display:none; }
+  .where .state-line { display:flex; align-items:flex-start; gap:8px; }
+  .where .state-line svg { flex:none; margin-top:.22em; }
+  .where .state-line.closed { margin-top:6px; }
   .where .why { white-space:pre-wrap; }
   .where .why + .why, .where .seats + .seats { margin-top:8px; }
   .where .seats span { color:var(--muted); }
   .where .aside { color:var(--muted); font-size:.92rem; }
-  .where .aside a { display:inline-flex; align-items:center; gap:5px; min-height:44px; color:var(--mint); font-weight:700; text-decoration:none; }
+  /* The turns are one quiet way more to the same ceremony. */
+  .where .turns { margin:-6px 0 0; }
+  .where .turns a { display:inline-flex; align-items:center; gap:7px; min-height:44px; color:inherit; text-decoration:none; }
+  .where .turns svg { color:var(--mint); }
   .links-row a { flex:1 1 auto; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:0 10px; border:1px solid var(--line); border-radius:11px; background:var(--panel); color:var(--mint); font-size:.92rem; font-weight:700; text-decoration:none; }
   .entry .mark-links a { display:inline-flex; align-items:center; gap:5px; min-height:44px; color:var(--mint); text-decoration:none; font-weight:700; }
   .entry .mark-links svg, .entry .answers svg, .entry .pin svg { display:block; flex:none; }
@@ -620,8 +630,7 @@
     async function ask() {
       var mine = asked += 1;
       if (!bases.room) { glance = { state: "silent" }; draw(); return; }
-      if (!glance) glance = { state: "asking" };
-      draw();
+      if (!glance) { glance = { state: "asking" }; draw(); }
       var stop = new AbortController();
       var patience = setTimeout(function () { stop.abort(); }, 15000);
       var said;
@@ -632,10 +641,13 @@
       } catch (_) { said = { state: "silent" }; }
       clearTimeout(patience);
       if (mine !== asked) return;
+      // Without an answer, what the same person read a moment ago stays, and it says since when.
+      if (said.state === "silent" && glance.body) said = { state: "read", body: glance.body, at: glance.at, late: true };
+      else said.at = new Date(Date.now()).toISOString();
       glance = said;
       draw();
     }
-    function draw() { drawHeld(box, held, glance); }
+    function draw() { drawHeld(box, held, glance, ask); }
     return {
       shows: function () { return !!held; },
       show: function (which) {
@@ -662,16 +674,37 @@
     if (isNaN(d)) return "";
     return d.toDateString() === new Date().toDateString() ? "at " + when(iso) : "on " + d.toLocaleDateString([], { month: "short", day: "numeric" }) + " at " + when(iso);
   }
-  function drawHeld(where, held, glance) {
+  // A state is a drawn sign and its words, in the shapes the Miadi app gives them.
+  var STATES = {
+    closed: '<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+    asking: '<circle cx="12" cy="12" r="9" stroke-dasharray="4 3.1"/>',
+    outside: '<circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/>',
+    silent: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
+  };
+  function stateLine(into, state, words, className) {
+    var line = piece(into, "p", "", "state-line " + className);
+    if (STATES[state]) {
+      line.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + STATES[state] + "</svg>";
+    }
+    piece(line, "span", words);
+    return line;
+  }
+  function drawHeld(where, held, glance, ask) {
     var read = glance && glance.state === "read" ? glance.body : null;
     where.textContent = "";
     var top = piece(where, "div");
     piece(top, "h2", "Talking circle");
     piece(top, "p", (read && read.circle && read.circle.name) || (held.circle && held.circle.name) || "This ceremony names no circle", "circle");
-    if (bases.room) {
+    if (read && read.ceremony.closed) stateLine(top, "closed", "This ceremony is closed.", "closed");
+    // Each way says what it opens. Not signed in, the way in comes first. Outside the circle, its ceremony is refused, and
+    // the circle's page is where an invitation code is entered.
+    var state = glance ? glance.state : "asking";
+    if (bases.room && state !== "sign-in") {
       var row = piece(top, "div", "", "links-row");
-      row.appendChild(linkOut(ceremonyUrl(held), "Ceremony"));
-      if (circleUrl(held)) row.appendChild(linkOut(circleUrl(held), "Circle"));
+      [[state === "outside" ? "" : ceremonyUrl(held), "Ceremony", "this gathering"], [circleUrl(held), "Circle", "the people in it"]].forEach(function (one) {
+        if (one[0]) piece(row.appendChild(linkOut(one[0], one[1])), "small", one[2]);
+      });
+      row.hidden = !row.lastChild;
     }
     // Who is seated stands before the intention, which can fill the screen.
     if (read) {
@@ -682,33 +715,41 @@
       var agents = names(read.seated.filter(function (one) { return one.being === "agent"; }));
       if (people) piece(seated, "p", people, "seats");
       if (agents) { var line = piece(seated, "p", "", "seats"); piece(line, "span", "Agents: "); line.appendChild(document.createTextNode(agents)); }
-      if (read.unnamed) piece(seated, "p", read.unnamed + (read.unnamed === 1 ? " seat has" : " seats have") + " no name on the wheel.", "seats");
+      if (read.unnamed) piece(seated, "p", read.unnamed + (people || agents ? " more" : "") + (read.unnamed === 1 ? " seat" : " seats") + " without a name.", "seats");
       if (!people && !agents && !read.unnamed) piece(seated, "p", "Nobody yet.", "seats");
       var turns = read.turns;
       var spoken = piece(where, "p", "", "aside");
-      if (read.ceremony.closed) spoken.appendChild(document.createTextNode("This ceremony is closed. "));
-      if (!turns.count) spoken.appendChild(document.createTextNode("No turn was spoken in it" + (read.ceremony.closed ? "." : " yet.")));
-      else spoken.appendChild(linkOut(ceremonyUrl(held, "#turns"), turns.count + (turns.count === 1 ? " turn, " : " turns, the last ") + (turns.last.by ? "by " + turns.last.by + " " : "") + onDay(turns.last.at)));
+      if (!turns.count) spoken.textContent = "Nobody has spoken in the ceremony itself" + (read.ceremony.closed ? "." : " yet.");
+      else {
+        spoken.className = "aside turns";
+        spoken.appendChild(linkOut(ceremonyUrl(held, "#turns"), turns.count + (turns.count === 1 ? " turn spoken, " : " turns spoken, the last ") + (turns.last.by ? "by " + turns.last.by + " " : "") + onDay(turns.last.at)));
+      }
     }
     var why = read ? read.ceremony.intentions : held.about ? [held.about] : [];
     if (why.length || read) {
       var reason = piece(where, "div");
-      piece(reason, "h2", "Why this ceremony");
+      piece(reason, "h2", read ? "Why this ceremony" : "Why this ceremony, in its first words");
       (why.length ? why : ["No intention was written when it was opened."]).forEach(function (one) { piece(reason, "p", one, "why"); });
     }
-    if (read) return;
-    var state = glance ? glance.state : "asking";
-    var aside = piece(where, "p", {
+    if (read && !glance.late) return;
+    var aside = stateLine(where, read ? "silent" : state, read ? "Miadi did not answer now. This is what it said at " + when(glance.at) + "." : {
       asking: "Asking Miadi for the whole intention and who is seated…",
-      "sign-in": "Miadi shows the whole intention, who is seated and the turns to the people of this circle. Sign in there, then come back here.",
-      outside: "You are signed in on Miadi" + (glance && glance.reader ? " as " + glance.reader : "") + ", and this circle is not open to you.",
-      silent: bases.room ? "Miadi did not answer here. The ceremony's own page has the whole intention and who is seated." : "This page knows no address for Miadi, so it cannot ask who is seated.",
+      "sign-in": "Miadi shows the whole intention and who is seated to the people of this circle. Sign in there, then come back here.",
+      outside: "You are signed in on Miadi" + (glance && glance.reader ? " as " + glance.reader : "") + ", and this circle is not open to you."
+        + (circleUrl(held) ? " If you were given an invitation code, enter it on the circle's page." : "") + " You can still speak with " + companion().name + " here.",
+      silent: bases.room ? "Miadi did not answer. It has the whole intention and who is seated." : "This page knows no address for Miadi, so it cannot ask who is seated.",
     }[state], "aside");
     aside.setAttribute("role", "status");
+    if (state !== "sign-in" && !(bases.room && (state === "silent" || read))) return;
+    var next = piece(where, "div", "", "links-row");
     if (state === "sign-in") {
       var door = linkOut(bases.room + "/me?next=" + encodeURIComponent("/ceremony/" + held.ceremony), "Sign in on Miadi");
       door.addEventListener("click", function (event) { event.stopPropagation(); }); // this stays open, and reads again on return
-      piece(where, "p", "", "aside").appendChild(door);
+      next.appendChild(door);
+    } else {
+      var again = piece(next, "button", "Ask again");
+      again.type = "button";
+      again.addEventListener("click", function () { again.disabled = true; again.textContent = "Asking…"; ask(); });
     }
   }
 
@@ -731,8 +772,11 @@
     menu.setAttribute("label", "Episode and conversations");
     circle.clear();
   }
-  whereOpen.addEventListener("click", openWhere);
-  title.addEventListener("click", function () { if (heldHere()) openWhere(); }); // the line above it, so a thumb finds it
+  // The whole line of the top opens it, but for the menu's own button: its words are 19 px high, and Record is just below.
+  menu.addEventListener("click", function (event) {
+    var on = event.composedPath().map(function (node) { return (node.classList && node.classList.value) || ""; });
+    if (on.indexOf("bar") !== -1 && on.indexOf("toggle") === -1 && heldHere()) openWhere();
+  });
 
   // Nobody listening: the room's diagrams section is where a writer opens Mia's seat
   // (jgwill/Miadi#825).
@@ -1108,14 +1152,41 @@
     var words = (conversation && (abouts[conversation] || (talkers[conversation] ? talkers[conversation] + ", with " + companion().name : "")))
       || (at && !isComposition(at) ? nameOf(home) : "");
     var held = !!words && !!heldHere();
+    // The episode's own conversation says its circle first, as the others do. "Episode 587" is said just above.
+    if (held && !conversation && heldHere().circle) words = heldHere().circle.name.replace(/^Episode \d+\s+/, "") + " · " + words;
     noteText.textContent = held ? "" : words;
     whereWords.textContent = held ? words : "";
     noteText.hidden = held;
     whereOpen.hidden = !held;
     var now = !at || !presence || !canTalk() ? null : thereNow(companion().name, presence);
-    menuState.textContent = now ? now[1] + (now[0] === "off" && !elsewhere.hidden ? " here" : "") : "";
-    if (now) menu.setAttribute("signal", now[0]); else menu.removeAttribute("signal");
+    headSays = now ? now[1] + (now[0] === "off" && !elsewhere.hidden ? " here" : "") : "";
+    headSignal = now ? now[0] : "";
+    sayState();
     if (at) menu.removeAttribute("pinned"); else menu.setAttribute("pinned", "");
+  }
+
+  // Who listens. What the menu opens covers Stop, the time and what goes wrong with a take, so while one is in hand
+  // the top says those.
+  var headSays = "", headSignal = "";
+  function sayState() {
+    var over = state === "recording" && menu.getAttribute("open") !== null;
+    var words = over ? (linkLost ? "Not arriving " : pausedAt ? "Paused " : "Recording ") : headSays;
+    if (!over || menuState.getAttribute("data-take") !== words) menuState.textContent = words;
+    if (over) {
+      if (menuState.getAttribute("data-take") !== words) {
+        var time = document.createElement("span");
+        time.setAttribute("aria-hidden", "true"); // a screen reader hears the state, not each second
+        menuState.appendChild(time);
+        menuState.setAttribute("data-take", words);
+      }
+      menuState.lastChild.textContent = mmss(elapsed());
+      menu.setAttribute("data-take", "");
+    } else {
+      menuState.removeAttribute("data-take");
+      menu.removeAttribute("data-take");
+    }
+    var signal = over ? "busy" : headSignal;
+    if (signal) menu.setAttribute("signal", signal); else menu.removeAttribute("signal");
   }
 
   function openMenu(open) {
@@ -2005,6 +2076,7 @@
   // Who is there is read again each time the menu opens.
   // An episode opened since the page was is found too.
   menu.addEventListener("menu-change", function (event) {
+    sayState();
     if (!event.detail.open) { closeWhere(); filter.value = ""; every = false; drawMatches(); return; }
     if (talkNew.hidden) loadTalkers();
     readEpisodes().then(drawMatches).catch(function () {});
@@ -2084,6 +2156,7 @@
     var s = elapsed();
     timer.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
     if (linkLost && state === "recording") showLost();
+    sayState();
   }
 
   // ---------- finding an episode or a composition ----------
@@ -2239,6 +2312,7 @@
     lockChoices();
     drawPause();
     sayWaiting();
+    sayState();
   }
 
   // A recording stays in its conversation: nothing in the menu moves the page elsewhere until it is sent.

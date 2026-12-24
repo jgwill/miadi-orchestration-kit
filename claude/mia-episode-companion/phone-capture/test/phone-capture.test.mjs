@@ -1008,14 +1008,14 @@ test("marks are capped at the 40 most recently active, and never push a take or 
   }
 });
 
-test("the page learns where its links lead: the loom and the room, empty when not configured", async () => {
+test("the page learns where its links lead: the loom and the room, empty when not configured, and its own address", async () => {
   const set = await bridge({ transcriber: stubTranscriber, links: { loom: "https://loomino.example/", room: " https://miadi.example// " } });
   const unset = await bridge({ transcriber: stubTranscriber });
   const odd = await bridge({ transcriber: stubTranscriber, links: { loom: "javascript:alert(1)", room: "https://miadi.example/a b" } });
   try {
-    assert.deepEqual(await (await fetch(`${set.url}/api/links`)).json(), { success: true, loom: "https://loomino.example", room: "https://miadi.example" });
-    assert.deepEqual(await (await fetch(`${unset.url}/api/links`)).json(), { success: true, loom: "", room: "" });
-    assert.deepEqual(await (await fetch(`${odd.url}/api/links`)).json(), { success: true, loom: "", room: "" });
+    assert.deepEqual(await (await fetch(`${set.url}/api/links`)).json(), { success: true, loom: "https://loomino.example", room: "https://miadi.example", page: "https://gaia.example:8443" });
+    assert.deepEqual(await (await fetch(`${unset.url}/api/links`)).json(), { success: true, loom: "", room: "", page: "https://gaia.example:8443" });
+    assert.deepEqual(await (await fetch(`${odd.url}/api/links`)).json(), { success: true, loom: "", room: "", page: "https://gaia.example:8443" });
   } finally {
     set.close();
     unset.close();

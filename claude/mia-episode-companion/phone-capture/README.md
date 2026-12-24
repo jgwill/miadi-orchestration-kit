@@ -88,7 +88,7 @@ its conversation in `message.json` (`payload.room`, `payload.companion`). See th
 ## The menu
 
 With an episode or a composition chosen, one line stands above Record: a menu button, the episode, and who is
-listening. A second line gives the episode's name, or the circle and the title of a further conversation. The menu opens
+listening. A second line gives the episode's name, after its circle when it has one, or the circle and the title of a further conversation. The menu opens
 over the page, so nothing under it moves. It holds a search field, the conversations, the room and the drawings. With
 nothing chosen, the field and the newest episodes stand in the page. A recording locks the choices until it is sent. The menu
 opens by itself for a composition whose conversation is not chosen, since Record waits for one.
@@ -119,9 +119,10 @@ is this page's own markup: a new entry is one more element in `<div class="menu"
 
 A conversation held in a ceremony has two links beside the plus, "Ceremony" and "Circle". One touch opens either on
 Miadi, in another tab. They leave while a take is in hand: an iPhone stops the microphone of the page it leaves. A touch
-on the top's second line, or on the title above it, says where the conversation is held, over the page: the circle, who is
+anywhere on the top, but for the menu's button, says where the conversation is held, over the page: the circle, who is
 seated, how many turns were spoken, and the intention in full (jgwill/Miadi#1197, Episode 587, take 261223173153). The top
-keeps its height.
+keeps its height. What opens there covers Stop and the time, so while a take is in hand the top says that it is recorded,
+paused or not arriving, and for how long.
 
 - **What gaia says here**: the ceremony's id, its circle's name and id, and the first words of its intention, as the
   ceremony's `notes.md` holds them. The episode's own conversation is held in its root ceremony, so `GET
@@ -132,7 +133,9 @@ keeps its height.
   `page` in `GET /api/links`, which is there only when `publicBaseUrl` is an https address a phone reaches. It is asked when
   the person opens it, asked again when they come back to the page, and kept nowhere.
 - **What stays on Miadi**: the words of the turns, the diary, the closing, and speaking a turn. They are the links.
-- Not signed in there, outside the circle, or Miadi silent: the page says which, and the links stay.
+- **Not signed in there**: the way to sign in is the one way shown. **Outside the circle**: the ceremony would refuse them,
+  so only the circle's page is offered, where an invitation code is entered. **Miadi silent**: what the same person read a
+  moment ago stays, with the time it was said, and one touch asks again.
 
 `circlePart(box)` in the page draws all of this in the box it is given and knows nothing of the menu that holds it, so a
 layout can place it elsewhere (jgwill/miadi-orchestration-kit#294).
