@@ -28,6 +28,7 @@ import {
   readExchange, readReplies, replyRecord, retractRecord, seatParticipation, takeRecord,
 } from "./companion-exchange.mjs";
 import { CONVERSATION_FILE, homeOf, personOf, placeKey, readComposition, readConversation } from "./companion-place.mjs";
+import { answeredElsewhere, ceremonyOf, drawingAt, drawingHomes, drawingLines, drawingsPage } from "./companion-drawings.mjs";
 import { companionOf } from "./companions.mjs";
 import { keepPostedAtWake } from "./keep-posted.mjs";
 import { sendNow } from "./seat-box.mjs";
@@ -519,9 +520,9 @@ export function markAnchor(mark) {
   return parts.length ? parts.join(" in ") : "the drawing";
 }
 
-// Files under the episode's diagrams/ (and a few folders down) whose name matches, relative to
-// the episode. `complete` is false when a folder that exists could not be listed.
-function drawingFiles(episodeRoot, pattern) {
+// Files under the episode's diagrams/, or another folder of drawings `at` (and a few folders down), whose name
+// matches, relative to the episode. `complete` is false when a folder that exists could not be listed.
+function drawingFiles(episodeRoot, pattern, at = "diagrams") {
   const files = [];
   let complete = true;
   const walk = (dir, rel, depth) => {
@@ -545,29 +546,35 @@ function drawingFiles(episodeRoot, pattern) {
       }
     }
   };
-  walk(join(episodeRoot, "diagrams"), "diagrams", DRAWINGS_DEPTH);
+  walk(join(episodeRoot, at), at, DRAWINGS_DEPTH);
   return { files: files.sort(), complete };
 }
 
-/** Every readable mark on the episode's drawings. Never throws. */
-export function scanMarks(episodeRoot) {
+/**
+ * Every readable mark this seat answers, on the drawings of `from` (an episode as findEpisode gives it, or an
+ * episode's root for its own drawings only). A ceremony's drawings are beside the episode's
+ * (companion-drawings.mjs), and one seat answers each mark. Never throws.
+ */
+export function scanMarks(from) {
   const scan = { marks: [], unreadable: [], problems: [], complete: true };
   try {
-    const { files, complete } = drawingFiles(episodeRoot, MARKS_SIDECAR);
-    scan.complete = complete;
-    for (const rel of files) {
-      const drawing = rel.replace(/\.marks\.json$/i, ".json");
-      try {
-        const parsed = JSON.parse(readFileSync(join(episodeRoot, rel), "utf8"));
-        for (const raw of Array.isArray(parsed?.marks) ? parsed.marks : []) {
-          const mark = readMark(raw);
-          if (!mark) continue;
-          const ref = `${drawing}#${mark.id}`;
-          scan.marks.push({ ...mark, drawing, doc: join(episodeRoot, drawing), ref, key: `${ref}@${mark.replies.length}` });
+    for (const { root, rel: at, mine } of typeof from === "string" ? [{ root: from, rel: "diagrams", mine: () => true }] : drawingHomes(from)) {
+      const { files, complete } = drawingFiles(root, MARKS_SIDECAR, at);
+      if (!complete) scan.complete = false;
+      for (const rel of files) {
+        const drawing = rel.replace(/\.marks\.json$/i, ".json");
+        try {
+          const parsed = JSON.parse(readFileSync(join(root, rel), "utf8"));
+          for (const raw of Array.isArray(parsed?.marks) ? parsed.marks : []) {
+            const mark = readMark(raw);
+            if (!mark || !mine(mark)) continue;
+            const ref = `${drawing}#${mark.id}`;
+            scan.marks.push({ ...mark, drawing, doc: join(root, drawing), ref, key: `${ref}@${mark.replies.length}` });
+          }
+        } catch (error) {
+          scan.unreadable.push(drawing);
+          scan.problems.push(`${rel} does not read: ${message(error)}`);
         }
-      } catch (error) {
-        scan.unreadable.push(drawing);
-        scan.problems.push(`${rel} does not read: ${message(error)}`);
       }
     }
   } catch (error) {
@@ -596,11 +603,12 @@ export function keptMarks(state, scan) {
   return heard.filter((key) => waiting.has(key) || scan.unreadable.some((drawing) => key.startsWith(`${drawing}#`)));
 }
 
-// The system file in the episode that lists this drawing as a member, so the canvas opens it
-// inside its system. Empty when none does.
+// The system file beside this drawing's home (the episode's, or its ceremony's) that lists it as a member, so
+// the canvas opens it inside its system. Empty when none does.
 function systemOf(episodeRoot, drawing) {
   try {
-    for (const rel of drawingFiles(episodeRoot, SYSTEM_FILE).files) {
+    const ceremony = ceremonyOf(relative(episodeRoot, drawing).split(sep).join("/"));
+    for (const rel of drawingFiles(episodeRoot, SYSTEM_FILE, ceremony ? `ceremonies/${ceremony}/diagrams` : "diagrams").files) {
       const file = join(episodeRoot, rel);
       try {
         const members = JSON.parse(readFileSync(file, "utf8"))?.members;
@@ -654,16 +662,21 @@ export function markLines(mark) {
 export const STAGE_STOP = `smcx --bridge "$STATELOOM_BRIDGE_URL" stage control stop`;
 
 function markAnswerLines(episode, marks, { walk = true } = {}) {
+  const companion = companionOf(episode);
+  const word = companion.id.toUpperCase();
   const lines = [
-    "Answer each mark with one act, as Mia. Your words go into its thread on the drawing, to their phone page and the companion thread in your voice, and play on their canvas while it lights what they marked.",
-    "First in that Bash call, clear any step left on the stage, so it neither covers your walk nor stays on every canvas that opens later:",
-    `  ${STAGE_STOP}`,
+    `Answer each mark with one act, as ${companion.name}. Your words go into its thread on the drawing, to their phone page and the companion thread in your voice, and play on their canvas while it lights what they marked.`,
+    ...(onTheStage(marks) ? [
+      "First in that Bash call, clear any step left on the stage, so it neither covers your walk nor stays on every canvas that opens later:",
+      `  ${STAGE_STOP}`,
+    ] : []),
+    ...pagesOf(marks),
   ];
   for (const mark of marks) {
     lines.push(
-      `  node "${SCRIPT}" reply --mark ${shellWord(mark.id)} --doc "${mark.doc}" --episode "${episode.root}" <<'MIA'`,
+      `  node "${SCRIPT}" reply --mark ${shellWord(mark.id)} --doc "${mark.doc}" --episode "${episode.root}" <<'${word}'`,
       `  <your words for mark ${mark.id}>`,
-      "  MIA",
+      `  ${word}`,
     );
   }
   if (walk) {
@@ -674,6 +687,15 @@ function markAnswerLines(episode, marks, { walk = true } = {}) {
     );
   }
   return lines;
+}
+
+// A ceremony's drawing is shown on its own page and never on the stage, which answers anyone on the tailnet
+// (jgwill/Miadi, rispecs/ceremony-drawings/SPEC.md, D2).
+const onTheStage = (marks) => marks.some((mark) => !ceremonyOf(mark.drawing));
+
+function pagesOf(marks) {
+  const pages = [...new Set(marks.map((mark) => ceremonyOf(mark.drawing)).filter(Boolean))].map((ceremony) => drawingsPage(ceremony));
+  return pages.some(Boolean) ? [`A ceremony's drawing is private to who reads that ceremony. Their canvas for it is ${pages.filter(Boolean).join(" and ")}.`] : [];
 }
 
 // ---------- answering a mark (reply --mark) ----------
@@ -703,22 +725,32 @@ function readSidecar(drawing) {
   return { sidecar, parsed };
 }
 
-/** The mark `id` on the episode's drawings, or on `doc` when given (relative to the episode). Throws with what to do. */
-export function findMark(episodeRoot, id, doc) {
+/**
+ * The mark `id` on the drawings this seat answers for, or on `doc` when given (`from`: an episode as findEpisode
+ * gives it, or an episode's root). Throws with what to do, also when another seat answers that mark.
+ */
+export function findMark(from, id, doc) {
+  const episode = typeof from === "string" ? { root: from } : from;
+  const episodeRoot = homeOf(episode).root;
+  const answered = (mark) => {
+    const other = answeredElsewhere(episode, mark.drawing, mark);
+    if (other) throw new Error(`mark ${id} on ${mark.drawing} is answered by ${other}, not by this seat`);
+    return mark;
+  };
   if (doc) {
-    const drawing = resolve(episodeRoot, doc.replace(/\.marks\.json$/i, ".json"));
+    const drawing = drawingAt(episode, doc.replace(/\.marks\.json$/i, ".json"));
     const { parsed } = readSidecar(drawing);
     const mark = parsed.marks.map(readMark).find((m) => m?.id === id);
     if (!mark) throw new Error(`no mark ${id} on ${basename(drawing)}`);
     const rel = drawing.startsWith(episodeRoot + sep) ? drawing.slice(episodeRoot.length + 1) : drawing;
-    return { ...mark, drawing: rel, doc: drawing, ref: `${rel}#${id}` };
+    return answered({ ...mark, drawing: rel, doc: drawing, ref: `${rel}#${id}` });
   }
-  const scan = scanMarks(episodeRoot);
+  const scan = scanMarks(from);
   const found = scan.marks.filter((m) => m.id === id);
   if (found.length === 1) return found[0];
   if (found.length > 1) throw new Error(`mark ${id} is on ${found.map((m) => m.drawing).join(" and ")}: pass --doc <drawing>`);
   const unread = scan.unreadable.length ? ` (${scan.unreadable.join(", ")} did not read)` : "";
-  throw new Error(`no mark ${id} on the episode's drawings${unread}: pass --doc <drawing>`);
+  throw new Error(`no mark ${id} on ${episode.conversation?.ceremony ? "the ceremony's drawings this seat answers for" : "the episode's drawings"}${unread}: pass --doc <drawing>`);
 }
 
 function sayChunks(text, limit = STEP_SAY_CHARS) {
@@ -758,7 +790,7 @@ export function markSteps(mark, text, system = "") {
  * answers it; a resolved mark stays resolved; the rest of the file is kept as it was.
  * Temp file, then rename. `once` skips a reply already last in the thread with these words.
  */
-export function replyInSidecar(drawing, id, words, { at = new Date().toISOString(), once = false } = {}) {
+export function replyInSidecar(drawing, id, words, { at = new Date().toISOString(), once = false, author = MIA_AUTHOR } = {}) {
   const said = String(words ?? "").trim();
   if (!said) throw new Error("a reply says something: the words are empty");
   const { sidecar, parsed } = readSidecar(drawing);
@@ -766,9 +798,9 @@ export function replyInSidecar(drawing, id, words, { at = new Date().toISOString
   const mark = index < 0 ? null : readMark(parsed.marks[index]);
   if (!mark) throw new Error(`no mark ${id} on ${basename(drawing)}`);
   const last = mark.replies.at(-1);
-  if (once && last && last.author.role === "agent" && last.author.id === MIA_AUTHOR.id && last.text === said) return mark.status;
-  const status = mark.status === "resolved" ? "resolved" : MIA_AUTHOR.role !== mark.author.role ? "answered" : "open";
-  parsed.marks[index] = { ...parsed.marks[index], status, replies: [...mark.replies, { author: { ...MIA_AUTHOR }, text: said, at }] };
+  if (once && last && last.author.role === "agent" && last.author.id === author.id && last.text === said) return mark.status;
+  const status = mark.status === "resolved" ? "resolved" : author.role !== mark.author.role ? "answered" : "open";
+  parsed.marks[index] = { ...parsed.marks[index], status, replies: [...mark.replies, { author: { ...author }, text: said, at }] };
   const tmp = `${sidecar}.${process.pid}.tmp`;
   writeFileSync(tmp, `${JSON.stringify(parsed, null, 2)}\n`);
   renameSync(tmp, sidecar);
@@ -791,8 +823,17 @@ export function commandOnPath(name, env = process.env) {
  * The words into the mark's thread. With smcx on PATH, smcx writes the sidecar and tells the
  * hub in one step, so open canvases update. Without it, or when it fails, the sidecar is
  * written here and the hub is not told: an open canvas shows the answer when it reloads.
+ * A ceremony's drawing never reaches the hub, which asks nobody who they are: its page reads the sidecar.
  */
-export function answerInThread(mark, words, env = process.env) {
+export function answerInThread(mark, words, env = process.env, companion = null) {
+  if (ceremonyOf(mark.drawing)) {
+    try {
+      replyInSidecar(mark.doc, mark.id, words, companion ? { author: { id: companion.id, name: companion.name, role: "agent" } } : {});
+      return { ok: true, how: "sidecar", told: "its page shows it while it is open" };
+    } catch (error) {
+      return { ok: false, error: message(error) };
+    }
+  }
   const smcx = commandOnPath("smcx", env);
   let failed = "";
   if (smcx) {
@@ -1248,6 +1289,13 @@ export function boxLines(box) {
   return [`A text waits in this seat's input box and was not sent: ${box.why}. It begins: ${clip(box.text.replace(/\s+/g, " "), 160)}`, `  If ${personName()} means it to run, press Enter on it: ${send}${/command/.test(box.why ?? "") ? " --command" : ""}`, ""];
 }
 
+const markedWhere = (marks) => {
+  const here = marks.filter((mark) => ceremonyOf(mark.drawing)).length;
+  if (here && here < marks.length) return "drawings of the episode and of its ceremony";
+  if (here) return marks.length > 1 ? "this ceremony's drawings" : "a drawing of this ceremony";
+  return marks.length > 1 ? "the episode's drawings" : "a drawing of the episode";
+};
+
 export function formatWake(episode, takes, { rearm = true, canvas = [], marks = [], nextAct = {}, keepPosted = {}, participation = null, folded = [], late = {}, box = null } = {}) {
   const lines = [];
   const companion = companionOf(episode);
@@ -1314,9 +1362,10 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
   lines.push(
     ...(episode.composition ? [] : episode.conversation ? wakeContext(episode.home, episode.conversation.ceremony, { only: true }) : wakeContext(episode.root, own?.ceremony_id ?? "")),
     ...ceremonyLines(participation, episode, what),
+    ...drawingLines(episode),
     ...canvas,
     ...(takes.length ? [`This is ${personName()} speaking ${episode.composition ? "about their composition" : "in the episode"}. Answer what they say; do not read it as a task list.`] : []),
-    ...(marks.length ? [`This is ${personName()} marking ${marks.length > 1 ? "the episode's drawings" : "a drawing of the episode"}. Answer what they marked, in its thread; do not read it as a task list.`] : []),
+    ...(marks.length ? [`This is ${personName()} marking ${markedWhere(marks)}. Answer what they marked, in its thread; do not read it as a task list.`] : []),
     `Turn budget (${companion.skill} skill): this wake carries what an ordinary ${takes.length ? "take" : "mark"} needs.`,
     `1. Hear from the wake. Read a file only if the ${what} names something the wake does not carry; at most two reads.`,
     `2. Draft backstage. Send only ${heard} and the exact draft to the developmental-editor agent, once.`,
@@ -1329,7 +1378,7 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
       "  <the revised return>",
       `  ${word}`,
       marks.length
-        ? `5. In that same message: one Bash call that clears the stage, delivers the return (below), answers each mark with its one act (below), and runs the commit above if one is shown${then}`
+        ? `5. In that same message: one Bash call that ${onTheStage(marks) ? "clears the stage, " : ""}delivers the return (below), answers each mark with its one act (below), and runs the commit above if one is shown${then}`
         : `5. In that same message: one Bash call that delivers the return (below), then runs the commit above if one is shown${then}`,
       `Deliver the return to ${possessive(personName())} phone page, which waits for it and can voice it as ${companion.name}:`,
       `  node "${SCRIPT}" reply ${takes.at(-1).takeId} --episode "${episode.root}" <<'${word}'`,
@@ -1339,7 +1388,7 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
   } else {
     lines.push(
       "4. Jev check: jev-check reads takes, and this wake carries marks only, so there is no check to run. Note that backstage.",
-      `5. In that same message: one Bash call that clears the stage and answers each mark with its one act (below)${then}`,
+      `5. In that same message: one Bash call that ${onTheStage(marks) ? "clears the stage and " : ""}answers each mark with its one act (below)${then}`,
     );
   }
   if (marks.length) lines.push(...markAnswerLines(episode, marks, { walk: !takes.length }));
@@ -1557,7 +1606,7 @@ export async function composeWake(episode, { settleMs = STABILITY_POLL_MS, wait 
   }
   let marks = [];
   try {
-    marks = unheardMarks(state, scanMarks(episode.root));
+    marks = unheardMarks(state, scanMarks(episode));
   } catch { /* marks never stop a wake */ }
   const { answer, folded } = foldStarts(episode, ready, scan.takes);
   if (!answer.length && !marks.length) {
@@ -1715,8 +1764,9 @@ const USAGE = `usage: mia-listen.mjs <command> [--episode <dir>] [--no-fetch]
                       [--steps <steps.json>] a walk through diagrams on the person's stateloom canvas:
                       [{say, doc?, focus?, spotlight?, region?, title?}], each step's words voiced on
                       their own and played while the canvas lights that step; a doc relative to the
-                      episode resolves there. With steps, stdin may be empty: the words are theirs
-                      [--mark <id> [--doc <drawing>]] answer a mark on the episode's drawings in one
+                      episode resolves there, and in a conversation diagrams/<file> is its ceremony's
+                      drawing first. With steps, stdin may be empty: the words are theirs
+                      [--mark <id> [--doc <drawing>]] answer a mark on the drawings of this seat in one
                       act: the reply carries the mark, the same words go into its thread (through
                       smcx, which tells the hub, else written in the sidecar), and without --steps
                       one step lights what was marked
@@ -1789,9 +1839,18 @@ export function relatedCard(spec, from, env = process.env, { audience = "" } = {
   }
   if ((match = target.match(/^([\w.-]+\/[\w.-]+)#(\d+)$/))) return { label, href: `https://github.com/${match[1]}/issues/${match[2]}`, kind: "issue" };
   let file = target.replace(/^\.?\//, "");
+  // `diagrams/<file>` of a conversation is its ceremony's drawing first, then the episode's.
+  if (from !== episode && file.startsWith("diagrams/") && !file.split("/").includes("..")) file = relative(episode.root, drawingAt(from, file)).split(sep).join("/");
   // In a conversation, a path can also start at the conversation's own folder (made/<name>/<name>.mp3).
   if (from !== episode && !file.split("/").includes("..") && existsSync(join(from.root, file))) file = relative(episode.root, join(from.root, file)).split(sep).join("/");
   if (file.split("/").includes("..") || !existsSync(join(episode.root, file))) throw new Error(`no such file in the ${from.composition ? "composition" : "episode"}: ${file}`);
+  // A ceremony's drawing opens on its own page, which asks who reads the ceremony: the internal address, never the public one.
+  const held = ceremonyOf(file);
+  if (held && DRAWN_BY_THE_BOARD.test(`diagrams/${basename(file)}`) && file === `ceremonies/${held}/diagrams/${basename(file)}`) {
+    const href = drawingsPage(held, basename(file), env);
+    if (!href) throw new Error("set MIADI_URL_BASE_INTERNAL to link a drawing of the ceremony");
+    return { label, href, kind: "diagram" };
+  }
   const kind = /\.(svg|png|webp|smdf\.json|erdf\.json|sqdf\.json|dmdf\.json)$/.test(file) ? "diagram" : /\.(mp3|m4a|wav)$/i.test(file) ? "sound" : "file";
   // The phone page reads these itself (GET /api/replies/<id>/files/<n>): a sound plays under the reply, and what is in a
   // conversation's folder opens without a sign-in in the room.
@@ -1929,8 +1988,10 @@ export function nextActOf(takeId, env = process.env, doc = NEXT_ACT_DOC) {
 
 // The steps of a reply that walks the person through diagrams (smcraft Spec 84). A drawing
 // named relative to the episode (`diagrams/wave.smdf.json`) is made absolute here, where
-// the episode is known; phone-capture keeps only steps that say something.
-export function readSteps(file, episodeRoot) {
+// the episode is known: in a conversation, its ceremony's drawing by that name comes before the
+// episode's. phone-capture keeps only steps that say something. `from`: an episode, or its root.
+export function readSteps(file, from) {
+  const episode = typeof from === "string" ? { root: from } : from;
   const parsed = JSON.parse(readFileSync(resolve(file), "utf8"));
   const list = Array.isArray(parsed) ? parsed : parsed?.steps;
   if (!Array.isArray(list) || !list.length) throw new Error(`${file} holds no steps: a JSON list of {say, doc?, focus?, spotlight?}`);
@@ -1938,7 +1999,7 @@ export function readSteps(file, episodeRoot) {
     if (!step || typeof step.say !== "string" || !step.say.trim()) throw new Error(`step ${index + 1} of ${file} says nothing`);
     const out = { ...step };
     for (const key of ["doc", "system"]) {
-      if (typeof out[key] === "string" && out[key] && !out[key].startsWith("/")) out[key] = resolve(episodeRoot, out[key]);
+      if (typeof out[key] === "string" && out[key] && !out[key].startsWith("/")) out[key] = drawingAt(episode, out[key]);
     }
     return out;
   });
@@ -2097,7 +2158,7 @@ async function answerMark(episode, takeId, mark, text, related, given) {
     undelivered = message(error);
   }
   if (answer && takeId) settleOwed(episode, [takeId]);
-  const thread = answerInThread(mark, words);
+  const thread = answerInThread(mark, words, process.env, companionOf(episode));
   const keptLine = await keepInExchange(episode, (participation) => {
     const reply = answer ? replyRecord(episode.root, { id: answer.id, take: takeId ?? null, text, related, steps, origin: answer.posted.origin, mark: { id: mark.id, doc: mark.doc } }, participation, { via: "reply" }) : null;
     return [
@@ -2184,7 +2245,7 @@ async function main() {
   if (command === "status") {
     const scan = scanAll(episode, { fetch: args.fetch });
     const { state, created } = ensureState(episode, scan.takes);
-    printStatus(episode, state, scan, created, scanMarks(episode.root), await seatParticipation(episode));
+    printStatus(episode, state, scan, created, scanMarks(episode), await seatParticipation(episode));
     return 0;
   }
 
@@ -2252,7 +2313,7 @@ async function main() {
     let mark = null;
     if (args.mark !== undefined) {
       try {
-        mark = findMark(homeOf(episode).root, args.mark, args.doc);
+        mark = findMark(episode, args.mark, args.doc);
       } catch (error) {
         console.error(`mia-listen: ${message(error)}`);
         return EXIT_NO_EPISODE;
@@ -2261,7 +2322,7 @@ async function main() {
     let steps = [];
     if (args.steps) {
       try {
-        steps = readSteps(args.steps, homeOf(episode).root);
+        steps = readSteps(args.steps, episode);
         // A walk that answers a mark starts on the mark's drawing unless it names another.
         if (mark && !steps[0].doc) steps[0] = { ...steps[0], doc: mark.doc };
         const problems = stepProblems(steps);
@@ -2364,7 +2425,7 @@ async function main() {
     let marks = [];
     let markProblems = [];
     try {
-      const markScan = scanMarks(episode.root);
+      const markScan = scanMarks(episode);
       markProblems = markScan.problems;
       const kept = keptMarks(state, markScan);
       if (kept.length !== heardMarks(state).length) {

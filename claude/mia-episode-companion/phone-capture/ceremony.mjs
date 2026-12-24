@@ -54,7 +54,8 @@ function exchangeOf(episodeRoot, ceremony) {
 /**
  * The root ceremony's part of the episode's conversation: the takes and replies its exchange names, a take
  * recorded for it, and the takes its seat has not read yet, which join it when the seat does. A reply the
- * exchange keeps and this host does not is read from the exchange, without its voice.
+ * exchange keeps and this host does not is read from the exchange, without its voice. A mark on a drawing the
+ * ceremony itself holds is there from the start.
  */
 export function inRootCeremony({ episode, episodeRoot, ceremony, takes, replies, marks = [] }) {
   const said = exchangeOf(episodeRoot, ceremony);
@@ -69,5 +70,5 @@ export function inRootCeremony({ episode, episodeRoot, ceremony, takes, replies,
     unvoiced: "This reply was given on another host, and its voice is there.",
     ...(one.mark ? { mark: one.mark } : {}),
   }));
-  return { takes: shownTakes, replies: [...shownReplies, ...elsewhere], marks: marks.filter((one) => said.marks.has(one.id)) };
+  return { takes: shownTakes, replies: [...shownReplies, ...elsewhere], marks: marks.filter((one) => one.ceremony === ceremony || said.marks.has(one.id)) };
 }

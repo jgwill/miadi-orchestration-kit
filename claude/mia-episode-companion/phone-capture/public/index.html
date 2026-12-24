@@ -491,7 +491,10 @@
     linksRow.textContent = "";
     if (!room) { linksRow.hidden = true; return; }
     linksRow.appendChild(linkOut(room, "Open the room", true));
-    linksRow.appendChild(linkOut(roomUrl(episode, "#diagrams"), "Open the drawings", true));
+    // The ceremony of the open conversation holds its own drawings, beside the episode's.
+    var ceremony = /\/ceremonies\/([^/]+)\//.exec(conversation);
+    if (ceremony) linksRow.appendChild(linkOut(bases.room + "/ceremony/" + encodeURIComponent(ceremony[1]) + "/drawings", "Open this ceremony's drawings", true));
+    linksRow.appendChild(linkOut(roomUrl(episode, "#diagrams"), ceremony ? "Open the episode's drawings" : "Open the drawings", true));
     linksRow.hidden = false;
   }
 
@@ -562,7 +565,7 @@
 
   function markState(mark) {
     if (mark.status === "resolved") return "resolved";
-    if (markWaits(mark)) return "waits for Mia";
+    if (markWaits(mark)) return "waits for " + companion().name;
     return mark.status === "answered" ? "answered" : "waits for you";
   }
 
@@ -621,11 +624,13 @@
     standing.className = "mark-state" + (waits ? " waits" : "");
     standing.textContent = markState(item);
     entry.appendChild(standing);
-    var loom = loomUrl(item.doc);
-    var room = roomUrl(place(), "#diagrams");
-    if (loom || room) {
+    // A drawing of the ceremony is in neither the loom nor the episode's room: `open` is its own page.
+    var loom = item.ceremony ? "" : loomUrl(item.doc);
+    var room = item.ceremony ? "" : roomUrl(place(), "#diagrams");
+    if (item.open || loom || room) {
       var ways = document.createElement("div");
       ways.className = "mark-links";
+      if (item.open) ways.appendChild(linkOut(item.open, "open the drawing"));
       if (loom) ways.appendChild(linkOut(loom, "open on the loom"));
       if (room) ways.appendChild(linkOut(room, "open in the room"));
       entry.appendChild(ways);

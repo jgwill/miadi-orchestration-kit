@@ -236,7 +236,8 @@ export function markRecord(episodeRoot, mark, answeredBy, participation, { via, 
   return {
     ...head(participation, "mark", mark.id, str(mark.at) || now.toISOString()),
     item_id: mark.id,
-    drawing: mark.drawing || relPath(episodeRoot, mark.doc),
+    // From the folder this exchange belongs to; a drawing outside a conversation's own folder keeps its whole path.
+    drawing: relPath(episodeRoot, mark.doc) || mark.drawing,
     words: mark.text,
     ...(mark.author ? { author: mark.author } : {}),
     answered_by: answeredBy || null,

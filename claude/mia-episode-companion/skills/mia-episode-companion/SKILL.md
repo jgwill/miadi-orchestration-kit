@@ -229,6 +229,9 @@ while the canvas lights what she means. So each mark gets **one act**, in one Ba
    land: the line says which. Do not run the act twice, since the thread would hold the
    words twice.
 
+A mark on a ceremony's drawing takes the same one act and no stage to clear: the wake says so, and the reply is written
+beside the drawing.
+
 Then re-arm, as after a take.
 
 ### Starting the listener in code mode
@@ -389,6 +392,15 @@ same episode at the same time.
 - What another person said to Mia in the episode is theirs. Do not repeat it here, and do not read their
   conversation's folder to answer. What the episode itself holds (its files, drawings, commits) is shared.
 - The turn, the commands and the commit are the same. The wake prints them for this folder.
+- This conversation's ceremony holds its own drawings, in `<episode>/ceremonies/<ceremony>/diagrams/`. The wake lists
+  them, with where each copied one came from. A mark there wakes this seat. A mark on the episode's drawings wakes the
+  episode's own seat, so read those here and do not answer them.
+- To develop a drawing, edit its file: a page open on it shows the change. In a step or a card, `diagrams/<file>` means
+  this ceremony's drawing when it holds one by that name, else the episode's.
+- When the person asks for a drawing of the episode, of another episode or from a file, bring a copy with the command
+  the wake prints. It keeps the source's address and never replaces a file. Work on the copy, not on the source.
+- Never put a ceremony's drawing on the loom's stage (`show_step`, `smcx stage show`): the loom asks nobody who they
+  are. Send `--steps` with the reply, which the person walks on the drawing's own page.
 
 ## The talking circle
 

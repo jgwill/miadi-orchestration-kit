@@ -146,24 +146,26 @@ const OPENED = /^\*\*Opened:\*\*\s+(\S+)(?:.*?\sthrough\s+(\S+))?\s*$/m;
 const CIRCLE_DOOR = /\/api\/chronicle\/episodes\/[^/\s]+\/circle$/;
 
 /**
- * A ceremony of an episode, from its folder: { id, root }, or null when the episode holds no folder for it.
- * `root` is true for the episode's root ceremony, the one its circle door opened (`notes.md` says through which
- * door), the latest when a closed one was followed by another. tide keeps the same rule
+ * The id of the episode's root ceremony, the one its circle door opened (`notes.md` says through which door), the
+ * latest when a closed one was followed by another. Null when it has none. tide keeps the same rule
  * (jgwill/Miadi, runtime/tide-runtime/tide_runtime/companion.py, `root_ceremony`).
  */
-export function readCeremony(episodeRoot, id) {
-  if (!CEREMONY.test(String(id ?? ""))) return null;
+export function rootCeremony(episodeRoot) {
   const held = join(episodeRoot, "ceremonies");
-  const all = folders(held);
-  if (!all.includes(id)) return null;
   let root = null;
-  for (const one of all) {
+  for (const one of folders(held)) {
     let note = "";
     try { note = readFileSync(join(held, one, "notes.md"), "utf8"); } catch { continue; }
     const opened = OPENED.exec(note);
     if (opened && CIRCLE_DOOR.test(opened[2] ?? "") && (!root || opened[1] > root.at)) root = { id: one, at: opened[1] };
   }
-  return { id, root: root?.id === id };
+  return root?.id ?? null;
+}
+
+/** A ceremony of an episode, from its folder: { id, root }, or null when the episode holds no folder for it. `root` is true for its root ceremony. */
+export function readCeremony(episodeRoot, id) {
+  if (!CEREMONY.test(String(id ?? "")) || !folders(join(episodeRoot, "ceremonies")).includes(id)) return null;
+  return { id, root: rootCeremony(episodeRoot) === id };
 }
 
 const SAYS_SOMETHING = 4; // words
