@@ -28,7 +28,7 @@
   companion-menu { --companion-menu-background:#0f1d18; --companion-menu-line:var(--line); --companion-menu-on:var(--mint); --companion-menu-busy:var(--gold); --companion-menu-off:var(--gold); }
   companion-menu .menu, .elsewhere { margin:0; padding:0; border:0; min-width:0; }
   companion-menu .menu { display:flex; flex-direction:column; gap:18px; }
-  companion-menu h2 { margin:0 0 8px; color:var(--gold); font-size:.8rem; font-weight:700; }
+  companion-menu h2, .where h2 { margin:0 0 8px; color:var(--gold); font-size:.8rem; font-weight:700; }
   /* On an iPhone the keyboard covers the page without making it smaller. The menu ends above it, so its last result is reached. */
   companion-menu:not([pinned])::part(panel) { max-height:min(var(--room, 80vh), calc(var(--seen, 100vh) - 86px)); }
   :root:not(.no-menu) companion-menu:not(:defined) .menu { display:none; }
@@ -99,6 +99,7 @@
   .ways { justify-self:end; display:flex; gap:2px; margin-right:-8px; }
   .ways a { display:inline-flex; align-items:center; gap:5px; min-height:44px; margin:-4px 0; padding:0 8px; color:var(--ink); font-size:13px; text-decoration:none; opacity:.72; }
   .ways a:active { opacity:1; }
+  .ways a span, .where .links-row a span, .where .aside a span { display:grid; }
   .timer:not(:empty) ~ .ways { display:none; }
   .pause { justify-self:end; display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:4px 10px; border:0; border-radius:18px; background:none; color:var(--ink); font-size:13px; opacity:.72; }
   .pause svg { width:14px; height:14px; fill:currentColor; }
@@ -187,9 +188,11 @@
   #whereWords { min-width:0; }
   #whereOpen svg { display:block; flex:none; transition:transform .15s; }
   #whereOpen[aria-expanded="true"] svg { transform:rotate(180deg); }
-  .where { display:none; }
   .menu[data-where] > * { display:none; }
-  .menu[data-where] > .where { display:flex; flex-direction:column; gap:16px; }
+  .menu:not([data-where]) > .where { display:none; }
+  .menu[data-where] > .where { display:flex; }
+  /* The part itself, wherever a layout places it. */
+  .where { display:flex; flex-direction:column; gap:16px; }
   .where p { margin:0; overflow-wrap:anywhere; }
   .where .circle { font-size:1.05rem; font-weight:700; }
   .where .links-row { margin-top:12px; }
@@ -578,81 +581,73 @@
   function ceremonyUrl(held, more) { return bases.room && held ? bases.room + "/ceremony/" + encodeURIComponent(held.ceremony) + (more || "") : ""; }
   function circleUrl(held) { return bases.room && held && held.circle && held.circle.id ? bases.room + "/circles/" + encodeURIComponent(held.circle.id) : ""; }
 
-  // In the menu: the episode's room and its drawings (lane U, U14: the page was an island), and the ceremony with its
-  // circle, which are one touch away beside the plus as well. Drawn again only when a link changed, so a touch is kept.
-  var linksKey = "";
+  // In the menu: the episode's room and its drawings (lane U, U14: the page was an island). The ceremony and its circle
+  // are one touch away, beside the plus. Drawn again only when a link changed, so a touch is kept.
+  var linksKey = "", anyWay = false;
   function showLinks() {
     var episode = place();
     var held = heldHere();
     var further = !!conversation && !!held;
     var room = roomUrl(episode, "");
     var out = !room ? [] : [
-      [ceremonyUrl(held), "Open the ceremony"],
-      [circleUrl(held), "Open its circle"],
+      [room, "Open the room"],
       // The ceremony of a further conversation holds its own drawings, beside the episode's.
       [further ? ceremonyUrl(held, "/drawings") : "", "Open this ceremony's drawings"],
-      [room, "Open the room"],
       [roomUrl(episode, "#diagrams"), further ? "Open the episode's drawings" : "Open the drawings"],
     ].filter(function (one) { return one[0]; });
-    var key = JSON.stringify(out);
+    var near = [[ceremonyUrl(held), "Ceremony"], [circleUrl(held), "Circle"]].filter(function (one) { return one[0]; });
+    var key = JSON.stringify([out, near]);
     if (key === linksKey) return;
     linksKey = key;
     linksRow.textContent = "";
     out.forEach(function (one) { linksRow.appendChild(linkOut(one[0], one[1], true)); });
     linksRow.hidden = !out.length;
     ways.textContent = "";
-    [[ceremonyUrl(held), "Ceremony"], [circleUrl(held), "Circle"]].forEach(function (one) { if (one[0]) ways.appendChild(linkOut(one[0], one[1])); });
+    near.forEach(function (one) { ways.appendChild(linkOut(one[0], one[1])); });
+    anyWay = near.length > 0;
     showWays();
   }
-  function showWays() { ways.hidden = inHand() || !ways.childNodes.length; }
+  function showWays() { ways.hidden = inHand() || !anyWay; }
 
-  // ---------- where this conversation is held ----------
-  // The circle and the first words of the intention are what gaia gives this page already. The rest is asked of Miadi
-  // when the person opens it, by their own browser and with their own sign-in there: this page asks nobody who they are,
-  // and Miadi knows who may read a ceremony. It says no word of a turn. Nothing of it is kept once it is closed
-  // (jgwill/Miadi#1197, Episode 587, take 261223173153).
-  var glance = null, glanceAsked = 0;
-  function whereIsOpen() { return choices.hasAttribute("data-where"); }
-  function openWhere() {
-    if (whereIsOpen()) { closeWhere(); openMenu(false); return; }
-    if (!heldHere()) return;
-    choices.setAttribute("data-where", "");
-    whereOpen.setAttribute("aria-expanded", "true");
-    menu.setAttribute("label", "Where this conversation is held");
-    openMenu(true);
-    readGlance();
-  }
-  function closeWhere() {
-    if (!whereIsOpen()) return;
-    choices.removeAttribute("data-where");
-    whereOpen.setAttribute("aria-expanded", "false");
-    menu.setAttribute("label", "Episode and conversations");
-    glanceAsked += 1;
-    glance = null;
-    where.textContent = "";
-  }
-  whereOpen.addEventListener("click", openWhere);
-  title.addEventListener("click", function () { if (heldHere()) openWhere(); }); // the line above it, so a thumb finds it
-
-  async function readGlance() {
-    var held = heldHere();
-    var mine = glanceAsked += 1;
-    if (!held || !bases.room) { glance = { state: "silent" }; drawWhere(); return; }
-    if (!glance || glance.ceremony !== held.ceremony) glance = { ceremony: held.ceremony, state: "asking" };
-    drawWhere();
-    var stop = new AbortController();
-    var patience = setTimeout(function () { stop.abort(); }, 15000);
-    var said;
-    try {
-      var response = await fetch(ceremonyUrl(held).replace("/ceremony/", "/api/ceremony/") + "/glance", { credentials: "include", cache: "no-store", signal: stop.signal });
-      var body = await response.json();
-      said = response.ok ? { state: "read", body: body } : { state: { 401: "sign-in", 403: "outside" }[response.status] || "silent", reader: body.reader };
-    } catch (_) { said = { state: "silent" }; }
-    clearTimeout(patience);
-    if (mine !== glanceAsked || !whereIsOpen()) return;
-    said.ceremony = held.ceremony;
-    glance = said;
-    drawWhere();
+  // ---------- where this conversation is held: a part of its own ----------
+  // A box given to it says which circle and ceremony these are. The circle and the first words of the intention are what
+  // gaia gives this page already. The rest is asked of Miadi when `show` is called, by the person's own browser and with
+  // their own sign-in there: this page asks nobody who they are, and Miadi knows who may read a ceremony. It says no word
+  // of a turn, and `clear` keeps nothing (jgwill/Miadi#1197, Episode 587, take 261223173153). It knows nothing of the
+  // menu that holds it today, so a layout can place it elsewhere.
+  function circlePart(box) {
+    var held = null, glance = null, asked = 0;
+    async function ask() {
+      var mine = asked += 1;
+      if (!bases.room) { glance = { state: "silent" }; draw(); return; }
+      if (!glance) glance = { state: "asking" };
+      draw();
+      var stop = new AbortController();
+      var patience = setTimeout(function () { stop.abort(); }, 15000);
+      var said;
+      try {
+        var response = await fetch(ceremonyUrl(held).replace("/ceremony/", "/api/ceremony/") + "/glance", { credentials: "include", cache: "no-store", signal: stop.signal });
+        var body = await response.json();
+        said = response.ok ? { state: "read", body: body } : { state: { 401: "sign-in", 403: "outside" }[response.status] || "silent", reader: body.reader };
+      } catch (_) { said = { state: "silent" }; }
+      clearTimeout(patience);
+      if (mine !== asked) return;
+      glance = said;
+      draw();
+    }
+    function draw() { drawHeld(box, held, glance); }
+    return {
+      shows: function () { return !!held; },
+      show: function (which) {
+        if (!held || held.ceremony !== which.ceremony) glance = null;
+        held = which;
+        ask();
+      },
+      // gaia said more of the same ceremony, or Miadi's address: drawn again, and nothing new is asked.
+      heldNow: function (which) { if (held && which && held.ceremony === which.ceremony) { held = which; draw(); } },
+      again: function () { if (held) ask(); },
+      clear: function () { asked += 1; held = glance = null; box.textContent = ""; },
+    };
   }
 
   function piece(into, tag, words, className) {
@@ -667,9 +662,7 @@
     if (isNaN(d)) return "";
     return d.toDateString() === new Date().toDateString() ? "at " + when(iso) : "on " + d.toLocaleDateString([], { month: "short", day: "numeric" }) + " at " + when(iso);
   }
-  function drawWhere() {
-    var held = heldHere();
-    if (!held || !whereIsOpen()) return;
+  function drawHeld(where, held, glance) {
     var read = glance && glance.state === "read" ? glance.body : null;
     where.textContent = "";
     var top = piece(where, "div");
@@ -718,6 +711,28 @@
       piece(where, "p", "", "aside").appendChild(door);
     }
   }
+
+  // Its place today: the second line of the top opens it in the menu's panel, over the page.
+  var circle = circlePart(where);
+  function openWhere() {
+    var held = heldHere();
+    if (circle.shows()) { closeWhere(); openMenu(false); return; }
+    if (!held) return;
+    choices.setAttribute("data-where", "");
+    whereOpen.setAttribute("aria-expanded", "true");
+    menu.setAttribute("label", "Where this conversation is held");
+    openMenu(true);
+    circle.show(held);
+  }
+  function closeWhere() {
+    if (!circle.shows()) return;
+    choices.removeAttribute("data-where");
+    whereOpen.setAttribute("aria-expanded", "false");
+    menu.setAttribute("label", "Episode and conversations");
+    circle.clear();
+  }
+  whereOpen.addEventListener("click", openWhere);
+  title.addEventListener("click", function () { if (heldHere()) openWhere(); }); // the line above it, so a thumb finds it
 
   // Nobody listening: the room's diagrams section is where a writer opens Mia's seat
   // (jgwill/Miadi#825).
@@ -1926,7 +1941,7 @@
     }
     talkRow.hidden = false;
     showLinks();
-    drawWhere();
+    circle.heldNow(heldHere());
     showListening(presence);
     if (!busy() && current && !current.unvoiced) hearButton.textContent = "Hear " + companion().name;
   }
@@ -2025,7 +2040,7 @@
   // Keep looking while the page is open, and the moment it comes back to the front:
   // iOS stops timers in a backgrounded tab, which is how a reply was missed.
   setInterval(function () { if (document.visibilityState !== "visible") return; loadLatestReply(); loadThread(); if (nobodyListens()) loadTalkers(); }, 10000);
-  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { back(); loadThread(); loadTalkers(); if (whereIsOpen()) readGlance(); } });
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { back(); loadThread(); loadTalkers(); circle.again(); } });
 
   // One of these texts shows at a time, the first that has words: what went wrong, a reply that waits, what the
   // recorder does, what is awaited, how many messages wait for their touch, and who listens.

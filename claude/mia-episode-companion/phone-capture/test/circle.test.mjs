@@ -155,7 +155,7 @@ test("from a ceremony's conversation one touch opens the ceremony, and one its c
     }
     assert.equal(new URL(page.url()).searchParams.get("episode"), TALK, "this page stays where it is");
     await page.getByRole("button", { name: "Episode and conversations", exact: true }).tap();
-    assert.deepEqual((await hrefs("#links a")).map(([words]) => words), ["Open the ceremony", "Open its circle", "Open this ceremony's drawings", "Open the room", "Open the episode's drawings"]);
+    assert.deepEqual((await hrefs("#links a")).map(([words]) => words), ["Open the room", "Open this ceremony's drawings", "Open the episode's drawings"]);
     await page.locator("#links").scrollIntoViewIfNeeded();
     await shot("2-menu");
     assert.deepEqual(asked, [], "Miadi is asked nothing until the person opens it");
@@ -237,7 +237,7 @@ test("the episode's own conversation shows the circle of its root ceremony, and 
     await ways.nth(1).waitFor();
     assert.deepEqual(await hrefs("#ways a"), [["Ceremony", ceremonyAt(ROOT)], ["Circle", circleAt("circle:1797000000000:root05")]]);
     assert.equal((await line.innerText()).trim(), "What a season is made of");
-    assert.deepEqual((await hrefs("#links a")).map(([words]) => words), ["Open the ceremony", "Open its circle", "Open the room", "Open the drawings"]);
+    assert.deepEqual((await hrefs("#links a")).map(([words]) => words), ["Open the room", "Open the drawings"]);
     withCircle = await top("#record");
     await page.locator("#says").waitFor();
     await shot("8-root");
