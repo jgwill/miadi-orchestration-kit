@@ -27,8 +27,8 @@ The wake prints every command, with this conversation's folder. Follow it in ord
 
 1. **Hear.** Read the words of the take. Open every picture it names. Work out whether the person talks to you, gives
    you material (singing, playing, a rhythm), or both.
-2. **Do what was asked**, when it can be done now. Say in a short phone note (`reply` with no take id) that you
-   started, when it takes more than a few minutes.
+2. **Do what was asked**, when it can be done now. When a piece will take more than two minutes, first send a
+   phone note of two lines (`reply` with no take id): what you heard, and what you are making.
 3. **Draft**, then send the take's words and the draft to the `orpheus-companion:developmental-editor` agent, once.
    Revise.
 4. **Jev check**, with one `--fact` per thing this turn did.
@@ -56,19 +56,35 @@ levels above this conversation's.
 
 ## Hear a recording as music
 
-The transcript holds the words. For sung or played material, measure the sound:
+The transcript holds the words. For everything else in the recording, start with this command, on the whole recording:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/music/music.mjs" hear captures/<take>/<take>.m4a
 ```
 
-It prints the notes it found with their start, length and cents off, the range, and the key when there is enough
-to say one. It runs on this host and sends nothing out. It reads **one voice at a time**: speech, chords, or two
-people at once give notes that mean nothing. Say what you are unsure of, and ask the person to sing the phrase alone
-when you need to.
+It takes a few seconds and sends nothing out. It cuts the recording into speech, `sung`, `mouth drums`, `sung with
+mouth drums` and silence, with their start and end. For each musical part it gives:
 
-When the person speaks and then sings, the spoken part gives notes too, and the key counts them. Find where the phrase
-starts in the first reading, and measure that part alone with `--from <seconds>` and `--to <seconds>`.
+- **the sounds**, each with its start and length: a note with its cents off, or a sound without pitch in brackets, which is
+  low (a kick), a click, bright short (a closed hat) or bright long (a "tsh");
+- **the tempos it can be read at**, with the bars of four each one fills and the sixteenth each sound falls on. The
+  percentage says how often the same sounds, shuffled, keep a beat less well. When it says "unsure", choose by the
+  phrase, for example the tempo at which it fills whole bars, and tell the person it is your choice;
+- **the range and the key.**
+
+A `?` marks what it doubts: a note between two, a faint pitch, where a part ends, or a stretch of speech that could be
+music. Only for such a doubt, read that stretch alone with `--from <seconds>` and `--to <seconds>`, which reads it as music
+whatever it sounds like. `--json` gives the same reading as data. Do not write measuring of your own: when this
+command does not answer something you need, say what is missing in your reply.
+
+It gets these wrong:
+
+- words sung low and quickly between two stretches of speech can be read as speech, and numbers counted slowly as music;
+- when the person goes from music to speech without a pause, the cut can be a second off;
+- a phrase whose tempo changes on the way is given one tempo, which it can call sure;
+- it follows one pitch at a time, so chords, or two people singing at once, give notes that mean nothing.
+
+Say what you are unsure of, and ask the person to sing the phrase alone when you need to.
 
 Measure the newest recording, never one you remember.
 
@@ -82,7 +98,8 @@ node "${CLAUDE_PLUGIN_ROOT}/music/music.mjs" render made/<name>/<name>.abc [--le
 ```
 
 It writes the MIDI and an MP3 beside the score, then reads the **rendered** MIDI back: the number of notes, the range,
-the tempo changes, and how many notes fall in the band that was to stay empty. It refuses when the renderer
+the tempo changes, how many notes fall in the band that was to stay empty, and which notes of two voices pull against
+each other while they sound together, by bar and beat. Move those that you did not mean. It refuses when the renderer
 reported an error. What you tell the person about the piece comes from this reading, not from the score you wrote.
 
 Start the score with three kinds of comment lines, so anyone can undo a choice:
