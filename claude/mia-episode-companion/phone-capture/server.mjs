@@ -666,6 +666,15 @@ const SERVED_TYPES = {
   ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".wav": "audio/wav", ".mid": "audio/midi",
   ".abc": "text/plain; charset=utf-8", ".txt": "text/plain; charset=utf-8", ".md": "text/plain; charset=utf-8",
   ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".pdf": "application/pdf",
+  ".html": "text/html; charset=utf-8",
+};
+// A file a browser runs or draws is not of this service: it was written in an episode, and this address holds a person's
+// takes and what records and answers for them. A page keeps its own styles, scripts and pictures, in a sandbox with an
+// origin of its own: it reads nothing here, loads nothing from the network, sends no form and opens no window. The
+// policy goes with the type that is sent, whatever the file behind it is called.
+const SERVED_POLICY = {
+  [SERVED_TYPES[".svg"]]: "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+  [SERVED_TYPES[".html"]]: "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'; sandbox allow-scripts",
 };
 function servedType(file) {
   if (!/^[^/\0\n\\][^\0\n\\]{0,600}$/.test(file) || file.split("/").some((part) => !part || part.startsWith("."))) return "";
@@ -1943,7 +1952,7 @@ export function createApp({
         const found = cardFile(chronicleRoot, findReply(repliesDir, fileRoute[1]), Number(fileRoute[2]));
         if (!found) throw new Refusal(404, "this reply names no such file");
         res.setHeader("x-content-type-options", "nosniff");
-        if (found.type === "image/svg+xml") res.setHeader("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+        if (SERVED_POLICY[found.type]) res.setHeader("content-security-policy", SERVED_POLICY[found.type]);
         await serveFileRanged(req, res, found.path, found.type);
         return;
       }
