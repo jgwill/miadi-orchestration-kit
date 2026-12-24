@@ -336,10 +336,17 @@ ask. That changes who can enter, so it is not done here. Nothing is open to more
   the phone went on is reopened by the phone's next part and sent again from its start; the whole
   take and the partial one name each other in `recovery.json`.
 - **Leaving the page loses nothing.** The page keeps each slice in the phone's IndexedDB until
-  gaia stores the take, says on return whether it still records, sends a recording kept by a
-  reloaded or closed page when it opens again (`GET /api/takes/part?rec=` says what gaia holds),
-  and sends a Stop & send that failed again by itself (5, 15, 30, 60, 120 s) and when the phone
-  is back online.
+  gaia stores the take, says on return whether it still records, and sends what a reloaded or closed
+  page left when it opens again. A phone that refuses to store a copy is told so: keep this page open.
+- **The page says where each recording is, until the companion has heard it.** Under the controls, one row for each
+  (`safePart` in `public/index.html`): on this phone, and how much of it gaia has; on its way; arrived whole on gaia;
+  waiting for its words, with the hour of the next try; heard. With what the person may do: keep the page open, close
+  it, record again. What closing the page would lose stands first, in red. Without an answer from gaia the page says what
+  it cannot know. It never says that a recording is unsent.
+- **After a lost answer the phone asks first.** Stop frees the button as soon as gaia has the recording whole, or does
+  not answer. The page then asks gaia where the recording is every 3 s, a pace that never grows, and at once when the phone is
+  back online or the page comes back in front. It sends only what gaia does not hold whole. What it asks and gets no
+  answer to is given up after 10 s, so it does not hold the connection the recording needs.
 - **A recording is sent by the page that makes it.** Every page of this address shares that storage, Mia's and the
   other companions'. The page holds a lock in the recording's name (Web Locks) until it is stored. Another open page
   leaves it alone, and sends it when the first is closed before it did.
@@ -382,8 +389,9 @@ the same reason.
 what was heard, or was there before, stays silent. `test/widths.test.mjs` gives every place that shows words a long one,
 and nothing scrolls sideways at 320, 375, 390, 430 and 440 px.
 
-`test/safe-recording.test.mjs` runs the page in WebKit against the real service on an invented chronicle, with two
-companions' pages open on one phone.
+`test/safe-recording.test.mjs` runs the page in WebKit against the real service on an invented chronicle, through a proxy
+that drops the connection, or leaves it silent, for minutes of the page's own time. `SAFE_SHOTS=<folder>` keeps a
+picture of each state.
 
 `test/scrolled-stop.test.mjs` runs the page in WebKit at an iPhone's size: scrolled down to the last
 reply while recording, the document itself has not scrolled, the controls stay at the top, and one tap

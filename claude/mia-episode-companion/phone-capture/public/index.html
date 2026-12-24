@@ -125,9 +125,12 @@
   .recording.good { color:var(--mint); }
   .recording.bad { color:var(--live); }
   .recording svg { flex:none; margin-top:.05em; }
+  .recording.wait strong { color:var(--ink); }
   .recording p { margin:2px 0 0; color:var(--ink); }
+  .recording.bad strong + p { color:var(--live); }
   .recording .may { color:var(--muted); }
-  .recording button { min-height:44px; margin-top:8px; padding:0 16px; border:0; border-radius:10px; font-weight:800; background:#263c34; color:var(--ink); }
+  .recording button { display:inline-flex; align-items:center; gap:8px; min-height:44px; margin-top:8px; padding:0 16px; border:0; border-radius:10px; font-weight:800; background:#263c34; color:var(--ink); }
+  .recording button:active { background:#1b3129; }
   .result { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px; }
   .result[hidden] { display:none; }
   .result strong { color:var(--mint); }
@@ -240,7 +243,7 @@
   .entry .answers { overflow-wrap:anywhere; display:flex; align-items:flex-start; gap:5px; margin-top:6px; font-size:.8rem; color:var(--muted); }
   .entry .answers svg { margin-top:2px; }
   .entry .retry { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:8px; font-size:.82rem; color:var(--live); }
-  .entry .retry .comes { color:var(--gold); }
+  .entry .retry .comes { color:var(--muted); }
   .entry .retry button { flex:none; }
   .entry .typed { margin-top:8px; padding-left:10px; border-left:2px solid var(--line); white-space:pre-wrap; font-size:.92rem; }
   .entry .typed span { display:block; font-size:.76rem; font-weight:700; color:var(--muted); }
@@ -1224,7 +1227,8 @@
     if (!seen || !place()) { listening.textContent = ""; listening.className = "listening"; return; }
     if (unreached()) {
       listening.className = "listening none";
-      listening.textContent = "This phone does not reach gaia now, so this page cannot say who is listening. What you record is kept on this phone, and goes when the connection is back.";
+      listening.textContent = Object.keys(unkept).length ? "gaia does not answer now, so this page cannot say who is listening."
+        : "gaia does not answer now. What you record is kept on this phone, and goes when it answers.";
       return;
     }
     var takes = (seen.takes || []).join(", ");
@@ -1592,7 +1596,7 @@
     var why = document.createElement("span");
     var failed = item.transcriptError;
     why.textContent = !failed ? ""
-      : failed.unreached ? "Its words come by themselves. gaia asks for them as soon as the service that writes them answers."
+      : failed.unreached ? "Its words come by themselves when the service that writes them answers."
       : "Transcription failed: " + failed.error + (failed.nextAt ? " · gaia tries again at " + when(failed.nextAt) : "");
     if (failed && failed.unreached) why.className = "comes";
     var again = document.createElement("button");
@@ -1608,7 +1612,7 @@
     var episode = place();
     again.disabled = true;
     again.textContent = "Transcribing…";
-    why.textContent = "";
+    why.textContent = why.className = "";
     try {
       var response = await fetch("api/takes/" + take + "/transcribe", {
         method: "POST",
@@ -2679,7 +2683,7 @@
   }
   function follow() {
     remember("following", JSON.stringify(onTheWay().filter(function (item) { return item.done && item.follow && !item.heard; }).slice(-5).map(function (item) {
-      return { rec: item.rec, episode: item.episode, name: item.name, at: item.at, seconds: item.seconds, words: item.words, done: true };
+      return { rec: item.rec, episode: item.episode, name: item.name, at: item.at, seconds: item.seconds, take: item.take, cut: item.cut, words: item.words, done: true };
     })));
   }
 
@@ -2710,7 +2714,7 @@
   }
 
   // One round over everything that is on its way, then a pause, for as long as something is.
-  var rounds = false, again = false, hurry = null;
+  var rounds = false, again = false, hurry = null, faulty = false;
   async function carry() {
     again = true;
     if (hurry) hurry();
@@ -2719,7 +2723,12 @@
     try {
       while (again) {
         again = false;
-        if (!(await oneRound()) || again) continue;
+        var more = true;
+        try { more = await oneRound(); } catch (error) { // a fault of this page never ends the carrying of a recording
+          if (!faulty && onTheWay()[0]) diagnose("carry-failed", { message: error.message }, onTheWay()[0]);
+          faulty = true;
+        }
+        if (!more || again) continue;
         await new Promise(function (done) {
           var wait = setTimeout(done, PACE_MS);
           hurry = function () { clearTimeout(wait); done(); };
@@ -2739,6 +2748,7 @@
       more = true;
       if (item.sending) continue; // `watch` asks for it
       if (item.done) {
+        if (away) item.away = true;
         if (away || document.visibilityState === "hidden" || Date.now() - (item.askedAt || 0) < 2 * PACE_MS) continue;
         item.askedAt = Date.now();
         away = !(await askHeard(item));
@@ -2802,6 +2812,7 @@
     // Stored and shorter than what this phone kept, it is not whole: another page had sent it while it was still recorded.
     if (said.take && (all || (said.state === "stored" && !said.whole))) { stored(item, said, true); return true; }
     item.landed = said.state === "open" && said.whole === true && all;
+    if (!item.landed && !item.sending) item.sent = false; // what was sent before did not arrive
     item.stuck = item.landed ? said.stuck || "" : "";
     if (item.landed) letGo(item);
     return item.landed;
@@ -2822,13 +2833,13 @@
     var stop = typeof AbortController === "function" ? new AbortController() : null;
     item.sending = true;
     item.trouble = "";
-    item.coming = 0;
+    item.coming = item.posted = 0;
     drawSafe();
     var watched = watch(item, stop);
     try {
       // The pictures and typed words reach gaia before the recording they go with.
       if (item.message && extras && extras.flush) await extras.flush(item.message);
-      item.sent = true;
+      item.sent = item.posted = true;
       var response = await fetch("api/takes?episode=" + encodeURIComponent(item.episode) + "&rec=" + item.rec
         + (item.message ? "&message=" + item.message : "") + (item.start ? "" : "&start=0"), {
         method: "POST",
@@ -2857,11 +2868,18 @@
   // While a recording is being sent, what gaia says of it: how much came, that it is whole, that it is a take. The answer
   // to the sending waits for the words, minutes sometimes, and a connection that was lost and came back may never bring it.
   function watch(item, stop) {
-    var over = false, wait = null, most = 0, since = Date.now(), lost = false;
+    var over = false, wait = null, most = 0, since = Date.now(), lost = false, took = 0;
     async function look() {
       var said = await whereIs(item);
       if (over) return;
+      if (!item.posted) since = Date.now(); // its pictures and typed words go first
       if (!said) { item.away = lost = true; since = Date.now(); letGo(item); releaseAudioHold(); }
+      // It is a take, and the answer to the sending says more of it, such as the seat it starts: a moment for it to come.
+      else if (said.take && said.whole && !lost && Date.now() - (took = took || Date.now()) < STALL_MS) {
+        item.landed = true;
+        item.words = said.words;
+        letGo(item);
+      }
       else if (takeAnswer(item, said) && item.done) { if (stop) stop.abort(); return; }
       else if (!item.landed && typeof said.whole === "boolean") { // a gaia from before 0.6.74 does not say how much came
         item.coming = said.coming || 0;
@@ -2879,7 +2897,7 @@
   function stored(item, answer, asked) {
     if (item.done) return;
     var ours = front === item, quietly = !ours && inHand();
-    Object.assign(item, { done: true, brought: true, follow: true, landed: false, away: false, refused: "", take: answer.take, heard: answer.heard === true });
+    Object.assign(item, { done: true, brought: true, follow: true, landed: true, away: false, refused: "", take: answer.take });
     item.words = answer.words || (answer.transcriptError
       ? { state: answer.transcriptRetryAt ? "waiting" : "stopped", error: answer.transcriptError, nextAt: answer.transcriptRetryAt, unreached: answer.transcriptUnreached }
       : { state: "here" });
@@ -2888,6 +2906,7 @@
     // Its pictures and typed words went with it, so they do not wait for the next recording.
     else if (asked && item.cut && answer.message && extras && extras.forget) extras.forget(extras.seal(answer.message) || answer.message);
     item.blob = null;
+    if (answer.heard) heardOf(item);
     follow();
     letGo(item);
     drawSafe();
@@ -2900,13 +2919,18 @@
     if (answer.transcriptError) releaseAudioHold(); else waitForReply(item.episode, answer.take);
   }
 
+  function heardOf(item) {
+    item.heard = true;
+    setTimeout(function () { delete waysOff[item.rec]; drawSafe(); }, HEARD_MS);
+  }
   async function askHeard(item) {
     var said = await whereIs(item);
+    item.away = !said;
     if (!said) return false;
     if (!said.words) item.follow = false; // a gaia from before 0.6.74, or one that no longer has its record
     else {
       item.words = said.words;
-      if (said.heard) { item.heard = true; setTimeout(function () { delete waysOff[item.rec]; drawSafe(); }, HEARD_MS); }
+      if (said.heard) heardOf(item);
     }
     follow();
     return true;
@@ -2955,73 +2979,119 @@
   // A box given to it says, for each recording on its way, where it is and what the person may do. It asks nobody: it
   // draws what it is given, so a layout can place it elsewhere.
   function safePart(box) {
-    function where(item) {
-      var name = item.name || "The companion";
-      if (item.done) {
-        var words = item.words || {};
-        if (item.heard) return { tone: "good", sign: "heard", says: name + " has heard it." };
-        var says = "Arrived whole on gaia" + (words.state === "here" ? ", with its words. " + name + " has not heard it yet."
-          : words.state === "writing" ? ". Its words are being written."
-          : words.unreached ? ". Its words are not written yet: the service that writes them does not answer gaia. Next try at " + when(words.nextAt) + "."
-          : words.state ? ". Its words are not written: " + String(words.error).replace(/\.$/, "") + ". " + (words.nextAt ? "gaia asks again at " + when(words.nextAt) + "." : "gaia does not ask again by itself: tap Retry transcription on the take below.")
-          : ".");
-        return { tone: "good", sign: "whole", says: says, may: "You can close this page." };
+    function stopped(text) { return String(text).replace(/\.$/, ""); }
+    // How much of it gaia has, in the person's measure: their own minutes when the page knows them.
+    function amount(item, bytes) {
+      var size = item.blob.size, seconds = Math.floor(item.seconds || 0);
+      if (!(bytes > 0) || bytes >= size) return "";
+      return seconds ? "About " + mmss(Math.floor(seconds * bytes / size)) + " of its " + mmss(seconds) : kb(bytes) + " of its " + kb(size);
+    }
+    // What is true of these recordings, and the same of each: the first sentence says what matters most.
+    // tone: good, it is on gaia. wait, it is safe on this phone, or something is left to do. bad, closing the page loses it.
+    function where(items, here) {
+      var item = items[0], many = items.length > 1, it = many ? "them" : "it", its = many ? "their" : "its", Its = many ? "Their" : "Its";
+      var name = item.name || "The companion", there = item.episode === here;
+      var cut = "It ends where the page closed or reloaded while you recorded. ";
+      if (item.done || item.landed) {
+        if (item.heard) return { tone: "good", sign: "heard", says: name + " has heard " + it + "." };
+        // While it is stored, nothing is known of its words yet. An older gaia never says more of a take than that it has it.
+        var words = item.words || (item.done ? {} : { state: "writing" }), closes = "You can close this page.";
+        var takes = items.map(function (one) { return one.take; }).filter(Boolean);
+        var says = (item.cut ? cut + "Arrived on gaia" : "Arrived whole on gaia") + (takes.length ? " as take" + (takes.length > 1 ? "s " : " ") + takes.join(" and ") : "");
+        if (item.stuck) return { tone: "wait", sign: "trouble", says: says + ". gaia could not put " + it + " in the conversation: " + stopped(item.stuck) + ".", may: "Somebody has to repair this on gaia, where " + (many ? "they are" : "it is") + " safe. " + closes };
+        if (item.away) says += ". gaia does not answer now, so this page cannot say if " + (words.state === "here" ? name + " has heard " + it + "." : its + " words are written.");
+        else if (words.state === "here") says += ", with " + its + " words. " + name + " has not heard " + it + " yet.";
+        else if (words.state === "writing") says += ". " + Its + " words are being written.";
+        else if (words.unreached) says += ". " + Its + " words are not written yet: the service that writes them does not answer gaia. Next try at " + when(words.nextAt) + ".";
+        else if (words.state && words.nextAt) says += ". " + Its + " words are not written: " + stopped(words.error) + ". gaia asks again at " + when(words.nextAt) + ".";
+        else if (words.state) {
+          return { tone: "wait", sign: "trouble", says: says + ". " + Its + " words are not written, and gaia has stopped asking: " + stopped(words.error) + ".",
+            may: "Tap Retry transcription on the take" + (many ? "s" : "") + (there ? " below" : ", in the conversation with " + name) + ". Until then " + name + " does not hear " + it + "." };
+        } else says += ".";
+        return { tone: "good", sign: "whole", says: says, may: closes };
       }
-      if (item.landed && item.stuck) return { tone: "good", sign: "whole", says: "Arrived whole on gaia, which could not put it in the conversation: " + item.stuck.replace(/\.$/, "") + ".", may: "It is safe there, and somebody has to repair this on gaia. You can close this page." };
-      if (item.landed) return { tone: "good", sign: "whole", says: "Arrived whole on gaia. " + (item.away ? "gaia does not answer now, so this page cannot say if its words are written." : "Its words are being written."), may: "You can close this page." };
-      var stays = unkept[item.rec] ? "Keep this page open: this phone could not store a copy, and closing the page loses what gaia does not have."
-        : "If you close this page, it goes when you open it again.";
-      if (item.refused) return { tone: "bad", sign: "phone", says: "On this phone only. gaia refused it: " + item.refused.replace(/\.$/, "") + ".", may: unkept[item.rec] ? stays : "It stays on this phone.", again: true };
-      var size = item.blob.size, part = item.held > 0 && item.held < size ? "gaia has " + kb(item.held) + " of its " + kb(size) + "." : "";
+      var loose = unkept[item.rec], sent = item.sent;
+      var kept = loose ? "Keep this page open: this phone could not store a copy, and closing the page loses what gaia does not have."
+        : item.cut ? cut + "Safe on this phone." : "Safe on this phone, whole.";
+      var close = loose ? "" : " You can close this page: this phone keeps " + it + ", and sends " + it + " when you open the page again.";
+      var tone = loose ? "bad" : "wait";
+      if (item.refused) {
+        return { tone: tone, sign: loose ? "trouble" : "refused", says: kept + " gaia did not take it: " + stopped(item.refused) + ".",
+          may: "It does not go by itself: that has to be repaired on gaia first." + (loose ? "" : " You can close this page: this phone keeps it."), again: true };
+      }
+      var goes = " You can record again.";
       if (item.away) {
-        return { tone: unkept[item.rec] ? "bad" : "wait", sign: "phone",
-          says: "On this phone, whole. gaia does not answer" + (item.sent ? ", and may already have it." : ". " + (part || "Nothing of it has reached gaia yet.")),
-          may: "It goes by itself when gaia answers. You can record again. " + stays };
+        var had = amount(item, item.held);
+        return { tone: tone, sign: loose ? "trouble" : "phone",
+          says: kept + " gaia does not answer" + (sent ? ", and may already have " + it + "."
+            : had ? ". " + had + " had arrived when it last answered." : ", so this page cannot say if any of " + it + " arrived."),
+          may: (many ? "They go" : "It goes") + " by " + (many ? "themselves" : "itself") + " when gaia answers." + goes + close };
       }
-      if (item.trouble) return { tone: "wait", sign: "phone", says: "On this phone, whole. gaia could not take it: " + item.trouble.replace(/\.$/, "") + ".", may: "It is sent again by itself within half a minute. You can record again. " + stays };
-      return { tone: unkept[item.rec] ? "bad" : "wait", sign: "going", says: "On its way to gaia" + (item.coming ? ": " + kb(item.coming) + " of " + kb(size) + " has arrived." : "."), may: stays };
+      if (item.trouble) return { tone: tone, sign: loose ? "trouble" : "phone", says: kept + " gaia could not take " + it + ": " + stopped(item.trouble) + ".", may: (many ? "They are" : "It is") + " sent again within half a minute." + goes + close };
+      var came = amount(item, Math.max(item.coming || 0, item.held || 0));
+      return { tone: tone, sign: loose ? "trouble" : "going", says: kept + " On " + its + " way to gaia.", came: many || !came ? "" : came + " has arrived.", may: (goes + close).trim() };
     }
     var SIGNS = {
       phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
       going: '<path d="M12 19V5M6 11l6-6 6 6"/>',
       whole: '<circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.7 2.7L16 9.5"/>',
       heard: '<path d="m3 12.5 4 4 8-9M12 16l.6.5 8-9"/>',
+      refused: '<circle cx="12" cy="12" r="9"/><path d="m9 15 6-6"/>',
+      trouble: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
+      again: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
     };
-    function titled(group, here) {
-      var one = group[0], times = group.map(function (item) { return when(item.at); });
-      var title = group.length > 1 ? "Your " + group.length + " recordings of " + times.slice(0, -1).join(", ") + " and " + times[times.length - 1]
-        : "Your recording of " + times[0] + (one.seconds ? " (" + mmss(one.seconds) + ")" : "");
+    function drawing(sign) {
+      return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + SIGNS[sign] + "</svg>";
+    }
+    function called(item) {
+      var today = new Date(item.at).toDateString() === new Date().toDateString();
+      return (today ? when(item.at) : onDay(item.at).replace(/^on /, "")) + (item.seconds ? " (" + mmss(item.seconds) + ")" : "");
+    }
+    function titled(items, here) {
+      var one = items[0], names = items.map(called);
+      var title = items.length > 1 ? "Your " + items.length + " recordings of " + names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : "Your recording of " + names[0];
       if (one.episode === here) return title;
       var number = (/-episode-(\d+)/.exec(one.episode) || [])[1];
       return title + (one.name ? " for " + one.name : "") + (number && episodeOf(one.episode) !== episodeOf(here) ? " in Episode " + number : "");
     }
-    var drawn = "";
+    var RANK = { bad: 0, wait: 1, good: 2 };
+    var shape = "", rows = [];
     return {
       show: function (items, here) {
-        // Recordings of which the same is true stand together.
-        var groups = [], key = "";
+        // Recordings of which the same is true stand together, and what may be lost stands first.
+        var groups = [];
         items.forEach(function (item) {
-          var now = where(item);
-          if (item.cut && !item.done) now.says = "The page closed or reloaded while you recorded, and this is what the phone kept. " + now.says;
-          var same = groups.filter(function (g) { return !now.again && g.now.says === now.says && g.now.may === now.may && g.items[0].episode === item.episode; })[0];
-          if (same) same.items.push(item); else groups.push({ now: now, items: [item] });
+          var now = where([Object.assign({}, item, { take: "" })], here), same = now.says + "|" + now.may + "|" + item.episode;
+          var group = !now.again && !now.came && groups.filter(function (g) { return g.same === same; })[0];
+          if (group) group.items.push(item); else groups.push({ same: same, items: [item] });
         });
-        groups.forEach(function (g) { key += titled(g.items, here) + "|" + g.now.says + "|" + g.now.may + "\n"; });
-        if (key === drawn) return;
-        drawn = key;
-        box.textContent = "";
-        box.hidden = !groups.length;
-        groups.forEach(function (g) {
-          var row = piece(box, "div", "", "recording " + g.now.tone);
-          row.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + SIGNS[g.now.sign] + "</svg>";
-          var text = piece(row, "div");
-          piece(text, "strong", titled(g.items, here));
-          piece(text, "p", g.now.says);
-          if (g.now.may) piece(text, "p", g.now.may, "may");
-          if (!g.now.again) return;
-          var again = piece(text, "button", "Send again");
-          again.type = "button";
-          again.addEventListener("click", function () { g.items[0].refused = ""; carry(); drawSafe(); });
+        groups.forEach(function (g) { g.now = where(g.items, here); });
+        groups.sort(function (a, b) { return RANK[a.now.tone] - RANK[b.now.tone]; });
+        // Only the words that changed are written again, so a screen reader does not read every row at each change.
+        var next = groups.map(function (g) { return [g.now.tone, g.now.sign, !!g.now.came, !!g.now.may, !!g.now.again].concat(g.items.map(function (item) { return item.rec; })).join(" "); }).join("|");
+        if (next !== shape) {
+          shape = next;
+          box.textContent = "";
+          box.hidden = !groups.length;
+          rows = groups.map(function (g) {
+            var row = piece(box, "div", "", "recording " + g.now.tone);
+            row.innerHTML = drawing(g.now.sign);
+            var text = piece(row, "div"), row1 = { title: piece(text, "strong"), says: piece(text, "p") };
+            if (g.now.came) { row1.came = piece(text, "p"); row1.came.setAttribute("aria-live", "off"); }
+            if (g.now.may) row1.may = piece(text, "p", "", "may");
+            if (g.now.again) {
+              var again = piece(text, "button"), item = g.items[0];
+              again.type = "button";
+              again.innerHTML = drawing("again");
+              piece(again, "span", "Send again");
+              again.addEventListener("click", function () { item.refused = ""; carry(); drawSafe(); });
+            }
+            return row1;
+          });
+        }
+        groups.forEach(function (g, i) {
+          var says = { title: titled(g.items, here), says: g.now.says, came: g.now.came, may: g.now.may };
+          Object.keys(rows[i]).forEach(function (part) { if (rows[i][part].textContent !== says[part]) rows[i][part].textContent = says[part]; });
         });
       },
     };

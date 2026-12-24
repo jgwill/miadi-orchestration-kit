@@ -213,7 +213,8 @@ test("when the page that made a recording is closed, the other open page sends i
     await orpheus.go(6, 2);
     assert.equal(road.whole(), 0);
     await mia.page.close();
-    await orpheus.saying(/for Mia\nArrived whole on gaia/, 20);
+    await orpheus.saying(/for Mia\nIt ends where the page closed or reloaded while you recorded\. Arrived on gaia as take \d{12}/, 20);
+    await orpheus.shot("12-sent-by-the-other-page");
     assert.equal(road.whole(), 1);
     assert.equal(g.takesOf().length, 1);
     assert.deepEqual(g.takesOf(g.orpheus), []);
@@ -240,8 +241,8 @@ test("gaia stored a recording and its answer was lost: for ten minutes the page 
       await p.go(60, 4);
       const now = await p.said();
       assert.doesNotMatch(now, /not stored|not sent|unsent/i, "the page does not know that, so it does not say it");
-      assert.match(now, /On this phone, whole\. gaia does not answer, and may already have it\./);
-      assert.match(now, /If you close this page, it goes when you open it again\./);
+      assert.match(now, /(^|\n)Your recording of .+\nSafe on this phone, whole\. gaia does not answer, and may already have it\./);
+      assert.match(now, /You can close this page: this phone keeps it, and sends it when you open the page again\./);
       assert.equal(await p.button(), "Record", "the person can go on speaking");
     }
     await p.shot("1-answer-lost");
@@ -279,12 +280,12 @@ test("a recording made while nothing reaches gaia: the page says it is on this p
     await p.record(354, 3);
     assert.match(await p.said(), /gaia has received nothing since 0:00/);
     await p.stop();
-    await p.saying(/On this phone, whole\. gaia does not answer/, 30);
-    assert.match(await p.said(), /Nothing of it has reached gaia yet/);
+    await p.saying(/Safe on this phone, whole\. gaia does not answer/, 30);
+    assert.match(await p.said(), /so this page cannot say if any of it arrived\.\nIt goes by itself when gaia answers\./);
     assert.equal(await p.button(), "Record");
     await p.shot("4-on-this-phone");
     await p.go(240, 4);
-    assert.match(await p.said(), /On this phone, whole\. gaia does not answer/, "still said four minutes later");
+    assert.match(await p.said(), /Safe on this phone, whole\. gaia does not answer/, "still said four minutes later");
     assert.deepEqual(g.takesOf(), []);
 
     road.back();
@@ -306,28 +307,30 @@ test("a recording that arrived whole stays said so when the connection is lost, 
     const p = await phone(road);
     await p.record(12, 3);
     await p.stop();
-    await p.saying(/Arrived whole on gaia\. Its words are being written\.\nYou can close this page\./, 10);
+    await p.saying(/Arrived whole on gaia( as take \d{12})?\. Its words are being written\.\nYou can close this page\./, 10);
     assert.equal(await p.button(), "Record", "the person does not wait for the words");
     await p.shot("5-words-being-written");
     await p.record(4);
     road.cut();
     await p.go(12, 3);
     await p.stop();
-    await p.saying(/On this phone, whole\. gaia does not answer/, 20);
-    await p.saying(/Arrived whole on gaia\. gaia does not answer now, so this page cannot say if its words are written\./, 20);
+    await p.saying(/Safe on this phone, whole\. gaia does not answer/, 20);
+    await p.saying(/\nSafe on this phone[^]+\nArrived whole on gaia( as take \d{12})?\. gaia does not answer now, so this page cannot say if its words are written\./, 20);
     await p.shot("6-one-arrived-one-waits");
     written();
     await pause(200);
     road.back();
-    await p.saying(/Your 2 recordings of .+ and .+\nArrived whole on gaia, with its words\. Mia has not heard it yet\./, 20);
+    await p.saying(/Your 2 recordings of .+ \(0:\d\d\) and .+ \(0:\d\d\)\nArrived whole on gaia as takes \d{12} and \d{12}, with their words\. Mia has not heard them yet\./, 20);
     await p.shot("7-both-arrived");
     assert.equal(g.takesOf().length, 2);
     assert.equal(road.whole(), 2, "each was sent once");
+    road.cut();
+    await p.saying(/Arrived whole on gaia as takes \d{12} and \d{12}\. gaia does not answer now, so this page cannot say if Mia has heard them\./, 20);
     await p.context.close();
   } finally { written(); road.close(); g.close(); }
 });
 
-test("two recordings a closed page left on this phone are said when it opens again, and both go", { skip, timeout: 180_000 }, async () => {
+test("the recordings a closed page left on this phone are said when it opens again, and all go", { skip, timeout: 180_000 }, async () => {
   const g = await gaia();
   const road = await way(g.port);
   try {
@@ -338,15 +341,69 @@ test("two recordings a closed page left on this phone are said when it opens aga
     await first.saying(/gaia does not answer/, 20);
     await first.record(7);
     await first.stop();
-    await first.saying(/\(0:05\)\nOn this phone, whole\.[^]+\(0:07\)\nOn this phone, whole\. gaia does not answer/, 20);
+    await first.saying(/\(0:05\)\nSafe on this phone, whole\.[^]+\(0:07\)\nSafe on this phone, whole\. gaia does not answer/, 20);
+    await first.record(3);
+    await first.stop();
+    await first.saying(/\nYour 2 recordings of .+ \(0:07\) and .+ \(0:03\)\nSafe on this phone, whole\. gaia does not answer, so this page cannot say if any of them arrived\.\nThey go by themselves/, 20);
     await first.page.close();
     road.back();
-    const later = await phone(road, { context: first.context });
-    await later.saying(/Your 2 recordings of .+\nArrived whole on gaia/, 30);
+    const later = await phone(road, { place: g.orpheus, context: first.context });
+    await later.saying(/Your 3 recordings of .+ for Mia\nArrived whole on gaia/, 30);
     const sounds = g.takesOf().map((take) => g.audio(EPISODE, take).split(";").length - 1).sort();
-    assert.deepEqual(sounds, [5, 7]);
-    assert.equal(road.whole(), 2);
+    assert.deepEqual(sounds, [3, 5, 7]);
+    assert.equal(road.whole(), 3);
+    await later.shot("11-all-sent-from-the-other-page");
     await later.context.close();
+  } finally { road.close(); g.close(); }
+});
+
+test("reopened while gaia does not answer, the page says what it cannot know, and that a recording was cut", { skip, timeout: 180_000 }, async () => {
+  const g = await gaia();
+  const road = await way(g.port);
+  try {
+    // gaia has the first one whole and its answer was lost. The page closes, and the next page knows nothing of that.
+    const first = await phone(road);
+    await first.record(5);
+    road.loseAnswerTo("/api/takes");
+    await first.stop();
+    await first.saying(/gaia does not answer, and may already have it/, 20);
+    await first.page.close();
+    await g.app.settled?.();
+    const unanswered = (route) => route.abort();
+    await first.context.route("**/api/takes/part*", unanswered);
+    road.back();
+    const later = await phone(road, { context: first.context });
+    await later.saying(/gaia does not answer/, 20);
+    assert.match(await later.said(), /Safe on this phone, whole\. gaia does not answer, so this page cannot say if any of it arrived\./);
+    assert.doesNotMatch(await later.said(), /Nothing of it/);
+    assert.equal(road.whole(), 1);
+    // A second one is cut: the page closes while the person speaks.
+    await later.record(8);
+    await later.page.close();
+    const last = await phone(road, { context: first.context });
+    await last.saying(/\nIt ends where the page closed or reloaded while you recorded\. Safe on this phone\. gaia does not answer/, 20);
+    await last.shot("13-cut");
+    await first.context.unroute("**/api/takes/part*", unanswered);
+    await last.saying(/\nIt ends where the page closed or reloaded while you recorded\. Arrived on gaia as take \d{12}/, 20);
+    await last.saying(/\nArrived whole on gaia as take \d{12}/, 20);
+    assert.equal(road.whole(), 2, "the first was not sent again");
+    assert.equal(g.takesOf().length, 2);
+    await first.context.close();
+  } finally { road.close(); g.close(); }
+});
+
+test("when gaia stopped asking for the words, the page says what the person has to do", { skip, timeout: 180_000 }, async () => {
+  const g = await gaia({ transcriptRetryMs: [] });
+  g.words.refusal = "Groq refused (400): the file has no sound";
+  const road = await way(g.port);
+  try {
+    const p = await phone(road);
+    await p.record(5);
+    await p.stop();
+    await p.saying(/\nArrived whole on gaia as take \d{12}\. Its words are not written, and gaia has stopped asking: Groq refused \(400\): the file has no sound\.\nTap Retry transcription on the take below\. Until then Mia does not hear it\./, 30);
+    assert.equal(await p.page.getAttribute("#safe .recording", "class"), "recording wait", "not the sign of something finished");
+    await p.shot("14-words-stopped");
+    await p.context.close();
   } finally { road.close(); g.close(); }
 });
 
@@ -359,8 +416,9 @@ test("a phone that refuses to store a recording says that this page has to stay 
     await p.record(20, 4);
     assert.match(await p.said(), /Keep this page open: this phone could not store a copy\./, "said while recording");
     await p.stop();
-    await p.saying(/Keep this page open: this phone could not store a copy, and closing the page loses what gaia does not have\./, 20);
-    assert.doesNotMatch(await p.said(), /If you close this page, it goes/);
+    await p.saying(/(^|\n)Your recording of .+\nKeep this page open: this phone could not store a copy, and closing the page loses what gaia does not have\. gaia does not answer/, 20);
+    assert.doesNotMatch(await p.said(), /You can close this page/);
+    assert.equal(await p.page.getAttribute("#safe .recording", "class"), "recording bad");
     await p.shot("8-not-stored-here");
     road.back();
     await p.saying(/Arrived whole on gaia/, 15);
@@ -376,6 +434,8 @@ test("a sending that hangs without a word is given up as soon as gaia answers ag
     await p.record(4);
     road.hush(true);
     await p.stop();
+    await p.saying(/Safe on this phone, whole\. On its way to gaia\.\n(About .+ has arrived\.\n)?You can record again\. You can close this page/, 5);
+    await p.shot("10-on-its-way");
     await p.saying(/gaia does not answer/, 20);
     assert.equal(await p.button(), "Record");
     await p.go(60, 3);
@@ -396,7 +456,7 @@ test("a recording gaia refuses stays on this phone, with the reason and a way to
     await p.page.route("**/api/takes?*", (route) => (refuses ? route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ success: false, error: "no episode of that name" }) }) : route.continue()));
     await p.record(4);
     await p.stop();
-    await p.saying(/On this phone only\. gaia refused it: no episode of that name\.\nIt stays on this phone\./, 15);
+    await p.saying(/Safe on this phone, whole\. gaia did not take it: no episode of that name\.\nIt does not go by itself: that has to be repaired on gaia first\. You can close this page/, 15);
     await p.shot("9-refused");
     refuses = false;
     await p.page.tap("#safe button");

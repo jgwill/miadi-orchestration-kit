@@ -142,7 +142,7 @@ test("Stop & send that cannot reach gaia is kept, sent when the phone is back on
     await page.waitForFunction(() => document.getElementById("record").textContent === "Stop & send");
     await page.waitForTimeout(500);
     await page.tap("#record");
-    await page.waitForFunction(() => /On this phone, whole\. gaia does not answer/.test(document.getElementById("safe").textContent));
+    await page.waitForFunction(() => /Safe on this phone(, whole)?\. gaia does not answer/.test(document.getElementById("safe").textContent));
     assert.equal(await page.textContent("#record"), "Record", "the next recording waits for nothing");
 
     gaiaAnswers = true;

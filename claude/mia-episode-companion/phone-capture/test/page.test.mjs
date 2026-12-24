@@ -245,7 +245,7 @@ test("a failed upload keeps the recording and sends it again by itself, and the 
   h.tap();
   await settle(120);
   assert.equal(h.elements.record.textContent, "Record");
-  assert.match(safeSays(h), /^Your recording of .+\nOn this phone, whole\./);
+  assert.match(safeSays(h), /^Your recording of .+\nKeep this page open: this phone could not store a copy, and closing the page loses what gaia does not have\./);
 
   const sent = h.calls.filter((c) => c.url.startsWith("api/takes?"));
   assert.ok(sent.length > 1, "the same recording is sent again");
@@ -523,7 +523,7 @@ test("a recorder error keeps what it captured, says why, sends it, and tells gai
   const sent = h.calls.filter((c) => c.url.startsWith("api/takes?"));
   assert.equal(sent.length, 2, "the captured audio is sent, and again when its answer did not come");
   assert.equal(sent[0].url, sent[1].url);
-  assert.match(safeSays(h), /in Episode \d+\nArrived whole on gaia/, "and it says where it went");
+  assert.match(safeSays(h), /in Episode \d+\nArrived whole on gaia as take \d+/, "and it says where it went");
   assert.ok(sent[0].url.startsWith("api/takes?episode=" + EPISODE + "&"), "to the episode it was recorded in");
   assert.match(sent[0].url, new RegExp("&rec=" + told.rec + "$"), "under the same recording id, so gaia never stores it twice");
 });
@@ -1000,7 +1000,7 @@ test("a take without its words shows why and when gaia tries again, and Retry tr
 
 test("while the service that writes the words does not answer, the page says that gaia asks again by itself, and no hour goes by unkept", async () => {
   const at = new Date().toISOString();
-  const waits = /^Its words come by themselves\. gaia asks for them as soon as the service that writes them answers\.$/;
+  const waits = /^Its words come by themselves when the service that writes them answers\.$/;
   const h = harness({
     thread: () => [{ kind: "take", take: "260922090000", at, text: "", transcriptError: { error: "fetch failed", attempts: 1, at, nextAt: at, unreached: true } }],
     takeAnswer: { success: true, take: "260922090000", english: "", listening: true, transcriptError: "fetch failed", transcriptRetryAt: at, transcriptUnreached: true },
@@ -1015,7 +1015,7 @@ test("while the service that writes the words does not answer, the page says tha
   assert.equal(again.textContent, "Retry transcription", "the button stays");
   const head = findAll(h.elements.resultHead, () => true).map((node) => node.text ?? node.textContent ?? "").join("");
   assert.doesNotMatch(head, /fetch failed|tries again at/);
-  assert.match(safeSays(h), /\nArrived whole on gaia\. Its words are not written yet: the service that writes them does not answer gaia\. Next try at .+\.\nYou can close this page\.$/);
+  assert.match(safeSays(h), /\nArrived whole on gaia as take \d+\. Its words are not written yet: the service that writes them does not answer gaia\. Next try at .+\.\nYou can close this page\.$/);
 });
 
 test("a take gaia recovered says its end may be missing, and which take holds the whole recording", async () => {
@@ -1044,7 +1044,7 @@ test("a send that could not reach gaia goes again by itself, and at once when th
   await settle();
   assert.equal(sends(), 1);
   assert.equal(h.elements.record.textContent, "Record");
-  assert.match(safeSays(h), /On this phone, whole\. gaia does not answer, and may already have it\.\nIt goes by itself when gaia answers\. You can record again\./);
+  assert.match(safeSays(h), /Keep this page open: this phone could not store a copy, and closing the page loses what gaia does not have\. gaia does not answer, and may already have it\.\nIt goes by itself when gaia answers\. You can record again\./);
   await settle(45);
   assert.equal(sends(), 2, "it goes again by itself");
   await h.fireWindow("online");
@@ -1115,7 +1115,7 @@ for (const how of ["refused", "silent"]) {
     if (how === "refused") assert.equal(h.elements.menuState.textContent, "No connection");
     await settle(35_000);
     assert.equal(h.elements.menuState.textContent, "No connection");
-    assert.match(h.elements.listening.textContent, /does not reach gaia now.*kept on this phone/);
+    assert.match(h.elements.listening.textContent, /gaia does not answer now\. What you record is kept on this phone/);
     cut = "";
     await settle(11_000);
     assert.match(h.elements.menuState.textContent, /is listening/);
