@@ -30,7 +30,8 @@ import { accountsDir, answeredBy } from "./companion-account.mjs";
 import { folderOf, homeOf, personOf, placeAt, placeKey } from "./companion-place.mjs";
 import { companionOfCommand, companionOfSession } from "./companions.mjs";
 import { sendLeftText } from "./seat-box.mjs";
-import { cancelWakeJob, composeWake, episodeNumber, findEpisode, listenerOf, markWakeHeard, personName, readWake, returnOwed, stateDir, tidePanes, writeWake } from "./mia-listen.mjs";
+import { namesOf } from "./who-spoke.mjs";
+import { cancelWakeJob, composeWake, episodeNumber, findEpisode, listenerOf, markWakeHeard, personName, readWake, returnOwed, spokenApart, stateDir, tidePanes, writeWake } from "./mia-listen.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
 // The statuses of a tide schedule job that may still type into the pane. "submitted" has typed it.
@@ -112,7 +113,8 @@ export function wakePrompt(wake, episode) {
   const takes = wake.takes?.length ?? 0;
   const marks = wake.marks?.length ?? 0;
   const what = takes ? `NEW TAKE${takes > 1 ? "S" : ""}` : `NEW MARK${marks > 1 ? "S" : ""}`;
-  const name = personOf(episode) || personName();
+  // Who recorded them, each named (who-spoke.mjs); a mark is the host's person's, or the conversation's.
+  const name = (takes && namesOf(spokenApart(episode, wake.takes).map((group) => group.name))) || personOf(episode) || personName();
   const where = `${episode.composition ? `the composition ${episode.composition.shelf}/${episode.composition.slug}` : `episode ${episodeNumber(episode) ?? homeOf(episode).folder}`}${episode.conversation ? `, conversation ${episode.conversation.id}` : ""}`;
   if (takes && wake.late?.length === takes) {
     return `UNANSWERED TAKE${takes > 1 ? "S" : ""} FROM ${name.toUpperCase()} in ${where}. ${name} recorded ${takes > 1 ? "them" : "it"} on the phone page, a companion here heard ${takes > 1 ? "them" : "it"}, `

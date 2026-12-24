@@ -110,6 +110,12 @@ function folders(dir) {
   try { return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name); } catch { return []; }
 }
 
+// A person a conversation names: their name, with their node on the wheel and their Tailscale login when it says them.
+const personIn = (person) => {
+  const [id, login] = [line(person?.id, 200), line(person?.login, 200)];
+  return { ...(id ? { id } : {}), ...(login ? { login } : {}), name: line(person?.name, 60) };
+};
+
 /** The conversation whose folder this is: { id, companion, ceremony, people, … }, or null. */
 export function readConversation(dir) {
   const place = parsePlace(dir.split(sep).slice(-5).join("/"));
@@ -120,7 +126,7 @@ export function readConversation(dir) {
     // A companion this kit does not carry is nobody's to answer for: never read as Mia's.
     if (!companionById(record.companion) || !place.conversation.endsWith(`-${record.companion}`)) return null;
     const people = (Array.isArray(record.people) ? record.people : [])
-      .map((person) => ({ ...(line(person?.id, 200) ? { id: line(person.id, 200) } : {}), name: line(person?.name, 60) })).filter((person) => person.name);
+      .map(personIn).filter((person) => person.name);
     const closedAt = line(record.closed_at, 40); // set when its ceremony closed: it stays readable and leaves the list
     return { id: record.id, companion: line(record.companion, 40), ...(place.ceremony ? { ceremony: place.ceremony } : { composition: place.composition }), people, at: line(record.at, 40), host: line(record.host, 80), ...(closedAt ? { closedAt } : {}) };
   } catch {
@@ -212,7 +218,7 @@ export function createConversation(root, { ceremony, companion = "mia", people =
   const composition = readComposition(root);
   const path = composition ? `${composition.composition}/companion/${id}` : `${basename(root)}/ceremonies/${ceremony}/companion/${id}`;
   if (!parsePlace(path)) throw new Error("a conversation is in a ceremony's folder or a composition's, with a companion named in lowercase letters");
-  const named = people.map((person) => ({ ...(line(person?.id, 200) ? { id: line(person.id, 200) } : {}), name: line(person?.name, 60) })).filter((person) => person.name);
+  const named = people.map(personIn).filter((person) => person.name);
   if (!named.length) throw new Error("a conversation names the person who talks");
   const dir = composition ? join(root, "companion", id) : join(root, "ceremonies", ceremony, "companion", id);
   if (existsSync(dir)) throw new Error(`a conversation was started ${composition ? "about this composition" : "in this ceremony"} a moment ago`);
@@ -228,6 +234,9 @@ export function createConversation(root, { ceremony, companion = "mia", people =
 
 /** The person a seat in this place talks with: the conversation's, else "" for the host's own setting. */
 export const personOf = (episode) => episode?.conversation?.people?.[0]?.name ?? "";
+
+/** Everyone a conversation of its own names, in its order; [] elsewhere. */
+export const peopleOf = (episode) => (episode?.conversation?.people ?? []).map((person) => person.name);
 
 /** The episode or the composition itself, for what belongs to it and not to one conversation: its drawings, files and room. */
 export const homeOf = (episode) => (episode?.home ? { ...episode, root: episode.home, folder: homeId(episode.folder) } : episode);
