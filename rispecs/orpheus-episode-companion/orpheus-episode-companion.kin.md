@@ -13,4 +13,6 @@ walks beside, holds a decision (`llms-rispecs-kinship.md`).
 | JamAI's workshop | we rely on | miadisabelle/jamai-core (upstream gmusic1007/jamai-core) | Its listen tools are used through its MCP server |
 | The land side | walks beside | jgwill/eury `rispecs/lan-capture-companion/` | Entity names (Take, Device, Person, VoiceReading, Composition, Episode, ConsentEntry) are kept the same in both ERDs |
 | The loom | we rely on | jgwill/smcraft, `claude/miadi-stateloom/` | Drawings are checked with its tools before the spec is called adopted |
+| The music packages for apt | we rely on | `packages/miadi/deb/miadi-music*` | They bring the programs Orpheus renders with. What Orpheus needs more goes in a package of its own (`06-orpheus-on-a-host.spec.md`), so an album host stays small |
+| Server and client agents | holds a decision | `rispecs/server-and-client-agents/` | D3 says which kind Orpheus is. O5 of its spec 10 is the Claude seat of `miadi-kit install` that Orpheus's setup uses |
 | RISE 3.0.0 | holds a decision | jgwill/llms-txt#48 | D1 to D4. This folder settles none of them |

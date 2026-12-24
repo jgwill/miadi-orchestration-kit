@@ -1,0 +1,41 @@
+{
+  "settings": {
+    "namespace": "miadi.kit.companion",
+    "name": "OrpheusOnAHost",
+    "description": "From an empty machine to a first recording that Orpheus answers, about a composition. The machine holds no source checkout of jgwill/Miadi. Specified in 06-orpheus-on-a-host.spec.md (jgwill/miadi-orchestration-kit#306); not built."
+  },
+  "participants": [
+    { "name": "Person", "actor": "Person" },
+    { "name": "Host", "service": "the machine: apt, the music programs, the three packages Orpheus hears and renders with" },
+    { "name": "Account", "service": "the account of the server agent that hosts Orpheus: Claude Code, the launcher, tide" },
+    { "name": "Check", "service": "miadi-music check orpheus" },
+    { "name": "Phone page", "service": "phone-capture, on the host, at an https address of its private network" },
+    { "name": "Transcription", "service": "the service outside the host that writes the words of a recording" },
+    { "name": "Orpheus", "actor": "Orpheus" }
+  ],
+  "messages": [
+    { "from": "Person", "to": "Host", "label": "P1. apt install miadi miadi-kit miadi-music miadi-music-orpheus", "description": "Brings the programs, and the code Orpheus hears and renders with (G3)" },
+    { "from": "Person", "to": "Account", "label": "P2 to P4. Node.js, Claude Code signed in, Tailscale signed in", "description": "The person's own acts: each sign-in is theirs" },
+    { "from": "Person", "to": "Account", "label": "P5. miadi-config onboard", "description": "The host's values, and who the account's person is" },
+    { "from": "Person", "to": "Account", "label": "P7. miadi-kit install --seat claude-orpheus", "description": "The plugins, the launcher and the phone page as a service (G5, G6)" },
+    { "from": "Account", "to": "Phone page", "label": "P9. starts the page, now and at each boot" },
+    { "from": "Person", "to": "Account", "label": "P8. sets tide to controller mode", "description": "Until then tide shows a plan and opens nothing" },
+    { "from": "Person", "to": "Check", "label": "asks what this host lacks for Orpheus" },
+    { "from": "Check", "to": "Host", "label": "hears a phrase it made, and renders four notes", "description": "It tries the tools. It sends nothing outside the host" },
+    { "from": "Host", "to": "Check", "label": "the notes heard, and the sound made", "reply": true },
+    { "from": "Check", "to": "Person", "label": "MISSING words and a composition, with the command for each", "reply": true },
+    { "from": "Person", "to": "Phone page", "label": "gives the transcription key, in the file the host names" },
+    { "from": "Person", "to": "Host", "label": "miadi-music first-composition", "description": "An empty studio has no composition to talk about" },
+    { "from": "Person", "to": "Check", "label": "asks again" },
+    { "from": "Check", "to": "Person", "label": "Orpheus can answer a first recording on this host", "reply": true },
+    { "from": "Person", "to": "Phone page", "label": "P10. chooses the composition, starts with Orpheus, records a phrase" },
+    { "from": "Phone page", "to": "Transcription", "label": "sends the sound, for its words", "description": "The one place a recording goes outside the host" },
+    { "from": "Transcription", "to": "Phone page", "label": "the words", "reply": true },
+    { "from": "Phone page", "to": "Account", "label": "no seat listens: opens one for this conversation", "description": "tide companion open --conversation <folder> --seat orpheus --run" },
+    { "from": "Account", "to": "Orpheus", "label": "starts the seat, and gives it the recording" },
+    { "from": "Orpheus", "to": "Host", "label": "hears the recording itself", "description": "music.mjs hear: the notes, the key, the tempo" },
+    { "from": "Host", "to": "Orpheus", "label": "what was sung", "reply": true },
+    { "from": "Orpheus", "to": "Phone page", "label": "answers with what it heard" },
+    { "from": "Phone page", "to": "Person", "label": "the answer, written", "description": "It is spoken too at level 3, when the Miadi app and its voice are there" }
+  ]
+}
