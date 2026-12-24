@@ -36,7 +36,10 @@ On gaia (Ubuntu 22.04), where Orpheus answers, and in two containers of an empty
 | H11 | `miadi-server` 0.2.0 carries the app as built on November 9. Orpheus has had a voice since December 16. The package has no voice engine | the package's file list; jgwill/Miadi `2eab1dbe` |
 | H12 | A conversation about a composition opens no ceremony, asks Miadi nothing, and its seat is planned with no wheel answering | `phone-capture/conversations.mjs`; `tide companion open --conversation` with an address where nothing answers |
 | H13 | The page's service sends the sound of a recording to Groq, which writes its words and their English. What `music.mjs hear` does stays on the host. The skill said that recordings stay on the host, and was corrected on December 24 | `@miadi/capture-service` `transcription.ts`; orpheus-companion 0.1.8 |
-| H14 | Orpheus's own voice is one of Microsoft's, reached with `edge_tts`. That service refused each request on December 24 (HTTP 403), and the app speaks with Piper on the host instead, which has one voice for each language. So Orpheus and Mia are heard with the same voice. Fifty replies of the last three weeks are all at Piper's sampling rate | `edge_tts` run by hand; `tts-generate.py`; `ffprobe` on the replies |
+| H14 | Orpheus's own voice is one of Microsoft's, reached with `edge_tts`. That service refuses version 7.2.8 (HTTP 403) and accepts 7.4.2. While it refused, the app spoke with Piper on the host, which had one voice for each language, so Orpheus and Mia were heard with the same voice. Since jgwill/Miadi#1411 each persona has its own again, and a persona can name a voice of the host's, spoken first | `edge_tts` run by hand at both versions; `tts-generate.py`; `ffprobe` on fifty replies |
+| H15 | Every recording of the page is sent for its words. A companion wakes only on a recording that has its words in English. One kind of recording is already kept apart: a label for a drawing, with a `purpose`, wakes no one, and is sent for its words all the same | `phone-capture/server.mjs`; `mia-listen.mjs` |
+| H16 | A recording leaves gaia in one more way. The host's data is archived each day, recordings included, and one archive a week goes to a storage service outside. Git carries almost none: `.m4a`, `.wav` and `.flac` are ignored, and `.sf2` and `.mp3` are not | the archive's own list of files; `miadi-data-backup.sh`; `git check-ignore` |
+| H17 | `render` plays one SoundFont, the one the host names. A piece made on December 24 needed two: the general instruments, and one made for the piece. It was rendered outside `music.mjs` | `music.mjs`; `@miadi/jeremyai` `toolchain.ts` |
 
 The whole table, with each version, is kept with Episode 587 (miadi-chronicle://587).
 
@@ -113,8 +116,10 @@ Each row can be shipped alone, and each one removes a line from what a person do
 | G5 | A seat file `claude-orpheus`, and a launcher `orpheuscompanionyolo` installed as a command. It names the memory configuration only when the file exists | `miadi-kit` | `install --seat` accepts a Claude seat (O5 of [`10-specify-how-a-session-starts.md`](../server-and-client-agents/10-specify-how-a-session-starts.md)) | nothing |
 | G6 | The phone page reads its keys from a file the host names, with no path of one host as its default, and `miadi-kit` installs its service | `claude/mia-episode-companion/phone-capture`, `miadi-config`, `miadi-kit` | one setting declared, one default removed | G5 |
 | G7 | `miadi-config` declares `MIADI_ORPHEUS_PERSON`. Its check names a missing `node`, `claude` and `tailscale` | `miadi-config` | three lines of the check, one setting | nothing |
-| G8 | `miadi-server` carries an app that knows Orpheus's voice, and a voice engine that works with no outside service: Piper, with a voice of Orpheus's own (H14) | `miadi-server`, jgwill/miadi-orchestration-kit#142 | a new build, a Python environment as `miadi-music-measure` has, and one more Piper voice | nothing |
+| G8 | `miadi-server` carries an app that knows Orpheus's voice, and a voice engine: `edge_tts` 7.4.2 or later, and Piper with its voices for when the service refuses (H14) | `miadi-server`, jgwill/miadi-orchestration-kit#142 | a new build, and a Python environment as `miadi-music-measure` has | nothing |
 | G9, **done** 2026-12-24 | The skill, the README and the page say where a recording goes (H13) | orpheus-companion 0.1.8, mia-episode-companion 0.6.72 | | |
+| G10 | `render` takes further SoundFonts, each played over the one before it, so an instrument made for one piece sits on top of the general ones. The answer names every SoundFont used | `@miadi/jeremyai`, `music.mjs` | one more option in each, and a test that hears both instruments. fluidsynth already accepts several files | G1 |
+| G11 | A recording can be marked **sound only** (O9) | `phone-capture`, `mia-listen`, the archive of the host | O9 | nothing |
 
 **Why a new package and not `miadi-music`.** An album host uses `miadi-music` with no companion. The three packages need
 `node`, which that host may not have. `miadi-music` names `miadi-music-orpheus` in its Suggests.
@@ -228,9 +233,38 @@ is on the disk. Measured on gaia (6 cores, no graphics card), in a container wit
 
 It comes after G4, and after Jerry and Sugi have answered. With it, L2 needs no key and no outside service for the words.
 
-**The voices** go outside as well, when Microsoft's service accepts them (H14). To speak on the host in a voice of Orpheus's own takes one Piper voice
-for each language, about 60 MB each, and a choice of voice by companion in `tts-generate.py`, which today chooses by language.
-Nothing more is planned here.
+**The voices** go outside as well: the text of a reply goes to Microsoft's service, except Mia's, which is spoken on the host
+(H14). To speak on the host in a voice of Orpheus's own takes one Piper voice for each language, about 60 MB each, and one
+line in `persona_to_local_voice`. Nothing more is planned here.
+
+## O9. A recording that is sound only
+
+A person can decide that a recording stays on the host. Its words are then written by no service, and Orpheus hears it by
+measuring it (`music.mjs hear`). It is for a sound, a melody or a voice that its author does not want outside. The words and
+the voices that go outside today stay accepted for every other recording.
+
+**What the person does.** Before they record, one choice beside the Record button: "Sound only. It stays on this computer."
+It is said again on the recording afterwards. A composition can hold the choice as its standing rule, and then each recording
+about it starts with the choice made.
+
+**What holds, from the first second:**
+
+| code | rule | where |
+|---|---|---|
+| B1 | The mark arrives **with** the recording, never after it. A mark set once the words were asked for would be untrue | the page, `phone-capture` |
+| B2 | No transcriber outside is called: not at the arrival, not by the page's Retry, and not by the service's own later tries, which today repeat a transcription that is missing | `phone-capture` |
+| B3 | The recording's file says so (`words: none, by the person's choice`), so it is not read as a failure | `capture.json` |
+| B4 | The listener wakes Orpheus on it without English words, and says that there are none. Orpheus answers from the sound, and says when it needs a word from the person. It asks for no second recording | `mia-listen`, the skill |
+| B5 | It is left out of the archive that goes outside, and stays in the daily one kept on the host (H16) | `miadi-data-backup.sh` in jgwill/Miadi |
+| B6 | What is made **from** it follows it: an instrument cut from the recording, a copy, a rendering that lets it be heard. Notes and scores do not, unless the person says so | the skill, `.gitignore` |
+| B7 | Once O8 is built, the host may write its words itself, if the person agrees. Nothing goes outside for it | O8 |
+
+**It is reached when** a recording marked sound only is answered by Orpheus with its notes, the host has made no request with
+it to any address outside, and the next archive that leaves the host does not list it. The first two are tested with a service
+that counts what it receives. The third is read from the archive's own list.
+
+A recording made before this exists cannot be marked: its sound was sent for its words when it arrived, and the archives that
+already left hold it.
 
 ## The scenario, drawn
 
@@ -244,7 +278,8 @@ G9: the packages, the sign-ins, the seat, the check that finds one thing missing
 3. G5, G6 and G7: P7 and P9 become one command.
 4. One person follows O3 on an empty machine and corrects it.
 5. G8, for the voice.
-6. O8, K1 to K5: the words written on the host. It waits for the answers of Jerry and Sugi.
+6. G11, the recording that is sound only. It needs none of the others, and G10 goes with G1.
+7. O8, K1 to K5: the words written on the host. It waits for the answers of Jerry and Sugi.
 
 ## Not known yet
 
