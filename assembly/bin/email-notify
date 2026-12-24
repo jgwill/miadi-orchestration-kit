@@ -1,0 +1,887 @@
+#!/usr/bin/env python3
+"""email-notify: send bounded completion notices and read Sugi's replies.
+
+The sending payload remains deliberately strict. Inbox access is deliberately
+narrower: it uses IMAP read-only mode, searches only for the configured Sugi
+address in INBOX, and never issues a mutating IMAP command.
+"""
+import argparse
+import fcntl
+import html.parser
+import imaplib
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import time
+from contextlib import contextmanager
+from datetime import date, datetime, timezone
+from email import policy
+from email.header import decode_header
+from email.message import EmailMessage
+from email.parser import BytesParser
+from email.utils import formatdate, make_msgid, parseaddr, parsedate_to_datetime
+from pathlib import Path
+
+TYPES = ("release", "done", "alert")
+KEYS = ("type", "project", "version", "summary", "links", "session",
+        "agent", "host", "at", "instruction")
+PROJECT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+_-]{0,39}$")
+NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@:+-]{0,199}$")
+LINK_RE = re.compile(r"^https?://[^\s\x00-\x1f\x7f]{1,500}$")
+MESSAGE_ID_RE = re.compile(r"<[^<>\s]+>")
+SUMMARY_MAX = 500
+INSTRUCTION_MAX = 500
+LINKS_MAX = 5
+DEFAULT_INBOX_LIMIT = 20
+POLL_SECONDS = 60
+
+MIADI = os.path.expanduser("~/.miadi")
+LEDGER = os.path.join(MIADI, "email-notify.jsonl")
+OUTBOX = os.path.join(MIADI, "email-outbox.jsonl")
+OUTBOX_LOCK = os.path.join(MIADI, "email-outbox.lock")
+REGISTRY = os.path.join(MIADI, "session-registry.jsonl")
+LOG = os.path.join(MIADI, "email-notify.log")
+MSMTPRC = os.path.expanduser("~/.msmtprc")
+CONFIG = os.environ.get("ASSEMBLY_TEAMS_CONFIG") or os.path.expanduser(
+    "~/.config/assembly/config")
+
+
+class Refused(Exception):
+    """The requested action is outside the command's bounded interface."""
+
+
+class MailTransportError(Exception):
+    """A safe-to-display inbox transport failure."""
+
+
+def load_config(path=CONFIG):
+    """KEY=VALUE lines; # starts a comment; quotes around a value are dropped."""
+    conf = {}
+    try:
+        with open(path) as fh:
+            for line in fh:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                value = value.strip()
+                if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                    value = value[1:-1]
+                conf[key.strip()] = value
+    except FileNotFoundError:
+        pass
+    return conf
+
+
+def recipient(conf):
+    return conf.get("ASSEMBLY_NOTIFY_TO", "").strip()
+
+
+def log(msg):
+    try:
+        os.makedirs(MIADI, exist_ok=True)
+        with open(LOG, "a") as fh:
+            fh.write("%s %s\n" % (datetime.now().astimezone().isoformat(
+                timespec="seconds"), msg))
+    except Exception:
+        pass
+
+
+def append_jsonl(path, payload):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "a") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        fh.write(json.dumps(payload, ensure_ascii=False) + "\n")
+
+
+def tmux_session():
+    if not os.environ.get("TMUX"):
+        return ""
+    # The pane this command runs in, not the session tmux used last.
+    pane = os.environ.get("TMUX_PANE")
+    target = ["-t", pane] if pane else []
+    try:
+        out = subprocess.run(["tmux", "display-message", "-p"] + target + ["#S"],
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             timeout=10, text=True).stdout.strip()
+        return out
+    except Exception:
+        return ""
+
+
+def registry_rows():
+    """The sessions recorded on this host at launch; a bad line is skipped."""
+    rows = []
+    try:
+        with open(REGISTRY) as fh:
+            for line in fh:
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(row, dict):
+                    rows.append(row)
+    except OSError:
+        pass
+    return rows
+
+
+def real_session(rows):
+    """The session this command runs in, or "" when the host cannot tell.
+
+    Codex runs a thread's commands from its daemon, outside tmux, and gives
+    them the thread's id: the registry holds the name that goes with it.
+    """
+    thread = os.environ.get("CODEX_THREAD_ID")
+    name = ""
+    if thread:
+        name = next((str(row.get("session") or "") for row in rows
+                     if row.get("thread_id") == thread), "")
+    name = name or tmux_session()
+    # A title with spaces cannot travel in the payload, so it binds nothing.
+    return name if NAME_RE.match(name) else ""
+
+
+def session_name(given, label, rows):
+    """The payload's session. It is the address of the thread at the receiver,
+    so a given name that is not the session running the command is refused."""
+    real = real_session(rows)
+    if given and not NAME_RE.match(given):
+        raise Refused("%s must be a name without spaces" % label)
+    if given and real and given != real:
+        raise Refused("%s says %s, but this session is %s. Leave --session "
+                      "out: the name is found by itself" % (label, given, real))
+    return given or real or None
+
+
+def session_warning(session, rows):
+    """What may keep the receiver from finding the thread, or None."""
+    if not session:
+        return "no session name: the receiver has to guess the thread"
+    if not any(row.get("session") == session for row in rows):
+        return ("session %s is not in %s: the receiver may not find its thread"
+                % (session, REGISTRY))
+    return None
+
+
+def clean_text(text):
+    """One paragraph of plain text: control characters become spaces."""
+    text = re.sub(r"[\x00-\x1f\x7f]+", " ", text or "").strip()
+    return re.sub(r" {2,}", " ", text)
+
+
+def build_payload(args, host, rows):
+    """The strict payload, or Refused with the reason."""
+    if args.type not in TYPES:
+        raise Refused("--type must be one of %s" % ", ".join(TYPES))
+    if not PROJECT_RE.match(args.project or ""):
+        raise Refused("--project must be a name: letters, digits, . _ -")
+    version = args.version or None
+    if version is not None and not VERSION_RE.match(version):
+        raise Refused("--version must be a version: letters, digits, . + _ -")
+    if args.type == "release" and version is None:
+        raise Refused("a release needs --version")
+    summary = clean_text(args.summary)
+    if not summary:
+        raise Refused("--summary is required")
+    if len(summary) > SUMMARY_MAX:
+        raise Refused("--summary is longer than %d characters" % SUMMARY_MAX)
+    links = list(args.link or [])
+    if len(links) > LINKS_MAX:
+        raise Refused("at most %d --link" % LINKS_MAX)
+    for link in links:
+        if not LINK_RE.match(link):
+            raise Refused("--link must be an http or https URL: %r" % link)
+    instruction = clean_text(args.instruction) or None
+    if instruction is not None and len(instruction) > INSTRUCTION_MAX:
+        raise Refused("--instruction is longer than %d characters"
+                      % INSTRUCTION_MAX)
+    session = session_name(
+        args.session or os.environ.get("MIADI_SESSION_NAME"),
+        "--session" if args.session else "$MIADI_SESSION_NAME", rows)
+    agent = args.agent or os.environ.get("MIADI_AGENT") or None
+    if agent is not None and not NAME_RE.match(agent):
+        raise Refused("--agent must be a name without spaces")
+    payload = {
+        "type": args.type,
+        "project": args.project,
+        "version": version,
+        "summary": summary,
+        "links": links,
+        "session": session,
+        "agent": agent,
+        "host": host,
+        "at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "instruction": instruction,
+    }
+    assert tuple(payload) == KEYS
+    return payload
+
+
+def subject_of(payload):
+    words = [payload["project"]] + ([payload["version"]]
+                                    if payload["version"] else [])
+    return "[notify] %s — %s" % (payload["type"], " ".join(words))
+
+
+def message_of(payload, to_addr):
+    msg = EmailMessage()
+    msg["To"] = to_addr
+    msg["Subject"] = subject_of(payload)
+    msg["Date"] = formatdate(localtime=True)
+    msg["Message-ID"] = make_msgid(domain=payload["host"] or None)
+    msg.set_content(json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+                    charset="utf-8")
+    return msg
+
+
+def sent_record(payload, message):
+    """The mail payload plus its stable thread identifier for later reply lookup."""
+    row = dict(payload)
+    row["message_id"] = str(message["Message-ID"])
+    return row
+
+
+def send(msg):
+    """msmtp reads the recipient from To: and the sender from ~/.msmtprc."""
+    proc = subprocess.run([shutil.which("msmtp"), "-t"], input=msg.as_bytes(),
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          timeout=90)
+    if proc.returncode != 0:
+        raise RuntimeError("msmtp exit %d: %s" % (
+            proc.returncode,
+            proc.stderr.decode("utf-8", "replace").strip()[:300]))
+
+
+def transport_ready(to_addr):
+    if not to_addr:
+        return "no ASSEMBLY_NOTIFY_TO in %s" % CONFIG
+    if not shutil.which("msmtp"):
+        return "msmtp is not installed"
+    if not (os.path.isfile(MSMTPRC) or os.path.isfile("/etc/msmtprc")):
+        return "msmtp is not configured (~/.msmtprc)"
+    return None
+
+
+@contextmanager
+def outbox_lock():
+    """One resend at a time: yields False while another process resends."""
+    os.makedirs(MIADI, exist_ok=True)
+    with open(OUTBOX_LOCK, "a") as fh:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        yield True
+
+
+def outbox_lines():
+    try:
+        with open(OUTBOX) as fh:
+            fcntl.flock(fh, fcntl.LOCK_SH)
+            return [line for line in fh if line.strip()]
+    except FileNotFoundError:
+        return []
+
+
+def outbox_drop(line):
+    """Take one sent line out, and keep what was added in the meantime."""
+    with open(OUTBOX, "r+") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        lines = fh.readlines()
+        if line in lines:
+            lines.remove(line)
+        fh.seek(0)
+        fh.writelines(lines)
+        fh.truncate()
+
+
+def waits_in_outbox(payload):
+    """True when the same notice for the same recipient, whatever its hour, is
+    already kept."""
+    for line in outbox_lines():
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if row.get("config") in (None, os.path.abspath(CONFIG)) and all(
+                row.get(key) == payload[key] for key in KEYS if key != "at"):
+            return True
+    return False
+
+
+def flush_outbox():
+    """Send each kept payload again, once, to the recipient of the config it
+    was written with. Returns (sent, kept)."""
+    sent = 0
+    with outbox_lock() as mine:
+        if mine:
+            for line in outbox_lines():
+                try:
+                    row = json.loads(line)
+                    payload = {key: row[key] for key in KEYS}
+                    to_addr = recipient(load_config(row.get("config", CONFIG)))
+                    msg = message_of(payload, to_addr)
+                except Exception as exc:
+                    log("outbox line unreadable, kept: %s" % exc)
+                    continue
+                if transport_ready(to_addr):
+                    continue
+                try:
+                    send(msg)
+                except subprocess.TimeoutExpired:
+                    log("outbox resend TIMED OUT for %s" % subject_of(payload))
+                    break  # the next ones would wait as long
+                except Exception as exc:
+                    log("outbox resend FAILED for %s: %s"
+                        % (subject_of(payload), exc))
+                    continue
+                outbox_drop(line)
+                append_jsonl(LEDGER, sent_record(payload, msg))
+                log("outbox resent %s %s" % (subject_of(payload),
+                                             msg["Message-ID"]))
+                sent += 1
+    return sent, len(outbox_lines())
+
+
+def decoded_header(value):
+    """Decode a header safely without trusting an advertised charset."""
+    pieces = []
+    for piece, charset in decode_header(str(value or "")):
+        if isinstance(piece, bytes):
+            try:
+                pieces.append(piece.decode(charset or "utf-8", "replace"))
+            except (LookupError, TypeError):
+                pieces.append(piece.decode("utf-8", "replace"))
+        else:
+            pieces.append(piece)
+    return "".join(pieces)
+
+
+def address_of(value):
+    return parseaddr(decoded_header(value))[1].strip().casefold()
+
+
+def parse_since(value):
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError as exc:
+        raise Refused("--since must be YYYY-MM-DD") from exc
+
+
+def parse_date(value):
+    try:
+        parsed = parsedate_to_datetime(decoded_header(value))
+        if parsed is None:
+            return None
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc)
+    except (TypeError, ValueError, IndexError, OverflowError):
+        return None
+
+
+def header_value(message, name):
+    return decoded_header(message.get(name, ""))
+
+
+def message_ids(value):
+    return MESSAGE_ID_RE.findall(decoded_header(value))
+
+
+def header_message_ids(message, name):
+    """Collect every Message-ID from repeated threading headers."""
+    identifiers = []
+    for value in message.get_all(name, []):
+        identifiers.extend(message_ids(value))
+    return identifiers
+
+
+def normalize_re_subject(value):
+    return re.sub(r"^(?:\s*re\s*:\s*)+", "", value or "", flags=re.I).strip()
+
+
+def is_re_subject(value):
+    return bool(re.match(r"^\s*re\s*:", value or "", flags=re.I))
+
+
+def plain_from_html(value):
+    class TextExtractor(html.parser.HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True)
+            self.parts = []
+
+        def handle_data(self, data):
+            self.parts.append(data)
+
+        def handle_starttag(self, tag, attrs):
+            if tag in ("br", "p", "div", "li", "tr"):
+                self.parts.append("\n")
+
+        def handle_endtag(self, tag):
+            if tag in ("p", "div", "li", "tr"):
+                self.parts.append("\n")
+
+    parser = TextExtractor()
+    parser.feed(value)
+    parser.close()
+    return re.sub(r"\n{3,}", "\n\n", "".join(parser.parts)).strip()
+
+
+def part_text(part):
+    payload = part.get_payload(decode=True)
+    if payload is None:
+        payload = part.get_payload()
+        if isinstance(payload, str):
+            return payload
+        return ""
+    try:
+        return payload.decode(part.get_content_charset() or "utf-8", "replace")
+    except (LookupError, TypeError):
+        return payload.decode("utf-8", "replace")
+
+
+def message_body(message):
+    text = None
+    html = None
+    for part in message.walk() if message.is_multipart() else (message,):
+        if part.get_content_disposition() == "attachment":
+            continue
+        content_type = part.get_content_type()
+        if content_type == "text/plain" and text is None:
+            text = part_text(part)
+        elif content_type == "text/html" and html is None:
+            html = part_text(part)
+    return text if text is not None else plain_from_html(html or "")
+
+
+def load_sent_rows():
+    """Read legacy and current ledger rows; bad/old rows never block inbox reads."""
+    rows = []
+    try:
+        with open(LEDGER) as fh:
+            for line in fh:
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(row, dict):
+                    rows.append(row)
+    except FileNotFoundError:
+        pass
+    return rows
+
+
+def sent_lookup(rows):
+    lookup = {}
+    for row in rows:
+        message_id = row.get("message_id")
+        if isinstance(message_id, str) and MESSAGE_ID_RE.fullmatch(message_id):
+            lookup[message_id] = row
+    return lookup
+
+
+def session_for_message(message, lookup):
+    for header in ("In-Reply-To", "References"):
+        for message_id in header_message_ids(message, header):
+            row = lookup.get(message_id)
+            if row and row.get("session"):
+                return row["session"]
+    return None
+
+
+def message_summary(uid, message, lookup):
+    row = {
+        "uid": str(uid),
+        "date": header_value(message, "Date"),
+        "subject": header_value(message, "Subject"),
+        "message_id": header_value(message, "Message-ID"),
+        "in_reply_to": header_value(message, "In-Reply-To"),
+    }
+    session = session_for_message(message, lookup)
+    if session:
+        row["session"] = session
+    return row
+
+
+def message_record(uid, message, lookup):
+    row = message_summary(uid, message, lookup)
+    row.update({
+        "from": header_value(message, "From"),
+        "reply_to": header_value(message, "Reply-To"),
+        "references": header_value(message, "References"),
+        "body": message_body(message),
+    })
+    return row
+
+
+def msmtp_credentials(path=MSMTPRC):
+    """Read only the username/password lines needed for the same mailbox sender uses."""
+    user = password = None
+    try:
+        with open(path) as fh:
+            for line in fh:
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                key, _, value = line.partition(" ")
+                value = value.strip()
+                if key == "user" and value:
+                    user = value
+                elif key == "password" and value:
+                    password = value
+    except OSError as exc:
+        raise MailTransportError("IMAP credentials are unavailable") from exc
+    if not user or not password:
+        raise MailTransportError("IMAP credentials are unavailable")
+    return user, password
+
+
+def imap_target(value):
+    value = (value or "imap.gmail.com:993").strip()
+    if value.startswith("[") and "]:" in value:
+        host, port_text = value[1:].split("]:", 1)
+    elif ":" in value:
+        host, port_text = value.rsplit(":", 1)
+    else:
+        host, port_text = value, "993"
+    try:
+        port = int(port_text)
+    except ValueError as exc:
+        raise Refused("ASSEMBLY_NOTIFY_IMAP needs host:port") from exc
+    if not host or not 1 <= port <= 65535:
+        raise Refused("ASSEMBLY_NOTIFY_IMAP needs host:port")
+    return host, port
+
+
+class FixtureIMAP:
+    """Offline test seam backed by UID-named .eml files, never a network socket."""
+
+    def __init__(self, folder):
+        self.folder = Path(folder)
+        self.trace_path = os.environ.get("EMAIL_NOTIFY_IMAP_TRACE")
+        self.logged_in = False
+
+    def trace(self, text):
+        if self.trace_path:
+            with open(self.trace_path, "a") as fh:
+                fh.write(text + "\n")
+
+    def login(self, user, password):
+        self.logged_in = True
+        self.trace("LOGIN")
+        return "OK", [b"logged in"]
+
+    def select(self, mailbox, readonly=False):
+        self.trace("SELECT %s readonly=%s" % (mailbox, readonly))
+        if mailbox != "INBOX" or not readonly:
+            return "NO", [b"read-only INBOX required"]
+        return "OK", [str(len(self.messages())).encode()]
+
+    def messages(self):
+        rows = {}
+        for path in self.folder.glob("*.eml"):
+            if path.stem.isdigit():
+                rows[path.stem] = path.read_bytes()
+        return rows
+
+    def uid(self, command, *args):
+        command = command.upper()
+        self.trace("UID %s %s" % (command, " ".join(str(arg) for arg in args)))
+        if command == "SEARCH":
+            sender = str(args[-1]).casefold() if args else ""
+            matches = []
+            for uid, raw in self.messages().items():
+                msg = BytesParser(policy=policy.default).parsebytes(raw)
+                if address_of(msg.get("From", "")) == sender:
+                    matches.append(uid)
+            return "OK", [" ".join(sorted(matches, key=int)).encode()]
+        if command == "FETCH" and args:
+            raw = self.messages().get(str(args[0]))
+            if raw is None:
+                return "NO", [b"unknown uid"]
+            query = str(args[1]) if len(args) > 1 else ""
+            if "HEADER" in query.upper() and "[]" not in query:
+                message = BytesParser(policy=policy.default).parsebytes(raw)
+                header_bytes = message.as_bytes(policy=policy.default.clone(linesep="\r\n"))
+                separator = header_bytes.find(b"\r\n\r\n")
+                raw = header_bytes[:separator + 4] if separator >= 0 else header_bytes
+            return "OK", [(b"%s (BODY[] {%d}" % (str(args[0]).encode(), len(raw)), raw)]
+        return "BAD", [b"unsupported fixture command"]
+
+    def logout(self):
+        self.trace("LOGOUT")
+        return "BYE", [b"logged out"]
+
+
+class Inbox:
+    def __init__(self, conf):
+        address = conf.get("ASSEMBLY_NOTIFY_TO", "").strip()
+        self.sugi_address = address_of(address)
+        if not self.sugi_address:
+            raise Refused("no ASSEMBLY_NOTIFY_TO in %s" % CONFIG)
+        fixture = os.environ.get("EMAIL_NOTIFY_IMAP_FIXTURE_DIR")
+        try:
+            if fixture:
+                self.client = FixtureIMAP(fixture)
+                self.client.login("fixture", "fixture")
+            else:
+                host, port = imap_target(conf.get("ASSEMBLY_NOTIFY_IMAP"))
+                user, password = msmtp_credentials()
+                self.client = imaplib.IMAP4_SSL(host, port)
+                self.client.login(user, password)
+            status, _ = self.client.select("INBOX", readonly=True)
+            if status != "OK":
+                raise MailTransportError("could not select INBOX read-only")
+        except Refused:
+            raise
+        except (imaplib.IMAP4.error, OSError, ValueError) as exc:
+            raise MailTransportError("IMAP connection, login, or read-only INBOX failed") from exc
+
+    def close(self):
+        try:
+            self.client.logout()
+        except Exception:
+            pass
+
+    def search_sugi(self):
+        status, data = self.client.uid("SEARCH", None, "FROM", self.sugi_address)
+        if status != "OK":
+            raise MailTransportError("IMAP search failed")
+        return data[0].decode("ascii", "replace").split() if data else []
+
+    def fetch(self, uid, query):
+        status, data = self.client.uid("FETCH", str(uid), query)
+        if status != "OK":
+            raise Refused("message not found")
+        for item in data or []:
+            if isinstance(item, tuple) and isinstance(item[1], bytes):
+                return BytesParser(policy=policy.default).parsebytes(item[1])
+        raise Refused("message not found")
+
+    def fetch_headers(self, uid):
+        return self.fetch(uid, "(BODY.PEEK[HEADER])")
+
+    def fetch_full(self, uid):
+        return self.fetch(uid, "(BODY.PEEK[])")
+
+
+@contextmanager
+def inbox(conf):
+    box = Inbox(conf)
+    try:
+        yield box
+    finally:
+        box.close()
+
+
+def list_sugi_messages(conf, since=None, limit=None):
+    lookup = sent_lookup(load_sent_rows())
+    rows = []
+    with inbox(conf) as box:
+        for uid in box.search_sugi():
+            message = box.fetch_headers(uid)
+            # The IMAP query scopes the server response, and this local check keeps
+            # fixture/backend behavior equally strict.
+            if address_of(message.get("From", "")) != box.sugi_address:
+                continue
+            message_date = parse_date(message.get("Date", ""))
+            if since and (message_date is None or message_date.date() < since):
+                continue
+            rows.append((message_date or datetime.min.replace(tzinfo=timezone.utc),
+                         message_summary(uid, message, lookup)))
+    rows.sort(key=lambda item: item[0], reverse=True)
+    results = [row for _, row in rows]
+    return results[:limit] if limit is not None else results
+
+
+def read_sugi_message(conf, uid, include_thread_ids=False):
+    lookup = sent_lookup(load_sent_rows())
+    with inbox(conf) as box:
+        headers = box.fetch_headers(uid)
+        if address_of(headers.get("From", "")) != box.sugi_address:
+            raise Refused("--read only accepts a message from configured Sugi")
+        message = box.fetch_full(uid)
+        if address_of(message.get("From", "")) != box.sugi_address:
+            raise Refused("--read only accepts a message from configured Sugi")
+        row = message_record(uid, message, lookup)
+        if include_thread_ids:
+            identifiers = header_message_ids(message, "In-Reply-To") + \
+                header_message_ids(message, "References")
+            return row, identifiers
+        return row
+
+
+def wait_for_reply(conf, message_id, timeout):
+    sent = sent_lookup(load_sent_rows()).get(message_id)
+    target_subject = subject_of(sent) if sent else None
+    deadline = time.monotonic() + timeout
+    while True:
+        candidates = list_sugi_messages(conf)
+        for candidate in candidates:
+            full, thread_ids = read_sugi_message(
+                conf, candidate["uid"], include_thread_ids=True)
+            if message_id in thread_ids:
+                return full
+            # Subject matching is deliberately the last resort: a message with
+            # either thread header belongs to that header's thread, even if it
+            # happens to share the target's Re: subject.
+            if not thread_ids and target_subject and is_re_subject(full["subject"]) \
+                    and normalize_re_subject(full["subject"]) == target_subject:
+                return full
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return None
+        time.sleep(min(POLL_SECONDS, remaining))
+
+
+def nonnegative_int(value):
+    try:
+        number = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("must be an integer") from exc
+    if number < 0:
+        raise argparse.ArgumentTypeError("must be zero or greater")
+    return number
+
+
+def positive_int(value):
+    number = nonnegative_int(value)
+    if number == 0:
+        raise argparse.ArgumentTypeError("must be greater than zero")
+    return number
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(
+        prog="email-notify",
+        description="Send bounded completion notices and read Sugi replies read-only.")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--inbox", action="store_true",
+                      help="list replies from configured Sugi, newest first")
+    mode.add_argument("--read", metavar="UID",
+                      help="read one configured-Sugi UID from INBOX")
+    mode.add_argument("--wait-reply", metavar="MESSAGE_ID",
+                      help="wait read-only for Sugi's reply to a sent Message-ID")
+    ap.add_argument("--since", help="with --inbox: inclusive YYYY-MM-DD lower date")
+    ap.add_argument("--limit", type=positive_int, default=DEFAULT_INBOX_LIMIT,
+                    help="with --inbox: maximum messages (default: %(default)s)")
+    ap.add_argument("--timeout", type=nonnegative_int, default=0,
+                    help="with --wait-reply: seconds before exit 3 (default: 0)")
+    ap.add_argument("--type", choices=TYPES)
+    ap.add_argument("--project")
+    ap.add_argument("--version")
+    ap.add_argument("--summary")
+    ap.add_argument("--link", action="append",
+                    help="an http or https URL; repeat it (at most %d)"
+                    % LINKS_MAX)
+    ap.add_argument("--instruction",
+                    help="optional: one short line asking the receiver to do "
+                    "something (at most %d characters)" % INSTRUCTION_MAX)
+    ap.add_argument("--session", help="with send: leave it out, the name comes "
+                    "from the Codex thread or the tmux session, and another "
+                    "name is refused; with --inbox: reply-session filter")
+    ap.add_argument("--agent", help="default: $MIADI_AGENT")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="print the subject and the body, send nothing")
+    ap.add_argument("--flush-outbox", action="store_true",
+                    help="send the payloads kept after a failure, then exit")
+    args = ap.parse_args(argv)
+
+    conf = load_config()
+    to_addr = recipient(conf)
+    host = conf.get("ASSEMBLY_HOST_LABEL", "").strip() or socket.gethostname()
+
+    try:
+        if args.inbox:
+            since = parse_since(args.since)
+            for row in list_sugi_messages(conf, since=since, limit=args.limit):
+                if args.session and row.get("session") != args.session:
+                    continue
+                print(json.dumps(row, ensure_ascii=False))
+            return 0
+
+        if args.read is not None:
+            if not args.read.isdigit():
+                raise Refused("--read needs a numeric IMAP UID")
+            print(json.dumps(read_sugi_message(conf, args.read), ensure_ascii=False))
+            return 0
+
+        if args.wait_reply is not None:
+            if not MESSAGE_ID_RE.fullmatch(args.wait_reply):
+                raise Refused("--wait-reply needs one Message-ID in <angle brackets>")
+            row = wait_for_reply(conf, args.wait_reply, args.timeout)
+            if row is None:
+                return 3
+            print(json.dumps(row, ensure_ascii=False))
+            return 0
+    except Refused as exc:
+        print("email-notify: refused: %s" % exc, file=sys.stderr)
+        return 2
+    except MailTransportError as exc:
+        print("email-notify: inbox unavailable: %s" % exc, file=sys.stderr)
+        return 1
+
+    if args.flush_outbox:
+        sent, kept = flush_outbox()
+        print("email-notify: outbox %d sent, %d kept" % (sent, kept))
+        return 0 if kept == 0 else 1
+
+    if not args.type or not args.project:
+        ap.print_usage(sys.stderr)
+        print("email-notify: --type and --project are required", file=sys.stderr)
+        return 2
+    rows = registry_rows()
+    try:
+        payload = build_payload(args, host, rows)
+    except Refused as exc:
+        print("email-notify: refused: %s" % exc, file=sys.stderr)
+        return 2
+    warning = session_warning(payload["session"], rows)
+    if warning:
+        print("email-notify: warning: %s" % warning, file=sys.stderr)
+
+    if args.dry_run:
+        print("Subject: %s" % subject_of(payload))
+        print()
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0
+
+    if waits_in_outbox(payload):
+        print("email-notify: not sent: the same notice already waits in %s. "
+              "asgo-watch sends it every minute, do not repeat it" % OUTBOX,
+              file=sys.stderr)
+        return 1
+    problem = transport_ready(to_addr)
+    if problem is None:
+        msg = message_of(payload, to_addr)
+        try:
+            send(msg)
+        except Exception as exc:
+            problem = str(exc)
+    if problem is not None:
+        # Which config, not which address: the resend goes to the same recipient.
+        append_jsonl(OUTBOX, dict(payload, config=os.path.abspath(CONFIG)))
+        log("NOT SENT %s: %s (kept in outbox)" % (subject_of(payload), problem))
+        print("email-notify: not sent (%s); kept in %s. asgo-watch tries again "
+              "every minute (by hand: --flush-outbox), do not repeat it"
+              % (problem, OUTBOX), file=sys.stderr)
+        return 1
+    append_jsonl(LEDGER, sent_record(payload, msg))
+    log("sent %s %s" % (subject_of(payload), msg["Message-ID"]))
+    print("email-notify: sent %s" % subject_of(payload))
+    print("Message-ID: %s" % msg["Message-ID"])
+    print(json.dumps(payload, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

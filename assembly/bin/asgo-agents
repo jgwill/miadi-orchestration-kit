@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""asgo-agents: the team agents, kept as templates in agents/ and rendered here.
+
+Each agents/<name>.md is a Claude Code agent file (what `claude --agent
+<name>` loads from ~/.claude/agents/) in which personal values are
+placeholders, so the repo can be public. They are filled from the local config
+(never committed, see config.example) and the environment:
+
+  {{LEAD}}                  ASSEMBLY_LEAD_NAME     the human lead's name
+  {{LEAD_ID}}               ASSEMBLY_LEAD_ID       the same, as an id (voices)
+  {{OWNER}}                 ASSEMBLY_OWNER_NAME    the account owner's name
+  {{EMOTION_RENDER_TOKEN}}  ASSEMBLY_EMOTION_RENDER_TOKEN
+  {{STUDIO_ROOT}}           ASSEMBLY_STUDIO_ROOT   where the phones' studio copies live
+  {{HOME}}                  $HOME
+
+  asgo-agents list           the agents the repo holds
+  asgo-agents render <name>  the agent file, filled in
+  asgo-agents body <name>    the same without its header: the persona text a
+                             Codex thread gets as developer instructions
+  asgo-agents check [name…]  compare each rendered file with
+                             ~/.claude/agents/<name>.md: same, differs, missing
+  asgo-agents install <name> write the rendered file to ~/.claude/agents/<name>.md,
+                             where `claude --agent <name>` reads it. asgo runs it
+                             at each launch, so agents/ is the only place an
+                             agent is edited. It refuses (exit 3) when the file
+                             there was edited by hand since the last install,
+                             so that edit is never lost.
+  asgo-agents install <name> --dry-run
+                             the same checks and exit codes, nothing written:
+                             it says on stderr what it would write.
+
+A placeholder with no value refuses to render (exit 2), so an agent never
+starts with an empty token. Exit 1: no such agent, or check found a
+difference. Exit 3: install found a hand edit.
+"""
+import difflib
+import hashlib
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+AGENTS = os.environ.get("ASSEMBLY_AGENTS_DIR") or os.path.join(HERE, "..", "agents")
+LIVE = os.path.expanduser("~/.claude/agents")
+STATE = os.path.expanduser("~/.local/state/assembly-teams/agents")
+CONFIG = os.environ.get("ASSEMBLY_TEAMS_CONFIG") or os.path.expanduser(
+    "~/.config/assembly/config")
+KEYS = {
+    "LEAD": "ASSEMBLY_LEAD_NAME",
+    "LEAD_ID": "ASSEMBLY_LEAD_ID",
+    "OWNER": "ASSEMBLY_OWNER_NAME",
+    "EMOTION_RENDER_TOKEN": "ASSEMBLY_EMOTION_RENDER_TOKEN",
+    "STUDIO_ROOT": "ASSEMBLY_STUDIO_ROOT",
+}
+PLACEHOLDER = re.compile(r"\{\{([A-Z_]+)\}\}")
+
+
+class Missing(Exception):
+    pass
+
+
+def load_config(path=CONFIG):
+    """KEY=VALUE lines; # starts a comment; quotes around a value are dropped."""
+    conf = {}
+    try:
+        with open(path) as fh:
+            for line in fh:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                value = value.strip()
+                if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                    value = value[1:-1]
+                conf[key.strip()] = value
+    except FileNotFoundError:
+        pass
+    return conf
+
+
+def names():
+    try:
+        return sorted(f[:-3] for f in os.listdir(AGENTS) if f.endswith(".md"))
+    except FileNotFoundError:
+        return []
+
+
+def render(name, conf):
+    path = os.path.join(AGENTS, name + ".md")
+    if not os.path.isfile(path):
+        raise FileNotFoundError(name)
+    text = open(path).read()
+    values = {k: conf.get(v, "") for k, v in KEYS.items()}
+    values["HOME"] = os.path.expanduser("~")
+
+    def fill(m):
+        key = m.group(1)
+        value = values.get(key, "")
+        if not value:
+            raise Missing("%s needs %s in %s" % (
+                name, KEYS.get(key, key), CONFIG))
+        return value
+    return PLACEHOLDER.sub(fill, text)
+
+
+def body(text):
+    """The text after the --- header, without leading blank lines."""
+    if text.startswith("---\n"):
+        end = text.find("\n---\n", 4)
+        if end != -1:
+            text = text[end + 5:]
+    return text.lstrip("\n")
+
+
+def check(which, conf):
+    differs = 0
+    for name in which:
+        live = os.path.join(LIVE, name + ".md")
+        try:
+            rendered = render(name, conf)
+        except Missing as exc:
+            print("cannot render %s: %s" % (name, exc))
+            differs += 1
+            continue
+        if not os.path.isfile(live):
+            print("missing  %s (no %s)" % (name, live))
+            differs += 1
+        elif open(live).read() == rendered:
+            print("same     %s" % name)
+        else:
+            print("differs  %s" % name)
+            sys.stdout.writelines(difflib.unified_diff(
+                open(live).read().splitlines(True), rendered.splitlines(True),
+                "live/" + name + ".md", "rendered/" + name + ".md", n=1))
+            differs += 1
+    return 1 if differs else 0
+
+
+def sha(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def install(name, conf, dry=False):
+    """Write the rendered agent where Claude reads it, unless a hand edit is there."""
+    rendered = render(name, conf)
+    live = os.path.join(LIVE, name + ".md")
+    mark = os.path.join(STATE, name + ".sha256")
+    current = open(live).read() if os.path.isfile(live) else None
+    try:
+        last = open(mark).read().strip()
+    except FileNotFoundError:
+        last = None
+    if current is not None and current != rendered and sha(current) != last:
+        print("asgo-agents: %s was edited by hand (it is neither the rendered "
+              "agent nor the last one installed). Put the change in agents/%s.md "
+              "of assembly-teams; `asgo-agents check %s` shows it."
+              % (live, name, name), file=sys.stderr)
+        return 3
+    if dry:
+        if current != rendered:
+            print("asgo-agents: would write %s" % live, file=sys.stderr)
+        return 0
+    if current != rendered:
+        os.makedirs(LIVE, exist_ok=True)
+        tmp = live + ".tmp-asgo"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as fh:
+            fh.write(rendered)
+        os.replace(tmp, live)
+    os.makedirs(STATE, exist_ok=True)
+    with open(mark, "w") as fh:
+        fh.write(sha(rendered) + "\n")
+    return 0
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0 if argv else 2
+    cmd, args = argv[0], argv[1:]
+    conf = load_config()
+    if cmd == "list":
+        print("\n".join(names()))
+        return 0
+    if cmd == "check":
+        return check(args or names(), conf)
+    if cmd == "install" and (len(args) == 1 or args[1:] == ["--dry-run"]):
+        try:
+            return install(args[0], conf, dry=len(args) == 2)
+        except FileNotFoundError:
+            print("asgo-agents: no agent %s in %s" % (args[0], AGENTS),
+                  file=sys.stderr)
+            return 1
+        except Missing as exc:
+            print("asgo-agents: %s" % exc, file=sys.stderr)
+            return 2
+    if cmd in ("render", "body") and len(args) == 1:
+        try:
+            text = render(args[0], conf)
+        except FileNotFoundError:
+            print("asgo-agents: no agent %s in %s" % (args[0], AGENTS),
+                  file=sys.stderr)
+            return 1
+        except Missing as exc:
+            print("asgo-agents: %s" % exc, file=sys.stderr)
+            return 2
+        sys.stdout.write(body(text) if cmd == "body" else text)
+        return 0
+    print("asgo-agents: unknown command; asgo-agents --help", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,503 @@
+{
+  "settings": {
+    "namespace": "assembly.teams",
+    "name": "RouteATurn",
+    "description": "Where the work a seat hands on at the end of its turn goes next: nowhere, to Gérico because it is his choice, to a session that already holds it, to a new session of a team (A1 music, A4 memory and decisions, A5 archive search), or back to the seat to write the brief first. A second table says whether that route starts now under Gérico's standing rule or is only proposed.",
+    "notes": "Drawn 2026-12-14 by Nyro, A4, tmux session A4-how-to-decide-from-a6-to-a4-2612141823, on Gérico's ask: give the A6 film seat a way to start an A4 (or an A1) on its own, with a Jev-bounded decision like the Mia episode companion's (claude/mia-episode-companion/decisions/ in jgwill/miadi-orchestration-kit). Modelled on who-does-the-job 0.1.0. It is the RoutingDecision that Episode 583 (miadi-chronicle://583) proposes in sessions-in-a-ceremony.sysdf.json: existing session, new session of a type, or none. It is phase e4 of ~/.agents/briefs/a4-brief-auto-261214/DESIGN-BRIEF-AUTO.md: the relay block in a brief stays the contract, this model reads a turn that has none. First case: Populus, A6-film-nairobi-261214, 23:26:57Z, which ends with two routings handed to Gérico (pass DEMANDE-JAMAI-583.md to JamAI, give the diagram session the dialogue/ format). The bars are starting lines and no ruling has moved them. The standing rule (rule_a1, rule_a4, rule_a5) is 0 until Gérico writes it (QG1 of the brief-auto design). 0.2.0, same evening: the first engine run (rat-20261214233032728) read kind as other (music 0.3) because the turn hands on two works, the music request and the dialogue format. 0.2.0 asks single_handoff and sends a turn that hands on more than one work back to the seat to write one relay target per work; the kind question no longer counts the seat's own film work.",
+    "version": "0.2.0"
+  },
+  "binding": {
+    "model": "jev-1.14.0",
+    "credentials": "JEV_AI_API_KEY"
+  },
+  "inputs": [
+    {
+      "name": "turn",
+      "description": "The end of the seat's turn: its last reply to Gérico, and the brief it wrote in that turn when there is one."
+    },
+    {
+      "name": "situation",
+      "description": "What runs now: the tmux sessions of the Assembly with their team, what each holds or waits for, and what Gérico or another seat already answered."
+    },
+    {
+      "name": "rule_a1",
+      "type": "number",
+      "description": "1 when Gérico's standing rule lets the writing seat's team start an A1 session without asking each time, else 0."
+    },
+    {
+      "name": "rule_a4",
+      "type": "number",
+      "description": "1 when Gérico's standing rule lets the writing seat's team start an A4 session without asking each time, else 0."
+    },
+    {
+      "name": "rule_a5",
+      "type": "number",
+      "description": "1 when Gérico's standing rule lets the writing seat's team start an A5 session without asking each time, else 0."
+    },
+    {
+      "name": "depth",
+      "type": "number",
+      "description": "How many automatic starts lead to the writing seat: 0 when a person or Sugi started it."
+    }
+  ],
+  "knowledge": [
+    {
+      "name": "TeamsTable",
+      "kind": "source",
+      "ref": "~/.config/assembly/teams.json",
+      "description": "A1 Atelier (JamAI, music), A2 Forest and machines (Salix), A3 Voice and home (Aureon), A4 Memory and decisions (Nyro), A5 Archive analysis (Synth), A6 Film (Populus)."
+    },
+    {
+      "name": "BriefRelay",
+      "kind": "source",
+      "ref": "~/.agents/briefs/a4-brief-auto-261214/DESIGN-BRIEF-AUTO.md",
+      "description": "The relay block (relay, from, next, wait), the guards G1 to G9, and the invariant: every automatic start traces back to a person's word."
+    },
+    {
+      "name": "DispatchDiscipline",
+      "kind": "source",
+      "ref": "skills/dispatch-discipline/SKILL.md (jgwill/miadi-orchestration-kit)",
+      "description": "Message the session that already holds the work. Never start its twin."
+    },
+    {
+      "name": "Episode583",
+      "kind": "model",
+      "ref": "miadi-chronicle://583 diagrams/sessions-in-a-ceremony.sysdf.json",
+      "description": "RoutingDecision: an existing session, a new session of a type, or none. It opens a Participation in state Proposed."
+    },
+    {
+      "name": "SunwiseLaw",
+      "kind": "authority",
+      "ref": "/etc/claude-code/CLAUDE.md, Sunwise Law",
+      "description": "What reaches outside or cannot be undone needs the person's word for that act."
+    },
+    {
+      "name": "StandingRule",
+      "kind": "authority",
+      "description": "Gérico's words and date saying which team may start which, recorded in the team table and cited by each automatic start."
+    },
+    {
+      "name": "GericosWord",
+      "kind": "authority",
+      "description": "Gérico's word on a route. It is written beside the run it answers."
+    }
+  ],
+  "groups": [
+    {
+      "name": "turn",
+      "questions": [
+        "work_owed",
+        "single_handoff",
+        "person_choice",
+        "lane_holds",
+        "waits_on_answer",
+        "brief_named",
+        "reaches_outside",
+        "kind"
+      ],
+      "description": "One request per turn. The eight questions see the same two inputs and each is answered without the others."
+    }
+  ],
+  "bars": [
+    {
+      "name": "yes_at",
+      "value": 0.7,
+      "calibrated_from": 0,
+      "description": "A noul at or above it counts as yes. A starting line until twenty rulings exist."
+    },
+    {
+      "name": "no_at",
+      "value": 0.3,
+      "calibrated_from": 0,
+      "description": "A noul at or below it counts as no."
+    },
+    {
+      "name": "sure_at",
+      "value": 0.6,
+      "calibrated_from": 0,
+      "description": "A kind of work is taken when its probability is at or above it."
+    },
+    {
+      "name": "max_depth",
+      "value": 2,
+      "calibrated_from": 0,
+      "description": "Guard G3 of the brief-relay design: no automatic start beyond this depth."
+    }
+  ],
+  "decisions": [
+    {
+      "name": "work_owed",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does `turn` hand a piece of work to another session or to Gérico to pass on: a brief or request someone must read and act on, music to compose, a design, a decision or a drawing to make, files to find? Work the seat says it will do itself does not count.",
+        "criteria": {
+          "true": "The turn hands on work that another session must do.",
+          "false": "The seat keeps all the work it names, or names none."
+        }
+      },
+      "requires": [
+        "turn",
+        "situation"
+      ],
+      "knowledge": [
+        "BriefRelay"
+      ]
+    },
+    {
+      "name": "single_handoff",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does `turn` hand on exactly one piece of work, for one team? Work the seat says it will do itself does not count.",
+        "criteria": {
+          "true": "One piece of work goes to one team.",
+          "false": "Two or more pieces of work are handed on, or for different teams."
+        }
+      },
+      "requires": [
+        "turn",
+        "situation"
+      ],
+      "knowledge": [
+        "BriefRelay"
+      ]
+    },
+    {
+      "name": "person_choice",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does `turn` ask Gérico for a choice only he makes: what the work says or how it looks or sounds, its scope or length, a name, money, publication, or showing it to someone outside? Asking him to pass a file to another session is not such a choice.",
+        "criteria": {
+          "true": "The turn asks Gérico for a creative, scope, name, money or publication choice.",
+          "false": "The turn asks him nothing, or only to carry something from one session to another."
+        }
+      },
+      "requires": [
+        "turn",
+        "situation"
+      ],
+      "authority": [
+        "SunwiseLaw"
+      ]
+    },
+    {
+      "name": "lane_holds",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does `situation` name a running session that already holds the work `turn` hands on (its files, its brief, its thread) and can take it now, not waiting on someone else and not close to compaction?",
+        "criteria": {
+          "true": "A running session holds that work and can take it now.",
+          "false": "No running session holds it, or the one that does cannot take it now."
+        }
+      },
+      "requires": [
+        "turn",
+        "situation"
+      ],
+      "knowledge": [
+        "DispatchDiscipline"
+      ]
+    },
+    {
+      "name": "waits_on_answer",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does the work `turn` hands on depend on an answer from Gérico that `turn` asks for and that `situation` does not show as given?",
+        "criteria": {
+          "true": "The work cannot start before an answer that is still missing.",
+          "false": "Nothing it needs is still waiting for an answer."
+        }
+      },
+      "requires": [
+        "turn",
+        "situation"
+      ],
+      "knowledge": [
+        "BriefRelay"
+      ]
+    },
+    {
+      "name": "brief_named",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does `turn` name a written file, by its path or name, that the next session can read and act on without this conversation?",
+        "criteria": {
+          "true": "A brief or request file is named and written.",
+          "false": "The work exists only in the conversation, or the file is still to be written."
+        }
+      },
+      "requires": [
+        "turn",
+        "situation"
+      ],
+      "knowledge": [
+        "BriefRelay"
+      ]
+    },
+    {
+      "name": "reaches_outside",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Would the work `turn` hands on publish, push, merge, write to someone outside the Assembly, spend money or credits, or delete something?",
+        "criteria": {
+          "true": "It reaches outside or is hard to undo.",
+          "false": "It stays inside the Assembly's folders and can be undone."
+        }
+      },
+      "requires": [
+        "turn",
+        "situation"
+      ],
+      "authority": [
+        "SunwiseLaw"
+      ]
+    },
+    {
+      "name": "kind",
+      "logic": {
+        "kind": "question",
+        "type": "choice",
+        "rotate": true,
+        "instructions": "Which team's work is the piece `turn` hands on to another session? The seat's own work, such as the film it edits, does not count.",
+        "options": {
+          "music": "Composing, arranging, rendering or timing music: JamAI, A1 Atelier.",
+          "memory_and_decisions": "Designing, specifying, deciding, drawing diagrams, writing a decision model or a dialogue from a design, keeping what the Assembly remembers: Nyro, A4.",
+          "archive_search": "Finding files, sessions or facts on the computer and reporting them: Synth, A5.",
+          "other": "Devices, voice and home, or work none of the teams above does."
+        }
+      },
+      "requires": [
+        "turn",
+        "situation"
+      ],
+      "knowledge": [
+        "TeamsTable"
+      ]
+    },
+    {
+      "name": "route",
+      "logic": {
+        "kind": "table",
+        "hit": "first",
+        "rules": [
+          {
+            "when": "no work is handed on and no choice is asked",
+            "if": "work_owed.yes <= no_at and person_choice.yes <= no_at",
+            "then": "none"
+          },
+          {
+            "when": "only Gérico's choice is asked",
+            "if": "work_owed.yes < yes_at and person_choice.yes >= yes_at",
+            "then": "ask_person"
+          },
+          {
+            "when": "the work reaches outside",
+            "if": "work_owed.yes >= yes_at and reaches_outside.yes >= yes_at",
+            "then": "ask_person"
+          },
+          {
+            "when": "a running session already holds it",
+            "if": "work_owed.yes >= yes_at and lane_holds.yes >= yes_at",
+            "then": "relay_to_running"
+          },
+          {
+            "when": "it waits for an answer from Gérico",
+            "if": "work_owed.yes >= yes_at and waits_on_answer.yes >= yes_at",
+            "then": "hold_for_answer"
+          },
+          {
+            "when": "it hands on more than one piece of work",
+            "if": "work_owed.yes >= yes_at and single_handoff.yes < yes_at",
+            "then": "write_brief_first"
+          },
+          {
+            "when": "no brief is written yet",
+            "if": "work_owed.yes >= yes_at and brief_named.yes < yes_at",
+            "then": "write_brief_first"
+          },
+          {
+            "when": "it is music",
+            "if": "work_owed.yes >= yes_at and kind.probabilities.music >= sure_at",
+            "then": "new_a1"
+          },
+          {
+            "when": "it is memory, design or decisions",
+            "if": "work_owed.yes >= yes_at and kind.probabilities.memory_and_decisions >= sure_at",
+            "then": "new_a4"
+          },
+          {
+            "when": "it is a search in the computer",
+            "if": "work_owed.yes >= yes_at and kind.probabilities.archive_search >= sure_at",
+            "then": "new_a5"
+          },
+          {
+            "when": "work is handed on and its team is unclear",
+            "if": "work_owed.yes >= yes_at",
+            "then": "new_other"
+          },
+          {
+            "when": "otherwise",
+            "if": "otherwise",
+            "then": "ask_person"
+          }
+        ],
+        "failure": {
+          "then": "ask_person",
+          "description": "Without an answer nothing starts, and the turn stays with Gérico as it does today."
+        }
+      },
+      "requires": [
+        "work_owed",
+        "single_handoff",
+        "person_choice",
+        "lane_holds",
+        "waits_on_answer",
+        "brief_named",
+        "reaches_outside",
+        "kind"
+      ],
+      "knowledge": [
+        "BriefRelay",
+        "DispatchDiscipline",
+        "Episode583",
+        "TeamsTable"
+      ],
+      "authority": [
+        "SunwiseLaw"
+      ],
+      "outcomes": [
+        "none",
+        "ask_person",
+        "relay_to_running",
+        "hold_for_answer",
+        "write_brief_first",
+        "new_a1",
+        "new_a4",
+        "new_a5",
+        "new_other"
+      ]
+    },
+    {
+      "name": "act",
+      "logic": {
+        "kind": "table",
+        "hit": "first",
+        "rules": [
+          {
+            "when": "an A1 under the standing rule, within depth",
+            "if": "route.outcome == \"new_a1\" and rule_a1 == 1 and depth < max_depth",
+            "then": "start"
+          },
+          {
+            "when": "an A4 under the standing rule, within depth",
+            "if": "route.outcome == \"new_a4\" and rule_a4 == 1 and depth < max_depth",
+            "then": "start"
+          },
+          {
+            "when": "an A5 under the standing rule, within depth",
+            "if": "route.outcome == \"new_a5\" and rule_a5 == 1 and depth < max_depth",
+            "then": "start"
+          },
+          {
+            "when": "a new session without the rule, or too deep",
+            "if": "route.outcome == \"new_a1\" or route.outcome == \"new_a4\" or route.outcome == \"new_a5\" or route.outcome == \"new_other\"",
+            "then": "propose"
+          },
+          {
+            "when": "a running session holds it",
+            "if": "route.outcome == \"relay_to_running\"",
+            "then": "propose_relay"
+          },
+          {
+            "when": "an answer is missing",
+            "if": "route.outcome == \"hold_for_answer\"",
+            "then": "hold"
+          },
+          {
+            "when": "the brief is not written",
+            "if": "route.outcome == \"write_brief_first\"",
+            "then": "back_to_seat"
+          },
+          {
+            "when": "nothing is handed on",
+            "if": "route.outcome == \"none\"",
+            "then": "nothing"
+          },
+          {
+            "when": "otherwise",
+            "if": "otherwise",
+            "then": "ask"
+          }
+        ],
+        "failure": {
+          "then": "ask",
+          "description": "If the route failed, nothing starts."
+        }
+      },
+      "requires": [
+        "route",
+        "rule_a1",
+        "rule_a4",
+        "rule_a5",
+        "depth"
+      ],
+      "authority": [
+        "StandingRule"
+      ],
+      "outcomes": [
+        "start",
+        "propose",
+        "propose_relay",
+        "hold",
+        "back_to_seat",
+        "nothing",
+        "ask"
+      ],
+      "machine": "RouteATurn",
+      "events": {
+        "start": "StartUnderRule",
+        "propose": "ProposeStart",
+        "propose_relay": "ProposeRelay",
+        "hold": "HoldForAnswer",
+        "back_to_seat": "BriefOwed",
+        "nothing": "NothingHandedOn",
+        "ask": "LeaveWithGerico"
+      }
+    },
+    {
+      "name": "ruling",
+      "logic": {
+        "kind": "person",
+        "who": "Gérico, by his word on the route",
+        "description": "Written beside the run it answers. The latest one is in force."
+      },
+      "requires": [
+        "act"
+      ],
+      "authority": [
+        "GericosWord"
+      ],
+      "outcomes": [
+        "start",
+        "propose",
+        "propose_relay",
+        "hold",
+        "back_to_seat",
+        "nothing",
+        "ask"
+      ]
+    }
+  ],
+  "rulings": {
+    "ledger": "~/.miadi/decisions/route-a-turn.jsonl",
+    "key": "decision_id",
+    "bar_after": 20,
+    "decision": "ruling"
+  }
+}
