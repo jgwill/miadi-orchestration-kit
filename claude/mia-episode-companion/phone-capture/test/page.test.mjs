@@ -87,7 +87,7 @@ function element(id) {
 
 function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake = false, replyDelay = 0, replyAnytime = 0, extraReplies = () => [], pollEvery = 0, thread = () => [], takeAnswer = { success: true, take: "260922090000", english: "Heard.", listening: true }, takeStatus = 200, neverStop = false, presence = () => ({ state: "listening" }), links = { success: true, loom: "", room: "" },
   parts = null, streaming = false, partTimeout = 0, transcribe = () => ({ success: true, english: "Heard." }),
-  takeFailures = 0, resend = 0, episodesFailures = 0, reload = 0 } = {}) {
+  takeFailures = 0, resend = 0, episodesFailures = 0, reload = 0, cut = () => false } = {}) {
   let takesLeft = takeFailures, episodesLeft = episodesFailures;
   clock = makeClock();
   const docHandlers = {}, winHandlers = {};
@@ -126,6 +126,8 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
   const episodeList = [{ path: EPISODE, number: 900 }, { path: "2026-06-10-episode-044-teaching-academic-foundations-of-miaco", number: 44 }];
   const fetchStub = async (url, options) => {
     calls.push({ url, options, at: clock.now() });
+    if (cut() === "silent") return new Promise(() => {}); // the request goes nowhere, and nothing says so
+    if (cut()) throw new Error("Load failed");
     if (url.startsWith("api/episodes")) {
       if (episodesLeft-- > 0) throw new Error("Load failed");
       return { json: async () => ({ success: true, defaultEpisode: EPISODE, episodes: episodeList }) };
@@ -1076,4 +1078,46 @@ test("a page that cannot reach gaia when it opens says so and tries again by its
   assert.equal(h.calls.filter((c) => c.url.startsWith("api/episodes")).length, 2);
   assert.equal(h.elements.record.textContent, "Record");
   assert.equal(h.elements.record.disabled, false);
+});
+
+// The whole walk of jgwill/Miadi#1197: a phone off its network kept saying that Mia was listening.
+for (const how of ["refused", "silent"]) {
+  test(`off its network (each request ${how}), the page says it has no connection, and says who listens once it is back`, async () => {
+    let cut = "";
+    const h = harness({ cut: () => cut, presence: () => ({ state: "listening", takes: [] }) });
+    await settle(30);
+    assert.match(h.elements.listening.textContent, /is listening/);
+    cut = how;
+    await settle(14_000);
+    if (how === "refused") assert.equal(h.elements.menuState.textContent, "No connection");
+    await settle(35_000);
+    assert.equal(h.elements.menuState.textContent, "No connection");
+    assert.match(h.elements.listening.textContent, /does not reach gaia now.*kept on this phone/);
+    cut = "";
+    await settle(11_000);
+    assert.match(h.elements.menuState.textContent, /is listening/);
+    assert.match(h.elements.listening.textContent, /is listening/);
+  });
+}
+
+test("one request that fails says nothing: it is asked again 3 s later", async () => {
+  let cut = "";
+  const h = harness({ cut: () => cut, presence: () => ({ state: "listening", takes: [] }) });
+  await settle(30);
+  cut = "refused";
+  await settle(10_500);
+  cut = "";
+  assert.match(h.elements.menuState.textContent, /is listening/);
+  const asked = h.calls.filter((call) => call.url.startsWith("api/thread")).length;
+  await settle(3_000);
+  assert.equal(h.calls.filter((call) => call.url.startsWith("api/thread")).length, asked + 1);
+  assert.match(h.elements.menuState.textContent, /is listening/);
+});
+
+// The whole walk of jgwill/Miadi#1197: a take left for a companion that had crashed, in an account where tide starts nobody.
+test("a companion that did not start is said, with the reason, where the page promised that a take starts her", async () => {
+  const h = harness({ presence: () => ({ state: "away", seat: false, takeStarts: true, start: { state: "failed", takes: ["260922090000"], detail: "tide is in observer mode." } }) });
+  await settle(30);
+  assert.match(h.elements.listening.textContent, /Mia's seat did not start: tide is in observer mode\. Your take is kept/);
+  assert.doesNotMatch(h.elements.listening.textContent, /A take you record starts/);
 });
