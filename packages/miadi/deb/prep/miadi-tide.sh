@@ -67,6 +67,13 @@ fi
 [ -n "$py" ] || { echo "prep: no python 3.11 or later with pip; set MIADI_TIDE_BUILD_PYTHON" >&2; exit 1; }
 echo "prep: ironsilk built with $("$py" -V 2>&1) ($py)" >&2
 "$py" -m pip wheel --quiet --no-deps --wheel-dir "$share/wheels" "$MIADI_SRC/runtime/tide-runtime"
+# The ironsilk built here is the one this release names, which the Termux requirements pin. 0.1.98 was
+# built from a checkout one version behind and went out without the repair it announced (2026-12-24).
+want=$(sed -n 's/^ironsilk==//p' "$here/../termux/miadi-tide/prefix/share/miadi-tide/requirements.txt")
+if [ -z "$want" ] || ! compgen -G "$share/wheels/ironsilk-$want-*.whl" >/dev/null; then
+	echo "prep: this release names ironsilk ${want:-none}, and $MIADI_SRC built $(cd "$share/wheels" && ls ironsilk-*.whl). Set MIADI_SRC to a checkout at that version" >&2
+	exit 1
+fi
 install -m 0644 "$here/miadi-tide.constraints.txt" "$share/wheels/constraints.txt"
 for v in 3.11 3.12 3.13; do
 	"$py" -m pip download --quiet --dest "$share/wheels" --only-binary=:all: \
