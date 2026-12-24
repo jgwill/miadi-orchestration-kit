@@ -319,7 +319,9 @@ says it rides with the next wake. A start whose whole has not arrived wakes Mia 
 Under each reply (0.4.0, same day): a 👍 and a 👎 the person can press, kept with the reply,
 and cards for what the reply names, passed with `mia-listen.mjs reply --related
 "<label>=<target>"` (a file of the episode opens in the chronicle room). A sound plays under the reply, and a file in a
-conversation's folder opens on the phone page, without the room's sign-in (0.6.45).
+conversation's folder opens on the phone page, without the room's sign-in (0.6.45). A page (`.html`) of the episode
+opens there too, since the room gives it as a download only (0.6.67). It runs with the styles, scripts and pictures it
+holds, in a sandbox: it reads nothing of the phone page and loads nothing from the network, so write it as one file.
 
 While Mia answers a take, the room says so until the reply to that take lands or the listener runs
 again (0.6.35, Episode 587, take 261214144354). A note posted with `reply` and no take id, as
@@ -417,8 +419,8 @@ miadi-studio/<shelf>/<slug>/companion/<yyMMddHHmm>-<companion>/
 The wake gives what `composition.json` holds (key, tempo, clips, notes) and the piece's folder. Takes are registered on the
 wheel with `composition: "<shelf>/<slug>"` and no episode. The seat is
 `composition-<shelf>-<slug>-<yyMMddHHmm>-<companion>-companion` (ironsilk 0.9.129). `?episode=miadi-studio/<shelf>/<slug>`
-opens the page on a composition. A card on a reply opens a sound, a score, a MIDI file, a picture, a PDF or a text of
-the piece.
+opens the page on a composition. A card on a reply opens a sound, a score, a MIDI file, a picture, a PDF, a page
+or a text of the piece.
 
 ### Another companion
 

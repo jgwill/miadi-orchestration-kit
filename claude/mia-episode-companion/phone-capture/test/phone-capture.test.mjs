@@ -661,7 +661,7 @@ test("a file a reply's card names is read through the reply, and no other path i
       { label: "Answer", href, kind: "sound", file: "ceremonies/c/made/answer.mp3" },
       { label: "Outside", href, kind: "sound", file: "../outside.mp3" },
       { label: "Link", href, kind: "sound", file: "ceremonies/c/made/link.mp3" },
-      { label: "Page", href, kind: "file", file: "ceremonies/c/made/page.html" },
+      { label: "Program", href, kind: "file", file: "ceremonies/c/made/program.js" },
       { label: "Hidden", href, kind: "file", file: ".git/notes.txt" },
     ];
     const { id } = await (await fetch(`${b.url}/api/replies`, {

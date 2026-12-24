@@ -374,6 +374,13 @@ test("reply --related resolves a file of the episode, a review, an issue and a U
     "https://miadi-review-service.vercel.app/review/e29a4fc3-302a-4309-8ad9-39085ee26283");
   assert.equal(relatedCard("Issue=jgwill/Miadi#706", episode, env).href, "https://github.com/jgwill/Miadi/issues/706");
   assert.equal(relatedCard("Page=https://claude.ai/artifact/x", episode, env).kind, "artifact");
+  // The room gives a page as a download, so the phone page opens it (GET /api/replies/<id>/files/<n>), for a public episode too.
+  writeFileSync(join(root, "branches", "marks", "layouts.html"), "<!doctype html>\n");
+  assert.deepEqual(relatedCard("Layouts=branches/marks/layouts.html", episode, env), {
+    label: "Layouts", kind: "file", file: "branches/marks/layouts.html",
+    href: "https://miadi.example/chronicle/2026-07-10-episode-120-fixture?file=branches%2Fmarks%2Flayouts.html",
+  });
+  assert.equal(relatedCard("Layouts=branches/marks/layouts.html", episode, { ...env, MIADI_CHRONICLE_URL_BASE: "https://miadi.example.org/chronicle" }, { audience: "public" }).file, "branches/marks/layouts.html");
   assert.throws(() => relatedCard("Missing=branches/none.md", episode, env), /no such file/);
   assert.throws(() => relatedCard("Escape=../etc/passwd", episode, env), /no such file/);
   assert.throws(() => relatedCard("no-label-separator", episode, env), /<label>=<target>/);
