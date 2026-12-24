@@ -1,0 +1,306 @@
+{
+  "settings": {
+    "namespace": "miadi.kit.github_participation",
+    "name": "GitHubParticipationData",
+    "description": "Conceptual data for 03-specify.md; operator policy and receipts remain private, not package defaults."
+  },
+  "entities": [
+    {
+      "name": "AgentInstallation",
+      "description": "Operator-owned profile namespace and verified agent identity; no credentials in this model.",
+      "attributes": [
+        {
+          "name": "installation_key",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "profile_ref",
+          "type": "string"
+        },
+        {
+          "name": "agent_user_id",
+          "type": "int"
+        },
+        {
+          "name": "agent_login",
+          "type": "string"
+        },
+        {
+          "name": "reader_credential_ref",
+          "type": "string"
+        },
+        {
+          "name": "writer_credential_ref",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "Repository",
+      "description": "Admitted GitHub origin and numeric repository identity; name alone cannot transfer admission.",
+      "attributes": [
+        {
+          "name": "repository_key",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "origin",
+          "type": "string"
+        },
+        {
+          "name": "github_id",
+          "type": "int"
+        },
+        {
+          "name": "canonical_name",
+          "type": "string"
+        },
+        {
+          "name": "admitted",
+          "type": "boolean"
+        }
+      ]
+    },
+    {
+      "name": "ParticipantGrant",
+      "description": "Current numeric requester binding, explicit grants and intersected repository scopes.",
+      "attributes": [
+        {
+          "name": "grant_key",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "installation_key",
+          "type": "string",
+          "references": "AgentInstallation.installation_key"
+        },
+        {
+          "name": "github_user_id",
+          "type": "int"
+        },
+        {
+          "name": "permissions",
+          "type": "json"
+        },
+        {
+          "name": "repository_scope",
+          "type": "json"
+        },
+        {
+          "name": "active",
+          "type": "boolean"
+        }
+      ]
+    },
+    {
+      "name": "Conversation",
+      "description": "One issue-owned conversation, shared by sources without sharing author privileges.",
+      "attributes": [
+        {
+          "name": "conversation_key",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "installation_key",
+          "type": "string",
+          "references": "AgentInstallation.installation_key"
+        },
+        {
+          "name": "repository_key",
+          "type": "string",
+          "references": "Repository.repository_key"
+        },
+        {
+          "name": "issue_number",
+          "type": "int"
+        },
+        {
+          "name": "session_id",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "worker_authority_ref",
+          "type": "string"
+        },
+        {
+          "name": "engaged",
+          "type": "boolean"
+        },
+        {
+          "name": "first_invitation_at",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "SourceEvent",
+      "description": "One deduplicated GitHub comment or assignment, bound to exact current content and author.",
+      "attributes": [
+        {
+          "name": "event_key",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "conversation_key",
+          "type": "string",
+          "references": "Conversation.conversation_key"
+        },
+        {
+          "name": "github_source_id",
+          "type": "int"
+        },
+        {
+          "name": "kind",
+          "type": "string"
+        },
+        {
+          "name": "actor_user_id",
+          "type": "int"
+        },
+        {
+          "name": "source_version",
+          "type": "string"
+        },
+        {
+          "name": "policy_ref",
+          "type": "string"
+        },
+        {
+          "name": "reason",
+          "type": "string"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "stateOf": "ParticipationLifecycle"
+        }
+      ]
+    },
+    {
+      "name": "PublicationReceipt",
+      "description": "Durable intent, exact sanitized body, expected account and verified reply or uncertainty.",
+      "attributes": [
+        {
+          "name": "receipt_key",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "event_key",
+          "type": "string",
+          "references": "SourceEvent.event_key"
+        },
+        {
+          "name": "marker",
+          "type": "string"
+        },
+        {
+          "name": "expected_writer_id",
+          "type": "int"
+        },
+        {
+          "name": "submitted_body",
+          "type": "string"
+        },
+        {
+          "name": "reply_id",
+          "type": "int",
+          "nullable": true
+        },
+        {
+          "name": "reply_url",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "status",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "ActionReceipt",
+      "description": "Optional source-bound bounded operation and actual external result, separate from conversational text.",
+      "attributes": [
+        {
+          "name": "action_key",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "event_key",
+          "type": "string",
+          "references": "SourceEvent.event_key"
+        },
+        {
+          "name": "source_version",
+          "type": "string"
+        },
+        {
+          "name": "requester_id",
+          "type": "int"
+        },
+        {
+          "name": "capability",
+          "type": "string"
+        },
+        {
+          "name": "targets",
+          "type": "json"
+        },
+        {
+          "name": "result_handles",
+          "type": "json"
+        },
+        {
+          "name": "status",
+          "type": "string"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "from": "AgentInstallation",
+      "to": "ParticipantGrant",
+      "cardinality": "1:N",
+      "label": "admits"
+    },
+    {
+      "from": "AgentInstallation",
+      "to": "Conversation",
+      "cardinality": "1:N",
+      "label": "owns"
+    },
+    {
+      "from": "Repository",
+      "to": "Conversation",
+      "cardinality": "1:N",
+      "label": "contains"
+    },
+    {
+      "from": "Conversation",
+      "to": "SourceEvent",
+      "cardinality": "1:N",
+      "label": "receives"
+    },
+    {
+      "from": "SourceEvent",
+      "to": "PublicationReceipt",
+      "cardinality": "1:1",
+      "label": "records publication outcome"
+    },
+    {
+      "from": "SourceEvent",
+      "to": "ActionReceipt",
+      "cardinality": "1:N",
+      "label": "may request bounded operations"
+    }
+  ]
+}
