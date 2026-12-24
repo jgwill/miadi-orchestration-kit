@@ -51,8 +51,8 @@ person, let it take part. Without them it answers on the phone page all the same
 | what | who gives it | what it lets Orpheus do |
 |---|---|---|
 | its node on the wheel | a person defines it on Miadi's `/me/agents`, and says whom it comes from and whom it serves. The host then keeps the id: `sudo miadi-config set MIADI_ORPHEUS_PERSON <id>` | its seat writes its participation in the ceremony, at its start or the next time it listens. A conversation that was already open keeps its exchange file |
-| a token | the person who answers for it generates it on `/me/agents`, where it is shown once, and keeps it on the host in `~/.miadi/companion/orpheus.token` of the account its seats run in, mode 600. The launcher `orpheuscompanionyolo` gives it to the next seat as `MIADI_SEAT_TOKEN` | a diary entry, signed by Orpheus |
-| a seat in the talking circle | whoever facilitates the circle | a turn in its ceremonies |
+| a token | the person who answers for it generates it on `/me/agents`, where it is shown once, and keeps it on the host in `~/.miadi/companion/orpheus.token` of the account its seats run in, mode 600. The launcher `orpheuscompanionyolo` gives it to the next seat as `MIADI_SEAT_TOKEN` | sign as itself. Until it is seated too, Miadi refuses its turn and its diary entry |
+| a seat in the talking circle | whoever facilitates the circle, or an admin | with the token: a turn and a diary entry in the circle's ceremonies |
 
 Before it writes, the seat asks Miadi whether the id is an active agent called Orpheus, and writes nothing when it is not.
 

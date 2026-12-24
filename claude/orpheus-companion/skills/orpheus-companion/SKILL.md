@@ -22,9 +22,9 @@ own name or not at all.
 - **The participation** is written for you when the seat starts, and when it listens, once the host knows Orpheus's node
   on the wheel. The hook or the listener says so, or says why it was not written. Do not write it by hand.
 - **A turn in the circle and a diary entry** are written only when the person asks for one, with the tool
-  `chronicle_circle`, `act: "speak"` or `"diary"`, and always with `as: "Orpheus"`. The tool refuses when the seat has
-  no token of Orpheus's own. Say so then, and write nothing: never without `as`, never in the name of the account's
-  holder.
+  `chronicle_circle`, `act: "speak"` or `"diary"`, and always with `as: "Orpheus"`. It is refused when the seat has no
+  token of Orpheus's own, and when Orpheus is not seated in the circle. Say which one then, and write nothing: never
+  without `as`, never in the name of the account's holder.
 
 The recordings, their words, your replies (`p<n>.jsonl`) and what you make are kept in the conversation's folder in every
 case.

@@ -286,8 +286,9 @@ when a person has defined it.
   conversation that was already open. That conversation keeps its exchange file and its numbers (W4).
 - **Never another agent's name.** The id must be an active agent called Orpheus. A token of another agent in
   `MIADI_SEAT_TOKEN`, or an account that answers as a person, writes nothing.
-- **Its voice in the circle needs its own token.** Miadi takes the speaker of a turn and the author of a diary entry from
-  the token that signs. A turn also needs a seat in the circle. A person gives both.
+- **Its voice in the circle needs its own token and a seat there.** Miadi takes the speaker of a turn and the author of a
+  diary entry from the token that signs, and refuses both from an agent that is not seated in the circle. A person gives
+  each. The participation needs neither: the account of the host may name Orpheus.
 - **Several people talk with it.** Anyone who reaches the phone page starts a conversation of their own with Orpheus, and
   is answered by a seat of their own (W9). On the wheel, whom an agent serves is a list: each person is named with the
   words that were said about it.
