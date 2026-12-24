@@ -43,10 +43,22 @@ Hooks load when a session starts and do not change while it runs.
   (`MIADI_SRC`) for `@miadi/ava8-measure`, `@miadi/songbird` and `@miadi/jeremyai`. It says what is missing and
   exits 2. Nothing it reads leaves the host.
 
+## Orpheus in a ceremony, under its own name
+
+Its seats run in another agent's account, and nothing they sign is in that agent's name. Three things, each given by a
+person, let it take part. Without them it answers on the phone page all the same.
+
+| what | who gives it | what it lets Orpheus do |
+|---|---|---|
+| its node on the wheel | a person defines it on Miadi's `/me/agents`, and says whom it comes from and whom it serves. The host then keeps the id: `sudo miadi-config set MIADI_ORPHEUS_PERSON <id>` | its seat writes its participation in the ceremony, at its start or the next time it listens. A conversation that was already open keeps its exchange file |
+| a token | the person who answers for it generates it on `/me/agents`, where it is shown once, and keeps it on the host in `~/.miadi/companion/orpheus.token` of the account its seats run in, mode 600. The launcher `orpheuscompanionyolo` gives it to the next seat as `MIADI_SEAT_TOKEN` | a diary entry, signed by Orpheus |
+| a seat in the talking circle | whoever facilitates the circle | a turn in its ceremonies |
+
+Before it writes, the seat asks Miadi whether the id is an active agent called Orpheus, and writes nothing when it is not.
+
 ## Not yet
 
-- **Orpheus has no node on the wheel**, so its seat writes no participation in the ceremony. A person says whom a new
-  agent comes from before Miadi holds it. Its id then goes in `node` in `companions.mjs`.
+
 - A plugin for Codex is step S9 of the
   [specification](../../rispecs/orpheus-episode-companion/05-where-the-companion-runs.spec.md).
 

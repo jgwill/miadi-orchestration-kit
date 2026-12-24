@@ -439,11 +439,17 @@ or a text of the piece.
 ### Another companion
 
 A companion is one entry in `scripts/companions.mjs`: its id, name, plugin, skill and voice, whether it
-measures sound, and its node on the wheel. Its plugin links `scripts/`, `decisions/`, `hooks/person.sh`,
+measures sound, and the host value that holds its node on the wheel (`MIADI_<COMPANION>_PERSON`, in the environment or in
+`/etc/miadi/miadi.env`). Its plugin links `scripts/`, `decisions/`, `hooks/person.sh`,
 `hooks/listener.sh` and the editor agent of this one, and sets `MIADI_COMPANION_NAME` in its hooks. It also needs
 an entry in tide's `SEATS` with its launcher alias, and a persona in `@miadi/voice`. A companion with no node
 writes no participation: a person says whom an agent comes from before Miadi holds it. Its exchange is kept in the
 conversation's folder all the same, under the conversation's name.
+
+With a node, its seat writes its participation when it starts, or the next time it listens in a conversation that was
+already open. It signs with its own token (`MIADI_SEAT_TOKEN`) when it has one that opens the ceremony. Otherwise the
+account of its host writes it and names the node in `speaks_as`, which Miadi allows an admin. An id that is not an active
+agent of the companion's name writes nothing.
 
 ## Limits
 

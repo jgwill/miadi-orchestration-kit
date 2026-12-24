@@ -274,6 +274,24 @@ composition: Orpheus answered in a conversation of an episode first, and S4 gave
 | S9 | The Codex plugin on the same packages | the same conversation, answered by Codex | S5 |
 | S10, **built** 2026-12-16 | Several conversations in one episode (W9). Tried in Episode 587 with a second conversation that Mia opened, answered by its own seat while the episode's own listened (ceremony `0409055d-b576-445e-bde7-c0870b912f2b`) | Guillaume and Jerry each talk with Mia in one episode, at the same time | Jerry and Guillaume |
 
+## W10. The companion takes part under its own name
+
+Built 2026-12-24 (jgwill/Miadi#1197), and tried with an invented agent on a wheel of its own. It takes effect for Orpheus
+when a person has defined it.
+
+- **Its kind.** Orpheus has no account on a host. It is a client agent hosted by the server agent whose account its seats
+  run in (D3 of [`03-specify-agent-kinds.md`](../server-and-client-agents/03-specify-agent-kinds.md)).
+- **One value says its node.** `MIADI_ORPHEUS_PERSON`, on the host. The kit and tide both read it. No id is in the code.
+- **Its seat writes its participation**, role `companion`, once per session: when it starts, or when it next listens in a
+  conversation that was already open. That conversation keeps its exchange file and its numbers (W4).
+- **Never another agent's name.** The id must be an active agent called Orpheus. A token of another agent in
+  `MIADI_SEAT_TOKEN`, or an account that answers as a person, writes nothing.
+- **Its voice in the circle needs its own token.** Miadi takes the speaker of a turn and the author of a diary entry from
+  the token that signs. A turn also needs a seat in the circle. A person gives both.
+- **Several people talk with it.** Anyone who reaches the phone page starts a conversation of their own with Orpheus, and
+  is answered by a seat of their own (W9). On the wheel, whom an agent serves is a list: each person is named with the
+  words that were said about it.
+
 ## Found by the trials, and built
 
 - **A recording can be heard and never answered.** The seat counts it as heard when it wakes. When the seat then
@@ -287,9 +305,9 @@ composition: Orpheus answered in a conversation of an episode first, and S4 gave
 
 ## Not known yet
 
-- Whom Orpheus comes from. A person who made an agent says so when they define it in Miadi, and their name is kept
-  with it. Until then Orpheus has no node on the wheel: it takes part in no ceremony, and its replies are kept in the
-  conversation's folder.
+- Whom Orpheus comes from, and whom it serves. A person who made an agent says so when they define it in Miadi, and
+  their name is kept with it. Until then Orpheus takes part in no ceremony, and its replies are kept in the
+  conversation's folder (W10).
 - Whether Safari on an iPhone starts a recording with no tap once the microphone was allowed, and
   whether it goes on while the screen is locked. S1 answers.
 - Which processing Jerry means when they say that some of it cannot run on the phones. The one with a
