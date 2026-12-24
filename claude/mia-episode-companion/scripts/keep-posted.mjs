@@ -29,6 +29,7 @@ import { isCompanionSeat, tmuxSeat } from "./companion-participation.mjs";
 import { placeKey } from "./companion-place.mjs";
 import { companionOfSession, DEFAULT_COMPANION } from "./companions.mjs";
 import { mask } from "./compact-gate.mjs";
+import { speakerOf } from "./who-spoke.mjs";
 
 export const VERSION = "0.2.0";
 const SCRIPT = fileURLToPath(import.meta.url);
@@ -438,6 +439,8 @@ export function openTake(record, lines, now = new Date()) {
 }
 
 export function advisoryText({ env = process.env, run, outcome, take, facts, episodeRoot, version = modelVersion(), burst = null }) {
+  const speaker = speakerOf(episodeRoot, take, { env }); // who recorded it, when two people talk here
+  const to = !speaker ? personName(env) : speaker.unsigned ? "whoever recorded it" : speaker.name;
   const what = {
     progress: "say in one or two sentences what your last step settled or found, as a step on the way to the reply.",
     answer_now: "answer, in one or two sentences, the reading that can be answered now.",
@@ -449,7 +452,7 @@ export function advisoryText({ env = process.env, run, outcome, take, facts, epi
   return [
     "Not from " + Person(env) + ". This is an advisory from the keep-posted decision model (keep-posted " + version + ", run " + (run.id ?? "not recorded") + (run.rule ? ", rule " + run.rule : "") + "), which the plugin's Stop hook ran because your turn ended while take " + take + " is unanswered: " + minutes + ", " + facts.notes_since_take + " note" + (facts.notes_since_take === 1 ? "" : "s") + " since the take.",
     "",
-    "It advises a short note to " + personName(env) + " now (" + outcome + "): " + what + " A note is not a status report, and the final reply still carries everything. Post it with no take id:",
+    "It advises a short note to " + to + " now (" + outcome + "): " + what + " A note is not a status report, and the final reply still carries everything. Post it with no take id:",
     "  node \"" + LISTEN + "\" reply --episode \"" + episodeRoot + "\" <<'MIA'",
     "  <the note>",
     "  MIA",

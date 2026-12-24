@@ -94,6 +94,13 @@ coordinated legacy-hook cutover and restart. The installed Miadi 0.3.0 bridge
 remains the start/end/index writer; observability 0.1.1 defers those records and
 fills only verified-pane resume observations that the bridge does not emit.
 
+[`hermes-agent/github-participation`](hermes-agent/github-participation) is a
+README-only stub for a portable GitHub issue participant: mention or assignment
+activation, continuing issue-owned sessions, operator-owned scope and verified
+replies. Its [RISE packet](rispecs/github-participation/README.md) specifies the
+design and release gates. It is not implemented or installable yet
+(jgwill/miadi-orchestration-kit#295).
+
 ## Apt packages
 
 `sudo apt install miadi` makes a machine a Miadi host. A client installs `miadi-terminal` and `miadi-chronicle-client`. Every package, its build and its tests: [`packages/miadi/deb`](packages/miadi/deb/README.md).

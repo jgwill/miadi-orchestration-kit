@@ -1,0 +1,667 @@
+{
+  "settings": {
+    "namespace": "Miadi.Companion",
+    "name": "LetterToAnAgent",
+    "description": "What a letter from one agent to another is made of. The script `scripts/letter.mjs` checks a letter against this document: a field that is not nullable is required, `references` has to resolve, `one of:` lists the values allowed. Spec: letter-to-an-agent.spec.md. Issue: jgwill/miadi-orchestration-kit#293."
+  },
+  "entities": [
+    {
+      "name": "Letter",
+      "description": "The letter itself: the root of the file. Everything else belongs to it.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "id",
+          "key": "pk",
+          "description": "Names this letter, so that an answer can name it."
+        },
+        {
+          "name": "schema",
+          "type": "string",
+          "description": "miadi.agent-letter.v1"
+        },
+        {
+          "name": "subject",
+          "type": "text",
+          "description": "What the letter is about, in a few words."
+        },
+        {
+          "name": "written_at",
+          "type": "time",
+          "description": "When it was written, with its offset. What the letter says is true at that time."
+        },
+        {
+          "name": "written_by",
+          "type": "id",
+          "references": "Party.id",
+          "description": "Who writes."
+        },
+        {
+          "name": "on_behalf_of",
+          "type": "id",
+          "references": "Party.id",
+          "nullable": true,
+          "description": "Who asked for the letter, when it is not the writer."
+        },
+        {
+          "name": "language",
+          "type": "string",
+          "description": "The language of the text: en, fr."
+        },
+        {
+          "name": "answers_to",
+          "type": "text",
+          "nullable": true,
+          "description": "The address of the message it answers."
+        }
+      ]
+    },
+    {
+      "name": "Party",
+      "description": "A person or an agent who writes, asks, reads or is named.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "id",
+          "key": "pk",
+          "description": "P1, P2."
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "description": "The name the reader will recognise."
+        },
+        {
+          "name": "kind",
+          "type": "one of: person, agent",
+          "description": "A person or an agent."
+        },
+        {
+          "name": "role",
+          "type": "one of: writer, asks, reader, copy, named",
+          "description": "What they are in this letter. A reader is asked something. A copy only reads."
+        },
+        {
+          "name": "knows",
+          "type": "text",
+          "description": "What they already know of the subject. Everything else has to be in the letter. For a stranger: nothing."
+        },
+        {
+          "name": "can_open",
+          "type": "text",
+          "nullable": true,
+          "description": "What they can open (a site they sign in to, a repository). An address outside it is no evidence for them."
+        }
+      ]
+    },
+    {
+      "name": "Intention",
+      "description": "Why the letter is written at all: what someone wants to bring about.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "id",
+          "key": "pk",
+          "description": "I1, I2."
+        },
+        {
+          "name": "statement",
+          "type": "text",
+          "description": "What is wanted, as something that will exist."
+        },
+        {
+          "name": "held_by",
+          "type": "id",
+          "references": "Party.id",
+          "description": "Whose intention it is."
+        }
+      ]
+    },
+    {
+      "name": "Goal",
+      "description": "A result that serves an intention. A smaller goal names the goal it is a part of.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "id",
+          "key": "pk",
+          "description": "G1, G2."
+        },
+        {
+          "name": "statement",
+          "type": "text",
+          "description": "The result, as something a reader could see."
+        },
+        {
+          "name": "serves",
+          "type": "id",
+          "references": "Intention.id",
+          "description": "The intention it serves."
+        },
+        {
+          "name": "part_of",
+          "type": "id",
+          "references": "Goal.id",
+          "nullable": true,
+          "description": "The larger goal, for a smaller one."
+        },
+        {
+          "name": "when",
+          "type": "one of: now, later",
+          "description": "Later says that nothing is expected for it from this letter."
+        }
+      ]
+    },
+    {
+      "name": "Thing",
+      "description": "Something the letter speaks about: files, a page, a service, a place. Its properties are its own.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "id",
+          "key": "pk",
+          "description": "T1, T2."
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "description": "Its name, as the reader will meet it."
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "description": "File, page, service, place, account."
+        },
+        {
+          "name": "properties",
+          "type": "json",
+          "nullable": true,
+          "description": "What the reader has to know to find it or use it: names, counts, formats, sizes, conditions."
+        },
+        {
+          "name": "where",
+          "type": "text",
+          "nullable": true,
+          "description": "Its address, or where the reader finds it. Look it up when you do not have it."
+        },
+        {
+          "name": "open_to",
+          "type": "text",
+          "nullable": true,
+          "description": "Who can open it, and any limit its owner has set on sharing it."
+        },
+        {
+          "name": "kept",
+          "type": "text",
+          "nullable": true,
+          "description": "For something the reader is asked to hand over or allow: how long it stays there, and whether it can be taken back."
+        }
+      ]
+    },
+    {
+      "name": "Source",
+      "description": "Where a person said what the letter carries. It names the place and never holds their words.",
+      "weak": true,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "id",
+          "key": "pk",
+          "description": "S1, S2."
+        },
+        {
+          "name": "who",
+          "type": "id",
+          "references": "Party.id",
+          "description": "Who said it."
+        },
+        {
+          "name": "where",
+          "type": "text",
+          "description": "The address of the record."
+        },
+        {
+          "name": "at",
+          "type": "time",
+          "description": "When it was said."
+        }
+      ]
+    },
+    {
+      "name": "Claim",
+      "description": "Where something stands.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "id",
+          "key": "pk",
+          "description": "F1, F2."
+        },
+        {
+          "name": "statement",
+          "type": "text",
+          "description": "One fact."
+        },
+        {
+          "name": "state",
+          "type": "one of: in_use, made_not_tried, being_made, not_started",
+          "description": "in_use: people use it. made_not_tried: it exists and nobody has used it for real. being_made. not_started."
+        },
+        {
+          "name": "as_of",
+          "type": "time",
+          "description": "When this was true."
+        },
+        {
+          "name": "evidence",
+          "type": "text",
+          "nullable": true,
+          "description": "What shows it, that the reader can open or repeat. Absent when nothing shows it yet."
+        },
+        {
+          "name": "about",
+          "type": "id",
+          "references": "Thing.id",
+          "nullable": true,
+          "description": "The thing it speaks about."
+        }
+      ]
+    },
+    {
+      "name": "Ask",
+      "description": "One request. A letter with three requests has three of them.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "id",
+          "key": "pk",
+          "description": "A1, A2."
+        },
+        {
+          "name": "kind",
+          "type": "one of: act, answer, permission",
+          "description": "Do something, say something, or allow something."
+        },
+        {
+          "name": "statement",
+          "type": "text",
+          "description": "What is asked, as one act."
+        },
+        {
+          "name": "asked_by",
+          "type": "id",
+          "references": "Party.id",
+          "description": "Who asks for it."
+        },
+        {
+          "name": "said_in",
+          "type": "id",
+          "references": "Source.id",
+          "nullable": true,
+          "description": "Where they asked for it. Required when it is not the writer who asks."
+        },
+        {
+          "name": "asked_of",
+          "type": "id",
+          "references": "Party.id",
+          "description": "Who can do it, answer it or allow it."
+        },
+        {
+          "name": "needed",
+          "type": "one of: needed, optional",
+          "description": "Whether the letter's purpose fails without it."
+        },
+        {
+          "name": "serves",
+          "type": "id",
+          "references": "Goal.id",
+          "description": "The goal it serves."
+        },
+        {
+          "name": "about",
+          "type": "id",
+          "references": "Thing.id",
+          "nullable": true,
+          "description": "The thing asked for."
+        },
+        {
+          "name": "complete_when",
+          "type": "text",
+          "description": "What a complete answer holds. A refusal or a part is an answer too: say what to send then."
+        },
+        {
+          "name": "after",
+          "type": "id",
+          "references": "Ask.id",
+          "nullable": true,
+          "description": "The request to settle first. A permission comes before what it allows."
+        },
+        {
+          "name": "by",
+          "type": "id",
+          "references": "Date.id",
+          "nullable": true,
+          "description": "The date it is needed by. Absent when there is none, and then the text says so."
+        }
+      ]
+    },
+    {
+      "name": "Choice",
+      "description": "One question with several ways, left to the reader.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "id",
+          "key": "pk",
+          "description": "C1, C2."
+        },
+        {
+          "name": "question",
+          "type": "text",
+          "description": "What is chosen."
+        },
+        {
+          "name": "chosen_by",
+          "type": "id",
+          "references": "Party.id",
+          "description": "Who chooses."
+        },
+        {
+          "name": "needed",
+          "type": "one of: needed, optional",
+          "description": "Whether an answer is expected. None of the ways is a possible answer when it is optional."
+        },
+        {
+          "name": "serves",
+          "type": "id",
+          "references": "Goal.id",
+          "description": "The goal it serves."
+        },
+        {
+          "name": "complete_when",
+          "type": "text",
+          "description": "What a complete answer holds."
+        },
+        {
+          "name": "recommended",
+          "type": "id",
+          "references": "Option.id",
+          "nullable": true,
+          "description": "The way the writer or another party would take."
+        },
+        {
+          "name": "recommended_by",
+          "type": "id",
+          "references": "Party.id",
+          "nullable": true,
+          "description": "Whose recommendation it is."
+        },
+        {
+          "name": "why",
+          "type": "text",
+          "nullable": true,
+          "description": "The reason for the recommendation."
+        }
+      ]
+    },
+    {
+      "name": "Option",
+      "description": "One way of a choice.",
+      "weak": true,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "id",
+          "key": "pk",
+          "description": "O1, O2."
+        },
+        {
+          "name": "of",
+          "type": "id",
+          "references": "Choice.id",
+          "description": "The choice it belongs to."
+        },
+        {
+          "name": "statement",
+          "type": "text",
+          "description": "What it is."
+        },
+        {
+          "name": "leads_to",
+          "type": "text",
+          "description": "What happens once it is taken, and what it costs. Not the statement said again."
+        },
+        {
+          "name": "needs",
+          "type": "text",
+          "description": "What has to be there first, and who brings it."
+        },
+        {
+          "name": "state",
+          "type": "one of: in_use, made_not_tried, being_made, not_started",
+          "description": "Where this way stands today."
+        },
+        {
+          "name": "missing",
+          "type": "text",
+          "nullable": true,
+          "description": "What is not known or not made for it yet."
+        }
+      ]
+    },
+    {
+      "name": "Date",
+      "description": "One moment that matters.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "id",
+          "key": "pk",
+          "description": "D1, D2."
+        },
+        {
+          "name": "when",
+          "type": "time",
+          "description": "The moment, with its offset."
+        },
+        {
+          "name": "says",
+          "type": "text",
+          "description": "The same moment as the text writes it, with the place whose clock it is."
+        },
+        {
+          "name": "what",
+          "type": "text",
+          "description": "What happens then, and what is no longer possible after."
+        },
+        {
+          "name": "kind",
+          "type": "one of: deadline, information",
+          "description": "A deadline binds an ask. An information asks nothing."
+        },
+        {
+          "name": "for",
+          "type": "id",
+          "references": "Party.id",
+          "nullable": true,
+          "description": "Whom it concerns."
+        }
+      ]
+    },
+    {
+      "name": "Term",
+      "description": "A name or a word the readers may not know, with its meaning.",
+      "attributes": [
+        {
+          "name": "term",
+          "type": "id",
+          "key": "pk",
+          "description": "The word, as the text writes it."
+        },
+        {
+          "name": "meaning",
+          "type": "text",
+          "description": "One plain sentence."
+        }
+      ]
+    },
+    {
+      "name": "Missing",
+      "description": "Something the reader needs that the letter does not hold.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "id",
+          "key": "pk",
+          "description": "M1, M2."
+        },
+        {
+          "name": "statement",
+          "type": "text",
+          "description": "What is missing."
+        },
+        {
+          "name": "about",
+          "type": "text",
+          "description": "The id of the ask, choice, option or claim that lacks it."
+        },
+        {
+          "name": "cause",
+          "type": "one of: form, subject",
+          "description": "form: it is known and the letter left it out, placed it badly or said it unclearly, so our diagram, criteria or skill can improve. subject: nobody has settled it yet."
+        },
+        {
+          "name": "found_by",
+          "type": "one of: writer, reader, receiver",
+          "description": "The writer, the letter-reader before it left, or the one who received it."
+        },
+        {
+          "name": "settled_by",
+          "type": "id",
+          "references": "Party.id",
+          "nullable": true,
+          "description": "Who can settle it. Required when the cause is the subject."
+        },
+        {
+          "name": "blocks",
+          "type": "one of: yes, no",
+          "description": "yes: what it is about cannot be answered without it, and the letter waits."
+        },
+        {
+          "name": "next",
+          "type": "text",
+          "description": "What will settle it."
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "from": "Letter",
+      "to": "Party",
+      "cardinality": "1:N",
+      "label": "is written, asked for and read by",
+      "description": "One writer, and at least one reader."
+    },
+    {
+      "from": "Letter",
+      "to": "Intention",
+      "cardinality": "1:N",
+      "label": "carries",
+      "description": "At least one."
+    },
+    {
+      "from": "Intention",
+      "to": "Goal",
+      "cardinality": "1:N",
+      "label": "is reached through"
+    },
+    {
+      "from": "Goal",
+      "to": "Goal",
+      "cardinality": "1:N",
+      "label": "has smaller goals"
+    },
+    {
+      "from": "Goal",
+      "to": "Ask",
+      "cardinality": "1:N",
+      "label": "is served by"
+    },
+    {
+      "from": "Goal",
+      "to": "Choice",
+      "cardinality": "1:N",
+      "label": "is served by"
+    },
+    {
+      "from": "Party",
+      "to": "Ask",
+      "cardinality": "1:N",
+      "label": "asks"
+    },
+    {
+      "from": "Party",
+      "to": "Choice",
+      "cardinality": "1:N",
+      "label": "chooses"
+    },
+    {
+      "from": "Source",
+      "to": "Ask",
+      "cardinality": "1:N",
+      "label": "is where it was asked",
+      "description": "An ask that another party makes names the place where they made it."
+    },
+    {
+      "from": "Ask",
+      "to": "Ask",
+      "cardinality": "1:N",
+      "label": "is settled before",
+      "description": "A permission comes before the acts it allows."
+    },
+    {
+      "from": "Date",
+      "to": "Ask",
+      "cardinality": "1:N",
+      "label": "bounds"
+    },
+    {
+      "from": "Thing",
+      "to": "Ask",
+      "cardinality": "1:N",
+      "label": "is what is asked for"
+    },
+    {
+      "from": "Thing",
+      "to": "Claim",
+      "cardinality": "1:N",
+      "label": "stands as"
+    },
+    {
+      "from": "Choice",
+      "to": "Option",
+      "cardinality": "1:N",
+      "label": "offers",
+      "description": "At least two. Each says what it leads to and what it needs."
+    },
+    {
+      "from": "Party",
+      "to": "Missing",
+      "cardinality": "1:N",
+      "label": "can settle"
+    },
+    {
+      "from": "Letter",
+      "to": "Term",
+      "cardinality": "1:N",
+      "label": "explains"
+    },
+    {
+      "from": "Letter",
+      "to": "Missing",
+      "cardinality": "1:N",
+      "label": "says what it lacks"
+    }
+  ]
+}

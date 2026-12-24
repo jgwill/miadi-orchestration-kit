@@ -94,6 +94,8 @@ Server
   opened with `tide companion open --conversation` (ironsilk 0.9.126). With
   `--seat orpheus` it is Orpheus's, the companion for music (ironsilk 0.9.127).
   A conversation can also be about a composition of the studio (ironsilk 0.9.129).
+  It no longer stops on an episode whose last seat ran in another account of the
+  host (ironsilk 0.9.144, jgwill/Miadi#1403).
   A seat is resumed as itself, never as another agent that had signed its pane
   (ironsilk 0.9.128).
   A boot cut short while tmux restores its sessions no longer makes the next one

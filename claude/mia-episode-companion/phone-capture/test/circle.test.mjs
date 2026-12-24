@@ -97,7 +97,7 @@ before(async () => {
   server = createServer(createApp({
     service: new CaptureService({ config, ...parts }), studio: new CaptureService({ config: { ...config, chronicleRoot: base }, ...parts }), links: { room },
     chronicleRoot, uploadsDir: join(base, "uploads"), repliesDir: join(base, "replies"), listenerDir: listeners, readGateLedger: join(base, "none.jsonl"), recoverEveryMs: 0,
-    openCompanion: async ({ takes }) => ({ state: "starting", takes }), newConversation: async () => { throw new Error("nothing is started here"); },
+    askMiadi: async () => null, openCompanion: async ({ takes }) => ({ state: "starting", takes }), newConversation: async () => { throw new Error("nothing is started here"); },
   }));
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   url = `http://localhost:${server.address().port}`;

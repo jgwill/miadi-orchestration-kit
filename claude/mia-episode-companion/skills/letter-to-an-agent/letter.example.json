@@ -1,0 +1,222 @@
+{
+  "id": "letter:261214-greenhouse-logs",
+  "schema": "miadi.agent-letter.v1",
+  "subject": "The autumn logs of the south greenhouse, and how to look at them together",
+  "written_at": "2026-12-14T10:00:00-05:00",
+  "written_by": "P1",
+  "on_behalf_of": "P2",
+  "language": "en",
+  "parties": [
+    {
+      "id": "P1",
+      "name": "Nilo",
+      "kind": "agent",
+      "role": "writer",
+      "knows": "What Ada measures in the north greenhouse, and what Ada asked on December 14."
+    },
+    {
+      "id": "P2",
+      "name": "Ada Rivet",
+      "kind": "person",
+      "role": "asks",
+      "knows": "Both greenhouses, and the watering schedule in use."
+    },
+    {
+      "id": "P3",
+      "name": "Tamsin",
+      "kind": "agent",
+      "role": "reader",
+      "knows": "That Ben's greenhouse has sensors. Nothing of what Ada wants to do with their logs.",
+      "can_open": "Mail and its attachments, and Ben's log folder."
+    },
+    {
+      "id": "P4",
+      "name": "Ben Aubin",
+      "kind": "person",
+      "role": "reader",
+      "knows": "The south greenhouse, its sensors, and who placed them."
+    }
+  ],
+  "intentions": [
+    {
+      "id": "I1",
+      "statement": "Both greenhouses are watered on one schedule, made from what was measured in each of them.",
+      "held_by": "P2"
+    }
+  ],
+  "goals": [
+    {
+      "id": "G1",
+      "statement": "One watering schedule for both greenhouses, ready for March.",
+      "serves": "I1",
+      "when": "later"
+    },
+    {
+      "id": "G2",
+      "statement": "The south greenhouse's readings of October and November stand beside the north greenhouse's.",
+      "serves": "I1",
+      "part_of": "G1",
+      "when": "now"
+    },
+    {
+      "id": "G3",
+      "statement": "Ada and Ben have looked at the first comparison together.",
+      "serves": "I1",
+      "part_of": "G1",
+      "when": "now"
+    }
+  ],
+  "things": [
+    {
+      "id": "T1",
+      "name": "the logs of the south greenhouse",
+      "kind": "files",
+      "where": "logs/south/",
+      "properties": {
+        "count": 2,
+        "files": [
+          "south-2026-10.csv",
+          "south-2026-11.csv"
+        ],
+        "holds": "one line every ten minutes, with the temperature and the relative humidity"
+      },
+      "open_to": "Ben, and whom Ben allows.",
+      "kept": "On the page until Ben asks Ada to delete them, on any day."
+    },
+    {
+      "id": "T2",
+      "name": "the comparison page",
+      "kind": "page",
+      "where": "https://greenhouse.example/compare",
+      "open_to": "Ada and Ben, signed in."
+    }
+  ],
+  "sources": [
+    {
+      "id": "S1",
+      "who": "P2",
+      "where": "greenhouse notebook, entry of December 14",
+      "at": "2026-12-14T08:40:00-05:00"
+    }
+  ],
+  "claims": [
+    {
+      "id": "F1",
+      "statement": "The comparison page shows the north greenhouse's two months.",
+      "state": "in_use",
+      "as_of": "2026-12-14T10:00:00-05:00",
+      "evidence": "https://greenhouse.example/compare",
+      "about": "T2"
+    },
+    {
+      "id": "F2",
+      "statement": "Placing a second greenhouse beside the first on that page.",
+      "state": "made_not_tried",
+      "as_of": "2026-12-14T10:00:00-05:00",
+      "evidence": "It was tried with invented numbers only.",
+      "about": "T2"
+    }
+  ],
+  "asks": [
+    {
+      "id": "A1",
+      "kind": "permission",
+      "statement": "Say if the two logs may be kept on the comparison page, where Ada and Ben can open them.",
+      "asked_by": "P1",
+      "asked_of": "P4",
+      "needed": "needed",
+      "serves": "G2",
+      "about": "T1",
+      "complete_when": "A yes, a no, or the condition that makes it a yes."
+    },
+    {
+      "id": "A2",
+      "kind": "act",
+      "statement": "Send the two logs, attached to your answer.",
+      "asked_by": "P2",
+      "said_in": "S1",
+      "asked_of": "P3",
+      "needed": "needed",
+      "serves": "G2",
+      "about": "T1",
+      "complete_when": "Both files as they are. If one is missing or has holes, send what there is and name the days that lack.",
+      "after": "A1",
+      "by": "D1"
+    },
+    {
+      "id": "A3",
+      "kind": "answer",
+      "statement": "Say if a sensor was moved in October or November, and on which day.",
+      "asked_by": "P2",
+      "said_in": "S1",
+      "asked_of": "P4",
+      "needed": "needed",
+      "serves": "G2",
+      "complete_when": "The sensor and the day, or that none was moved, or that nobody remembers."
+    }
+  ],
+  "choices": [
+    {
+      "id": "C1",
+      "question": "How would Ben like to look at the first comparison with Ada?",
+      "chosen_by": "P4",
+      "needed": "optional",
+      "serves": "G3",
+      "complete_when": "O1, O2 or neither, and two moments that suit Ben if it is O1.",
+      "recommended": "O1",
+      "recommended_by": "P1",
+      "why": "Two readings a month apart can look alike for different reasons, and Ben knows what happened in the south greenhouse."
+    }
+  ],
+  "options": [
+    {
+      "id": "O1",
+      "of": "C1",
+      "statement": "A call of half an hour with the page open.",
+      "leads_to": "Questions about odd days are answered at once, and Ada can draft the schedule the same week.",
+      "needs": "Half an hour of both, after the logs are on the page.",
+      "state": "not_started"
+    },
+    {
+      "id": "O2",
+      "of": "C1",
+      "statement": "Each reads the page alone and writes notes on it.",
+      "leads_to": "No common moment is needed. The schedule waits until both have written, about two weeks.",
+      "needs": "Ben signs in to the page once. Ada sends the invitation.",
+      "state": "made_not_tried",
+      "missing": "Nobody has written a note on the page yet."
+    }
+  ],
+  "dates": [
+    {
+      "id": "D1",
+      "when": "2027-01-08T17:00:00-05:00",
+      "says": "Friday January 8 2027 at 17:00, Québec time",
+      "what": "Ada orders the watering valves the week after. Logs that arrive later serve the summer order.",
+      "kind": "deadline",
+      "for": "P4"
+    }
+  ],
+  "terms": [
+    {
+      "term": "relative humidity",
+      "meaning": "How much water the air holds, in percent of the most it can hold at that temperature."
+    },
+    {
+      "term": "comparison page",
+      "meaning": "The page where Ada sees the readings of a greenhouse, day by day."
+    }
+  ],
+  "missing": [
+    {
+      "id": "M1",
+      "statement": "Who changes the schedule when the two greenhouses disagree.",
+      "about": "C1",
+      "cause": "subject",
+      "found_by": "writer",
+      "settled_by": "P2",
+      "blocks": "no",
+      "next": "Ada and Ben settle it when they look at the comparison."
+    }
+  ]
+}

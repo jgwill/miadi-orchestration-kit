@@ -1,0 +1,40 @@
+{
+  "settings": {
+    "namespace": "miadi.kit.github_participation",
+    "name": "GitHubParticipation",
+    "description": "Proposed portable Hermes Agent GitHub issue participation plugin. Prose: 03-specify.md; export: 04-export.md; jgwill/miadi-orchestration-kit#295.",
+    "notes": "Guillaume requested RISE specs, a README-only plugin stub and a local runtime signpost. This system models planned behavior, not the running donor. Installation identity, rosters, credentials, service activation and migration remain operator-owned. Minimum Hermes/OS matrix and concrete session boundary await implementation tests. RISE 2.5.1 toward-3.0 drawing rules apply; no open global binding decision is settled.",
+    "reconcile": "propose"
+  },
+  "members": [
+    {
+      "path": "github-participation.erdf.json"
+    },
+    {
+      "path": "participation-lifecycle.smdf.json"
+    },
+    {
+      "path": "admission-decision.dmdf.json"
+    },
+    {
+      "path": "participate-in-thread.sqdf.json"
+    }
+  ],
+  "actors": [
+    {
+      "name": "Requester",
+      "kind": "person",
+      "description": "The actual current GitHub comment author or assignment actor; approval is numeric-ID policy, not ownership of an issue."
+    },
+    {
+      "name": "Agent",
+      "kind": "agent",
+      "description": "The explicitly configured and verified agent identity with one isolated issue session."
+    },
+    {
+      "name": "GitHub",
+      "kind": "external",
+      "description": "GitHub source authority and comment destination; a credential holder is not the requester."
+    }
+  ]
+}

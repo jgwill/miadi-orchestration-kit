@@ -14,7 +14,7 @@
 // Takes recorded on the phone reach gaia through git, so `origin/<branch>` is read
 // from the object store (fetch, never merge) beside the working tree.
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import {
   accessSync, constants as fsConstants, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync,
@@ -27,12 +27,14 @@ import {
   cachedParticipation, exchangeIn, importExchange, keepRecords, lineToRetract, markRecord, participationById, participationLine, phoneCaptureReplies,
   readExchange, readReplies, replyRecord, retractRecord, seatParticipation, takeRecord,
 } from "./companion-exchange.mjs";
-import { CONVERSATION_FILE, homeOf, personOf, placeKey, readComposition, readConversation } from "./companion-place.mjs";
+import { accountPlace, answeredBy, dropBeat, isAccountName, myAccount, readMove, runs, shareBeat, writeMove } from "./companion-account.mjs";
+import { CONVERSATION_FILE, homeOf, peopleOf, personOf, placeKey, readComposition, readConversation } from "./companion-place.mjs";
 import { answeredElsewhere, ceremonyOf, drawingAt, drawingHomes, drawingLines, drawingsPage } from "./companion-drawings.mjs";
 import { companionOf } from "./companions.mjs";
-import { keepPostedAtWake } from "./keep-posted.mjs";
+import { keepPostedAtWake, loadRecord, saveRecord } from "./keep-posted.mjs";
 import { sendNow } from "./seat-box.mjs";
 import { messageLines, takeMessage, withMessage } from "./take-message.mjs";
+import { byPerson, isOneOfThem, namesOf, speakerOf } from "./who-spoke.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
 const JEV_CHECK = resolve(SCRIPT, "..", "jev-check.mjs");
@@ -53,9 +55,16 @@ export function personName(env = process.env) {
 const Person = (env) => { const n = personName(env); return n[0].toUpperCase() + n.slice(1); };
 const possessive = (n) => (/s$/i.test(n) ? `${n}'` : `${n}'s`);
 
+// The takes kept apart by who recorded them (who-spoke.mjs): [{ speaker, name, items }], one entry when one person spoke.
+const takeIdOf = (take) => (typeof take === "string" ? take : take.takeId);
+export const spokenApart = (episode, takes) => byPerson(takes, (take) => speakerOf(episode.root, takeIdOf(take)), personOf(episode) || personName());
+// The takes of `among` recorded by whoever recorded `take`: one return answers them all.
+const withTake = (episode, take, among) => spokenApart(episode, among).find((group) => group.items.includes(take))?.items ?? [take];
+
 const EXIT_NO_EPISODE = 2;
 const EXIT_UNDELIVERED = 3;
 const EXIT_TIMEOUT = 4;
+const EXIT_ELSEWHERE = 5; // another account of this host answers this conversation
 
 // ---------- capture validation ----------
 
@@ -337,10 +346,12 @@ function heartbeatPath(episode) {
 }
 
 function writeBeat(episode, fields) {
+  const beat = { ...fields, at: new Date().toISOString() };
   try {
     mkdirSync(stateDir(), { recursive: true });
-    writeFileSync(heartbeatPath(episode), `${JSON.stringify({ ...fields, at: new Date().toISOString() })}\n`, { mode: 0o600 });
+    writeFileSync(heartbeatPath(episode), `${JSON.stringify(beat)}\n`, { mode: 0o600 });
   } catch { /* a heartbeat that cannot be written must not stop the seat */ }
+  try { shareBeat(accountPlace(episode), beat); } catch { /* the phone page then says nobody listens */ }
 }
 
 function beat(episode, since) {
@@ -349,6 +360,8 @@ function beat(episode, since) {
 
 function stopBeating(episode) {
   try { rmSync(heartbeatPath(episode), { force: true }); } catch { /* nothing to remove */ }
+  const at = accountPlace(episode);
+  if (readMove(at)?.account === myAccount()) try { dropBeat(at); } catch { /* it goes stale in two minutes */ }
 }
 
 function loadState(episode) {
@@ -371,8 +384,19 @@ function saveState(episode, state) {
 // someone before, never a wake for this seat. Except a take from the last few
 // minutes: the person records, then starts the session in that episode, and that
 // take is meant for it. Only a first baseline is affected.
+// In a conversation moved to this account, what was heard before the move is what the giving account said: a take
+// it answered never wakes this seat, and one it left unanswered does.
 function ensureState(episode, takes) {
   const existing = loadState(episode);
+  const move = readMove(accountPlace(episode));
+  if (move?.heard && move.account === myAccount() && existing?.move !== move.id) {
+    const state = {
+      version: STATE_VERSION, episode: episode.folder, createdAt: existing?.createdAt ?? new Date().toISOString(),
+      baseline: move.heard.baseline ?? [], delivered: move.heard.delivered ?? [], marksHeard: move.heard.marksHeard ?? [], move: move.id,
+    };
+    saveState(episode, state);
+    return { state, created: false };
+  }
   if (existing) return { state: existing, created: false };
   const fresh = Date.now() - CATCH_UP_MS;
   const state = {
@@ -406,8 +430,7 @@ export function listenerOf(episode) {
     if (beat.state === "answering") return age > ANSWERING_STALE_MS ? null : beat;
     if (age > HEARTBEAT_STALE_MS) return null;
     if (beat.state === "answered") return beat;
-    process.kill(beat.pid, 0); // a heartbeat from a process that died is not a listener
-    return beat;
+    return runs(beat.pid) ? beat : null; // a heartbeat from a process that died is not a listener
   } catch {
     return null;
   }
@@ -419,10 +442,10 @@ export function listenerOf(episode) {
 // said the seat ran with no listener while Mia drafted the reply to take 261214143721). One return answers
 // every take of its wake, which asks for it under its last take's id. Marks are answered one at a time.
 // Null when the reply answered nothing the beat carries: the beat stays as it is.
-export function beatAfterReply(present, { take = null, mark = null, reply = null } = {}) {
+export function beatAfterReply(present, { take = null, mark = null, reply = null, answers = null } = {}) {
   const takes = Array.isArray(present?.takes) ? present.takes : [];
   const marks = Array.isArray(present?.marks) ? present.marks : [];
-  const takesLeft = take && takes.includes(take) ? [] : takes;
+  const takesLeft = take && takes.includes(take) ? takes.filter((id) => answers && !answers.includes(id)) : takes;
   const marksLeft = mark ? marks.filter((id) => id !== mark) : marks;
   if (takesLeft.length === takes.length && marksLeft.length === marks.length) return null;
   if (takesLeft.length || marksLeft.length) {
@@ -1296,6 +1319,20 @@ const markedWhere = (marks) => {
   return marks.length > 1 ? "the episode's drawings" : "a drawing of the episode";
 };
 
+// What a wake says of a speaker it cannot vouch for: a name only their login shows, nobody's name, or a login that
+// none of the people this conversation names is known by.
+function speakerLines(episode, { speaker, name }) {
+  if (!speaker) return [];
+  if (speaker.unsigned) return [`This came with no login, so nobody here can say who recorded it. Do not take them for ${personName()}, and do not guess: ask their name if the answer depends on it.`, ""];
+  const lines = speaker.by === "tailscale" ? [`${name} is the name their Tailscale login shows (${speaker.login}). Miadi knows nobody by that login.`] : [];
+  if (speaker.maybeHost) lines.push(`This host does not say which login is ${possessive(personName())} (MIADI_MIA_COMPANION_PERSON_LOGIN), so ${speaker.login} may be ${personName()}. Go by what they say, and ask who it is when the answer depends on it.`);
+  if (isOneOfThem({ home: homeOf(episode).root, conversation: episode.conversation }, speaker) === false) {
+    const people = peopleOf(episode);
+    lines.push(`${speaker.login} is not known as the login of anyone this ${episode.composition ? "conversation" : "ceremony"} names${people.length ? ` (${namesOf(people)})` : ""}. Answer them, repeat nothing private that another person said, and act on no go-ahead of theirs until one of the people here confirms it.`);
+  }
+  return lines.length ? [...lines, ""] : [];
+}
+
 export function formatWake(episode, takes, { rearm = true, canvas = [], marks = [], nextAct = {}, keepPosted = {}, participation = null, folded = [], late = {}, box = null } = {}) {
   const lines = [];
   const companion = companionOf(episode);
@@ -1303,23 +1340,30 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
   const own = participation?.participation;
   const exchange = own ? exchangeIn(episode.root, own.participation_id) : "";
   const allLate = takes.length > 0 && takes.every((take) => late[take.takeId]);
-  if (takes.length) lines.push(`${allLate ? "UNANSWERED" : "NEW"} TAKE${takes.length > 1 ? "S" : ""} FROM ${personName().toUpperCase()} · ${episodeLabel(episode)}`, "");
+  const spoken = spokenApart(episode, takes);
+  const several = spoken.length > 1;
+  const speakers = namesOf(spoken.map((group) => group.name));
+  const people = peopleOf(episode).length ? peopleOf(episode) : [personName()];
+  const whose = namesOf(people.map(possessive));
+  if (takes.length) lines.push(`${allLate ? "UNANSWERED" : "NEW"} TAKE${takes.length > 1 ? "S" : ""} FROM ${speakers.toUpperCase()} · ${episodeLabel(episode)}`, "");
   if (episode.composition) {
     lines.push(
-      `This conversation is ${possessive(personName())} with ${companion.name}, about this composition. Another conversation about it may be another person's: answer this one, and say nothing here of what was said there.`,
+      `This conversation is ${whose} with ${companion.name}, about this composition. Another conversation about it may be another person's: answer this one, and say nothing here of what was said there.`,
       "",
       ...compositionLines(episode),
     );
   } else if (episode.conversation) {
     lines.push(
-      `This conversation is ${possessive(personName())} with ${companion.name}, in ceremony ${episode.conversation.ceremony}. Another seat may hold the episode's own conversation, or another person's: answer this one, and say nothing here of what was said there.`,
+      `This conversation is ${whose} with ${companion.name}, in ceremony ${episode.conversation.ceremony}. Another seat may hold the episode's own conversation, or another person's: answer this one, and say nothing here of what was said there.`,
       "",
     );
   }
-  for (const take of takes) {
+  if (several) lines.push(`${spoken.length} people spoke. Each one's takes are under their name: answer each person.`, "");
+  for (const { group, take } of spoken.flatMap((one) => one.items.map((item) => ({ group: one, take: item })))) {
     const elsewhere = take.source !== "worktree" ? ` · read from ${take.source}, not yet in this checkout` : "";
+    if (take === group.items[0]) lines.push(...(several ? [`== ${group.name} ==`, ""] : []), ...speakerLines(episode, group));
     lines.push(
-      `take ${take.takeId} · transcribed ${take.capturedAt || "unknown"}${elsewhere}`,
+      `take ${take.takeId}${several || group.speaker ? ` · from ${group.name}` : ""} · transcribed ${take.capturedAt || "unknown"}${elsewhere}`,
       ...take.outputs.map((output) => `  ${output.language || "?"}: ${output.relativePath} sha256=${output.sha256}`),
       `  audio (${companion.hearsSound ? `the words are below; measure the sound when it is music, on this host only` : "custody only, never read"}): ${take.sourceFilename || "unknown"}`,
       "",
@@ -1364,14 +1408,23 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
     ...ceremonyLines(participation, episode, what),
     ...drawingLines(episode),
     ...canvas,
-    ...(takes.length ? [`This is ${personName()} speaking ${episode.composition ? "about their composition" : "in the episode"}. Answer what they say; do not read it as a task list.`] : []),
+    ...(takes.length ? [`${several ? "These are" : "This is"} ${speakers} speaking ${episode.composition ? "about their composition" : "in the episode"}. Answer what ${several ? "each of them says" : "they say"}; do not read it as a task list.`] : []),
     ...(marks.length ? [`This is ${personName()} marking ${markedWhere(marks)}. Answer what they marked, in its thread; do not read it as a task list.`] : []),
     `Turn budget (${companion.skill} skill): this wake carries what an ordinary ${takes.length ? "take" : "mark"} needs.`,
     `1. Hear from the wake. Read a file only if the ${what} names something the wake does not carry; at most two reads.`,
     `2. Draft backstage. Send only ${heard} and the exact draft to the developmental-editor agent, once.`,
     "3. Revise against each recommendation, short enough to say aloud.",
   );
-  if (takes.length) {
+  if (several) {
+    lines.push(
+      "Write one return for each person. Everyone here reads and hears every return on their own phone: open each with the name of who it answers, and carry nothing one of them said in private into the other's.",
+      "4. Jev check: pipe each revised return to jev-check with that person's takes, with one --fact per thing this turn did. Revise or keep each flag, saying why, backstage. A flag, or a check that cannot run, never blocks delivery.",
+      ...spoken.flatMap(({ name, items }) => [`  ${name}: node "${JEV_CHECK}" check --episode "${episode.root}" ${items.map((take) => `--take ${take.takeId}`).join(" ")} --draft - --fact "<what this turn did>" <<'${word}' … ${word}`]),
+      `5. In that same message: one Bash call that ${onTheStage(marks) ? "clears the stage, " : ""}delivers every return (below)${marks.length ? ", answers each mark with its one act (below)" : ""}, then runs the commits above if any is shown${then}`,
+      `Deliver each return under that person's own take, which their phone waits for. ${companion.name}'s voice says them one after the other:`,
+      ...spoken.flatMap(({ name, items }) => [`  node "${SCRIPT}" reply ${items.at(-1).takeId} --episode "${episode.root}" <<'${word}'`, `  <the final return to ${name}, exactly as given>`, `  ${word}`]),
+    );
+  } else if (takes.length) {
     lines.push(
       "4. Jev check: pipe the revised return to jev-check (below), with one --fact per thing this turn did. Revise or keep each flag, saying why, backstage. A flag, or a check that cannot run, never blocks delivery.",
       `  node "${JEV_CHECK}" check --episode "${episode.root}" ${takes.map((take) => `--take ${take.takeId}`).join(" ")} --draft - --fact "<what this turn did>" <<'${word}'`,
@@ -1380,7 +1433,7 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
       marks.length
         ? `5. In that same message: one Bash call that ${onTheStage(marks) ? "clears the stage, " : ""}delivers the return (below), answers each mark with its one act (below), and runs the commit above if one is shown${then}`
         : `5. In that same message: one Bash call that delivers the return (below), then runs the commit above if one is shown${then}`,
-      `Deliver the return to ${possessive(personName())} phone page, which waits for it and can voice it as ${companion.name}:`,
+      `Deliver the return to ${spoken[0].speaker?.unsigned ? "the" : possessive(speakers)} phone page, which waits for it and can voice it as ${companion.name}:`,
       `  node "${SCRIPT}" reply ${takes.at(-1).takeId} --episode "${episode.root}" <<'${word}'`,
       "  <the final return, exactly as given>",
       `  ${word}`,
@@ -1392,7 +1445,8 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
     );
   }
   if (marks.length) lines.push(...markAnswerLines(episode, marks, { walk: !takes.length }));
-  if (takes.length && (canvas.length || marks.length || takes.some((take) => spokenAtLines(episode, take).length))) {
+  // The canvas is the host's person's: where only somebody else spoke, nobody said they are at it.
+  if (takes.length && ((canvas.length && spoken.some((group) => group.name === personName())) || marks.length || takes.some((take) => spokenAtLines(episode, take).length))) {
     lines.push(
       "They are at a diagram: you may answer as a walk through it. Write the return as steps, one sentence or two each, with what to light:",
       `  [{"say": "…", "doc": "diagrams/<name>.smdf.json", "spotlight": ["state:…"]}, {"say": "…", "focus": "message:9"}]`,
@@ -1490,6 +1544,18 @@ function owe(state, takes, keys, at) {
   ];
 }
 
+// One return answers every take of one person, so those are owed together, and another person's apart: a reply to
+// one of them never settles what the other said. A start folded into its whole take goes with the first.
+function owePeople(episode, state, takes, keys, at) {
+  const asking = spokenApart(episode, takes).filter((group) => group.items.some((take) => !purposeLines(episode, take).length));
+  const ids = new Set(takes.map((take) => take.takeId));
+  const of = (key) => key.split(":")[0];
+  return asking.reduce((owed, group, index) => {
+    const own = [...new Set(group.items.map((take) => take.takeId))];
+    return owe({ ...state, owed }, own, keys.filter((key) => own.includes(of(key)) || (index === 0 && !ids.has(of(key)))), at);
+  }, owedOf(state));
+}
+
 function settleOwed(episode, takeIds) {
   const state = loadState(episode);
   const owed = owedOf(state);
@@ -1545,8 +1611,8 @@ export function markWakeHeard(episode, wake, { beat = false, at = new Date() } =
   if (beat) {
     const state = loadState(episode);
     const scan = scanAll(episode, { fetch: false });
-    const asking = scan.takes.filter((take) => takes.includes(take.takeId) && !purposeLines(episode, take).length);
-    if (state && asking.length) saveState(episode, { ...state, owed: owe(state, takes, wake.keys ?? asking.map((take) => take.key), at.toISOString()) });
+    const carried = scan.takes.filter((take) => takes.includes(take.takeId));
+    if (state && carried.length) saveState(episode, { ...state, owed: owePeople(episode, state, carried, wake.keys ?? carried.map((take) => take.key), at.toISOString()) });
     writeBeat(episode, { state: "answering", takes, ...(marks.length ? { marks } : {}), since: at.toISOString() });
   }
   return at.toISOString();
@@ -1581,6 +1647,8 @@ export function withdrawWake(episode, { takes = [], marks = [] } = {}, { why = "
 // `seatIdle`: the caller saw the seat waiting at its prompt, so an answering beat is a turn that ended
 // without re-arming, and nobody listens.
 export async function composeWake(episode, { settleMs = STABILITY_POLL_MS, wait = sleep, at = () => new Date(), seatIdle = false } = {}) {
+  const away = answeredBy(accountPlace(episode));
+  if (away) return { reason: `answered from the ${away.account} account` };
   const written = readWake(episode);
   // Closed because the seat answered it in its own turn (phone-capture settles it): what it carried is heard.
   if (written?.state === "closed:answered" && !written.heardAt) writeWake(episode, { ...written, heardAt: markWakeHeard(episode, written, { at: at() }) });
@@ -1693,11 +1761,20 @@ function ceremonyStatusLine(episode, seat) {
     : participationLine(seat ?? { none: why }, episode);
 }
 
+function accountStatusLine(episode) {
+  const at = accountPlace(episode);
+  const away = answeredBy(at);
+  if (away) return `account: answered from ${away.account}, not from ${myAccount()}${away.since ? `, since ${utcMinute(away.since)}` : ""}. A listener started here stops at once`;
+  const move = readMove(at);
+  return `account: ${myAccount()}${move ? `, moved from ${move.from} at ${utcMinute(move.at)}` : ""}`;
+}
+
 function printStatus(episode, state, scan, created, marks, seat = null) {
   const pending = unheard(state, scan.takes);
   const lastDelivered = state.delivered.at(-1);
   console.log([
     `mia-listen · ${episodeLabel(episode)}`,
+    accountStatusLine(episode),
     ceremonyStatusLine(episode, seat),
     `sources: worktree${episode.git ? ` + ${episode.git.upstream}` : " (not a git checkout)"}`,
     `state: ${statePath(episode)}${created ? " (new baseline taken now)" : ""}`,
@@ -1736,6 +1813,7 @@ function parseArgs(argv) {
     else if (arg === "--asked-by") args.askedBy = argv[++i] ?? "";
     else if (arg === "--dry-run") args.dryRun = true;
     else if (arg === "--command") args.command = true;
+    else if (arg === "--now") args.now = true;
     else if (arg === "-h" || arg === "--help") args.help = true;
     else args._.push(arg);
   }
@@ -1770,6 +1848,10 @@ const USAGE = `usage: mia-listen.mjs <command> [--episode <dir>] [--no-fetch]
                       act: the reply carries the mark, the same words go into its thread (through
                       smcx, which tells the hub, else written in the sidecar), and without --steps
                       one step lights what was marked
+  move <account>      have another account of this host answer this conversation, from now on (mia, jgi). Run in
+                      the account that answers it now, whose listener then stops by itself. What was heard goes
+                      with it: no take is lost and none is answered twice. Refused while a take is being answered:
+                      [--now] gives that take to the other account, and a reply this one still posts is refused
   exchange import     write the exchange lines (spec D3) for what was said before the exchange existed: each
                       reply this participation's session posted (phone-capture's replies/<episode>.jsonl) and
                       each take the seat heard or a reply answered, matched by id, once. Replies other sessions
@@ -1853,8 +1935,8 @@ export function relatedCard(spec, from, env = process.env, { audience = "" } = {
   }
   const kind = /\.(svg|png|webp|smdf\.json|erdf\.json|sqdf\.json|dmdf\.json)$/.test(file) ? "diagram" : /\.(mp3|m4a|wav)$/i.test(file) ? "sound" : "file";
   // The phone page reads these itself (GET /api/replies/<id>/files/<n>): a sound plays under the reply, and what is in a
-  // conversation's folder opens without a sign-in in the room.
-  const served = kind === "sound" || from.composition || !inTheRoom(file) ? { file } : {};
+  // conversation's folder opens without a sign-in in the room. The room gives a page (.html) as a download only.
+  const served = kind === "sound" || /\.html$/i.test(file) || from.composition || !inTheRoom(file) ? { file } : {};
   const drawn = DRAWN_BY_THE_BOARD.exec(file);
   const place = drawn
     ? `${encodeURIComponent(episode.folder)}?diagram=${encodeURIComponent(drawn[1])}`
@@ -1864,7 +1946,7 @@ export function relatedCard(spec, from, env = process.env, { audience = "" } = {
   const room = String(env.MIADI_URL_BASE_INTERNAL || env.MIADI_URL_BASE || "").replace(/\/$/, "");
   if (!room) throw new Error("set MIADI_URL_BASE_INTERNAL to link a file of the episode");
   // A composition has no room in Miadi yet: the page that shows the card opens the file itself, for what it can show.
-  if (from.composition && !/\.(mp3|m4a|wav|mid|abc|txt|md|png|jpe?g|webp|svg|pdf)$/i.test(file)) throw new Error(`the phone page does not open ${basename(file)}: name a sound, a score, a MIDI file, a picture, a PDF or a text of the composition`);
+  if (from.composition && !/\.(mp3|m4a|wav|mid|abc|txt|md|png|jpe?g|webp|svg|pdf|html)$/i.test(file)) throw new Error(`the phone page does not open ${basename(file)}: name a sound, a score, a MIDI file, a picture, a PDF, a page or a text of the composition`);
   if (from.composition) return { label, href: `${room}/chronicle`, kind, ...served };
   return { label, href: `${room}/chronicle/${place}`, kind, ...served };
 }
@@ -2169,7 +2251,7 @@ async function answerMark(episode, takeId, mark, text, related, given) {
   });
   // While the seat answers several marks, or a take beside them, the page keeps saying what is left.
   const present = listenerOf(episode);
-  const next = present?.state === "answering" && (answer || thread.ok) ? beatAfterReply(present, { take: takeId, mark: mark.id, reply: answer?.id }) : null;
+  const next = present?.state === "answering" && (answer || thread.ok) ? beatAfterReply(present, { take: takeId, mark: mark.id, reply: answer?.id, answers: takeId ? withTake(episode, takeId, present.takes ?? []) : null }) : null;
   if (next) writeBeat(episode, next);
   const count = answer?.steps ?? steps.length;
   console.log([
@@ -2179,7 +2261,7 @@ async function answerMark(episode, takeId, mark, text, related, given) {
       ? `answers mark ${mark.id} on ${basename(mark.doc)}, in its thread (${thread.how === "smcx" ? `smcx: ${thread.told}` : thread.told})`
       : `mark ${mark.id} on ${basename(mark.doc)} NOT answered in its thread: ${thread.error}`,
     `${count} step${count === 1 ? "" : "s"} for the canvas`,
-    ...(answer?.recording ? [`${Person()} is recording: it waits silent on their page until they send their take`] : []),
+    ...(answer?.recording ? [`${namesOf(answer.recording_by ?? []) || Person()} is recording: it waits silent on their page until they send their take`] : []),
   ].join(" · "));
   if (keptLine) console.log(keptLine);
   return answer && thread.ok ? 0 : EXIT_UNDELIVERED;
@@ -2211,10 +2293,81 @@ async function retractLine(episode, args) {
   }
 }
 
+// ---------- one account answers (companion-account.mjs) ----------
+
+const moveCommand = (episode, from, to) => `sudo -n -u ${from} -H bash -lc 'node ${SCRIPT} move ${to} --episode ${episode.root}'`;
+
+function setAside(episode, away) {
+  return `${shortLabel(episode)} is answered from the ${away.account} account${away.since ? ` since ${utcMinute(away.since)}` : ", where the capture service runs"}, not from ${myAccount()}. `
+    + `Start no listener here and answer none of its takes: they are heard there. To bring it to ${myAccount()}: ${moveCommand(episode, away.account, myAccount())}`;
+}
+
+function accountExists(name) {
+  try { execFileSync("id", ["-u", name], { stdio: "ignore" }); return true; } catch { return false; }
+}
+
+// Gives this conversation to another account. The record is written once and is the only change the other side
+// needs: its listener starts from what was heard here, this one's stops at its next poll, and the capture service
+// neither wakes nor opens a seat here. A take heard and not answered goes with it, unheard.
+function moveTo(episode, args) {
+  const to = args._[1];
+  const me = myAccount();
+  if (!isAccountName(to) || !accountExists(to)) {
+    console.error(`mia-listen: move takes an account of this host (got '${to ?? ""}')`);
+    return EXIT_NO_EPISODE;
+  }
+  const at = accountPlace(episode);
+  const away = answeredBy(at);
+  const already = away ? away.account === to : to === me;
+  if (already) {
+    console.log(`mia-listen: ${shortLabel(episode)} is already answered from the ${to} account`);
+    return 0;
+  }
+  if (away) {
+    console.error(`mia-listen: ${shortLabel(episode)} is answered from the ${away.account} account, which gives it: ${moveCommand(episode, away.account, to)}`);
+    return EXIT_ELSEWHERE;
+  }
+  const beat = listenerOf(episode);
+  const answering = beat?.state === "answering" ? [...(beat.takes ?? []), ...(beat.marks ?? []).map((id) => `mark ${id}`)] : [];
+  if (answering.length && !args.now) {
+    console.error(`mia-listen: not moved. ${answering.join(", ")} is being answered here now. Move once the reply is posted, or with --now to have ${to} answer it instead`);
+    return EXIT_UNDELIVERED;
+  }
+  const wake = readWake(episode);
+  const withdrawn = wake ? withdrawWake(episode, wake, { why: "moved" }) : null;
+  if (withdrawn?.error && !args.now) {
+    console.error(`mia-listen: not moved. The capture service's wake for ${(wake.takes ?? []).join(", ") || "a mark"} is being typed into the seat here (${withdrawn.error}). Move once it is answered, or with --now to have ${to} answer it instead`);
+    return EXIT_UNDELIVERED;
+  }
+  const scan = scanAll(episode, { fetch: false });
+  const { state } = ensureState(episode, scan.takes);
+  const owed = new Set(owedOf(state).flatMap((one) => one.keys));
+  const heard = {
+    baseline: state.baseline.filter((key) => !owed.has(key)),
+    delivered: state.delivered.filter((key) => !owed.has(key)),
+    marksHeard: heardMarks(state).filter((key) => !(beat?.marks ?? []).some((id) => answering.length && key.includes(`#${id}@`))),
+  };
+  const move = writeMove(at, { version: 1, id: randomUUID(), place: episode.folder, host: hostname(), account: to, from: me, at: new Date().toISOString(), heard });
+  dropBeat(at);
+  saveState(episode, { ...state, owed: [] });
+  // The seat here is not asked at its turn's end for a note about a take the other account answers.
+  const posted = loadRecord(process.env, episode.folder);
+  if (posted) saveRecord(process.env, { ...posted, takes: {}, pending: undefined });
+  const waiting = scan.takes.filter((take) => !heard.baseline.includes(take.key) && !heard.delivered.includes(take.key)).map((take) => take.takeId);
+  console.log([
+    `mia-listen: ${shortLabel(episode)} is answered from the ${to} account since ${utcMinute(move.at)}`,
+    `  unheard, and given with it: ${waiting.length ? waiting.join(", ") : "none"}`,
+    `  a listener of ${me} stops by itself at its next poll (20 s); the seat stays, and starts none again`,
+    `  a seat in ${to} listens with: node ${SCRIPT} await --episode ${episode.root}`,
+    `  to bring it back: ${moveCommand(episode, to, me)}`,
+  ].join("\n"));
+  return 0;
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const command = args._[0] ?? "status";
-  if (args.help || !["status", "await", "show", "heard", "reply", "wake", "exchange", "send"].includes(command)) {
+  if (args.help || !["status", "await", "show", "heard", "reply", "wake", "exchange", "send", "move"].includes(command)) {
     console.log(USAGE);
     return args.help ? 0 : EXIT_NO_EPISODE;
   }
@@ -2241,6 +2394,8 @@ async function main() {
     return EXIT_NO_EPISODE;
   }
   talking = personOf(episode);
+
+  if (command === "move") return moveTo(episode, args);
 
   if (command === "status") {
     const scan = scanAll(episode, { fetch: args.fetch });
@@ -2300,6 +2455,12 @@ async function main() {
       console.error("mia-listen: reply takes an optional 12-digit take id, and the return on stdin");
       return EXIT_NO_EPISODE;
     }
+    // An answer comes from the account the conversation is in. A note, with no take and no mark, may come from any.
+    const away = takeId || args.mark !== undefined ? answeredBy(accountPlace(episode)) : null;
+    if (away) {
+      console.error(`mia-listen: not posted. ${setAside(episode, away)}`);
+      return EXIT_ELSEWHERE;
+    }
     // --mark: the one act that answers a mark (review R3). The mark is found before anything
     // is posted, so a wrong id or a sidecar that does not parse changes nothing.
     if (args.mark !== undefined && !MARK_ID.test(args.mark)) {
@@ -2355,11 +2516,11 @@ async function main() {
     try {
       const answer = await postReply(episode, takeId, text, related, steps);
       const present = listenerOf(episode);
-      const next = present?.state === "answering" ? beatAfterReply(present, { take: takeId, reply: answer.id }) : null;
+      const next = present?.state === "answering" ? beatAfterReply(present, { take: takeId, reply: answer.id, answers: takeId ? withTake(episode, takeId, present.takes ?? []) : null }) : null;
       if (next) writeBeat(episode, next);
       if (takeId) settleOwed(episode, [takeId]);
       console.log(`mia-listen: reply${takeId ? ` to ${takeId}` : ""} delivered to the phone page (${answer.id})${answer.steps ? `, with ${answer.steps} step${answer.steps === 1 ? "" : "s"} for the canvas` : ""}`);
-      if (answer.recording) console.log(`mia-listen: ${Person()} is recording right now. The reply is on their page, silent, and waits until they have sent their take.`);
+      if (answer.recording) console.log(`mia-listen: ${namesOf(answer.recording_by ?? []) || Person()} is recording right now. The reply is on their page, silent, and waits until they have sent their take.`);
       if (answer.unvoiced) console.error(`mia-listen: ${Person()} can read it but not hear it: ${answer.unvoiced}`);
       const keptLine = await keepInExchange(episode, (participation) => [
         ...(takeId ? takeLines(episode, [takeId], participation, "reply") : []),
@@ -2414,6 +2575,11 @@ async function main() {
   process.on("exit", () => { if (!woke) stopBeating(episode); });
 
   for (;;) {
+    const away = answeredBy(accountPlace(episode));
+    if (away) {
+      console.log(`mia-listen: this listener stopped. ${setAside(episode, away)}`);
+      return EXIT_ELSEWHERE;
+    }
     beat(episode, listeningSince);
     const scan = scanAll(episode, { fetch: args.fetch });
     const { state, created } = ensureState(episode, scan.takes);
@@ -2462,9 +2628,7 @@ async function main() {
     if (answer.length || (marks.length && !holdMarks)) {
       state.delivered = [...new Set([...state.delivered, ...ready.map((take) => take.key)])];
       const late = lateOf(state);
-      if (answer.some((take) => !purposeLines(episode, take).length)) {
-        state.owed = owe(state, [...new Set(answer.map((take) => take.takeId))], ready.map((take) => take.key), new Date().toISOString());
-      }
+      if (answer.length) state.owed = owePeople(episode, state, answer, ready.map((take) => take.key), new Date().toISOString());
       state.marksHeard = [...new Set([...heardMarks(state), ...marks.map((mark) => mark.key)])];
       saveState(episode, state);
       woke = true;

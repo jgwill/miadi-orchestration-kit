@@ -42,6 +42,14 @@ A SessionStart hook (`hooks/person.sh`) tells Mia the name, and the wake
 (`NEW TAKE FROM <NAME>`), the delivery lines and phone-capture's context all use it. Unset,
 they say "the person" and Mia is told not to guess a name.
 
+When somebody else records in the same conversation, the wake names them instead
+(`scripts/who-spoke.mjs`). For the person above to be known by the login their phone sends, set that too,
+comma-separated when they have several. Without it, their takes carry the name their Tailscale login shows:
+
+```bash
+export MIADI_MIA_COMPANION_PERSON_LOGIN="<their Tailscale login>"
+```
+
 A second SessionStart hook (`hooks/listener.sh`) runs on a resume. The listener ends with the
 Claude Code process that started it, so a resumed seat that has listened on its episode is told
 that nothing is listening and to start the listener again in its first turn. A hook starts no
@@ -100,6 +108,32 @@ phone-capture makes the take unheard again. The seat's listener gives it, or the
 runs, as `UNANSWERED TAKE FROM <NAME>` with the time it was first heard. The next return waits 30 minutes, then
 one hour, up to four hours. While a usage limit holds the seat, nothing is given back: Claude Code or tide has it go
 on at the reset first (`tide usage`, jgwill/Miadi#850). `reply <take>` and `heard <take>` end it, and `status` lists what is owed.
+
+### In another account of the host
+
+One account answers a conversation at a time (0.6.64, jgwill/miadi-orchestration-kit#291). Until someone moves it, that
+is the account the capture service runs in. To have another one answer, run this in the account that answers now:
+
+```bash
+node …/mia-listen.mjs move jgi --episode <dir>      # an episode's folder, or a conversation's
+```
+
+- The listener here stops at its next poll and says who answers. It refuses to start again, and so does a reply to a
+  take or a mark. The seat stays open.
+- What was heard goes with the conversation. A seat in the other account hears what is unheard, and nothing twice.
+- While a take is being answered, the move is refused. `--now` gives that take to the other account, and the answer
+  this one still posts is refused.
+- The capture service wakes and opens no seat for it. The phone page says "Mia is in the jgi account", on the state
+  line and beside each reply from there. Nothing wakes a seat in the other account: a take waits until it listens.
+- `move mia`, run in jgi, brings it back. It needs no session in jgi, so it works when that account is at its limit.
+- A new seat knows nothing of the conversation. Write it a handoff and open it with
+  `tide companion open --episode <N> --brief <file> --run`, in the account it runs in.
+- In a person's own account, `MIADI_ACCOUNT_TOKEN` is that person's. The seat then writes no participation, and signs
+  nothing with it. Mia's own account can record the seat's place in the ceremony:
+  `companion-participation.mjs join --episode <dir> --session <its Claude session id> --tmux <its tmux session>`.
+
+`mia-listen.mjs status` says which account answers. `scripts/companion-account.mjs` keeps the record in
+`.companion-accounts/`, beside the chronicle root.
 
 ### A text left in the seat's input box
 
@@ -246,7 +280,11 @@ of a few minutes when Safari's recorder failed at Stop, and the page said nothin
 - **When the phone never finishes**, the service turns parts that stopped growing for three
   minutes into a take in the episode. A take sent later under that id gets that take back,
   never a second one.
-- **A reply that arrives while another plays** waits for it to end, then plays.
+- **A reply that arrives while another plays** waits for it to end, then plays. It waits as well when the person started
+  that one by hand, or paused it.
+- **What the person missed plays when they come back to the page** (0.6.65, Episode 587, take 261224093820): every
+  message they have not heard, oldest first, one after the other. Where Safari wants a touch, the page says how many
+  wait, and one touch on Hear Mia plays them all. See `phone-capture/README.md`.
 
 A take is not left without its words, and a recording does not lose its end in silence (0.6.31,
 Episode 587, take 261210220649). On 2026-12-10 gaia's network dropped at 02:50:20Z while the
@@ -281,7 +319,9 @@ says it rides with the next wake. A start whose whole has not arrived wakes Mia 
 Under each reply (0.4.0, same day): a 👍 and a 👎 the person can press, kept with the reply,
 and cards for what the reply names, passed with `mia-listen.mjs reply --related
 "<label>=<target>"` (a file of the episode opens in the chronicle room). A sound plays under the reply, and a file in a
-conversation's folder opens on the phone page, without the room's sign-in (0.6.45).
+conversation's folder opens on the phone page, without the room's sign-in (0.6.45). A page (`.html`) of the episode
+opens there too, since the room gives it as a download only (0.6.67). It runs with the styles, scripts and pictures it
+holds, in a sandbox: it reads nothing of the phone page and loads nothing from the network, so write it as one file.
 
 While Mia answers a take, the room says so until the reply to that take lands or the listener runs
 again (0.6.35, Episode 587, take 261214144354). A note posted with `reply` and no take id, as
@@ -315,6 +355,17 @@ load the host's policy files. The plugin cannot reduce that.
 ## Answering a mail
 
 The skill `mia-correspondence` is Mia's turn for a mail, used first when Ava writes to Mia: read, trace, draft, the developmental editor, the send in the thread, and a thread record so the next mail resumes the same seat. The correspondent's half is `ava-writes-to-mia` in the ava-companion plugin (jgwill/miadi-orchestration-kit#178).
+
+## Writing to another agent
+
+The skill `letter-to-an-agent` makes a letter for someone who was not in the conversation, an agent or a person. The content is first a JSON structure (who asks, goals, asks, choices, where things stand, what is missing and why), then a text a person reads. `scripts/letter.mjs` checks both, the agent `letter-reader` reads them once, and the decision `letter-leaves` says send, revise or hold. Nothing in it sends a letter.
+
+```bash
+node scripts/letter.mjs new > letter.json                     # an empty structure, each field saying what it holds
+node scripts/letter.mjs check letter.json --text letter.md    # what is wrong in either, or between them
+```
+
+In a trial of 2026-12-24, readers who knew nothing stated 27 of 30 facts from such a letter, and 22 from the plain mail it replaces. What was measured, and its limits: `rispecs/letter-to-an-agent/letter-to-an-agent.spec.md` (jgwill/miadi-orchestration-kit#293).
 
 ## Several people in one episode
 
@@ -379,8 +430,8 @@ miadi-studio/<shelf>/<slug>/companion/<yyMMddHHmm>-<companion>/
 The wake gives what `composition.json` holds (key, tempo, clips, notes) and the piece's folder. Takes are registered on the
 wheel with `composition: "<shelf>/<slug>"` and no episode. The seat is
 `composition-<shelf>-<slug>-<yyMMddHHmm>-<companion>-companion` (ironsilk 0.9.129). `?episode=miadi-studio/<shelf>/<slug>`
-opens the page on a composition. A card on a reply opens a sound, a score, a MIDI file, a picture, a PDF or a text of
-the piece.
+opens the page on a composition. A card on a reply opens a sound, a score, a MIDI file, a picture, a PDF, a page
+or a text of the piece.
 
 ### Another companion
 
@@ -394,7 +445,7 @@ conversation's folder all the same, under the conversation's name.
 ## Limits
 
 - Replies are read in this conversation, not in the Episode Recorder's ceremony view.
-- One state file per episode per host. Two sessions listening on the same episode share it,
+- One state file per episode per account. Two sessions of one account listening on the same episode share it,
   and the first to wake takes the take. Another person's conversation in the episode has its own.
 - `await` runs `git fetch` on the episode's upstream every 20 seconds. A failed fetch is
   reported once, and the listener continues on the ref it already has.
@@ -405,6 +456,7 @@ conversation's folder all the same, under the conversation's name.
 node --test claude/mia-episode-companion/scripts/mia-listen.test.mjs
 node --test claude/mia-episode-companion/scripts/compact-gate.test.mjs
 node --test claude/mia-episode-companion/scripts/keep-posted.test.mjs
+node --test claude/mia-episode-companion/scripts/companion-account.test.mjs
 ```
 
 This builds a bare origin, a gaia clone, and an ilex clone. It proves five things: the
