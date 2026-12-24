@@ -996,7 +996,7 @@
       if (answer.presence) showListening(answer.presence);
       var items = answer.items || [];
       var there = answer.presence ? answer.presence.state + ":" + answer.presence.seat + ":" + (answer.presence.start ? answer.presence.start.state : "") : "";
-      var key = episode + "|" + there + "|" + items.map(function (item) {
+      var key = episode + "|" + there + "|" + !!answer.several + "|" + items.map(function (item) {
         return (item.id || item.take) + ":" + (item.text || "").length + (item.kind === "reply" && isUnheard(item) ? "u" : "") + (item.feedback || "")
           + (item.transcriptError ? ":e" + item.transcriptError.attempts + (item.transcriptError.nextAt || "") : "")
           + (item.recovered ? ":r" + (item.recovered.supersededBy || "") + (item.recovered.supersedes || "") : "")
@@ -1004,7 +1004,7 @@
       }).join(",");
       if (key === threadKey) return;
       threadKey = key;
-      renderThread(items);
+      renderThread(items, answer.several);
     } catch (_) {}
   }
 
@@ -1086,7 +1086,14 @@
     } catch (_) {}
   }
 
-  function renderThread(items) {
+  // Whose take it is. Alone with the companion it reads "You"; when somebody else speaks here too, each take has its name.
+  function takenBy(by, several) {
+    if (!several) return "You";
+    if (!by) return "Not named";
+    return by.you ? by.name + " (you)" : by.name;
+  }
+
+  function renderThread(items, several) {
     thread.textContent = "";
     var marks = {};
     items.forEach(function (item) { if (item.kind === "mark") marks[item.id] = item; });
@@ -1106,7 +1113,7 @@
       var who = document.createElement("div");
       who.className = "who";
       var name = document.createElement("strong");
-      name.textContent = mia ? companion().name : "You";
+      name.textContent = mia ? companion().name : takenBy(item.by, several);
       who.appendChild(name);
       var meta = document.createElement("span");
       meta.textContent = (mia ? "" : "take " + item.take + " · ") + when(item.at) + (item.account ? " · from the " + item.account + " account" : "");

@@ -167,6 +167,7 @@ session start will bring it back unless the plugin is disabled.
 | `MIADI_PHONE_CAPTURE_STATE_DIR` | `$XDG_STATE_HOME/miadi-phone-capture` | the take library (`takes/`) and in-flight uploads |
 | `MIADI_PHONE_CAPTURE_ENV_FILE` | `/a/src/Miadi/.env` | `start.sh` reads only its `GROQ_API_KEY` and `MIADI_API_TOKEN_WRITER` lines (`MIADI_PHONE_CAPTURE_GROQ_ENV_FILE` still honored) |
 | `MIADI_API_URL` | `http://127.0.0.1:3335` | the Miadi voice layer that renders Mia's voice |
+| `MIADI_MIA_COMPANION_PERSON_NAME` / `_LOGIN` | none | the host's person, and the Tailscale logins they record with (comma-separated). `ensure.sh --install-unit` writes both into the unit |
 | `MIADI_CAPTURE_LANGUAGE` | `en` | the spoken language. `en` files one English transcript. Any other language files the original plus an English translation |
 | `MIADI_CHRONICLE_MW_URL` | `http://127.0.0.1:8040` | registration. A failure queues the take and never loses it |
 | `MIADI_PHONE_CAPTURE_LOOM_URL` | `https://loomino.tail3b11eb.ts.net` (set in `start.sh`) | the stateloom loom a mark opens on (`/?doc=<drawing>`). Empty: no link |
@@ -257,6 +258,39 @@ row names the episode with "open the room" and "open the drawings". In the conve
 "Ask Mia to listen in the room" leads to the room's diagrams, where a writer opens her seat
 (jgwill/Miadi#825).
 
+## Two people in one conversation
+
+Each on their own phone, with one companion. `tailscale serve` says which login sent each request
+(`Tailscale-User-Login`, `Tailscale-User-Name`) and strips a copy a phone would send itself. The take keeps it in
+`message.json`: `actor: {kind: "person", id: <login>, name, named_by, person?}`.
+
+The name is the first of these that knows the login (`../scripts/who-spoke.mjs`):
+
+| `named_by` | who knows the login |
+|---|---|
+| `conversation` | a person of `conversation.json` that carries this `login` |
+| `host` | `MIADI_MIA_COMPANION_PERSON_LOGIN`, the logins of `MIADI_MIA_COMPANION_PERSON_NAME` |
+| `miadi` | the person whose email it is in Miadi (`GET /api/identity/people`, which shows emails to an admin account only) |
+| `tailscale` | nobody here: the display name of the login |
+| `login` | nobody at all: the login itself |
+
+A take that came through a proxy with no login, as from a tagged device, Funnel or Miadi's public door, is
+`source.unsigned: true` and reads "someone not named". A take sent on this host with no proxy is the host's person's.
+
+- **The wake** groups the takes by person, says `· from <name>` on each and prints one `reply` command for each
+  person. Each is owed a reply of their own: answering one leaves the other's take to come back.
+- **The page** gets every take and every reply on every phone. `/api/thread` answers `by: {name, you?}` on each take
+  and `several: true` when somebody other than the reader speaks there, and only then does the page write names.
+- **Two takes sent in the same second** are both kept. A take's id is its time to the second, so the later one waits
+  for the next second.
+
+**A login that is not one of the ceremony's people.** Today the service refuses nobody the tailnet lets reach `:8443`:
+any such login can read every conversation it can address and record into it. Before 0.6.66 the wake gave their words
+as the host's person's. Now they are named by their own login, and the wake says that this login is not known as one of
+the people the conversation or its ceremony names, with nothing private to repeat to them and no go-ahead to act on.
+What should exist, and does not yet: a conversation opens only to the people it names, and another login is told whom to
+ask. That changes who can enter, so it is not done here. Nothing is open to more people than before.
+
 ## What it holds to
 
 - **Only `audio/mp4` and `wav`.** The Chronicle gitignores `.m4a` and `.wav`. It does not
@@ -276,7 +310,8 @@ row names the episode with "open the room" and "open the drawings". In the conve
   and sends a Stop & send that failed again by itself (5, 15, 30, 60, 120 s) and when the phone
   is back online.
 - **Who recorded** is the `Tailscale-User-Login` header that `tailscale serve` adds. It is
-  kept as `recorded_by` in the take's context.
+  kept as `recorded_by` in the take's context, and with their name as `actor` in `message.json`
+  (see "Two people in one conversation").
 - **No git.** The bundle lands uncommitted in gaia's checkout. Mia commits its textual
   files by name when she hears it.
 
