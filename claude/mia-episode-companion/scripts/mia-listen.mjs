@@ -1935,8 +1935,8 @@ export function relatedCard(spec, from, env = process.env, { audience = "" } = {
   }
   const kind = /\.(svg|png|webp|smdf\.json|erdf\.json|sqdf\.json|dmdf\.json)$/.test(file) ? "diagram" : /\.(mp3|m4a|wav)$/i.test(file) ? "sound" : "file";
   // The phone page reads these itself (GET /api/replies/<id>/files/<n>): a sound plays under the reply, and what is in a
-  // conversation's folder opens without a sign-in in the room.
-  const served = kind === "sound" || from.composition || !inTheRoom(file) ? { file } : {};
+  // conversation's folder opens without a sign-in in the room. The room gives a page (.html) as a download only.
+  const served = kind === "sound" || /\.html$/i.test(file) || from.composition || !inTheRoom(file) ? { file } : {};
   const drawn = DRAWN_BY_THE_BOARD.exec(file);
   const place = drawn
     ? `${encodeURIComponent(episode.folder)}?diagram=${encodeURIComponent(drawn[1])}`
@@ -1946,7 +1946,7 @@ export function relatedCard(spec, from, env = process.env, { audience = "" } = {
   const room = String(env.MIADI_URL_BASE_INTERNAL || env.MIADI_URL_BASE || "").replace(/\/$/, "");
   if (!room) throw new Error("set MIADI_URL_BASE_INTERNAL to link a file of the episode");
   // A composition has no room in Miadi yet: the page that shows the card opens the file itself, for what it can show.
-  if (from.composition && !/\.(mp3|m4a|wav|mid|abc|txt|md|png|jpe?g|webp|svg|pdf)$/i.test(file)) throw new Error(`the phone page does not open ${basename(file)}: name a sound, a score, a MIDI file, a picture, a PDF or a text of the composition`);
+  if (from.composition && !/\.(mp3|m4a|wav|mid|abc|txt|md|png|jpe?g|webp|svg|pdf|html)$/i.test(file)) throw new Error(`the phone page does not open ${basename(file)}: name a sound, a score, a MIDI file, a picture, a PDF, a page or a text of the composition`);
   if (from.composition) return { label, href: `${room}/chronicle`, kind, ...served };
   return { label, href: `${room}/chronicle/${place}`, kind, ...served };
 }

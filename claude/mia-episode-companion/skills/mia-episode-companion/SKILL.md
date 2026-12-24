@@ -104,6 +104,7 @@ request failed: an answer to one request is not a fact about the platform.
 - When the return names something the person can open and it matters (a diagram, a review, an
   issue, a file in the episode), pass it to `reply` as a card: `--related "<label>=<target>"`,
   where the target is a path in the episode, `miadi-review:<id>`, `owner/repo#n` or a URL.
+  A page (`.html`) of the episode opens on the phone when it is one file with everything in it.
   A few cards, never a list of everything touched (the person, Episode 120, 2026-10-12).
 - His 👍 and 👎 on a reply are kept with it (`replies/feedback/<episode>.jsonl`, with the
   text's sha256). They are his rulings on what worked.
