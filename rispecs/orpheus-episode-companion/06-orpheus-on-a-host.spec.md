@@ -207,10 +207,10 @@ is on the disk. Measured on gaia (6 cores, no graphics card), in a container wit
   model, which a job that keeps it in memory does once. large-v3 was measured on the first 24 s and 28 s only.
 - **On this machine the default model is slower than the recording**, even with every processor given to it: 800 s of
   processor time on six processors is more than two minutes for one minute of sound. The small one fits.
-- **The larger models were not more accurate here.** In French each of the three missed the key of the piece: "la mineur"
-  became "là mineur" or "lamineur". The English that large-v3 made of it said "in the minor". The key is what Orpheus needs
-  most, so it takes it from the sound (`music.mjs hear`), not from the words. The tool accepts a list of words to expect
-  (`--invite`), not tried.
+- **The larger models were not more accurate here, and the words of music are where they fail.** In French, medium and
+  large-v3 wrote the key "la mineur" as "lamineur". The small one wrote the key right, and the note "la" as "là". The
+  English that large-v3 made of the French said "in the minor". So Orpheus takes notes and keys from the sound
+  (`music.mjs hear`), not from the words. The tool accepts words to expect (`--invite`), not tried.
 - The English of the 24 s of French took 243 s of processor time more.
 - "Wrong" counts words, and takes a number written in digits as right. **A synthetic voice is clear.** A person walking outside, singing, or speaking
   two languages in one sentence was not tried, and will give more errors. The service outside uses large-v3.
