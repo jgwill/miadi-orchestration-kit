@@ -1991,7 +1991,7 @@
   // Drawn again only when something in it changed: a line drawn again under a finger loses the touch.
   var talkKey = "";
   function showTalkers(list) {
-    talks = list;
+    talks = list || []; // showHead reads it after a take is stored: a throw there would say the take was not
     talkers = {};
     withWhom = {};
     abouts = {};
