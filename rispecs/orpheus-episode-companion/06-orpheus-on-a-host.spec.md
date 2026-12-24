@@ -2,7 +2,7 @@
 
 Part of [`SPEC.md`](./SPEC.md). Drawing: [`orpheus-on-a-host.sqdf.json`](./orpheus-on-a-host.sqdf.json), a member of
 [`orpheus-episode-companion.sysdf.json`](./orpheus-episode-companion.sysdf.json). RISE 2.5.1.
-Status: **proposal**, 2026-12-24. Nothing here is built. Issue: jgwill/miadi-orchestration-kit#306.
+Status: **proposal**, 2026-12-24. Nothing here is built, except G9. Issue: jgwill/miadi-orchestration-kit#306.
 
 [`05-where-the-companion-runs.spec.md`](./05-where-the-companion-runs.spec.md) says where Orpheus runs and how devices
 record for it. This one says what a host must hold before that can happen, and how a host says it holds it.
@@ -35,7 +35,8 @@ On gaia (Ubuntu 22.04), where Orpheus answers, and in two containers of an empty
 | H10 | `miadi-music check` ends with "This host can render, measure and score to picture" on a host where Orpheus can do neither | the first container |
 | H11 | `miadi-server` 0.2.0 carries the app as built on November 9. Orpheus has had a voice since December 16. The package has no voice engine | the package's file list; jgwill/Miadi `2eab1dbe` |
 | H12 | A conversation about a composition opens no ceremony, asks Miadi nothing, and its seat is planned with no wheel answering | `phone-capture/conversations.mjs`; `tide companion open --conversation` with an address where nothing answers |
-| H13 | The page sends the sound of a recording to Groq, which writes its words. The skill says "Their recordings stay on this host". What `music.mjs hear` does stays on the host | `@miadi/capture-service` `transcription.ts`; `SKILL.md` |
+| H13 | The page's service sends the sound of a recording to Groq, which writes its words and their English. What `music.mjs hear` does stays on the host. The skill said that recordings stay on the host, and was corrected on December 24 | `@miadi/capture-service` `transcription.ts`; orpheus-companion 0.1.8 |
+| H14 | Orpheus's own voice is one of Microsoft's, reached with `edge_tts`. That service refused each request on December 24 (HTTP 403), and the app speaks with Piper on the host instead, which has one voice for each language. So Orpheus and Mia are heard with the same voice. Fifty replies of the last three weeks are all at Piper's sampling rate | `edge_tts` run by hand; `tts-generate.py`; `ffprobe` on the replies |
 
 The whole table, with each version, is kept with Episode 587 (miadi-chronicle://587).
 
@@ -88,7 +89,7 @@ L2 is the first answered recording. It is chosen over an episode because it need
 | P8 | tide may open a seat | `tide init`, then `mode: controller` in the account's `config.yml`, by the person | the same, named by the check | `tide companion open … --seat orpheus` shows a plan |
 | P9 | the phone page as a service, with the transcription key | `ensure.sh --install-unit` | done by P7, which asks for the key's file | `systemctl --user is-active miadi-phone-capture` |
 | **P10** | **the first recording** | open the page, choose a composition, start with Orpheus, record a phrase | the same | the answer is on the page, and names what was heard |
-| P11 | the app and the voice | a built checkout, `edge_tts` by pip | `apt install miadi-server`, `miadi-server init` | `miadi-server check`, then a reply is heard |
+| P11 | the app and the voice | a built checkout, `edge_tts` and `piper-tts` by pip, one voice file for each language | `apt install miadi-server`, `miadi-server init` | `miadi-server check`, then a reply is heard |
 | P12 | the wheel and the episodes | `MIADI_CHRONICLE_MW_URL`, a copy of the chronicle | the same | a conversation starts in an episode |
 | P13 | Orpheus's own name | see O6 | the same | its participation is in the ceremony |
 
@@ -112,8 +113,8 @@ Each row can be shipped alone, and each one removes a line from what a person do
 | G5 | A seat file `claude-orpheus`, and a launcher `orpheuscompanionyolo` installed as a command. It names the memory configuration only when the file exists | `miadi-kit` | `install --seat` accepts a Claude seat (O5 of [`10-specify-how-a-session-starts.md`](../server-and-client-agents/10-specify-how-a-session-starts.md)) | nothing |
 | G6 | The phone page reads its keys from a file the host names, with no path of one host as its default, and `miadi-kit` installs its service | `claude/mia-episode-companion/phone-capture`, `miadi-config`, `miadi-kit` | one setting declared, one default removed | G5 |
 | G7 | `miadi-config` declares `MIADI_ORPHEUS_PERSON`. Its check names a missing `node`, `claude` and `tailscale` | `miadi-config` | three lines of the check, one setting | nothing |
-| G8 | `miadi-server` carries an app that knows Orpheus's voice, and the voice engine | `miadi-server`, jgwill/miadi-orchestration-kit#142 | a new build, and a Python environment as `miadi-music-measure` has | nothing |
-| G9 | The skill says where a recording goes: to the transcription service for its words, and nowhere else unless the person asks (H13) | `claude/orpheus-companion` | one sentence, said the same way on the page | nothing |
+| G8 | `miadi-server` carries an app that knows Orpheus's voice, and a voice engine that works with no outside service: Piper, with a voice of Orpheus's own (H14) | `miadi-server`, jgwill/miadi-orchestration-kit#142 | a new build, a Python environment as `miadi-music-measure` has, and one more Piper voice | nothing |
+| G9, **done** 2026-12-24 | The skill, the README and the page say where a recording goes (H13) | orpheus-companion 0.1.8, mia-episode-companion 0.6.72 | | |
 
 **Why a new package and not `miadi-music`.** An album host uses `miadi-music` with no companion. The three packages need
 `node`, which that host may not have. `miadi-music` names `miadi-music-orpheus` in its Suggests.
@@ -187,6 +188,42 @@ voice alone.
 Two tools now do the same work twice: rendering ABC to sound, and writing `composition.json`. Which one is kept is settled
 with Jerry and Sugi before Orpheus depends on `jamai`.
 
+## O8. The words of a recording, written on the host (planned)
+
+Today the words are written by a service outside (H13). Guillaume accepts that for now, and agrees to plan it with Jerry's
+library, on our own computers (Episode 587, December 24). This is the plan. This specification switches nothing.
+
+**The tool exists.** `jamai-paroles.py` writes the words of a recording with faster-whisper, with no network once its model
+is on the disk. Measured on gaia (6 cores, no graphics card), in a container with no network, on 43 s of invented French and
+47 s of invented English spoken by Piper:
+
+| model | on the disk | memory | English: processor time for one minute of sound | wrong | French: the same | wrong |
+|---|---|---|---|---|---|---|
+| small | 0.5 GB | 0.8 GB | 114 s | 0 of 147 words | 133 s | 4 of 143 |
+| medium | 1.5 GB | 2.1 GB | 301 s | 0 of 147 | 371 s | 4 of 143 |
+| large-v3, the library's default | 2.9 GB | | being measured | | being measured | |
+
+- Processor time is the fair measure: the machine was busy, and the elapsed time followed its load.
+- "Words wrong" counts a number written in digits as right. **A synthetic voice is clear.** A person walking outside, singing, or speaking
+  two languages in one sentence was not tried, and will give more errors. The service outside uses large-v3.
+- A new install of the library fails until `av` is held at 16.1.0. Its authors are told in the questions prepared for them.
+
+**What it would take:**
+
+| code | step | where |
+|---|---|---|
+| K1 | A second `Transcriber` beside Groq's. The interface exists: a file in, the words and their English out. It runs the library's tool, and is chosen by one setting of the host. Groq stays the default | `@miadi/capture-service`, jgwill/Miadi |
+| K2 | The English. A companion wakes on it, and the library's tool writes the original language only. Either the tool gains it, from the same model in a second pass, or the seat reads the original words. For French, a second pass doubles the time | the library, or `mia-listen` |
+| K3 | One transcription at a time on a host, as a job (W8 of 05), at a low priority, with the model kept in memory between two recordings. The page says that the words are being written. The present limit of 120 s for a call is too short | `phone-capture` |
+| K4 | `miadi-music check orpheus` accepts either way for "words", and says which one the host uses | `miadi-music` |
+| K5 | A trial with real recordings, each chosen by the person who made it, against the words they say are right. The person decides from it which model is enough | Episode 587 |
+
+It comes after G4, and after Jerry and Sugi have answered. With it, L2 needs no key and no outside service for the words.
+
+**The voices** go outside as well, when Microsoft's service accepts them (H14). To speak on the host in a voice of Orpheus's own takes one Piper voice
+for each language, about 60 MB each, and a choice of voice by companion in `tts-generate.py`, which today chooses by language.
+Nothing more is planned here.
+
 ## The scenario, drawn
 
 [`orpheus-on-a-host.sqdf.json`](./orpheus-on-a-host.sqdf.json) follows one person from P1 to P10 as it will be with G1 to
@@ -198,7 +235,8 @@ G9: the packages, the sign-ins, the seat, the check that finds one thing missing
 2. G4: the host says so itself.
 3. G5, G6 and G7: P7 and P9 become one command.
 4. One person follows O3 on an empty machine and corrects it.
-5. G8, for the voice. G9 can be done at any time.
+5. G8, for the voice.
+6. O8, K1 to K5: the words written on the host. It waits for the answers of Jerry and Sugi.
 
 ## Not known yet
 
@@ -207,4 +245,4 @@ G9: the packages, the sign-ins, the seat, the check that finds one thing missing
 - Whether the phone page serves a host whose episodes folder is empty. It does nothing when `MIADI_CHRONICLE_ROOT` is not set.
 - Which account holds Orpheus on a host that has no server agent yet.
 - What Jerry and Sugi want Orpheus to use of `jamai`, and in which order.
-- Whether another transcription service, or one on the host, should be offered to people whose recordings must not leave it.
+- How many words the library gets wrong on a person's recording, in French, in English, and when both are mixed (O8, K5).
