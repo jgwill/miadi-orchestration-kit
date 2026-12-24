@@ -87,11 +87,13 @@ async function gaia({ transcriptRetryMs } = {}) {
 // gaia receives the next request to that path whole and does its work, and the connection is cut when it answers.
 async function way(port) {
   const sockets = new Set(), sent = [];
-  let gone = false, losing = "";
+  let gone = false, losing = "", open = 0;
   const cut = () => { gone = true; for (const socket of sockets) socket.destroy(); };
   const server = createServer((req, res) => {
     const path = req.url.split("?")[0];
     sent.push({ method: req.method, path, url: req.url });
+    open += 1;
+    res.on("close", () => { open -= 1; });
     const lose = losing && req.method === "POST" && path === losing;
     const through = ask({ host: "127.0.0.1", port, path: req.url, method: req.method, headers: req.headers }, (answer) => {
       if (lose) { losing = ""; answer.resume(); cut(); return; }
@@ -113,6 +115,8 @@ async function way(port) {
     url: `http://localhost:${server.address().port}`, sent, cut,
     back: () => { gone = false; },
     loseAnswerTo: (path) => { losing = path; },
+    // What the page asked is answered in real time, however busy this host is, and its own time waits for it.
+    settled: async () => { for (let waited = 0; open && waited < 5000; waited += 10) await pause(10); },
     whole: () => sent.filter((one) => one.method === "POST" && one.path === "/api/takes").length,
     close: () => { server.close(); server.closeAllConnections(); },
   };
@@ -145,7 +149,7 @@ async function phone(road, { place = EPISODE, storage = true, context: given = n
   await page.clock.install();
   await page.goto(`${road.url}/?episode=${encodeURIComponent(place)}`);
   // The page's time goes by in steps, and between two of them what it asked comes back.
-  const go = async (seconds, step = 1) => { for (let gone = 0; gone < seconds; gone += step) { await page.clock.runFor(step * 1000); await pause(15); } };
+  const go = async (seconds, step = 1) => { for (let gone = 0; gone < seconds; gone += step) { await page.clock.runFor(step * 1000); await pause(15); await road.settled(); } };
   const until = async (what, seconds = 30, arg) => {
     for (let gone = 0; gone <= seconds; gone += 1) {
       if (await page.evaluate(what, arg)) return gone;
