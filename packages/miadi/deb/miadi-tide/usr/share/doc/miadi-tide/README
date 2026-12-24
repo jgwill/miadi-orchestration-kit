@@ -96,6 +96,8 @@ Server
   A conversation can also be about a composition of the studio (ironsilk 0.9.129).
   It no longer stops on an episode whose last seat ran in another account of the
   host (ironsilk 0.9.144, jgwill/Miadi#1403).
+  Its listener is typed by its full name, which a session just started already
+  knows (ironsilk 0.9.145, jgwill/Miadi#1406).
   A seat is resumed as itself, never as another agent that had signed its pane
   (ironsilk 0.9.128).
   A boot cut short while tmux restores its sessions no longer makes the next one
