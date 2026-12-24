@@ -10,6 +10,54 @@ const HTML = readFileSync(fileURLToPath(new URL("../public/index.html", import.m
 const SCRIPT = HTML.split("<script>")[1].split("</script>")[0];
 const EPISODE = "2026-09-22-episode-900-page-fixture";
 
+// The page and its stub live on a clock the test holds. On the host's own clock, a test that waited a few
+// milliseconds for the page gave another answer when the host was busy. `settle(ms)` lets that much of the
+// page's time go by: each timer runs in its order, and all it set off is done before the next one.
+function makeClock() {
+  const timers = new Map();
+  let now = Date.now(), made = 0;
+  const add = (fn, ms, every) => { made += 1; timers.set(made, { fn, at: now + Math.max(ms || 0, every ? 1 : 0), every }); return made; };
+  const quiet = async () => { for (let i = 0; i < 3; i += 1) await new Promise((done) => setImmediate(done)); };
+  const next = () => [...timers].reduce((first, one) => (!first || one[1].at < first[1].at ? one : first), null);
+  const step = async () => {
+    const [id, timer] = next();
+    now = Math.max(now, timer.at);
+    if (timer.every) timer.at = now + timer.every; else timers.delete(id);
+    timer.fn();
+    await quiet();
+  };
+  return {
+    now: () => now,
+    setTimeout: (fn, ms) => add(fn, ms, 0),
+    setInterval: (fn, ms) => add(fn, ms, Math.max(ms, 1)),
+    clear: (id) => { timers.delete(id); },
+    Date: class extends Date { constructor(...given) { super(...(given.length ? given : [now])); } static now() { return now; } },
+    async go(ms) {
+      const until = now + ms;
+      await quiet();
+      while (next() && next()[1].at <= until) await step();
+      now = Math.max(now, until);
+    },
+    // What a tap set off, as something to await: the clock goes on only while the test waits for it.
+    during(work) {
+      let over = false;
+      const watched = work.finally(() => { over = true; });
+      watched.catch(() => {});
+      const wait = async () => {
+        const limit = now + 60_000;
+        await quiet();
+        while (!over && next()) {
+          if (now > limit) throw new Error("what the tap set off was not over after a minute of the page's time");
+          await step();
+        }
+        return watched;
+      };
+      return { then: (done, fail) => wait().then(done, fail) };
+    },
+  };
+}
+let clock = makeClock(); // the one of the page under test: each harness starts its own
+
 function element(id) {
   const handlers = {};
   return {
@@ -21,7 +69,7 @@ function element(id) {
     style: {},
     appended: [],
     addEventListener(name, fn) { (handlers[name] ||= []).push(fn); },
-    fire(name, event) { return Promise.all((handlers[name] || []).map((fn) => fn(event))); },
+    fire(name, event) { return clock.during(Promise.all((handlers[name] || []).map((fn) => fn(event)))); },
     // Like a real <select>: the selected option sets the value, else the first one does.
     appendChild(child) {
       this.appended.push(child);
@@ -41,8 +89,9 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
   parts = null, streaming = false, partTimeout = 0, transcribe = () => ({ success: true, english: "Heard." }),
   takeFailures = 0, resend = 0, episodesFailures = 0, reload = 0 } = {}) {
   let takesLeft = takeFailures, episodesLeft = episodesFailures;
+  clock = makeClock();
   const docHandlers = {}, winHandlers = {};
-  const started = Date.now();
+  const started = clock.now();
   const recorderPosts = [];
   const ids = ["choices", "find", "filter", "matches", "elsewhere", "elsewhereSays", "elsewhereList", "listening", "record", "timer", "status", "result", "resultHead", "transcript",
     "replyControls", "replyNotice", "thread", "replyAudio", "hearReply", "copyReply", "replyStatus", "autoplay", "ask", "links",
@@ -63,30 +112,30 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
     }
     start() {
       this.state = "recording";
-      setTimeout(() => this.ondataavailable?.({ data: { size: 1024 } }), 1);
+      clock.setTimeout(() => this.ondataavailable?.({ data: { size: 1024 } }), 1);
       // A recorder that keeps capturing, so there is always more to send.
-      if (streaming) { this.feed = setInterval(() => this.ondataavailable?.({ data: { size: 1024 } }), 10); this.feed.unref?.(); }
+      if (streaming) { this.feed = clock.setInterval(() => this.ondataavailable?.({ data: { size: 1024 } }), 10); }
     }
     stop() {
-      clearInterval(this.feed);
+      clock.clear(this.feed);
       this.state = "inactive";
-      if (!neverStop) setTimeout(() => this.onstop?.(), 1);
+      if (!neverStop) clock.setTimeout(() => this.onstop?.(), 1);
     }
   }
 
   const episodeList = [{ path: EPISODE, number: 900 }, { path: "2026-06-10-episode-044-teaching-academic-foundations-of-miaco", number: 44 }];
   const fetchStub = async (url, options) => {
-    calls.push({ url, options, at: Date.now() });
+    calls.push({ url, options, at: clock.now() });
     if (url.startsWith("api/episodes")) {
       if (episodesLeft-- > 0) throw new Error("Load failed");
       return { json: async () => ({ success: true, defaultEpisode: EPISODE, episodes: episodeList }) };
     }
     if (url.startsWith("api/replies")) {
       const sent = calls.find((c) => c.url.startsWith("api/takes?"));
-      const ready = replyAfterTake && sent && Date.now() - sent.at >= replyDelay;
+      const ready = replyAfterTake && sent && clock.now() - sent.at >= replyDelay;
       const found = ready ? [{ id: "r1", take: "260922090000", text: "Heard you.", at: new Date().toISOString(), audio: null }] : [];
-      if (!found.length && replyAnytime && Date.now() - started >= replyAnytime) found.push({ id: "r0", take: null, text: "Unasked news.", at: new Date().toISOString(), audio: null });
-      if (!found.length) found.push(...extraReplies(Date.now() - started));
+      if (!found.length && replyAnytime && clock.now() - started >= replyAnytime) found.push({ id: "r0", take: null, text: "Unasked news.", at: new Date().toISOString(), audio: null });
+      if (!found.length) found.push(...extraReplies(clock.now() - started));
       return { json: async () => ({ success: true, listening: true, presence: presence(), replies: found }) };
     }
     if (url.startsWith("api/conversations")) {
@@ -138,30 +187,31 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
     },
     window: { addEventListener(name, fn) { (winHandlers[name] ||= []).push(fn); }, innerHeight: 800, scrollBy() {} },
     navigator: {
-      mediaDevices: { getUserMedia: () => new Promise((done) => setTimeout(() => done({ getTracks: () => [{ stop() { stoppedTracks.count += 1; } }] }), micDelay)) },
+      mediaDevices: { getUserMedia: () => new Promise((done) => clock.setTimeout(() => done({ getTracks: () => [{ stop() { stoppedTracks.count += 1; } }] }), micDelay)) },
       clipboard: { writeText: async () => {} },
     },
     fetch: fetchStub,
     MediaRecorder: Object.assign(FakeRecorder, { isTypeSupported: () => true }),
     localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
     history: { replaceState() {} },
-    // Unreferenced, so the page's own 10s reply poll cannot hold the test process open.
-    setInterval: (fn, ms) => { const handle = setInterval(fn, ms === 10000 && pollEvery ? pollEvery : ms); handle.unref?.(); return handle; },
-    clearInterval: (handle) => clearInterval(handle),
+    Date: clock.Date,
+    setInterval: (fn, ms) => clock.setInterval(fn, ms === 10000 && pollEvery ? pollEvery : ms),
+    clearInterval: clock.clear,
+    clearTimeout: clock.clear,
     setTimeout: (fn, ms) => {
       const wait = ms === 5000 && resend ? resend : ms === 10000 && reload ? reload : ms === 15000 && partTimeout ? partTimeout : ms;
-      const handle = setTimeout(fn, wait); handle.unref?.(); return handle;
+      return clock.setTimeout(fn, wait);
     },
     location: { search },
   };
   const run = new Function(...Object.keys(context), SCRIPT);
   run(...Object.values(context));
-  const fire = (handlers) => (name) => Promise.all((handlers[name] || []).map((fn) => fn({})));
+  const fire = (handlers) => (name) => clock.during(Promise.all((handlers[name] || []).map((fn) => fn({}))));
   return { elements, made, stoppedTracks, calls, diagnostics, recorderPosts, tap: () => elements.record.fire("click"),
     document: context.document, fireDocument: fire(docHandlers), fireWindow: fire(winHandlers) };
 }
 
-const settle = (ms = 30) => new Promise((done) => setTimeout(done, ms));
+const settle = (ms = 30) => clock.go(ms);
 
 test("two taps during the microphone prompt start one recorder, and Stop ends the clock", async () => {
   const h = harness({ micDelay: 40 });
@@ -957,7 +1007,7 @@ test("back on the page after iOS stopped the recorder, it says so, and Stop & se
   await settle(60);
   h.document.visibilityState = "hidden";
   await h.fireDocument("visibilitychange");
-  clearInterval(h.made[0].feed);
+  clock.clear(h.made[0].feed);
   h.made[0].state = "inactive";
   h.document.visibilityState = "visible";
   await h.fireDocument("visibilitychange");
