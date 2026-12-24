@@ -29,7 +29,7 @@ import { buildOnDisk } from "./build.mjs";
 import { startCompanion, startState } from "./companion-start.mjs";
 import { startConversation } from "./conversations.mjs";
 import { ceremonyBlock, ceremonyRoom, inRootCeremony } from "./ceremony.mjs";
-import { ceremonyAbout, folderOf, homeId, listCompositions, listConversations, parseComposition, parsePlace, placeKey, readComposition, readConversation, STUDIO } from "../scripts/companion-place.mjs";
+import { ceremonyAbout, ceremonyCircle, folderOf, homeId, listCompositions, listConversations, parseComposition, parsePlace, placeKey, readComposition, readConversation, STUDIO } from "../scripts/companion-place.mjs";
 import { ceremonyDrawings, ceremonyOf, drawingHomes, drawingsPage } from "../scripts/companion-drawings.mjs";
 import { companionById, companionsFor, DEFAULT_COMPANION } from "../scripts/companions.mjs";
 import { companionSeen, seatSeen, wakeAnswered } from "../scripts/companion-wake.mjs";
@@ -1009,17 +1009,32 @@ export function createApp({
   const named = ({ id, name }) => ({ id, name });
   function listPlaces(url) {
     const episode = homeId(url.searchParams.get("episode") || defaultEpisode);
-    const root = episodeDir(chronicleRoot, episode);
     const composition = !!parseComposition(episode);
-    const shown = (path) => { const seen = presenceOf(path); return { state: seen.state, start: seen.start?.state ?? "" }; };
-    return {
-      success: true, episode,
-      companions: companionsFor({ composition }).map(named),
-      conversations: [
-        ...(composition ? [] : [{ path: episode, people: [], companion: named(DEFAULT_COMPANION), presence: shown(episode) }]),
-        ...listConversations(root).map(({ path, id, companion, people, ceremony, at }) => ({ path, id, ceremony, at, about: ceremonyAbout(root, ceremony), companion: named(companionById(companion)), people: people.map((person) => person.name), presence: shown(path) })),
-      ],
-    };
+    return { success: true, episode, companions: companionsFor({ composition }).map(named), conversations: placesIn(episode) };
+  }
+
+  function placesIn(episode, further = listConversations(episodeDir(chronicleRoot, episode))) {
+    const root = folderOf(chronicleRoot, episode);
+    const shown = (path) => { const seen = presenceOf(path); return { state: seen.state, start: seen.start?.state ?? "", ...(seen.companion?.wakes === true ? { wakes: true } : {}) }; };
+    return [
+      ...(parseComposition(episode) ? [] : [{ path: episode, people: [], companion: named(DEFAULT_COMPANION), presence: shown(episode) }]),
+      ...further.map(({ path, id, companion, people, ceremony, at }) => {
+        const circle = ceremonyCircle(root, ceremony);
+        return { path, id, ceremony, at, about: ceremonyAbout(root, ceremony), ...(circle ? { circle } : {}), companion: named(companionById(companion)), people: people.map((person) => person.name), presence: shown(path) };
+      }),
+    ];
+  }
+
+  // GET /api/conversations/open: the conversations of each episode and composition that holds further ones, by its
+  // path, so the page's search reaches a ceremony's companion. Its own door, and not fields of /api/episodes: the
+  // Miadi app passes that one on to every writer, and what a ceremony is for is read by the people of its circle.
+  function listOpen() {
+    const homes = {};
+    for (const { path } of [...listEpisodes(chronicleRoot), ...listCompositions(chronicleRoot)]) {
+      const further = listConversations(folderOf(chronicleRoot, path));
+      if (further.length) homes[path] = placesIn(path, further);
+    }
+    return { success: true, homes };
   }
 
   async function postConversation(req) {
@@ -1801,6 +1816,7 @@ export function createApp({
         sendJson(res, 200, { success: true, defaultEpisode, episodes: listEpisodes(chronicleRoot), compositions: listCompositions(chronicleRoot) });
         return;
       }
+      if (req.method === "GET" && url.pathname === "/api/conversations/open") { sendJson(res, 200, listOpen()); return; }
       if (url.pathname === "/api/conversations") {
         if (req.method === "GET") { sendJson(res, 200, listPlaces(url)); return; }
         if (req.method === "POST") { sendJson(res, 200, await postConversation(req)); return; }

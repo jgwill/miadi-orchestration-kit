@@ -1,6 +1,6 @@
 # companion-in-circle · status
 
-**2026-12-23.** The drawings of a ceremony, plugin 0.6.61. Specified in jgwill/Miadi `rispecs/ceremony-drawings/`, held by jgwill/Miadi#1197. The seat of a conversation hears and answers the marks on its ceremony's drawings, and the episode's seat those of the episode and of its root ceremony (`scripts/companion-drawings.mjs`). `reply --mark` refuses a mark that another seat answers, and names that seat.
+**2026-12-23.** The drawings of a ceremony, plugin 0.6.62. Specified in jgwill/Miadi `rispecs/ceremony-drawings/`, held by jgwill/Miadi#1197. The seat of a conversation hears and answers the marks on its ceremony's drawings, and the episode's seat those of the episode and of its root ceremony (`scripts/companion-drawings.mjs`). `reply --mark` refuses a mark that another seat answers, and names that seat.
 
 **2026-12-22.** Parts 3 and 4 built, plugin 0.6.51, phone-capture 0.5.0, ironsilk 0.9.140 (`miadi-tide` 0.1.92), `@miadi/tide` 0.6.21, `@miadi/companion-ui` 0.5.0. The factory's side is jgwill/Miadi#1197.
 
