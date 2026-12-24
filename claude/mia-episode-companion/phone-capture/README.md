@@ -88,7 +88,7 @@ its conversation in `message.json` (`payload.room`, `payload.companion`). See th
 ## The menu
 
 With an episode or a composition chosen, one line stands above Record: a menu button, the episode, and who is
-listening. A second line gives the episode's name, or the circle and the title of a further conversation. The menu opens
+listening. A second line gives the episode's name, after its circle when it has one, or the circle and the title of a further conversation. The menu opens
 over the page, so nothing under it moves. It holds a search field, the conversations, the room and the drawings. With
 nothing chosen, the field and the newest episodes stand in the page. A recording locks the choices until it is sent. The menu
 opens by itself for a composition whose conversation is not chosen, since Record waits for one.
@@ -114,6 +114,31 @@ longer text ends with an ellipsis and a tap lays it whole over what is below. An
 The line is `<companion-menu>` of `@miadi/companion-message`, which any companion's page can hold. What it contains
 is this page's own markup: a new entry is one more element in `<div class="menu">`
 (jgwill/miadi-orchestration-kit#282, Episode 587, take 261223095248).
+
+## The talking circle a conversation is held in
+
+A conversation held in a ceremony has two links beside the plus, "Ceremony" and "Circle". One touch opens either on
+Miadi, in another tab. They leave while a take is in hand: an iPhone stops the microphone of the page it leaves. A touch
+anywhere on the top, but for the menu's button, says where the conversation is held, over the page: the circle, who is
+seated, how many turns were spoken, and the intention in full (jgwill/Miadi#1197, Episode 587, take 261223173153). The top
+keeps its height. What opens there covers Stop and the time, so while a take is in hand the top says that it is recorded,
+paused or not arriving, and for how long.
+
+- **What gaia says here**: the ceremony's id, its circle's name and id, and the first words of its intention, as the
+  ceremony's `notes.md` holds them. The episode's own conversation is held in its root ceremony, so `GET
+  /api/conversations` gives it `ceremony` and `circle` too. A circle named without its id has no link.
+- **What Miadi says, to whom it knows**: this page asks nobody to sign in, so it does not tell who may read a ceremony. The
+  person's own browser asks Miadi, `GET <room>/api/ceremony/<id>/glance`, with the sign-in they have there. Miadi keeps its
+  own rule of who reads a ceremony, and lets this page's address see the answer, and no other: it takes that address from
+  `page` in `GET /api/links`, which is there only when `publicBaseUrl` is an https address a phone reaches. It is asked when
+  the person opens it, asked again when they come back to the page, and kept nowhere.
+- **What stays on Miadi**: the words of the turns, the diary, the closing, and speaking a turn. They are the links.
+- **Not signed in there**: the way to sign in is the one way shown. **Outside the circle**: the ceremony would refuse them,
+  so only the circle's page is offered, where an invitation code is entered. **Miadi silent**: what the same person read a
+  moment ago stays, with the time it was said, and one touch asks again.
+
+`circlePart(box)` in the page draws all of this in the box it is given and knows nothing of the menu that holds it, so a
+layout can place it elsewhere (jgwill/miadi-orchestration-kit#294).
 
 ## One ceremony of an episode
 
@@ -252,7 +277,7 @@ own drawings (`ceremonies/<ceremony>/diagrams/`, jgwill/Miadi `rispecs/ceremony-
 
 The page shows each mark as "You marked <elements> on <drawing>", with its words, the
 thread under it, "answered" or "waits for" the companion, and links that open the drawing on the loom
-and the episode's room. A ceremony's drawing has one link, "open the drawing", which asks for a sign-in. `GET /api/links` gives the two bases. Under the presence line, a
+and the episode's room. A ceremony's drawing has one link, "open the drawing", which asks for a sign-in. `GET /api/links` gives the two bases, and `page`, this page's own address. Under the presence line, a
 row names the episode with "open the room" and "open the drawings". In the conversation of a ceremony it also has
 "open this ceremony's drawings". When nobody listens,
 "Ask Mia to listen in the room" leads to the room's diagrams, where a writer opens her seat
@@ -328,6 +353,10 @@ Six hermetic tests with a temp chronicle, a stub transcriber, a stub wheel, and 
 - a reply posted from the host is shown, and one forwarded from the tailnet is refused;
 - one voice is rendered per reply, as `mia`, and served with byte ranges;
 - without a voice layer the page is told so.
+
+`test/circle.test.mjs` runs the page in WebKit against the service, with a stand-in for Miadi at another address of the
+same site: the two links, what the panel says to a person of the circle, to one not signed in and to one outside it, and that
+the top keeps its height.
 
 `test/reading-place.test.mjs` runs the page in WebKit too: while the person reads further down, what they
 read stays at the same pixel when the lines above change and when a reply arrives, and a button says that a

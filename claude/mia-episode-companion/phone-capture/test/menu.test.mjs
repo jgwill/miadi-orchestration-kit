@@ -137,7 +137,7 @@ test("the menu goes to the conversation of another ceremony, to another episode,
     await page.locator("#filter").fill("905");
     await page.getByRole("button", { name: /^Episode 905/ }).tap();
     await page.getByRole("heading", { name: "Episode 905" }).waitFor();
-    assert.equal(await page.locator("#menuNote").innerText(), "Another one", "the episode's name, under its number");
+    assert.equal((await page.locator("#menuNote").innerText()).trim(), "Another one", "the episode's name, under its number");
     assert.equal(await page.locator("#filter").isVisible(), false);
   });
 });
