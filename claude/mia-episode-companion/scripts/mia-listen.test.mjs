@@ -17,6 +17,9 @@ beforeEach(() => new Promise((done) => setImmediate(done)));
 // Hermetic: no child ever reaches a real Miadi when it looks for its participation (spec D2, D3).
 process.env.MIADI_API_URL = "http://127.0.0.1:9";
 delete process.env.MIADI_MIA_COMPANION_CEREMONY;
+// No value of the host these tests run on names a companion's node.
+process.env.MIADI_ETC = "/nonexistent";
+delete process.env.MIADI_ORPHEUS_PERSON;
 // The person's name is the host's (MIADI_MIA_COMPANION_PERSON_NAME), never the plugin's.
 // Every test below runs as a host that set it; children inherit it.
 process.env.MIADI_MIA_COMPANION_PERSON_NAME = "Ada";

@@ -15,11 +15,14 @@ const LISTEN = fileURLToPath(new URL("./mia-listen.mjs", import.meta.url));
 const DRAWINGS = fileURLToPath(new URL("./companion-drawings.mjs", import.meta.url));
 // Hermetic, as mia-listen.test.mjs is: no live Miadi, hub, phone page, engine or pane.
 Object.assign(process.env, {
-  MIADI_API_URL: "http://127.0.0.1:9", STATELOOM_BRIDGE_URL: "http://127.0.0.1:9", MIADI_PHONE_CAPTURE_PORT: "1",
+  MIADI_ETC: "/nonexistent", MIADI_API_URL: "http://127.0.0.1:9", STATELOOM_BRIDGE_URL: "http://127.0.0.1:9", MIADI_PHONE_CAPTURE_PORT: "1",
   MIADI_MIA_DECIDE: "0", MIADI_KEEP_POSTED: "0", MIADI_SEAT_BOX: "0", MIADI_MIA_COMPANION_PERSON_NAME: "Ada",
   MIADI_MIA_COMPANION_STATE_DIR: join(base, "state"), MIADI_URL_BASE_INTERNAL: "https://miadi.example",
 });
 delete process.env.MIADI_MIA_COMPANION_CEREMONY;
+// No value of the host these tests run on names a companion's node.
+process.env.MIADI_ETC = "/nonexistent";
+delete process.env.MIADI_ORPHEUS_PERSON;
 delete process.env.SMCRAFT_BRIDGE_URL;
 
 const { answererOf, answeredElsewhere, bringDrawing, drawingAt, drawingLines, listDrawings } = await import("./companion-drawings.mjs");
@@ -212,7 +215,7 @@ test("the answer is written on the ceremony's mark in the name of its companion,
   });
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   const child = spawn(process.execPath, [LISTEN, "reply", "--mark", "m-1", "--episode", orpheus.root], {
-    env: { HOME: process.env.HOME, PATH: `${bin}:/usr/bin:/bin`, MIADI_API_URL: "http://127.0.0.1:9", STATELOOM_BRIDGE_URL: "http://127.0.0.1:9", MIADI_MIA_COMPANION_STATE_DIR: process.env.MIADI_MIA_COMPANION_STATE_DIR, MIADI_PHONE_CAPTURE_PORT: String(server.address().port) },
+    env: { HOME: process.env.HOME, PATH: `${bin}:/usr/bin:/bin`, MIADI_ETC: "/nonexistent", MIADI_API_URL: "http://127.0.0.1:9", STATELOOM_BRIDGE_URL: "http://127.0.0.1:9", MIADI_MIA_COMPANION_STATE_DIR: process.env.MIADI_MIA_COMPANION_STATE_DIR, MIADI_PHONE_CAPTURE_PORT: String(server.address().port) },
   });
   let said = "", failed = "";
   child.stdout.on("data", (chunk) => { said += chunk; });
