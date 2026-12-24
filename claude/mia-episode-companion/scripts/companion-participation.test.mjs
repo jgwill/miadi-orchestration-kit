@@ -22,7 +22,8 @@ const wheel = {
     { id: ROOT, circle_id: "circle:1:root", timestamp: "2026-01-01T11:00:00Z", source: `miadi:/api/chronicle/episodes/${FOLDER}/circle` },
   ],
 };
-const env = { MIADI_ACCOUNT_TOKEN: "seat-token", MIADI_PERSON_TOKEN: "person-token", MIADI_API_URL: "http://miadi.test/" };
+// MIADI_ETC names a folder with no miadi.env, so no value of the host these tests run on is read.
+const env = { MIADI_ACCOUNT_TOKEN: "seat-token", MIADI_PERSON_TOKEN: "person-token", MIADI_API_URL: "http://miadi.test/", MIADI_ETC: base };
 
 // A stub Miadi: the episode's wheel, and each ceremony's participations.
 function stubMiadi(held = {}) {
@@ -126,4 +127,112 @@ test("in a person's own account the token is theirs, and the companion signs not
   assert.match(result.why, /answers as Ada, not as an agent. Sign nothing with it/);
   assert.equal(miadi.calls.filter((c) => c.method === "POST").length, 0);
   assert.match(contextLine(result, episode), /was not written in ceremony .*Sign nothing with it in this seat/);
+});
+
+// ---------- a companion with a node of its own and no account here ----------
+
+const ORPHEUS = "node:agent:1767225600000:fixtur";
+const MIA = "node:agent:1767225600001:fixtur";
+const conversation = { id: "2601010900-orpheus", companion: "orpheus", ceremony: ROOT, people: [{ name: "Grace" }] };
+const place = { ...episode, conversation };
+const seat = { session: "episode-900-2601010900-orpheus-companion" };
+const people = [
+  { id: ORPHEUS, name: "Orpheus", being: "agent", status: "active" },
+  { id: MIA, name: "Mia", being: "agent", status: "active" },
+  { id: "node:human:1:orphee", name: "Orpheus Doe", being: "human", status: "active" },
+];
+
+// The stub Miadi, with a directory of people, the admin's account of the host, and Orpheus's own token.
+function stubWithOrpheus({ held = {}, seated = false, directory = people } = {}) {
+  const calls = [];
+  const who = { "Bearer seat-token": { id: MIA, name: "Mia", being: "agent" }, "Bearer orpheus-token": { id: ORPHEUS, name: "Orpheus", being: "agent" }, "Bearer person-token": { id: "node:human:1:ada", name: "Ada", being: "human" } };
+  const fetchImpl = async (url, init = {}) => {
+    const { pathname } = new URL(url);
+    const me = who[init.headers?.authorization];
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    calls.push({ method: init.method ?? "GET", pathname, by: me?.name, body });
+    const answer = (status, json) => ({ ok: status < 400, status, json: async () => json });
+    if (pathname === "/api/identity/me") return answer(200, { person: me });
+    if (pathname === "/api/identity/people") return answer(200, { people: directory });
+    if (me.id === ORPHEUS && !seated) return answer(403, { error: "Forbidden" });
+    const list = (held[ROOT] ??= []);
+    if (init.method !== "POST") return answer(200, { participations: list });
+    const participation = { id: `${ROOT}/p${list.length + 1}`, speaks_as: me.id, ...body };
+    list.push(participation);
+    return answer(201, { participation });
+  };
+  return { fetchImpl, calls, held, posts: () => calls.filter((c) => c.method === "POST") };
+}
+const asOrpheus = (miadi, more = {}, sessionId = "sid-o") => join({ episode: place, sessionId, tmux: seat, ceremony: ROOT, env: { ...env, MIADI_ORPHEUS_PERSON: ORPHEUS, ...more }, fetchImpl: miadi.fetchImpl });
+
+test("with no node named on this host, Orpheus writes nothing and asks nobody", async () => {
+  const miadi = stubWithOrpheus();
+  const result = await asOrpheus(miadi, { MIADI_ORPHEUS_PERSON: "" });
+  assert.equal(result.state, "refused");
+  assert.match(result.why, /Orpheus has no node on the wheel yet, and is never written as another agent/);
+  assert.equal(miadi.calls.length, 0);
+});
+
+test("the account of the host writes the participation in Orpheus's name, once per session", async () => {
+  const miadi = stubWithOrpheus();
+  const first = await asOrpheus(miadi);
+  assert.equal(first.state, "written");
+  assert.equal(miadi.posts()[0].body.speaks_as, ORPHEUS);
+  assert.equal(miadi.posts()[0].by, "Mia");
+  assert.match(contextLine(first, place), /written now in Orpheus's name by the account of its host/);
+  assert.equal((await asOrpheus(miadi)).state, "present");
+  assert.equal(miadi.posts().length, 1);
+});
+
+test("the node is read from the host's miadi.env when the seat was opened before it was set", async () => {
+  const etc = mkdtempSync(path(tmpdir(), "miadi-etc-"));
+  writeFileSync(path(etc, "miadi.env"), `MIADI_OTHER=x\nMIADI_ORPHEUS_PERSON="${ORPHEUS}"\n`);
+  const miadi = stubWithOrpheus();
+  assert.equal((await asOrpheus(miadi, { MIADI_ORPHEUS_PERSON: undefined, MIADI_ETC: etc })).state, "written");
+  assert.equal(miadi.posts()[0].body.speaks_as, ORPHEUS);
+});
+
+test("an id that is another agent's, a human's, a deactivated one or nobody's writes nothing", async () => {
+  for (const [id, directory] of [[MIA, people], ["node:human:1:orphee", people], ["node:agent:9:nobody", people], [ORPHEUS, [{ ...people[0], status: "deactivated" }]]]) {
+    const miadi = stubWithOrpheus({ directory });
+    const result = await asOrpheus(miadi, { MIADI_ORPHEUS_PERSON: id });
+    // Mia's own id is what the host's account answers as: only the name refuses it.
+    assert.equal(result.state, "refused", id);
+    assert.match(result.why, /is not an active agent called Orpheus/);
+    assert.equal(miadi.posts().length, 0);
+  }
+});
+
+test("seated in the circle, Orpheus signs with its own token. Before that, the account of its host names it", async () => {
+  const seated = stubWithOrpheus({ seated: true });
+  const own = await asOrpheus(seated, { MIADI_SEAT_TOKEN: "orpheus-token" });
+  assert.equal(own.state, "written");
+  assert.deepEqual([seated.posts()[0].by, seated.posts()[0].body.speaks_as], ["Orpheus", undefined]);
+  assert.match(contextLine(own, place), /with its own token/);
+  const standing = stubWithOrpheus();
+  const named = await asOrpheus(standing, { MIADI_SEAT_TOKEN: "orpheus-token" });
+  assert.equal(named.state, "written");
+  assert.deepEqual([standing.posts()[0].by, standing.posts()[0].body.speaks_as], ["Mia", ORPHEUS]);
+});
+
+test("a seat token of another agent signs nothing, and a person's account names no companion", async () => {
+  const miadi = stubWithOrpheus();
+  const other = await asOrpheus(miadi, { MIADI_SEAT_TOKEN: "seat-token" });
+  assert.equal(other.state, "refused");
+  assert.match(other.why, /MIADI_SEAT_TOKEN answers as Mia, not as Orpheus/);
+  const person = await asOrpheus(miadi, { MIADI_ACCOUNT_TOKEN: "person-token" });
+  assert.match(person.why, /answers as Ada, not as an agent/);
+  assert.equal(miadi.posts().length, 0);
+});
+
+test("a participation this session holds in another agent's name is not taken for Orpheus's", async () => {
+  const miadi = stubWithOrpheus({ held: { [ROOT]: [{ id: `${ROOT}/p1`, role: "companion", speaks_as: MIA, session: { session_id: "sid-o" } }] } });
+  const result = await asOrpheus(miadi);
+  assert.deepEqual([result.state, result.participation.id, result.participation.speaks_as], ["written", `${ROOT}/p2`, ORPHEUS]);
+});
+
+test("a seat token set beside Mia changes nothing for her: she signs with her account", async () => {
+  const miadi = stubMiadi();
+  await join({ episode, sessionId: "sid-m", tmux: { session: "episode-900-mia-companion" }, env: { ...env, MIADI_SEAT_TOKEN: "orpheus-token" }, fetchImpl: miadi.fetchImpl });
+  assert.ok(miadi.calls.every((c) => c.auth === "Bearer seat-token"));
 });

@@ -25,12 +25,13 @@ import { fileURLToPath } from "node:url";
 
 import {
   cachedParticipation, exchangeIn, importExchange, keepRecords, lineToRetract, markRecord, participationById, participationLine, phoneCaptureReplies,
-  readExchange, readReplies, replyRecord, retractRecord, seatParticipation, takeRecord,
+  readExchange, readReplies, rememberSeat, replyRecord, retractRecord, seatParticipation, takeRecord,
 } from "./companion-exchange.mjs";
+import { contextLine, join as takePlace, tmuxSeat } from "./companion-participation.mjs";
 import { accountPlace, answeredBy, dropBeat, isAccountName, myAccount, readMove, runs, shareBeat, writeMove } from "./companion-account.mjs";
 import { CONVERSATION_FILE, homeOf, peopleOf, personOf, placeKey, readComposition, readConversation } from "./companion-place.mjs";
 import { answeredElsewhere, ceremonyOf, drawingAt, drawingHomes, drawingLines, drawingsPage } from "./companion-drawings.mjs";
-import { companionOf } from "./companions.mjs";
+import { companionOf, companionOfSession, nodeOf } from "./companions.mjs";
 import { keepPostedAtWake, loadRecord, saveRecord } from "./keep-posted.mjs";
 import { sendNow } from "./seat-box.mjs";
 import { messageLines, takeMessage, withMessage } from "./take-message.mjs";
@@ -2281,6 +2282,19 @@ async function keepInExchange(episode, build, { seat } = {}) {
   }
 }
 
+// A companion that had no node on the wheel when its conversation was opened takes its place in the ceremony the
+// next time its seat listens: its SessionStart hook does not run again while it stays open.
+export async function joinWhenKnown(episode, { env = process.env, fetchImpl = fetch, tmux = tmuxSeat(env), at = new Date() } = {}) {
+  const companion = companionOf(episode);
+  const sessionId = env.CLAUDE_CODE_SESSION_ID;
+  const ceremony = episode.conversation?.ceremony;
+  if (!sessionId || !ceremony || !nodeOf(companion, env) || companionOfSession(tmux.session)?.id !== companion.id) return null;
+  if (cachedParticipation(episode)?.session_id === sessionId) return null;
+  const result = await takePlace({ episode, sessionId, tmux, ceremony, env, fetchImpl, at });
+  rememberSeat(episode, sessionId, result, at);
+  return result;
+}
+
 // reply --mark: the voiced reply carrying the mark, then the same words in its thread. The
 // thread is written even when phone-capture refuses, since that is where he looks; the
 // line printed says which half landed, and the exit is 3 unless both did.
@@ -2628,6 +2642,8 @@ async function main() {
     process.on(signal, () => { stopBeating(episode); process.exit(signal === "SIGINT" ? 130 : 143); });
   }
   process.on("exit", () => { if (!woke) stopBeating(episode); });
+  // Not waited for: a Miadi that is slow to answer never delays hearing a take.
+  joinWhenKnown(episode).then((result) => { if (result) console.error(`mia-listen: ${contextLine(result, episode)}`); }, () => {});
   const seat = seatProcess();
 
   for (;;) {

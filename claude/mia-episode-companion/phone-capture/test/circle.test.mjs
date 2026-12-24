@@ -18,6 +18,9 @@ const listeners = mkdtempSync(join(tmpdir(), "phone-circle-state-"));
 process.env.MIADI_MIA_COMPANION_STATE_DIR = listeners;
 process.env.MIADI_DECISIONS_DIR = join(listeners, "decisions");
 process.env.MIADI_MIA_DECIDE = "0";
+// No value of the host these tests run on names a companion's node.
+process.env.MIADI_ETC = "/nonexistent";
+delete process.env.MIADI_ORPHEUS_PERSON;
 process.env.MIADI_KEEP_POSTED = "off";
 
 function playwright() {

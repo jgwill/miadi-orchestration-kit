@@ -8,12 +8,14 @@
 // A further conversation keeps its file in its own folder (companion-place.mjs). Where no ceremony gives the seat
 // a participation (a composition's conversation, or a companion with no node on the wheel yet), p<n> is the
 // seat's place among the conversation's seats, and each line names the conversation instead of a ceremony.
+// A conversation that started this way keeps its numbers once its companion has a node: the seat then takes part
+// on the wheel, and its exchange goes on in the same file.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
 
-import { placeKey, readConversation, seatNumber } from "./companion-place.mjs";
-import { companionOf } from "./companions.mjs";
+import { CONVERSATION_FILE, placeKey, readConversation, seatNumber } from "./companion-place.mjs";
+import { companionOf, nodeOf } from "./companions.mjs";
 import { apiBase, call, isCompanionSeat, rootCeremony, tmuxSeat } from "./companion-participation.mjs";
 import { stateDir } from "./mia-listen.mjs";
 import { takeMessage } from "./take-message.mjs";
@@ -75,6 +77,35 @@ export function rememberParticipation(episode, record) {
   return record;
 }
 
+/** True when this conversation's exchange is numbered by its own seats and not by the ceremony's participations. */
+const numbersItsSeats = (episode) => {
+  if (!episode.conversation) return false;
+  const seats = readJson(join(episode.root, CONVERSATION_FILE))?.seats;
+  return Array.isArray(seats) && seats.length > 0;
+};
+
+/** What the seat remembers of a participation the wheel holds: where its exchange goes, and the participation's own id. */
+function seatRecord(episode, sessionId, { participation, ceremony, at = new Date() }) {
+  const record = {
+    session_id: sessionId,
+    participation_id: participation.id,
+    ceremony_id: ceremony.id,
+    ...(ceremony.circle_id ? { circle_id: ceremony.circle_id } : {}),
+    origin: str(participation.origin) || (ceremony.by === "launch" ? "named" : "routed"),
+    by: ceremony.by,
+    resolved_at: at.toISOString(),
+  };
+  return numbersItsSeats(episode)
+    ? { ...record, participation_id: `${episode.conversation.id}/p${seatNumber(episode.root, sessionId, at)}`, wheel_participation_id: participation.id }
+    : record;
+}
+
+/** Keeps what join() answered, so the seat's next line does not ask Miadi again. Null when it holds no participation. */
+export function rememberSeat(episode, sessionId, result, at = new Date()) {
+  if (!["written", "present"].includes(result?.state) || !parseParticipation(result.participation?.id)) return null;
+  return rememberParticipation(episode, seatRecord(episode, sessionId, { participation: result.participation, ceremony: result.ceremony, at }));
+}
+
 /**
  * The participation this seat writes under: { participation, from: "cache" | "miadi" }, or { none: why }.
  * Only the episode's companion seat has one (D2): a session whose tmux session is named *-mia-companion, or
@@ -93,14 +124,22 @@ export async function seatParticipation(episode, { env = process.env, fetchImpl 
   const seat = tmux ?? tmuxSeat(env);
   if (!isCompanionSeat({ tmux: seat.session, ceremony })) return { none: "not the episode's companion seat (tmux session not named for a companion, no ceremony named)", quiet: true };
   const companion = companionOf(episode);
-  const unseated = episode.conversation && (episode.conversation.composition ? "a composition's conversation is in no ceremony" : companion.node === "" ? `${companion.name} has no node on the wheel yet` : "");
-  if (unseated) {
+  const node = nodeOf(companion, env);
+  const unseated = (why) => {
     try {
-      return { participation: { session_id: sessionId, participation_id: `${episode.conversation.id}/p${seatNumber(episode.root, sessionId, at)}`, origin: "conversation", by: "conversation", why: unseated, resolved_at: at.toISOString() }, from: "conversation" };
+      return { participation: { session_id: sessionId, participation_id: `${episode.conversation.id}/p${seatNumber(episode.root, sessionId, at)}`, origin: "conversation", by: "conversation", why, resolved_at: at.toISOString() }, from: "conversation" };
     } catch (error) {
-      return { none: `${unseated}, and conversation.json did not take this seat: ${firstLine(error)}` };
+      return { none: `${why}, and conversation.json did not take this seat: ${firstLine(error)}` };
     }
-  }
+  };
+  if (episode.conversation?.composition) return unseated("a composition's conversation is in no ceremony");
+  if (episode.conversation && node === "") return unseated(`${companion.name} has no node on the wheel yet`);
+  const found = await participationInMiadi(episode, { sessionId, ceremony, node, env, fetchImpl, timeoutMs, at });
+  // What is said with a companion that has no account of its own is kept, whatever the wheel answers.
+  return found.none && episode.conversation && node ? unseated(found.none) : found;
+}
+
+async function participationInMiadi(episode, { sessionId, ceremony, node, env, fetchImpl, timeoutMs, at }) {
   const token = str(env.MIADI_ACCOUNT_TOKEN);
   if (!token) return { none: "MIADI_ACCOUNT_TOKEN is not set, so the seat cannot ask Miadi for its participation" };
   const base = apiBase(env);
@@ -113,18 +152,10 @@ export async function seatParticipation(episode, { env = process.env, fetchImpl 
       if (!target) return { none: `episode ${episode.number ?? episode.folder} has no root ceremony` };
     }
     const listed = await call(base, `/api/ceremony/${encodeURIComponent(target.id)}/participations`, token, { fetchImpl, timeoutMs });
-    const mine = (listed?.participations ?? []).find((p) => p?.session?.session_id === sessionId && p?.role === "companion");
+    const mine = (listed?.participations ?? []).find((p) => p?.session?.session_id === sessionId && p?.role === "companion" && (!node || p.speaks_as === node));
     if (!mine) return { none: `this session holds no companion participation in ceremony ${target.id}` };
     if (!parseParticipation(mine.id)) return { none: `participation id ${mine.id} is not <ceremony-id>/p<n>` };
-    const record = {
-      session_id: sessionId,
-      participation_id: mine.id,
-      ceremony_id: target.id,
-      ...(target.circle_id ? { circle_id: target.circle_id } : {}),
-      origin: str(mine.origin) || (ceremony ? "named" : "routed"),
-      by: target.by,
-      resolved_at: at.toISOString(),
-    };
+    const record = seatRecord(episode, sessionId, { participation: mine, ceremony: target, at });
     try { rememberParticipation(episode, record); } catch { /* a state dir that refuses is a lookup next time */ }
     return { participation: record, from: "miadi" };
   } catch (error) {
@@ -157,7 +188,7 @@ export function participationLine(found, episode) {
   if (!p) return `not in a ceremony: ${found?.none ?? "no participation"}. No exchange line is written.`;
   if (p.by === "conversation") return `not in a ceremony: ${p.why}. This conversation's exchange is kept in its own folder, ${exchangeIn(str(episode?.root), p.participation_id)}`;
   const which = episode?.conversation ? "this conversation's" : p.by === "launch" ? "named at launch" : `${ep}'s root ceremony`;
-  return `ceremony ${p.ceremony_id} (${which}${p.circle_id ? `, circle ${p.circle_id}` : ""}) · participation ${p.participation_id} · exchange ${exchangeIn(str(episode?.root), p.participation_id)}`;
+  return `ceremony ${p.ceremony_id} (${which}${p.circle_id ? `, circle ${p.circle_id}` : ""}) · participation ${p.wheel_participation_id ?? p.participation_id} · exchange ${exchangeIn(str(episode?.root), p.participation_id)}`;
 }
 
 // ---------- records ----------

@@ -4,14 +4,16 @@
 // participation, role `companion`, in the ceremony it serves: the one its launch names
 // (MIADI_MIA_COMPANION_CEREMONY), else the episode's root ceremony. Signed with the seat's own token
 // (MIADI_ACCOUNT_TOKEN), never the person's. Written once per Claude session: a resume finds it.
+// A companion with a node of its own and no account here (Orpheus) signs with its own token when its seat has one
+// (MIADI_SEAT_TOKEN), else the account of its host writes the participation and names that node (`speaks_as`).
 // Spec: ../rispecs/companion-in-circle/03-companion-in-circle.spec.md, part 1.
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { hostname } from "node:os";
 import { fileURLToPath } from "node:url";
 
-import { rememberParticipation } from "./companion-exchange.mjs";
-import { companionOf, companionOfSession } from "./companions.mjs";
+import { rememberSeat } from "./companion-exchange.mjs";
+import { companionOf, companionOfSession, nodeOf } from "./companions.mjs";
 import { findEpisode } from "./mia-listen.mjs";
 
 const USAGE = `usage: companion-participation.mjs <command>
@@ -21,7 +23,9 @@ const USAGE = `usage: companion-participation.mjs <command>
         --hook reads the SessionStart input on stdin, prints one context line and always exits 0
   show [--episode <dir>]
         the ceremony this seat would join, and the participations it holds
-Env: MIADI_ACCOUNT_TOKEN (the seat's own token), MIADI_API_URL (default http://127.0.0.1:3335),
+Env: MIADI_ACCOUNT_TOKEN (the account's token), MIADI_SEAT_TOKEN (the token of a companion that is another agent
+     than its account), MIADI_ORPHEUS_PERSON (Orpheus's node on the wheel, also read from /etc/miadi/miadi.env),
+     MIADI_API_URL (default http://127.0.0.1:3335),
      MIADI_MIA_COMPANION_CEREMONY (a ceremony the launch names), TMUX_PANE.`;
 
 const str = (value) => (typeof value === "string" ? value.trim() : "");
@@ -61,15 +65,14 @@ export function rootCeremony(wheel, folder) {
   return inMain[0] ? { id: inMain[0].id, circle_id: main, by: "main-circle" } : null;
 }
 
-export function participationBody({ sessionId, episode, tmux = {}, origin, at = new Date(), joinedAt = "" }) {
+export function participationBody({ sessionId, episode, tmux = {}, origin, at = new Date(), joinedAt = "", speaksAs = "" }) {
   const session = { session_id: sessionId, agent: "claude", host: hostname(), cwd: episode.root };
   if (tmux.session) session.tmux = tmux.session;
   session.resume_command = `cd ${episode.root} && claude --resume ${sessionId}`;
   const body = { session, role: "companion", origin, state: "Joined", joined_at: str(joinedAt) || at.toISOString() };
   if (tmux.team) body.session_type = `${tmux.team} on claude`;
   // A companion with no account of its own here: Miadi keeps both who speaks and which account wrote it.
-  const { node } = companionOf(episode);
-  if (node) body.speaks_as = node;
+  if (speaksAs) body.speaks_as = speaksAs;
   return body;
 }
 
@@ -82,8 +85,16 @@ export async function call(base, path, token, { method = "GET", body, fetchImpl 
   });
   let json = null;
   try { json = await res.json(); } catch { /* an answer that is not JSON keeps json null */ }
-  if (!res.ok) throw new Error(`${method} ${path} answered ${res.status}${json?.error ? `: ${json.error}` : ""}`);
+  if (!res.ok) throw Object.assign(new Error(`${method} ${path} answered ${res.status}${json?.error ? `: ${json.error}` : ""}`), { status: res.status });
   return json;
+}
+
+/** Why the node this host names for a companion is not that companion's, or "" when it is an active agent of its name. */
+async function notItsNode(companion, node, base, token, fetchImpl) {
+  const found = await call(base, `/api/identity/people?search=${encodeURIComponent(companion.name)}&limit=1000`, token, { fetchImpl });
+  const held = (found?.people ?? []).find((one) => one?.id === node);
+  if (held?.being === "agent" && held.status !== "deactivated" && str(held.name).toLowerCase() === companion.name.toLowerCase()) return "";
+  return `${companion.person} names ${node}, which is not an active agent called ${companion.name} on the wheel`;
 }
 
 // Resolve the ceremony, then write the participation unless this session already holds one there.
@@ -94,43 +105,58 @@ export async function join({ episode, sessionId, tmux = {}, ceremony = "", env =
   if (!sessionId) return { state: "refused", why: "no Claude session id" };
   const companion = companionOf(episode);
   if (episode.conversation?.composition) return { state: "skipped", why: "a composition's conversation is in no ceremony" };
-  if (companion.node === "") return { state: "refused", why: `${companion.name} has no node on the wheel yet, and is never written as another agent` };
-  const token = str(env.MIADI_ACCOUNT_TOKEN);
-  if (!token) return { state: "refused", why: "MIADI_ACCOUNT_TOKEN is not set; the seat signs only with its own token" };
+  const node = nodeOf(companion, env);
+  if (node === "") return { state: "refused", why: `${companion.name} has no node on the wheel yet, and is never written as another agent` };
+  const own = node ? str(env.MIADI_SEAT_TOKEN) : "";
+  const account = str(env.MIADI_ACCOUNT_TOKEN);
+  if (!own && !account) return { state: "refused", why: "MIADI_ACCOUNT_TOKEN is not set; the seat signs only with its own token" };
   const base = apiBase(env);
-  let target = null;
-  let origin = "named";
-  try {
-    if (ceremony) {
-      target = { id: ceremony, by: "launch" };
-    } else {
-      origin = "routed";
-      const ref = episode.number ?? encodeURIComponent(episode.folder);
-      target = rootCeremony(await call(base, `/api/chronicle/episodes/${ref}/wheel`, token, { fetchImpl }), episode.folder);
-      if (!target) return { state: "refused", why: `episode ${episode.number ?? episode.folder} has no root ceremony; open it through the episode's circle door first` };
+  const attempt = async (token) => {
+    let target = null;
+    let origin = "named";
+    const refused = (why, status) => ({ state: "refused", ceremony: target, why, ...(status ? { status } : {}) });
+    try {
+      if (ceremony) {
+        target = { id: ceremony, by: "launch" };
+      } else {
+        origin = "routed";
+        const ref = episode.number ?? encodeURIComponent(episode.folder);
+        target = rootCeremony(await call(base, `/api/chronicle/episodes/${ref}/wheel`, token, { fetchImpl }), episode.folder);
+        if (!target) return { state: "refused", why: `episode ${episode.number ?? episode.folder} has no root ceremony; open it through the episode's circle door first` };
+      }
+      const listed = await call(base, `/api/ceremony/${encodeURIComponent(target.id)}/participations`, token, { fetchImpl });
+      const mine = (listed?.participations ?? []).find((p) => p?.session?.session_id === sessionId && p?.role === "companion" && (!node || p.speaks_as === node));
+      if (mine) return { state: "present", ceremony: target, participation: mine };
+      // The token says who signs. In a person's own account it is the person's, and a companion never signs as them
+      // (Episode 587, 2026-12-24: a seat opened in jgi would have joined its ceremony as Guillaume).
+      const { person } = await call(base, "/api/identity/me", token, { fetchImpl });
+      if (person?.being !== "agent") {
+        return refused(`${token === own ? "MIADI_SEAT_TOKEN" : "MIADI_ACCOUNT_TOKEN"} answers as ${str(person?.name) || "someone Miadi does not name"}, not as an agent. Sign nothing with it in this seat: no participation, no turn, no diary, no approval`);
+      }
+      let speaksAs = "";
+      if (node && !(person.id === node && str(person.name).toLowerCase() === companion.name.toLowerCase())) {
+        if (token === own) return refused(`MIADI_SEAT_TOKEN answers as ${str(person.name)}, not as ${companion.name}. Sign nothing with it in this seat`);
+        const why = await notItsNode(companion, node, base, token, fetchImpl);
+        if (why) return refused(why);
+        speaksAs = node;
+      }
+      const body = participationBody({ sessionId, episode, tmux, origin, at, joinedAt, speaksAs });
+      if (dryRun) return { state: "dry-run", ceremony: target, body };
+      const written = await call(base, `/api/ceremony/${encodeURIComponent(target.id)}/participations`, token, { method: "POST", body, fetchImpl });
+      return { state: "written", ceremony: target, participation: written?.participation, ...(speaksAs ? { named: companion.name } : {}) };
+    } catch (error) {
+      return refused(String(error?.message ?? error).split("\n")[0].slice(0, 300), error?.status);
     }
-    const listed = await call(base, `/api/ceremony/${encodeURIComponent(target.id)}/participations`, token, { fetchImpl });
-    const mine = (listed?.participations ?? []).find((p) => p?.session?.session_id === sessionId && p?.role === "companion");
-    if (mine) return { state: "present", ceremony: target, participation: mine };
-    // The token says who signs. In a person's own account it is the person's, and a companion never signs as them
-    // (Episode 587, 2026-12-24: a seat opened in jgi would have joined its ceremony as Guillaume).
-    const { person } = await call(base, "/api/identity/me", token, { fetchImpl });
-    if (person?.being !== "agent") {
-      return { state: "refused", ceremony: target, why: `MIADI_ACCOUNT_TOKEN answers as ${str(person?.name) || "someone Miadi does not name"}, not as an agent. Sign nothing with it in this seat: no participation, no turn, no diary, no approval` };
-    }
-    const body = participationBody({ sessionId, episode, tmux, origin, at, joinedAt });
-    if (dryRun) return { state: "dry-run", ceremony: target, body };
-    const written = await call(base, `/api/ceremony/${encodeURIComponent(target.id)}/participations`, token, { method: "POST", body, fetchImpl });
-    return { state: "written", ceremony: target, participation: written?.participation };
-  } catch (error) {
-    return { state: "refused", ceremony: target, why: String(error?.message ?? error).split("\n")[0].slice(0, 300) };
-  }
+  };
+  // Its own token opens a ceremony only once the companion is seated in the circle. Before that, the account of its host names it.
+  const first = await attempt(own || account);
+  return own && account && first.state === "refused" && first.status === 403 ? attempt(account) : first;
 }
 
 export function contextLine(result, episode) {
   const ep = episode?.number ? `Episode ${episode.number}` : "this episode";
   const where = result.ceremony ? `ceremony ${result.ceremony.id}${result.ceremony.by === "launch" ? " (named at launch)" : ` (${ep}'s root ceremony)`}` : "";
-  if (result.state === "written") return `This companion seat takes part in ${where} as companion: participation ${result.participation?.id ?? "(no id returned)"}, written now with its own token.`;
+  if (result.state === "written") return `This companion seat takes part in ${where} as companion: participation ${result.participation?.id ?? "(no id returned)"}, written now ${result.named ? `in ${result.named}'s name by the account of its host` : "with its own token"}.`;
   if (result.state === "present") return `This companion seat already takes part in ${where} as companion: participation ${result.participation?.id}.`;
   if (result.state === "refused") return `This companion seat's participation was not written${where ? ` in ${where}` : ""}: ${result.why}.`;
   return "";
@@ -166,18 +192,8 @@ async function main(argv) {
   const result = await join({ episode, sessionId, tmux, ceremony, joinedAt: flag(args, "--joined-at"), dryRun: command === "show" || args.includes("--dry-run") });
   // mia-listen writes the seat's exchange under this participation (spec D3): remembered here, so the first
   // reply does not ask Miadi again. Only for the session that runs this hook, never for one recorded by hand.
-  if (["written", "present"].includes(result.state) && result.participation?.id && !flag(args, "--session")) {
-    try {
-      rememberParticipation(episode, {
-        session_id: sessionId,
-        participation_id: result.participation.id,
-        ceremony_id: result.ceremony.id,
-        ...(result.ceremony.circle_id ? { circle_id: result.ceremony.circle_id } : {}),
-        origin: result.participation.origin ?? (result.ceremony.by === "launch" ? "named" : "routed"),
-        by: result.ceremony.by,
-        resolved_at: new Date().toISOString(),
-      });
-    } catch { /* a state dir that refuses means the first reply asks Miadi */ }
+  if (!flag(args, "--session")) {
+    try { rememberSeat(episode, sessionId, result); } catch { /* a state dir that refuses means the first reply asks Miadi */ }
   }
   if (hook) {
     const line = contextLine(result, episode);

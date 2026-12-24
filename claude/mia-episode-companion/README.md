@@ -292,6 +292,9 @@ of a few minutes when Safari's recorder failed at Stop, and the page said nothin
   page says "No connection" and that a recording is kept on the phone. A companion that did not start is said, with the
   reason. A companion that crashed is said to be away: her listener ends with her, where it went on saying "listening".
   The service answers the phones while it asks tide for the sessions, which held every request for up to 11 s.
+- **A companion takes part under its own name** (0.6.71, jgwill/Miadi#1197). Once the host names its node on the wheel,
+  the seat of Orpheus writes its participation in the ceremony, in a new conversation and in one that is already open,
+  which keeps its exchange file. See "Another companion" below.
 
 A take is not left without its words, and a recording does not lose its end in silence (0.6.31,
 Episode 587, take 261210220649). On 2026-12-10 gaia's network dropped at 02:50:20Z while the
@@ -443,11 +446,17 @@ or a text of the piece.
 ### Another companion
 
 A companion is one entry in `scripts/companions.mjs`: its id, name, plugin, skill and voice, whether it
-measures sound, and its node on the wheel. Its plugin links `scripts/`, `decisions/`, `hooks/person.sh`,
+measures sound, and the host value that holds its node on the wheel (`MIADI_<COMPANION>_PERSON`, in the environment or in
+`/etc/miadi/miadi.env`). Its plugin links `scripts/`, `decisions/`, `hooks/person.sh`,
 `hooks/listener.sh` and the editor agent of this one, and sets `MIADI_COMPANION_NAME` in its hooks. It also needs
 an entry in tide's `SEATS` with its launcher alias, and a persona in `@miadi/voice`. A companion with no node
 writes no participation: a person says whom an agent comes from before Miadi holds it. Its exchange is kept in the
 conversation's folder all the same, under the conversation's name.
+
+With a node, its seat writes its participation when it starts, or the next time it listens in a conversation that was
+already open. It signs with its own token (`MIADI_SEAT_TOKEN`) when it has one that opens the ceremony. Otherwise the
+account of its host writes it and names the node in `speaks_as`, which Miadi allows an admin. An id that is not an active
+agent of the companion's name writes nothing.
 
 ## Limits
 
