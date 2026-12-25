@@ -311,7 +311,9 @@
     .beside, #replyControls:not([hidden]), .dock .reply-actions { display:contents; }
     .dock .says { grid-area:2 / 1 / auto / -1; margin-bottom:8px; }
     .dock .ways { grid-area:2 / 1 / auto / -1; justify-self:end; z-index:1; gap:0; margin:0; }
-    .dock:has(.ways:not([hidden])) .says { padding-right:112px; }
+    /* On the text itself: as a padding of the box around it, WebKit left a text already said at its old width, under the
+       links (Mia, 2026-12-25). */
+    .dock:has(.ways:not([hidden])) .says:not(.whole) > [data-now] { margin-right:112px; }
     .dock:has(.ways:not([hidden])) .brief .open { display:none; }
     /* Said whole, a text has the width of the controls, and the two links wait under it: a touch folds it and they are back. */
     .dock:has(.says.whole) .ways { visibility:hidden; }
@@ -2490,7 +2492,9 @@
     if (urgent !== turned) says.classList.add("whole");
   }
   if (typeof MutationObserver === "function") {
-    new MutationObserver(pickSay).observe(says, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden"] });
+    var seesSays = new MutationObserver(pickSay);
+    seesSays.observe(says, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden"] });
+    seesSays.observe(ways, { attributes: true, attributeFilter: ["hidden"] }); // the links leave what is said another width
     says.addEventListener("click", function (event) {
       if (event.target.closest && event.target.closest(".recording button")) return; // Send again
       turned = !turned;

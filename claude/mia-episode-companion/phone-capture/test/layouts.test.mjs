@@ -77,7 +77,8 @@ function measured() {
   return { small, wide };
 }
 
-async function open(screen, work) {
+// `records` false: a browser that has no audio/mp4, as WebKit on gaia. `late`: how long gaia takes to name the conversations.
+async function open(screen, work, { records = true, late = 0 } = {}) {
   const json = (body) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   const html = (body, headers = {}) => ({ status: 200, contentType: "text/html", headers, body: `<!doctype html><meta name="viewport" content="width=device-width"><p>${body}</p>` });
   const { width, height } = screen;
@@ -85,19 +86,19 @@ async function open(screen, work) {
   const browser = await pw.webkit.launch();
   try {
     const context = await browser.newContext({ ...pw.devices["iPhone 13"], viewport: { width, height }, screen: { width, height } });
-    await context.addInitScript(() => {
+    await context.addInitScript((records) => {
       const every = window.setInterval; window.setInterval = (fn, ms) => every(fn, ms === 10000 ? 300 : ms); // the page asks gaia sooner
       const mic = async () => ({ getTracks: () => [{ stop() {} }], getAudioTracks: () => [] });
       if (window.MediaDevices) MediaDevices.prototype.getUserMedia = mic;
       window.MediaRecorder = class {
-        static isTypeSupported() { return true; }
+        static isTypeSupported() { return records; }
         constructor() { this.mimeType = "audio/mp4"; }
         start() { this.timer = setInterval(() => this.ondataavailable?.({ data: new Blob(["x"], { type: "audio/mp4" }) }), 500); }
         pause() {} resume() {} requestData() {}
         stop() { clearInterval(this.timer); setTimeout(() => { this.ondataavailable?.({ data: new Blob(["end"], { type: "audio/mp4" }) }); this.onstop?.(); }, 10); }
       };
-    });
-    await context.route("**/*", (route) => {
+    }, records);
+    await context.route("**/*", async (route) => {
       const url = new URL(route.request().url()), path = url.pathname;
       if (url.origin === ROOM) return route.fulfill(html("The board of Miadi"));
       if (url.hostname === "github.com") return route.fulfill(html("An issue"));
@@ -107,6 +108,7 @@ async function open(screen, work) {
       if (path === "/api/episodes") return route.fulfill(json({ success: true, episodes: [{ path: EPISODE, number: 900, title: "The long shore" }] }));
       if (path === "/api/thread") return route.fulfill(json({ success: true, items: gaia.items, presence: { state: "listening" }, recorder: { recording: false } }));
       if (path === "/api/replies") return route.fulfill(json({ success: true, presence: { state: "listening" }, replies: gaia.items.filter((one) => one.kind === "reply").reverse() }));
+      if (late && path === "/api/conversations") await new Promise((done) => setTimeout(done, late));
       if (path === "/api/conversations") return route.fulfill(json({ success: true, episode: EPISODE, companions: [{ id: "mia", name: "Mia" }], conversations: [talk(EPISODE, "", "Mia", "listening"), talk(FURTHER, "Who carries the rope", "Orpheus", "away")] }));
       if (path === "/api/links") return route.fulfill(json({ success: true, loom: "", room: ROOM }));
       if (/\/files\/\d$/.test(path)) return route.fulfill(html("The walk in pictures"));
@@ -121,8 +123,8 @@ async function open(screen, work) {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(`http://localhost:8799/?episode=${EPISODE}&play=0`, { waitUntil: "commit" });
-    await page.waitForFunction((n) => document.querySelectorAll("#thread .entry").length === n && !document.getElementById("replyControls").hidden
-      && !document.getElementById("record").disabled && document.getElementById("ways").children.length === 2, ITEMS.length);
+    await page.waitForFunction(([n, records]) => document.querySelectorAll("#thread .entry").length === n && !document.getElementById("replyControls").hidden
+      && document.getElementById("record").disabled === !records && document.getElementById("ways").children.length === 2, [ITEMS.length, records]);
     const box = (selector) => page.locator(selector).first().evaluate((node) => { const { left, top, right, bottom, width: w, height: h } = node.getBoundingClientRect(); return { left, top, right, bottom, width: w, height: h }; });
     const shot = async (name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `${width}-${name}.png`) }); };
     // Record stands where it stood, and a touch on its middle reaches it.
@@ -197,24 +199,25 @@ for (const screen of SCREENS) {
   });
 }
 
+// What the page says now, the links it shares its place with, and whether every line of it can be read.
+const said = (page) => page.evaluate(() => {
+  const says = document.getElementById("says"), now = says.querySelector("[data-now]"), box = now.getBoundingClientRect();
+  const over = [...document.querySelectorAll("#ways a, #record, companion-extras")].filter((node) => {
+    if (!node.checkVisibility({ visibilityProperty: true })) return false;
+    const text = document.createRange();
+    text.selectNodeContents(now);
+    const other = node.getBoundingClientRect();
+    return [...text.getClientRects()].some((line) => line.top < box.bottom - 1 && line.left < other.right && line.right > other.left && line.top < other.bottom && line.bottom > other.top);
+  }).map((node) => node.id || node.textContent || node.tagName);
+  const middle = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+  return { whole: says.classList.contains("whole"), over, read: now.contains(middle), in: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+    links: [...document.querySelectorAll("#ways a")].filter((node) => node.checkVisibility({ visibilityProperty: true })).length };
+});
+
 // Mia, on the live page, 2026-12-25: a red line ran over the two links beside it.
 for (const screen of [SCREENS[0], SCREENS[2], SCREENS[4]]) {
   test(`${screen.name}: whatever the page says, whole or folded, is read with nothing over it, and Record is free`, { skip }, async () => {
     await open(screen, async ({ page, shot, holds }) => {
-      // What the page says now, the links it shares its place with, and whether every line of it can be read.
-      const look = () => page.evaluate(() => {
-        const says = document.getElementById("says"), now = says.querySelector("[data-now]"), box = now.getBoundingClientRect();
-        const over = [...document.querySelectorAll("#ways a, #record, companion-extras")].filter((node) => {
-          if (!node.checkVisibility({ visibilityProperty: true })) return false;
-          const text = document.createRange();
-          text.selectNodeContents(now);
-          const other = node.getBoundingClientRect();
-          return [...text.getClientRects()].some((line) => line.top < box.bottom - 1 && line.left < other.right && line.right > other.left && line.top < other.bottom && line.bottom > other.top);
-        }).map((node) => node.id || node.textContent || node.tagName);
-        const middle = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
-        return { whole: says.classList.contains("whole"), over, read: now.contains(middle), in: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
-          links: [...document.querySelectorAll("#ways a")].filter((node) => node.checkVisibility({ visibilityProperty: true })).length };
-      });
       const say = (id, text, className) => page.evaluate(([id, text, className]) => {
         for (const one of ["link", "status"]) document.getElementById(one).textContent = "";
         const node = document.getElementById(id);
@@ -222,7 +225,7 @@ for (const screen of [SCREENS[0], SCREENS[2], SCREENS[4]]) {
       }, [id, text, className]).then(() => page.waitForTimeout(100));
       for (const [id, text, className] of LINES) {
         await say(id, text, className);
-        const seen = await look();
+        const seen = await said(page);
         assert.deepEqual([seen.over, seen.read, seen.in], [[], true, true], `${text.slice(0, 40)}… ${JSON.stringify(seen)}`);
         if (screen.kind !== "tablet") assert.equal(seen.links, seen.whole ? 0 : 2, "the links wait while a text is whole");
         await holds(text.slice(0, 40));
@@ -230,11 +233,30 @@ for (const screen of [SCREENS[0], SCREENS[2], SCREENS[4]]) {
         if (!seen.whole) continue;
         await page.locator("#says [data-now]").tap();
         await page.waitForFunction(() => !document.getElementById("says").classList.contains("whole"));
-        const folded = await look();
+        const folded = await said(page);
         assert.deepEqual([folded.over, folded.links], [[], 2], "a touch folds it, and the links are back beside it");
       }
-      assert.ok((await look()).whole === false);
+      assert.ok((await said(page)).whole === false);
     });
+  });
+}
+
+for (const screen of [SCREENS[0], SCREENS[2], SCREENS[4]]) {
+  test(`${screen.name}: what is said while the page loads makes room for the links that come after it, and for a screen that turns`, { skip }, async () => {
+    await open(screen, async ({ page, shot }) => {
+      const clear = async (when) => {
+        await page.waitForTimeout(300);
+        const seen = await said(page);
+        assert.deepEqual([seen.over, seen.read, seen.in], [[], true, true], `${when}: ${JSON.stringify(seen)}`);
+      };
+      assert.match(await page.locator("#says [data-now]").innerText(), /^This browser cannot record/);
+      await clear("loaded");
+      await shot("says-at-load");
+      await page.setViewportSize({ width: screen.height, height: screen.width });
+      await clear("turned");
+      await page.setViewportSize({ width: screen.width, height: screen.height });
+      await clear("turned back");
+    }, { records: false, late: 700 });
   });
 }
 
