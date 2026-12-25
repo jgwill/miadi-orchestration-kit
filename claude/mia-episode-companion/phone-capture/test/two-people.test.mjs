@@ -24,9 +24,9 @@ const { actorOf, requester } = await import("../../scripts/who-spoke.mjs");
 const EPISODE = "2026-12-24-episode-905-two-phones-fixture";
 const CEREMONY = "102cc0f1-d313-461e-878f-ca67ee592513";
 const GRACE = "node:human:1:grace";
-const ADA_PHONE = { "tailscale-user-login": "ada@tail.example", "tailscale-user-name": "A. Lovelace", "x-forwarded-for": "100.64.0.1" };
-const GRACE_PHONE = { "tailscale-user-login": "grace@tail.example", "tailscale-user-name": "G. Hopper", "x-forwarded-for": "100.64.0.2" };
-const MARY_PHONE = { "tailscale-user-login": "mary@tail.example", "tailscale-user-name": "=?utf-8?q?Mary_Sh=C3=A9lley?=", "x-forwarded-for": "100.64.0.3" };
+const ADA_PHONE = { "tailscale-user-login": "ada@tail.example", "tailscale-user-name": "A. Lovelace", "x-forwarded-for": "100.64.0.1", "x-forwarded-host": "gaia.example:8443" };
+const GRACE_PHONE = { "tailscale-user-login": "grace@tail.example", "tailscale-user-name": "G. Hopper", "x-forwarded-for": "100.64.0.2", "x-forwarded-host": "gaia.example:8443" };
+const MARY_PHONE = { "tailscale-user-login": "mary@tail.example", "tailscale-user-name": "=?utf-8?q?Mary_Sh=C3=A9lley?=", "x-forwarded-for": "100.64.0.3", "x-forwarded-host": "gaia.example:8443" };
 const ORIGIN = { user: "mia", host: "gaia", cwd: "/srv", multiplexer: "tmux", session: "s", pane: "%1" };
 const NO_LOGIN = { "x-forwarded-for": "100.64.0.4" };
 const WAV = (() => {

@@ -1,5 +1,6 @@
 // Who reads a conversation on the phone page (../readers.mjs): the host's person everything, a guest only what they are
-// invited to, from when they came. The logins are invented and sent as the headers `tailscale serve` writes.
+// invited to, from when they came. The logins are invented and sent as the headers `tailscale serve` writes. What a seat
+// and a permission in Miadi add is in miadi-access.test.mjs; here Grace may start both companions.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -59,6 +60,7 @@ async function trial({ guestsOnly = false } = {}) {
   const app = createApp({
     service, chronicleRoot, repliesDir, uploadsDir: join(base, "uploads"), listenerDir: stateDir, recoverEveryMs: 0, defaultEpisode: EPISODE,
     openCompanion: async ({ takes }) => ({ state: "starting", takes }), askMiadi: async () => null,
+    askAccess: async (login) => (login.startsWith("grace@") ? { person: null, administrator: false, companions: ["mia", "orpheus"].map((id) => ({ id, name: id, use: true, start: true })), episodes: {} } : null),
     newConversation: (input) => startConversation({ ...input, open: async () => CEREMONY }),
   });
   const server = createServer((req, res) => app(req, res, { guestsOnly }));
