@@ -257,7 +257,8 @@
   .entry.mark .mark-links { display:flex; flex-wrap:wrap; gap:0 18px; font-size:.82rem; }
   .entry .answers { overflow-wrap:anywhere; display:flex; align-items:flex-start; gap:5px; margin-top:6px; font-size:.8rem; color:var(--muted); }
   .entry .answers svg { margin-top:2px; }
-  .entry .retry { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:8px; font-size:.82rem; color:var(--live); }
+  .entry .retry { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-top:8px; font-size:.82rem; color:var(--live); }
+  .entry .retry > :first-child { flex:1 1 16em; }
   .entry .retry .comes { color:var(--muted); }
   .entry .retry button { flex:none; }
   .entry .typed { margin-top:8px; padding-left:10px; border-left:2px solid var(--line); white-space:pre-wrap; font-size:.92rem; }
@@ -1629,8 +1630,9 @@
     var failed = item.transcriptError;
     why.textContent = !failed ? ""
       : failed.unreached ? "Its words come by themselves when the service that writes them answers."
+      : failed.limited ? "The service that writes the words has reached its limit for now. This recording is safe, and gaia asks again at " + when(failed.nextAt) + "."
       : "Transcription failed: " + failed.error + (failed.nextAt ? " · gaia tries again at " + when(failed.nextAt) : "");
-    if (failed && failed.unreached) why.className = "comes";
+    if (failed && (failed.unreached || failed.limited)) why.className = "comes";
     var again = document.createElement("button");
     again.type = "button";
     again.textContent = "Retry transcription";
@@ -2953,7 +2955,7 @@
     var ours = front === item, quietly = !ours && inHand();
     Object.assign(item, { done: true, brought: true, follow: true, landed: true, away: false, refused: "", take: answer.take });
     item.words = answer.words || (answer.transcriptError
-      ? { state: answer.transcriptRetryAt ? "waiting" : "stopped", error: answer.transcriptError, nextAt: answer.transcriptRetryAt, unreached: answer.transcriptUnreached }
+      ? { state: answer.transcriptRetryAt ? "waiting" : "stopped", error: answer.transcriptError, nextAt: answer.transcriptRetryAt, unreached: answer.transcriptUnreached, limited: answer.transcriptLimited }
       : { state: "here" });
     finished(item.rec);
     if (item.message && extras && extras.forget) extras.forget(item.message);
@@ -3001,7 +3003,7 @@
     var seen = answer.presence || { state: answer.listening ? "listening" : "away" };
     showListening(seen);
     // The words that wait for their service are said above, where it changes when they come.
-    resultHead.appendChild(document.createTextNode(answer.transcriptUnreached
+    resultHead.appendChild(document.createTextNode(answer.transcriptUnreached || answer.transcriptLimited
       ? ""
       : answer.transcriptError
       ? " Transcription failed, so no session will wake yet: " + String(answer.transcriptError).replace(/\.$/, "") + "."
@@ -3058,6 +3060,7 @@
         else if (words.state === "here") says += ", with " + its + " words. " + name + " has not heard " + it + " yet.";
         else if (words.state === "writing") says += ". " + Its + " words are being written.";
         else if (words.unreached) says += ". " + Its + " words are not written yet: the service that writes them does not answer gaia. Next try at " + when(words.nextAt) + ".";
+        else if (words.limited) says += ". " + Its + " words are not written yet: the service that writes them has reached its limit for now. gaia asks again at " + when(words.nextAt) + ".";
         else if (words.state && words.nextAt) says += ". " + Its + " words are not written: " + stopped(words.error) + ". gaia asks again at " + when(words.nextAt) + ".";
         else if (words.state) {
           return { tone: "wait", sign: "trouble", brief: "Arrived on gaia, without " + its + " words.", says: says + ". " + Its + " words are not written, and gaia has stopped asking: " + stopped(words.error) + ".",

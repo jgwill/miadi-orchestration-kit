@@ -320,7 +320,7 @@ failed, the reason was dropped, and nothing tried again.
   the two takes names the other in `recovery.json`, read by the page and by `mia-listen`'s wake.
 - **A take stored without its transcript** keeps why in `captures/<take>/transcript-error.json`
   and in the service log, on every path, the recovery path included. gaia tries again by itself
-  after 1, 5 and 15 minutes. The page shows the reason and a **Retry transcription** button,
+  after 1, 5 and 15 minutes, and for 48 hours when the service had reached its limit. The page shows the reason and a **Retry transcription** button,
   `POST /api/takes/<take>/transcribe`, which runs transcribe and assign for that take.
   `mia-listen status` names the reason for a take waiting without words.
 - **Leaving the page and coming back** (take 261210220958): each slice of the recording is kept in

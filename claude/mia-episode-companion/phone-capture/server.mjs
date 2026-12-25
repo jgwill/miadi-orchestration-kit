@@ -85,6 +85,21 @@ const LOOK_EVERY_MS = 15_000;
 // A service that answers and is lost while it is asked is asked again after the first pause, this many times: each one
 // sends the whole sound again.
 const LOST_TRIES = 10;
+// A service that has reached its limit takes the recording later. gaia waits what the service asks, and at least these
+// pauses, the last one over and over, until LIMIT_FOR_MS after the first such refusal. The limit on a day's seconds of
+// sound is counted over 24 hours. Episode 598, take 261224215530: refused four times in 22 minutes, then left four hours
+// without words, because these refusals used up the three tries above.
+const LIMIT_RETRY_MS = [60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000, 60 * 60_000];
+const LIMIT_FOR_MS = 48 * 60 * 60_000;
+// What a refusal for a limit asks to wait, in ms (0 when it names no time), or null when it is another refusal.
+export function limitAsks(error) {
+  const text = String(error?.message ?? error ?? "");
+  if (Number(error?.status) !== 429 && !/\(429\)|rate_limit_exceeded/.test(text)) return null;
+  const said = /try again in ((?:\d+(?:\.\d+)?(?:ms|h|m|s))+)/i.exec(text)?.[1] ?? "";
+  let ms = 0;
+  for (const [, count, unit] of said.matchAll(/(\d+(?:\.\d+)?)(ms|h|m|s)/gi)) ms += Number(count) * { ms: 1, s: 1000, m: 60_000, h: 3_600_000 }[unit.toLowerCase()];
+  return Math.ceil(ms);
+}
 const unreached = (error) => error?.name === "TimeoutError" || /^(fetch failed|terminated)$/.test(error?.message ?? "");
 const TRANSCRIPT_ERROR = "transcript-error.json";
 // A take gaia recovered from parts says so, with when the last part reached it, so a missing end is
@@ -322,7 +337,7 @@ function listTakes(dir) {
           transcriptError = {
             error: String(kept.error ?? "").slice(0, 500), at: String(kept.at ?? ""),
             attempts: Number.isInteger(kept.attempts) ? kept.attempts : 1, nextAt: typeof kept.nextAt === "string" ? kept.nextAt : null,
-            ...(kept.unreached === true ? { unreached: true } : {}),
+            ...(kept.unreached === true ? { unreached: true } : {}), ...(kept.limited === true ? { limited: true } : {}),
           };
         } catch {}
       }
@@ -894,7 +909,7 @@ export function createApp({
   service, studio = service, chronicleRoot, uploadsDir, repliesDir, listenerDir, voice = null, defaultEpisode = "",
   locate = () => null, log = () => {}, partStaleMs = PART_STALE_MS, recoverEveryMs = RECOVER_EVERY_MS, decisionsLedger = "",
   readGateLedger = "", nextActLedger = "",
-  links = {}, transcriptRetryMs = TRANSCRIPT_RETRY_MS,
+  links = {}, transcriptRetryMs = TRANSCRIPT_RETRY_MS, limitRetryMs = LIMIT_RETRY_MS, limitForMs = LIMIT_FOR_MS,
   // Whether the service that writes the words answers at all: a promise of true or false. Without it, every failure waits its pause.
   wordsServiceAnswers = null, lookEveryMs = LOOK_EVERY_MS,
   askMiadi = miadiPeople(),
@@ -1498,10 +1513,12 @@ export function createApp({
       if (canvas) writeFileSync(join(takeDir, "canvas.json"), `${JSON.stringify(canvas, null, 2)}\n`);
     }
     // Kept beside the take and in the log, on every path that stores one (the recovery path used to drop it).
+    const asks = transcriptError && !away ? limitAsks(transcriptError) : null;
     const failure = transcriptError
       ? keepTranscriptFailure({
         episode, take: stopped.tlid, error: transcriptError, by, attempts: 1, tries: 0, away,
-        nextAt: away ? Date.now() + lookEveryMs : transcriptRetryMs.length ? Date.now() + transcriptRetryMs[0] : null,
+        ...(asks === null ? {} : { limit: { count: 1, since: Date.now() } }),
+        nextAt: away ? Date.now() + lookEveryMs : asks !== null ? afterLimit(asks) : transcriptRetryMs.length ? Date.now() + transcriptRetryMs[0] : null,
       })
       : null;
     landTake(episode, stopped.tlid);
@@ -1521,7 +1538,7 @@ export function createApp({
       ...(purpose ? { purpose } : {}),
       ...(canvas ? { canvas: true } : {}),
       ...(withIt ? { with: withIt } : {}),
-      ...(transcriptError ? { transcriptError, transcriptRetryAt: failure.nextAt, ...(failure.unreached ? { transcriptUnreached: true } : {}) } : {}),
+      ...(transcriptError ? { transcriptError, transcriptRetryAt: failure.nextAt, ...(failure.unreached ? { transcriptUnreached: true } : {}), ...(failure.limited ? { transcriptLimited: true } : {}) } : {}),
     };
   }
 
@@ -1540,6 +1557,7 @@ export function createApp({
   // ---------- a take stored without its transcript ----------
   // gaia's own tries wait in uploads/take-<take>.retry.json: {episode, take, tries, nextAt}, and `unreached` when it was
   // the service that did not answer. Its nextAt is then the first look, and the looks after it are not written down.
+  // `limits` and `limitSince` count the refusals for a limit and say when the first one came.
   const retryPath = (take) => join(uploadsDir, `take-${take}.retry.json`);
   function readJsonFile(path) {
     try { return JSON.parse(readFileSync(path, "utf8")); } catch (_) { return null; }
@@ -1560,10 +1578,16 @@ export function createApp({
     return name;
   }
 
-  function keepTranscriptFailure({ episode, take, error, by, attempts, tries = 0, nextAt = null, away = false }) {
+  // When gaia asks again after a refusal for a limit, or null once it has asked for long enough.
+  function afterLimit(asks, count = 0, since = Date.now()) {
+    if (Date.now() - since > limitForMs) return null;
+    return Date.now() + Math.max(asks, limitRetryMs[Math.min(count, limitRetryMs.length - 1)] ?? 0);
+  }
+
+  function keepTranscriptFailure({ episode, take, error, by, attempts, tries = 0, nextAt = null, away = false, limit = null }) {
     const record = {
       take, error: String(error).slice(0, 2000), at: new Date().toISOString(), by, attempts,
-      nextAt: nextAt ? new Date(nextAt).toISOString() : null, ...(away && nextAt ? { unreached: true } : {}),
+      nextAt: nextAt ? new Date(nextAt).toISOString() : null, ...(away && nextAt ? { unreached: true } : {}), ...(limit && nextAt ? { limited: true } : {}),
     };
     try {
       writeFileSync(join(episodeDir(chronicleRoot, episode), "captures", take, TRANSCRIPT_ERROR), `${JSON.stringify(record, null, 2)}\n`);
@@ -1573,13 +1597,13 @@ export function createApp({
     try {
       if (nextAt) {
         mkdirSync(uploadsDir, { recursive: true });
-        writeFileSync(retryPath(take), `${JSON.stringify({ episode, take, tries, nextAt: record.nextAt, ...(record.unreached ? { unreached: true } : {}) })}\n`, { mode: 0o600 });
+        writeFileSync(retryPath(take), `${JSON.stringify({ episode, take, tries, nextAt: record.nextAt, ...(record.unreached ? { unreached: true } : {}), ...(limit ? { limits: limit.count, limitSince: new Date(limit.since).toISOString() } : {}) })}\n`, { mode: 0o600 });
       } else {
         rmSync(retryPath(take), { force: true });
       }
     } catch (_) { /* the take and its reason are kept; only gaia's own next try is lost */ }
     log(`take ${take}: transcription failed (try ${attempts}, ${by}): ${record.error}${record.unreached ? `; gaia looks for the service from ${record.nextAt}, every ${lookEveryMs / 1000} s, and asks again as soon as it answers` : record.nextAt ? `; gaia tries again at ${record.nextAt}` : "; gaia does not try again by itself"}`);
-    return { error: record.error, at: record.at, attempts, nextAt: record.nextAt, ...(record.unreached ? { unreached: true } : {}) };
+    return { error: record.error, at: record.at, attempts, nextAt: record.nextAt, ...(record.unreached ? { unreached: true } : {}), ...(record.limited ? { limited: true } : {}) };
   }
 
   // Transcribe a stored take and bind its words to the episode, as Mia did by hand for take
@@ -1605,16 +1629,21 @@ export function createApp({
         return { success: true, episode, take, english, presence: presenceOf(episode), ...(companion ? { companion } : {}) };
       } catch (error) {
         const why = error instanceof Error ? error.message : String(error);
-        const tries = (Number.isInteger(waiting?.tries) ? waiting.tries : 0) + (by === "gaia" ? 1 : 0);
         // A take the library no longer holds will not transcribe on a later try either.
         const gone = Number(error?.status) === 404 || error?.name === "TakeNotFoundError";
         const away = !gone && Boolean(wordsServiceAnswers) && unreached(error);
+        const asks = gone || away ? null : limitAsks(error);
+        // A refusal for a limit uses none of the tries: the same recording passes once there is room again.
+        const tries = (Number.isInteger(waiting?.tries) ? waiting.tries : 0) + (by === "gaia" && asks === null ? 1 : 0);
+        const count = Number.isInteger(waiting?.limits) ? waiting.limits : 0, since = Date.parse(waiting?.limitSince) || Date.now();
         let nextAt = null;
         // `tries` counts what gaia asked once the service answered: the time it was away uses none of them.
         const pause = away ? tries < LOST_TRIES && transcriptRetryMs[0] : transcriptRetryMs[tries];
-        if (!gone && by === "gaia" && pause) nextAt = Date.now() + pause;
-        if (!gone && by !== "gaia") nextAt = Date.parse(waiting?.nextAt) || (away ? Date.now() + lookEveryMs : null);
-        const transcriptError = keepTranscriptFailure({ episode, take, error: why, by, attempts, tries, nextAt, away });
+        if (!gone && by === "gaia" && asks === null && pause) nextAt = Date.now() + pause;
+        if (by === "gaia" && asks !== null) nextAt = afterLimit(asks, count, since);
+        if (!gone && by !== "gaia") nextAt = Date.parse(waiting?.nextAt) || (away ? Date.now() + lookEveryMs : asks !== null ? afterLimit(asks) : null);
+        const limit = asks === null ? null : { count: by === "gaia" ? count + 1 : Math.max(count, 1), since };
+        const transcriptError = keepTranscriptFailure({ episode, take, error: why, by, attempts, tries, nextAt, away, limit });
         return { success: false, episode, take, error: why, transcriptError };
       }
     });
@@ -1737,7 +1766,7 @@ export function createApp({
     if (!kept) return { state: "writing" };
     if (!kept.nextAt) return { state: "stopped", error: String(kept.error ?? "").slice(0, 500) };
     const next = kept.unreached ? Math.max(Date.parse(kept.nextAt), nextLook) : Date.parse(kept.nextAt);
-    return { state: "waiting", error: String(kept.error ?? "").slice(0, 500), nextAt: new Date(next).toISOString(), ...(kept.unreached ? { unreached: true } : {}) };
+    return { state: "waiting", error: String(kept.error ?? "").slice(0, 500), nextAt: new Date(next).toISOString(), ...(kept.unreached ? { unreached: true } : {}), ...(kept.limited ? { limited: true } : {}) };
   }
 
   // Whether the companion has a take: its listener gave it to the seat, the seat answers it now, or a reply names it.
@@ -1754,7 +1783,7 @@ export function createApp({
     return {
       success: true, episode: meta.episode, take: meta.take, bytes: meta.bytes, already: meta.state,
       listening: presence.state !== "away", presence, english: "",
-      ...(words.error ? { transcriptError: words.error, transcriptRetryAt: words.nextAt ?? null, ...(words.unreached ? { transcriptUnreached: true } : {}) } : {}),
+      ...(words.error ? { transcriptError: words.error, transcriptRetryAt: words.nextAt ?? null, ...(words.unreached ? { transcriptUnreached: true } : {}), ...(words.limited ? { transcriptLimited: true } : {}) } : {}),
     };
   }
 
