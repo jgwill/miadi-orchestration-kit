@@ -3025,8 +3025,9 @@
     // The words are in the conversation just below, newest first. Printing them here too
     // pushed her reply out of sight while it played (the person, 2026-10-08, 08:04).
     transcript.textContent = "";
-    // Nothing more to say than where the recording is, and that is said above.
-    result.hidden = !!answer.transcriptUnreached && !item.kept && !answer.supersedes && !answer.companion;
+    // Where the recording is, its words and who listens are said already, each once (Guillaume, take 261224200009). This part
+    // shows for what nothing else says: the phone had kept it, it replaces a shorter take, or it starts the companion.
+    result.hidden = !item.kept && !answer.supersedes && !answer.companion;
   }
 
   // ---------- where each recording is: a part of its own ----------
