@@ -8,7 +8,8 @@
 |---|---|---|
 | an agent who builds the first slice | [`03`](./03-upstream-and-install.spec.md), [`07`](./07-agent-skills-and-doctor.spec.md) | the lock with its digests, and a doctor that changes nothing |
 | whoever writes the checks | C1 to C13 in `rise://jgwill/Miadi/rispecs/film-companion/03-manifest-and-graph.spec.md`, the schema and the complete example of that folder, the fixtures in [`04`](./04-format-and-compiler.spec.md), the shapes of the receipt and of the audience answer in [`08`](./08-distribution-and-handoff.spec.md) | one function and one refused fixture per check |
-| whoever writes the renderers | [`04`](./04-format-and-compiler.spec.md), and the mockup of the other family | three small renderers and a filled table |
+| whoever writes the renderers | [`04`](./04-format-and-compiler.spec.md), and the mockup of the other family | Miadi Companion, the two others as small as they can be, and a filled table |
+| a person who writes in Twine | [Adding Miadi Companion to Twine](./03-upstream-and-install.spec.md#adding-miadi-companion-to-twine), the starter, the grammar page | the format in their list, once |
 | the person who keeps the renderer | the table, and [`companion-renderer.dmdf.json`](./companion-renderer.dmdf.json) | a decision with its reasons |
 | the owner of a host | the plan of `companion install --plan` | a host with a way back |
 
@@ -16,11 +17,17 @@
 
 | piece | place in jgwill/miadi-orchestration-kit |
 |---|---|
-| lock, commands, checks, renderers, fixtures, tests | `packages/miadi-twine/` (working name, H6) |
+| **the story format `Miadi Companion`** (working name, H6): source of our inserts and our look, its name and its version | `packages/miadi-twine/format/` |
+| its `format.js` | built from that source and the engine's file, at the digest of the lock. Never edited by hand. It goes in the package |
+| its grammar page | `packages/miadi-twine/format/GRAMMAR.md` |
+| its starter, a story ready to open in Twine | `packages/miadi-twine/format/starter/` |
+| lock, commands, checks, the two other renderers, fixtures, tests | `packages/miadi-twine/` (working name, H6) |
 | the skill | `skills/miadi-film-companion/` |
 | its link for Claude Code | `claude/miadi-chronicle-episode-kit/skills/miadi-film-companion` |
 | its link for Codex | `~/.agents/skills/miadi-film-companion`, on each host |
 | the package | `packages/miadi/deb/miadi-twine/` |
+
+The first four rows are the story format, at the places proposed in the study that asked for them [S25]. They exist from slice L3, and they ship when Miadi Companion is the renderer kept (H7). If the page without an engine is kept, they do not ship, and the story names Chapbook.
 
 The pull request that builds this is a draft until L5 is done, as jgwill/miadi-orchestration-kit#257 asks. A slice can be its own pull request.
 
@@ -40,6 +47,8 @@ L1, then L2, then L3. L4 and L5 can run side by side after L3. L6 is last. The o
 | **V11** | In a clean container of each harness, an agent asked for "a companion for this film" finds the skill, and an agent asked for an episode's book does not | L5 ends |
 | **V12** | An agent's sign-in may list films and read the audience of an episode through its door, on the host where `discover` and `check` run | either is relied on |
 | **V16** | Chapbook 2.3.1 shows every character of the encoding table and runs none, and read-back gives the same words | L3 ends |
+| **V17** | In Twine 2.12.1 a person adds Miadi Companion by a file address, opens the generated story and the starter, sees that name, plays them and publishes one. Their other formats and stories are as before | ME7 is written for this format |
+| **V18** | In Chromium, Firefox and WebKit, our block acts before Chapbook draws its first passage | L3 ends |
 | **V14** | Which account places files in `/var/lib/miadi-twine` and `/etc/miadi` on that host, and whether the agent has it or the owner runs that step. On gaia `/etc/miadi` belongs to root [S8] | L6 begins |
 
 V11, V12 and V14 depend on how a harness, a door and a host treat a given agent. V13 and V15 are the other family's. Their answers go in [`06-source-ledger.md`](./06-source-ledger.md) with their date and the account used.

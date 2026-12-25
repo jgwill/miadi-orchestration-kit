@@ -1,6 +1,6 @@
 # Status
 
-As of 2026-12-22, read at jgwill/miadi-orchestration-kit `6395078`. **Specified. Nothing is built, installed or downloaded.**
+As of 2026-12-24. This repository was read at `6395078` on 2026-12-22, and Chapbook and Twine again on 2026-12-24. **Specified. Nothing is built, installed or downloaded.**
 
 ## By phase
 
@@ -19,6 +19,7 @@ As of 2026-12-22, read at jgwill/miadi-orchestration-kit `6395078`. **Specified.
 | the lock | specified, with one digest measured (the compiler installed on gaia) and one to measure |
 | the shapes of the receipt and of the audience answer, one example of each | written, and valid. The example's Twee, page, track, lock and tests do not exist |
 | commands, checks, fixtures | not written |
+| the story format Miadi Companion: `format.js`, `GRAMMAR.md`, the starter | specified, not written. Its name is a working name, H6 |
 | the three renderers | not written, not measured |
 | the decision on the renderer | the model is valid and its table was tried on made-up inputs. No real run |
 | the skill and its links | not written |
@@ -35,7 +36,7 @@ In a scratch folder on gaia, with the compiler already installed there [S9]. Not
 | a story that asks for a small format of ours, in a separate folder | compiled, and the installed formats were still listed [OB4] |
 | the same story twice | the same digest [OB5] |
 | the page turned back into Twee | the same words [OB6] |
-| the decision table on six made-up sets of results | the six outcomes of 04 [S18] |
+| the decision table on six made-up sets of results | the six outcomes of 04 [S18]. The same six again on 2026-12-24, with version 0.1.3 |
 
 ## Checks on this folder
 
@@ -60,7 +61,7 @@ Run on 2026-12-22, before the pull request. A second agent, which had not writte
 | ME8 made L3 and L5 wait on each other | ME8 is measured in two containers in L3 |
 | no rule refused an empty passage | LN8 |
 
-The numbered observations balance: 29 observed, 26 used, 3 parked, 0 dropped ([`06-source-ledger.md`](./06-source-ledger.md)). Every `[S…]` and `[OB…]` used is defined, checked by a script. No secret, private address or walk content is in the folder. The corrected text was read again by its authoring session and not by the second agent.
+The numbered observations balance: 37 observed, 34 used, 3 parked, 0 dropped ([`06-source-ledger.md`](./06-source-ledger.md)). Every `[S…]` and `[OB…]` used is defined, checked by a script. No secret, private address or walk content is in the folder. The corrected text was read again by its authoring session and not by the second agent.
 
 ## Second reading
 
@@ -78,6 +79,37 @@ The numbered observations balance: 29 observed, 26 used, 3 parked, 0 dropped ([`
 | F9 | `companion packet` takes the question and writes a draft (07) |
 | F10 | the skill opens by saying what it is not (07). H1 and H6 are asked together (08) |
 
+## The story format named, 2026-12-24
+
+Asked by Guillaume that day [S29]: "it feels like there's something that goes in the kit itself for the format. So I want to make sure that this is clear in what we're delivering here." To the change proposed to him by Claude in their conversation, he answered "Update the specification".
+
+| | before | now |
+|---|---|---|
+| the first renderer | "a Chapbook extension", added by each story's script. Twine showed "Chapbook" | Miadi Companion, a story format of the kit with Chapbook's engine inside. The story holds no code (04) |
+| the third renderer | "a story format of our own" | "an engine of our own" (04, SPEC, the decision, the ERD, the receipt) |
+| what ships | the format was not among the pieces | first in 05, 08, SPEC and README, with its place, its grammar page and its starter |
+| the lock | two pins | a third one for our `format.js`, built from the engine's (03) |
+| a person's Twine | nothing to add | they add the format once, by its address, before they open a story (03) |
+| a story that comes back | a script was compared with the build's | any script or stylesheet is refused (04, 07) |
+| the receipt | `renderer` alone | `story_format` beside it, and the schema refuses a pair that does not agree. The example is now one of Miadi Companion, with invented digests |
+| H6 | the package and the command | the format's name too |
+| H7 | | says that no Miadi format ships if the page without an engine is kept |
+
+The measures, the order of the rules, their conditions and the identifiers of the outcomes did not change.
+
+Where a study and the sources differ, the sources were followed: how a person adds the format [OB31], the insert that draws its own player [OB34], and a book begun in Twine without a manifest [OB37]. The trial reported in S26 was not run again here.
+
+| check, 2026-12-24 | result |
+|---|---|
+| `check_system` | 0 error, 0 warning, 6 members, every scenario path accepted |
+| `validate_decision_model` | valid, version 0.1.3 |
+| `rispecs_layout_check.py` on the repository | 2 folders, 0 error, 32 warnings, 0 info: unchanged, none on this folder |
+| sources and observations | every code used is defined. 37 observed, 34 used, 3 parked, 0 dropped |
+| the example receipt | valid. Five receipts whose renderer and format name disagree, or that lack the name, are refused |
+| the examples of the two families | the results of 2026-12-22, unchanged |
+
+No second agent has read this change.
+
 ## Corrections
 
 **2026-12-22, 18:45, from Guillaume.** The order in [`05-export.md`](./05-export.md) named, as a step still to come, a person who says they watched v4 of the Episode 583 film. Guillaume had watched it and validated it on 2026-12-15, verdict great. Jerry's own watching is a separate matter and is still awaited. The other family's `STATUS.md` holds the whole correction.
@@ -87,5 +119,5 @@ The cause is an empty field read as a fact. So `companion discover` answers "no 
 ## Open
 
 - H5 to H10, in [`SPEC.md`](./SPEC.md).
-- V6 to V12, V14 and V16, in [`05-export.md`](./05-export.md).
+- V6 to V12, V14 and V16 to V18, in [`05-export.md`](./05-export.md).
 - The host `hu` was not visited. What is said of it is the survey of 2026-12-17.

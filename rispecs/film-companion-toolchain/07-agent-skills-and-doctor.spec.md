@@ -21,7 +21,7 @@ An agent that has never seen a companion reads one short skill, asks the host wh
 | `companion parity <build folder>` | PA1 to PA5 on files that already exist | nothing |
 | `companion read-back <file.html or .twee> --build <build folder>` | shows what a person changed in Twine since that build, passage by passage, and with `--take <manifest>` puts the words in the manifest | the manifest, with `--take` |
 | `companion packet <manifest> --passage <id> --at <seconds> --question <text or file>` | writes a draft of the inquiry packet of the Film Companion family. `--drafted-by <agent>` when an agent wrote the question | one file, on this device |
-| `companion install` | plan, then place ([`03`](./03-upstream-and-install.spec.md)) | the host, with its owner's agreement |
+| `companion install` | plan, then place ([`03`](./03-upstream-and-install.spec.md)). At the end it prints the address of Miadi Companion, which a person gives to Twine once | the host, with its owner's agreement |
 | `companion doctor` | says what the host has and what differs from the lock. `--baseline <file>` writes what it saw to a file the caller names, on a host where nothing was installed | nothing, or that one file |
 
 ### Behaviour shared by all
@@ -43,8 +43,9 @@ A person may edit the story in Twine. What they bring back is sorted.
 | a new passage | listed. A concept is added in the manifest, with its cue |
 | a link, a tag, a name | listed. The graph is written in the manifest |
 | a position on the map | listed and not kept. The build computes positions |
-| the format or its version | listed and not kept. Twine changes it by itself when it lacks the one asked for [OB27] |
-| a script or a style that this build did not write | the file is refused, and nothing is taken from it |
+| the format or its version | listed and not kept. Twine changes it by itself when the person has not added Miadi Companion [OB27], or has added a newer minor version of it [S28] |
+| the line of inserts | listed and not kept. The build writes it |
+| the story's script or stylesheet, when it holds anything | the file is refused, and nothing is taken from it. The build writes none: what draws a companion is in the format |
 
 **What `--take` refuses and what it changes.** The story carries the companion's version and the reader's form it was made from. They are compared with the build given, so a change is measured against what the person received. When the manifest is no longer the one of that build, by the receipt's `manifest_sha256`, `--take` writes nothing: the words are shown, and an author places them. When it is the same, `--take` writes the words and raises `companion_version`. A version that was built, offered or not, is therefore never changed in place: its own copy stays in `builds/<version>/authors/`.
 
@@ -57,7 +58,7 @@ It reads and compares. It repairs nothing. What was there before is in the basel
 | | asks | says when it differs |
 |---|---|---|
 | **DR1** | is there a lock, and is it complete? | which pin has no digest |
-| **DR2** | does each tool on disk have the lock's digest? | expected and found |
+| **DR2** | does each tool on disk have the lock's digest, the `format.js` of Miadi Companion among them? | expected and found |
 | **DR3** | is the compiler the one of the lock, and not another found in the path? | both paths |
 | **DR4** | is `TWEEGO_PATH` set in the shell? | its value, because it changes every story built here |
 | **DR5** | which formats does the compiler list, and did any move since the baseline? | name, version, date |
@@ -77,10 +78,10 @@ One text, `skills/miadi-film-companion/SKILL.md`, with a version of the contract
 3. scaffold from a film that someone has watched, and ask its authors for the words
 4. the two readings of a claim, and where each comes from
 5. lint, check, build, preview, parity
-6. what to do with a file that comes back from Twine
+6. how a person adds Miadi Companion to Twine before they open a story, and what to do with a file that comes back
 7. what never happens without a person: an install on a real host, an offer to an audience, a question sent
 
-It opens by saying what it is not: "film companion" here is a reading beside a film. It is not the agent of that name who accompanies a ceremony, and it is not an episode's book. It triggers on: a companion for a film, a reading beside a film, `companion.json`, cue sheet to Twine, Chapbook extension. It does not trigger on an episode turned into a book. That is `miadi-chronicle-to-twine`, and each of the two names the other in one line.
+It opens by saying what it is not: "film companion" here is a reading beside a film. It is not the agent of that name who accompanies a ceremony, and it is not an episode's book. It triggers on: a companion for a film, a reading beside a film, `companion.json`, cue sheet to Twine, the story format Miadi Companion. It does not trigger on an episode turned into a book. That is `miadi-chronicle-to-twine`, and each of the two names the other in one line.
 
 | harness | how it receives the skill |
 |---|---|

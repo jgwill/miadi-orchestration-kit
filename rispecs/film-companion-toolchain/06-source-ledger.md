@@ -34,6 +34,11 @@ Upstream repositories were read through GitHub's API. No upstream file was downl
 | S22 | GitHub's repository records | the licence reported for each repository | high for what GitHub reports |
 | S23 | search for `tweego`, `storyFormat(`, `chapbook` and `companion-toolchain` over this repository, this folder excepted | one skill, `miadi-chronicle-to-twine`, names one of them. No lock, format or companion build | high for this repository |
 | S24 | a second reading of both pull requests, by an agent that had written neither, kept in Episode 587 (miadi-chronicle://587) and received on 2026-12-22 | ten findings, each checked again here in the files before anything changed | high for what the two texts said |
+| S25 | the study "The Miadi story format ships inside the orchestration kit", prepared by Claude in a conversation with Guillaume for Episodes 120 and 39 (miadi-chronicle://120, miadi-chronicle://39), 2026-12-24 | that the first renderer ships under our own name, what ships for it, and the places proposed | high for what is asked |
+| S26 | the study "A Miadi story format for film companion books", same author and day, Episode 39, with the code in its appendix | reported, not verified here: Chapbook 2.3.1 under another name, with one insert, walked a two-passage story in jsdom without an error. Twine, a real browser, a phone and a real film were not tried | medium. The report was read, the trial was not run again |
+| S27 | `klembot/chapbook` at 2.3.1, `6192d1ce`, read on 2026-12-24: `scripts/website.mjs`, `package.json`, `src/runtime/index.ts` and `index.html`, `story/story.ts`, `state/state.ts`, `src/twine-extensions/` | how its `format.js` is made and with which fields, when its engine starts, when a story's script runs, what its editor part offers, its declared dependencies | high for the source. The built file was not opened |
+| S28 | `klembot/twinejs` at 2.12.1, `4ebcce6a`, read on 2026-12-24: the help pages on adding, versions and extensions of story formats, and the code that adds, keeps and loads one | how a person adds a format, what Twine keeps of it, how it moves a story to a newer version | high for the source. The editor was not opened |
+| S29 | Guillaume, 2026-12-24, received as a steering correction by the authoring session: "it feels like there's something that goes in the kit itself for the format. So I want to make sure that this is clear in what we're delivering here." and, to the change proposed, "Update the specification" | that the kit carries a named story format, and that this folder says so | high |
 
 ## Observations
 
@@ -68,5 +73,13 @@ Upstream repositories were read through GitHub's API. No upstream file was downl
 | OB27 | Twine 2.12.1 gives a story another format when it lacks the one asked for, and says so only in its console | used: 03, 07, read-back |
 | OB28 | Chapbook runs what follows a `[JavaScript]` line in a passage | used: 04, the lint of a returned story and a fixture |
 | OB29 | The receipt was described by a table of fields, without a shape, and one digest name covered two different contents | used: 08, the two schemas, the examples |
+| OB30 | Twine looks for a replacement format with `^` and the version the story asks for. For 0.1.0 that accepts 0.1.1 and not 0.2.0 | used: 04, the first version given to a person is 1.0.0 |
+| OB31 | Twine adds a format by an address typed in a field. There is no file to pick, and a local file is given as a `file://` address. S25 says "from its file or its address" | used: 03, where the source reading is kept |
+| OB32 | Chapbook's file holds an editor part, `hydrate`, beside the engine. Its toolbar offers JavaScript, CSS, embeds and bold | used: 04, left out of our format, as S26 did |
+| OB33 | Chapbook's build writes no licence field in `format.js` | used: 03, 04, the notice inside our file |
+| OB34 | The insert tried in S26 draws a player in the story. In a companion the page holds the film, and the frame's policy lets the story load nothing | used: 04, not taken. `{miadi return}` asks the page instead |
+| OB35 | The text of 2026-12-22 named four inserts and did not say where the story holds them | used: 04, the last line of a passage |
+| OB36 | S26 started the format's script by hand in its simulated page, so the order in which a browser runs it was not shown | used: 04, V18 |
+| OB37 | S25 lets a person begin a book in Twine from the starter. Here a companion starts from a manifest | used: 04, the starter is for learning the format, K7 stands |
 
-Balance: 29 observed, 26 used, 3 parked, 0 dropped.
+Balance: 37 observed, 34 used, 3 parked, 0 dropped.

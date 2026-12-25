@@ -12,18 +12,22 @@ Someone who receives a companion can answer three questions without asking its m
 
 | it holds | from |
 |---|---|
+| **the story format `Miadi Companion`** (working name, H6): `format.js` with Chapbook's engine inside, at the digest of the lock, with its notices | built in this repository from `packages/miadi-twine/format/` and Chapbook's file |
+| its grammar page `GRAMMAR.md` and its starter | this repository |
 | `companion` and its checks | this repository |
-| the archives of the compiler and the engine, at the digests of the lock, each with its licence and notice. They are not in use until `companion install` places them | fetched once, when the package is built |
-| the lock, the grammar page, the fixtures | this repository |
+| the archive of the compiler, at the digest of the lock, with its licence and notice | fetched once, when the package is built |
+| the lock, the fixtures | this repository |
+
+The compiler and `format.js` are not in use until `companion install` places them. The first two rows are there when Miadi Companion is the renderer kept (H7). If the page without an engine is kept, the package holds no story format, and its stories name Chapbook.
 
 It does not hold the Twine editor, a book, a film, or a credential.
 
-- **Behavior** The apt step is shown to the host's owner by name, version and list of files, before it is run (K10). It places the commands, the lock and the archives, and puts no compiler or engine in use. The owner then reads the plan of `companion install`, which is the second step and the one that changes how a story is built.
+- **Behavior** The apt step is shown to the host's owner by name, version and list of files, before it is run (K10). It places the commands, the lock, the grammar page, the starter and the archives, and puts no compiler or format in use. The owner then reads the plan of `companion install`, which is the second step and the one that changes how a story is built.
 - **Behavior** Neither step writes in a home folder or changes a format that was there (K9). Removing the package leaves the installed folders until `companion install --remove`, or a purge, takes them away.
-- Its licences are listed in `/usr/share/doc/miadi-twine/copyright`: BSD-2-Clause for Tweego, MIT for Chapbook, and the kit's own MIT unless H9 says otherwise.
+- Its licences are listed in `/usr/share/doc/miadi-twine/copyright`: BSD-2-Clause for Tweego, MIT for Chapbook's engine inside Miadi Companion, with the notices of what that engine bundles, and the kit's own MIT for our inserts and our look unless H9 says otherwise.
 - Its tests run in the clean container that `packages/miadi/deb/test-install.sh` uses for the other packages [S12].
 
-**Publishing.** The rule for a change to an existing package is that finishing is publishing [S12] [OB20]. For this work the issue is narrower: no release, no global install and no change of a production host without the owner's approval [S1]. The first publication therefore waits for H6 and H9 and is asked for by name. H1 is asked in the same question as H6, because the command and the skill carry the product's name to other people. Later versions follow the package rule.
+**Publishing.** The rule for a change to an existing package is that finishing is publishing [S12] [OB20]. For this work the issue is narrower: no release, no global install and no change of a production host without the owner's approval [S1]. The first publication therefore waits for H6 and H9 and is asked for by name. H1 is asked in the same question as H6, because the command, the skill and the format a person sees in Twine carry the product's name to other people. Later versions follow the package rule.
 
 ## Hosts
 
@@ -45,7 +49,9 @@ It does not hold the Twine editor, a book, a film, or a credential.
 | `companion` | id, version, `manifest_sha256` and `reader_form_sha256` |
 | `film`, `cues` | version, digest and measured duration of the film, digest and format of the cue file |
 | `lock` | version, digest, and each pin used with its digest |
-| `renderer`, `runtime`, `film_probe` | which renderer drew it, the versions of the runtime and of the probe |
+| `renderer` | which of the three drew it. `chapbook_extension` is Miadi Companion, our format with Chapbook's engine inside. `native_html` is the page without an engine. `standalone_format` is an engine of our own |
+| `story_format` | the name and version a person sees in Twine for this story: `Miadi Companion`, or `Chapbook` when the page has no engine. The schema refuses a receipt whose renderer and name do not agree |
+| `runtime`, `film_probe` | the versions of the runtime and of the probe |
 | `audience` | the audience it was made for, and `answer_sha256` |
 | `outputs` | path, digest and size of the Twee and of each file of `reader/` |
 | `checks` | each code of LN, C and PA, once: `passed`. C11 alone may be `not_taken`, with the reason |

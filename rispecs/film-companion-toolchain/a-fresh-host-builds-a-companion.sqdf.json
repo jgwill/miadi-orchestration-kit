@@ -40,7 +40,7 @@
     {
       "from": "Installer",
       "to": "Agent",
-      "label": "no compiler, no companion format: here is the plan",
+      "label": "no compiler, no Miadi Companion format: here is the plan",
       "carries": "ToolPin",
       "reply": true
     },

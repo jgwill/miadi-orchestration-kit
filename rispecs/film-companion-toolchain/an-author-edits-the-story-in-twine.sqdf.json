@@ -25,13 +25,13 @@
     {
       "from": "Toolchain",
       "to": "Author",
-      "label": "a story that opens in Twine, and the receipt it came with",
+      "label": "a story in the format Miadi Companion, the address to add that format to Twine once, and the receipt",
       "carries": "BuildReceipt"
     },
     {
       "from": "Author",
       "to": "Twine",
-      "label": "open the story, rewrite a passage, move a link"
+      "label": "add Miadi Companion once, open the story, rewrite a passage, move a link"
     },
     {
       "from": "Twine",
@@ -95,7 +95,7 @@
         {
           "from": "Toolchain",
           "to": "Author",
-          "label": "refused: a script this build did not write, in passage p-loan. The file was read and not opened"
+          "label": "refused: a script in passage p-loan. The build writes none. The file was read and not opened"
         }
       ]
     }

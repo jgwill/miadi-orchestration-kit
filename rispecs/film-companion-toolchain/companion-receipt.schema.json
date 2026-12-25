@@ -13,6 +13,7 @@
     "cues",
     "lock",
     "renderer",
+    "story_format",
     "runtime",
     "film_probe",
     "audience",
@@ -139,7 +140,25 @@
         "chapbook_extension",
         "native_html",
         "standalone_format"
-      ]
+      ],
+      "description": "chapbook_extension is Miadi Companion, our story format with Chapbook's engine inside. native_html is the page without an engine. standalone_format is an engine of our own."
+    },
+    "story_format": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/words"
+        },
+        "version": {
+          "$ref": "#/$defs/version"
+        }
+      },
+      "description": "The name and version a person sees in Twine for this story."
     },
     "runtime": {
       "$ref": "#/$defs/words"
@@ -400,6 +419,75 @@
       "$ref": "#/$defs/words"
     }
   },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "renderer": {
+            "const": "chapbook_extension"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "story_format": {
+            "properties": {
+              "name": {
+                "not": {
+                  "const": "Chapbook"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "renderer": {
+            "const": "native_html"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "story_format": {
+            "properties": {
+              "name": {
+                "const": "Chapbook"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "renderer": {
+            "const": "standalone_format"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "story_format": {
+            "properties": {
+              "name": {
+                "not": {
+                  "enum": [
+                    "Chapbook",
+                    "Miadi Companion"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
   "$defs": {
     "sha256": {
       "type": "string",

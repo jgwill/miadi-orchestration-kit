@@ -2,7 +2,7 @@
 
 ## Desired outcome
 
-An agent or a person on a host that never had Twine writes a companion's manifest, checks it, builds it, and opens the result beside the film. The Twee source opens in the unmodified Twine editor. Two hosts that hold the same lock and the same manifest produce the same bytes. A receipt says which film, which tools and which checks stand behind each companion.
+An agent or a person on a host that never had Twine writes a companion's manifest, checks it, builds it, and opens the result beside the film. The kit carries a Twine story format of its own, Miadi Companion (working name), and the Twee source opens with it in the unmodified Twine editor. Two hosts that hold the same lock and the same manifest produce the same bytes. A receipt says which film, which tools and which checks stand behind each companion.
 
 ## Current reality
 
@@ -15,7 +15,7 @@ An agent or a person on a host that never had Twine writes a companion's manifes
 
 1. One lock names every tool, with the digest of the file a host receives.
 2. One command per act, the same for a person, Claude Code and Codex.
-3. Three renderers are built on the same fixture and measured. The first companion uses the one the measures support.
+3. The kit makes one Twine story format under our own name, Miadi Companion, with Chapbook's engine inside. It is measured on the same fixture as a page without an engine and an engine of our own. The first companion uses the one the measures support.
 4. A host receives the tools when the person who answers for it agrees to a plan they read.
 5. The receipt crosses to the Film Companion side with the companion.
 
@@ -23,7 +23,7 @@ An agent or a person on a host that never had Twine writes a companion's manifes
 
 | who | what they gain |
 |---|---|
-| an author of a film | a companion they can edit in the tool they know, or in a text file |
+| an author of a film | a companion they can edit in the tool they know, with a format they find there by its name, or in a text file |
 | an agent on a host without a screen | commands that answer in text, with an exit code and a reason |
 | the person who answers for a host | a plan before, a receipt after, and a way back |
 | whoever maintains the kit | one place to move a version, and a test that says what moved |

@@ -8,7 +8,7 @@
   "entities": [
     {
       "name": "ToolchainLock",
-      "description": "One version of companion-toolchain.lock.json. It names the compiler and the story engine a build uses.",
+      "description": "One version of companion-toolchain.lock.json. It names the compiler, the story format and the engine inside it.",
       "attributes": [
         {
           "name": "sha256",
@@ -47,17 +47,17 @@
         {
           "name": "role",
           "type": "string",
-          "description": "compiler, story_format, editor or reference."
+          "description": "compiler, story_engine, story_format, editor or reference. Miadi Companion is the story_format, Chapbook its story_engine."
         },
         {
           "name": "upstream",
           "type": "string",
-          "description": "Repository address."
+          "description": "Repository address. For Miadi Companion, this repository."
         },
         {
           "name": "commit",
           "type": "string",
-          "description": "The upstream commit."
+          "description": "The commit of that repository."
         },
         {
           "name": "licence",
@@ -70,6 +70,12 @@
           "description": "File name of what a host receives."
         },
         {
+          "name": "built_from",
+          "type": "string",
+          "nullable": true,
+          "description": "The pin a built file was made from: chapbook@2.3.1 for Miadi Companion. Empty for an upstream file."
+        },
+        {
           "name": "sha256",
           "type": "string",
           "nullable": true,
@@ -78,13 +84,13 @@
         {
           "name": "needed_on",
           "type": "string",
-          "description": "headless, author or nobody."
+          "description": "headless, builder, author or nobody."
         }
       ]
     },
     {
       "name": "StoryFormat",
-      "description": "One renderer the compiler or the generator can use.",
+      "description": "One of the three renderers, and the story format its stories name.",
       "attributes": [
         {
           "name": "format_id",
@@ -95,7 +101,19 @@
         {
           "name": "kind",
           "type": "string",
-          "description": "chapbook_extension, native_html or standalone_format."
+          "description": "chapbook_extension is Miadi Companion, our format with Chapbook's engine inside. native_html is the page without an engine. standalone_format is an engine of our own."
+        },
+        {
+          "name": "name_in_twine",
+          "type": "string",
+          "description": "What a person sees in Twine: Miadi Companion, or Chapbook for the page without an engine."
+        },
+        {
+          "name": "engine_pin_id",
+          "type": "string",
+          "nullable": true,
+          "references": "ToolPin.pin_id",
+          "description": "The engine inside, by its pin. Empty when the engine is ours."
         },
         {
           "name": "source_sha256",
@@ -105,7 +123,7 @@
         {
           "name": "grammar",
           "type": "string",
-          "description": "Path of the page that documents its passages."
+          "description": "Path of the page that documents its passages. GRAMMAR.md for Miadi Companion."
         }
       ]
     },
@@ -369,7 +387,7 @@
         {
           "name": "refused",
           "type": "integer",
-          "description": "Changes that are not words: links, tags, times, the format, scripts the build did not write."
+          "description": "Changes that are not words: links, tags, times, the format, the line of inserts, any script or stylesheet of the story."
         }
       ]
     },
@@ -454,6 +472,12 @@
       "to": "HostInstall",
       "cardinality": "1:N",
       "label": "is installed as"
+    },
+    {
+      "from": "ToolPin",
+      "to": "StoryFormat",
+      "cardinality": "1:N",
+      "label": "is the engine of"
     },
     {
       "from": "StoryFormat",

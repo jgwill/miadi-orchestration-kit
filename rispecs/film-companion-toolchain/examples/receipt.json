@@ -27,10 +27,18 @@
       {
         "pin_id": "chapbook@2.3.1",
         "sha256": "1cd6adcc35810ebbd01e34de00b616a508d0d7c0f6c0681f98b796f2e18809a9"
+      },
+      {
+        "pin_id": "miadi-companion@0.1.0",
+        "sha256": "81b30624c07c9b33d09426f6a980f1ddd6ee499847b340178e515e8a1db5bc61"
       }
     ]
   },
-  "renderer": "native_html",
+  "renderer": "chapbook_extension",
+  "story_format": {
+    "name": "Miadi Companion",
+    "version": "0.1.0"
+  },
   "runtime": "node 24.22.2",
   "film_probe": "ffprobe 6.1",
   "audience": {
@@ -211,8 +219,9 @@
     {
       "test": "T6",
       "engine": "chromium",
-      "result": "not_applicable",
-      "reason": "the page has no frame"
+      "engine_version": "145.0.7632.6",
+      "result": "passed",
+      "by": "companion build"
     },
     {
       "test": "T7",
@@ -260,8 +269,9 @@
     {
       "test": "T6",
       "engine": "firefox",
-      "result": "not_applicable",
-      "reason": "the page has no frame"
+      "engine_version": "146.0",
+      "result": "passed",
+      "by": "companion build"
     },
     {
       "test": "T7",
@@ -309,8 +319,9 @@
     {
       "test": "T6",
       "engine": "webkit",
-      "result": "not_applicable",
-      "reason": "the page has no frame"
+      "engine_version": "26.0",
+      "result": "passed",
+      "by": "companion build"
     },
     {
       "test": "T7",
