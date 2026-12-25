@@ -500,6 +500,10 @@ test("where a recording is stands in the two lines at the top: from Stop until i
     road.back();
     await watch(40);
     await p.shot("17-arrived");
+    await p.page.tap("#brief");
+    assert.equal(await p.page.locator("#result").isVisible(), false, "it is said once that the recording arrived");
+    await p.shot("18-arrived-open");
+    await p.page.locator("#safe .recording strong").first().tap();
     assert.deepEqual([...places].filter((one) => one.startsWith("dock")).length, 1, [...places].join(", "));
     assert.ok([...places].filter((one) => one.startsWith("below")).length <= 1, [...places].join(", "));
     assert.ok([...said].some((one) => /^Safe on this phone/.test(one)) && [...said].some((one) => /^Arrived on gaia/.test(one)), [...said].join(" / "));
