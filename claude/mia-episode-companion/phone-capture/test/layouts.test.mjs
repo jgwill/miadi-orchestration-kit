@@ -42,6 +42,14 @@ const ITEMS = [
 ];
 const talk = (path, about, name, state) => ({ path, about, people: about ? ["Grace"] : [], companion: { id: "mia", name }, presence: { state }, circle: { id: "circle:1:a", name: "Shore keepers" }, ceremony: { id: "2518beec-830b-4716-881f-24a0450c4538" }, at: ago(900) });
 
+// What the page can say in its one place: a short one, and its longest.
+const LINES = [
+  ["status", "This browser cannot record audio/mp4. Use Safari on the iPhone.", "status error"],
+  ["link", "gaia has received nothing since 12:40 (35 s, no answer in 30 s). Keep talking: this phone keeps the whole recording and sends what gaia missed as soon as gaia answers.", "link"],
+  ["link", "No sound has reached this recording in 20 seconds. If you are speaking, stop, end any call, take off the headset, and record again.", "link"],
+  ["status", `The recording stopped by itself. ${"This phone keeps what was recorded until gaia has it. ".repeat(4)}`, "status error"],
+];
+
 // What each screen leaves to a page in Safari.
 const SCREENS = [
   { name: "iPhone", width: 390, height: 664, kind: "phone" },
@@ -185,6 +193,47 @@ for (const screen of SCREENS) {
       await page.locator("companion-extras .plus").tap();
       assert.deepEqual(await page.evaluate(measured), { small: [], wide: [] }, `${screen.name}, words and pictures to add`);
       await shot("add");
+    });
+  });
+}
+
+// Mia, on the live page, 2026-12-25: a red line ran over the two links beside it.
+for (const screen of [SCREENS[0], SCREENS[2], SCREENS[4]]) {
+  test(`${screen.name}: whatever the page says, whole or folded, is read with nothing over it, and Record is free`, { skip }, async () => {
+    await open(screen, async ({ page, shot, holds }) => {
+      // What the page says now, the links it shares its place with, and whether every line of it can be read.
+      const look = () => page.evaluate(() => {
+        const says = document.getElementById("says"), now = says.querySelector("[data-now]"), box = now.getBoundingClientRect();
+        const over = [...document.querySelectorAll("#ways a, #record, companion-extras")].filter((node) => {
+          if (!node.checkVisibility({ visibilityProperty: true })) return false;
+          const text = document.createRange();
+          text.selectNodeContents(now);
+          const other = node.getBoundingClientRect();
+          return [...text.getClientRects()].some((line) => line.top < box.bottom - 1 && line.left < other.right && line.right > other.left && line.top < other.bottom && line.bottom > other.top);
+        }).map((node) => node.id || node.textContent || node.tagName);
+        const middle = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+        return { whole: says.classList.contains("whole"), over, read: now.contains(middle), in: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+          links: [...document.querySelectorAll("#ways a")].filter((node) => node.checkVisibility({ visibilityProperty: true })).length };
+      });
+      const say = (id, text, className) => page.evaluate(([id, text, className]) => {
+        for (const one of ["link", "status"]) document.getElementById(one).textContent = "";
+        const node = document.getElementById(id);
+        node.className = className; node.hidden = !text; node.textContent = text;
+      }, [id, text, className]).then(() => page.waitForTimeout(100));
+      for (const [id, text, className] of LINES) {
+        await say(id, text, className);
+        const seen = await look();
+        assert.deepEqual([seen.over, seen.read, seen.in], [[], true, true], `${text.slice(0, 40)}… ${JSON.stringify(seen)}`);
+        if (screen.kind !== "tablet") assert.equal(seen.links, seen.whole ? 0 : 2, "the links wait while a text is whole");
+        await holds(text.slice(0, 40));
+        await shot(`says-${text.length}`);
+        if (!seen.whole) continue;
+        await page.locator("#says [data-now]").tap();
+        await page.waitForFunction(() => !document.getElementById("says").classList.contains("whole"));
+        const folded = await look();
+        assert.deepEqual([folded.over, folded.links], [[], 2], "a touch folds it, and the links are back beside it");
+      }
+      assert.ok((await look()).whole === false);
     });
   });
 }

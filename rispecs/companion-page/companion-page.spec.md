@@ -43,6 +43,7 @@ With nothing chosen, the choices stand in the page and the page scrolls.
 - R7. Miadi's and the loom's addresses open beside, and so do the pages and pictures gaia serves with a reply. Any other address opens in a tab.
 - R8. While the keyboard is up, Record and the words that go with it stand above it.
 - R9. The page follows the safe areas and the text size of the device.
+- R10. What the page says is read with nothing over it. On a phone it shares its place with the links to the ceremony and the circle. When a text is laid whole, the links wait, and a touch on the text folds it and brings them back.
 
 ## What a companion can change
 
@@ -62,7 +63,7 @@ The tablet also takes from `o2` the other conversations under the controls.
 
 ### D2. To choose another layout
 
-A layout is only the rules under "where each part stands" and the container queries of the page's styles: which part has which place, at which size. Change `grid-template` there. The markup, the script and the parts stay. R1 to R9 and their test hold for any layout.
+A layout is only the rules under "where each part stands" and the container queries of the page's styles: which part has which place, at which size. Change `grid-template` there. The markup, the script and the parts stay. R1 to R10 and their test hold for any layout.
 
 ### D3. Miadi draws the drawings
 
