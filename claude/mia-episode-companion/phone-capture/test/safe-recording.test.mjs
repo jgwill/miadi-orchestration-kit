@@ -164,7 +164,7 @@ async function phone(road, { place = EPISODE, storage = true, context: given = n
     }
     throw new Error(`not within ${seconds} s of the page's time: ${arg?.[0] ?? what}\nthe page says: ${await said()}\n${broken.join("\n")}`);
   };
-  const said = () => page.evaluate(() => [...document.querySelectorAll("#says > [data-now], #safe, #resultHead")].filter((one) => one.getClientRects().length).map((one) => one.innerText.trim()).filter(Boolean).join("\n"));
+  const said = () => page.evaluate(() => [...document.querySelectorAll("#says > [data-now]:not(#recordings), #safe .recording, #result:not([hidden]) #resultHead")].map((one) => one.matches(".recording") ? [...one.querySelectorAll("strong, p")].map((part) => part.textContent).join("\n") : one.textContent.trim()).filter(Boolean).join("\n"));
   const button = () => page.textContent("#record");
   await until(() => document.getElementById("record").textContent === "Record" && !document.getElementById("record").disabled);
   return {
@@ -176,7 +176,7 @@ async function phone(road, { place = EPISODE, storage = true, context: given = n
       await go(seconds, step);
     },
     stop: () => page.tap("#record"),
-    saying: (pattern, seconds = 30) => until(([source, flags]) => new RegExp(source, flags).test([...document.querySelectorAll("#says > [data-now], #safe, #resultHead")].filter((one) => one.getClientRects().length).map((one) => one.innerText).join("\n")), seconds, [pattern.source, pattern.flags]),
+    saying: (pattern, seconds = 30) => until(([source, flags]) => new RegExp(source, flags).test([...document.querySelectorAll("#says > [data-now]:not(#recordings), #safe .recording, #result:not([hidden]) #resultHead")].map((one) => one.matches(".recording") ? [...one.querySelectorAll("strong, p")].map((part) => part.textContent).join("\n") : one.textContent).join("\n")), seconds, [pattern.source, pattern.flags]),
   };
 }
 
@@ -459,8 +459,51 @@ test("a recording gaia refuses stays on this phone, with the reason and a way to
     await p.saying(/Safe on this phone, whole\. gaia did not take it: no episode of that name\.\nIt does not go by itself: that has to be repaired on gaia first\. You can close this page: this phone keeps it for a week\./, 15);
     await p.shot("9-refused");
     refuses = false;
+    assert.equal(await p.page.locator("#brief small").innerText(), "Safe on this phone. gaia did not take it.");
+    await p.page.tap("#brief");
+    await p.shot("10-refused-open");
     await p.page.tap("#safe button");
     await p.saying(/Arrived whole on gaia/, 15);
+    await p.context.close();
+  } finally { road.close(); g.close(); }
+});
+
+// Guillaume, take 261224192906: what said where a recording is opened and closed under Record, and moved what they read.
+test("where a recording is stands in the two lines at the top: from Stop until it is heard nothing below moves", { skip, timeout: 180_000 }, async () => {
+  const g = await gaia();
+  const road = await way(g.port);
+  try {
+    const p = await phone(road);
+    const places = new Set(), said = new Set();
+    const look = async () => {
+      const [dock, below, now, words] = await p.page.evaluate(() => {
+        const thread = document.getElementById("thread"), dock = document.querySelector(".dock").getBoundingClientRect(), now = document.querySelector("#says > [data-now]");
+        return [Math.round(dock.height), thread.hidden ? null : Math.round(thread.getBoundingClientRect().top - dock.bottom), now && now.id, document.getElementById("brief").innerText];
+      });
+      places.add("dock " + dock);
+      if (below !== null) places.add("below " + below);
+      if (now === "recordings") said.add(words.split("\n")[1]);
+    };
+    const watch = async (seconds) => { for (let n = 0; n < seconds; n += 1) { await p.go(1); await look(); } };
+    await p.record(6);
+    await look();
+    road.cut();
+    await p.stop();
+    await watch(25);
+    await p.shot("15-on-the-phone");
+    await p.page.tap("#brief");
+    await look();
+    assert.equal(await p.page.locator("#safe .recording").first().isVisible(), true, "a touch opens the whole of it");
+    await p.shot("16-open");
+    await p.page.locator("#safe .recording strong").first().tap();
+    assert.equal(await p.page.locator("#safe .recording").first().isVisible(), false, "and another folds it");
+    road.back();
+    await watch(40);
+    await p.shot("17-arrived");
+    assert.deepEqual([...places].filter((one) => one.startsWith("dock")).length, 1, [...places].join(", "));
+    assert.ok([...places].filter((one) => one.startsWith("below")).length <= 1, [...places].join(", "));
+    assert.ok([...said].some((one) => /^Safe on this phone/.test(one)) && [...said].some((one) => /^Arrived on gaia/.test(one)), [...said].join(" / "));
+    assert.match(await p.page.title(), /^Mia \d+/);
     await p.context.close();
   } finally { road.close(); g.close(); }
 });

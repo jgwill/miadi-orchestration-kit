@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta id="tabName" name="apple-mobile-web-app-title" content="Companion">
 <meta name="theme-color" content="#0b1512">
 <title>Speak to your companion</title>
 <style>
@@ -119,6 +120,20 @@
   .newer { position:fixed; left:50%; bottom:max(18px, env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:6; min-height:44px; padding:8px 18px; border:1px solid #477b65; border-radius:22px; background:#16261f; color:var(--mint); font-size:.95rem; font-weight:700; box-shadow:0 6px 18px rgba(0,0,0,.45); }
   .newer[hidden] { display:none; }
   /* Where each recording is. Gold: on this phone. Green: whole on gaia. Red: it would be lost with this page, or gaia refused it. */
+  /* Where each recording is, in the same two lines (Guillaume, take 261224192906): under Record it opened and closed as
+     its state changed, and moved what they were reading. A touch lays the whole of it over what is below. */
+  .says > .recordings[data-now] { display:block; }
+  .recordings .all { display:none; }
+  .says.whole .recordings .brief { display:none; }
+  .says.whole .recordings .all { display:flex; flex-direction:column; gap:12px; max-height:60vh; overflow:auto; }
+  .brief { display:flex; align-items:center; gap:10px; width:100%; height:2.7rem; padding:0; border:0; background:none; color:var(--gold); font:inherit; text-align:left; }
+  .brief.good { color:var(--mint); }
+  .brief.bad { color:var(--live); }
+  .brief svg { flex:none; }
+  .brief .open { width:14px; height:14px; color:var(--muted); }
+  .brief > span { flex:1; min-width:0; }
+  .brief strong, .brief small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .brief small { color:var(--ink); font-size:.86rem; }
   .safe { display:flex; flex-direction:column; gap:12px; }
   .safe[hidden] { display:none; }
   .recording { display:flex; align-items:flex-start; gap:10px; color:var(--gold); font-size:.92rem; line-height:1.4; }
@@ -131,7 +146,7 @@
   .recording .may { color:var(--muted); }
   .recording button { display:inline-flex; align-items:center; gap:8px; min-height:44px; margin-top:8px; padding:0 16px; border:0; border-radius:10px; font-weight:800; background:#263c34; color:var(--ink); }
   .recording button:active { background:#1b3129; }
-  .result { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px; }
+  .result { color:var(--ink); }
   .result[hidden] { display:none; }
   .result strong { color:var(--mint); }
   .transcript { white-space:pre-wrap; margin-top:10px; color:var(--ink); font-size:.92rem; }
@@ -299,6 +314,16 @@
       <div id="replyNotice" class="notice" role="status" aria-live="polite"></div>
       <div id="status" class="status" role="status" aria-live="polite"></div>
       <div id="replyStatus" class="status" role="status" aria-live="polite"></div>
+      <div id="recordings" class="recordings">
+        <button id="brief" class="brief" type="button" aria-label="Your recordings" aria-describedby="briefWords"></button>
+        <div class="all">
+          <section id="safe" class="safe" aria-label="Your recordings" aria-live="polite" hidden></section>
+          <section id="result" class="result" hidden aria-live="polite">
+            <div id="resultHead"></div>
+            <div id="transcript" class="transcript"></div>
+          </section>
+        </div>
+      </div>
       <div id="listening" class="listening"></div>
     </div>
     <div id="replyControls" hidden>
@@ -309,11 +334,6 @@
       <audio id="replyAudio" controls preload="none" hidden></audio>
     </div>
   </div>
-  <section id="safe" class="safe" aria-label="Your recordings" aria-live="polite" hidden></section>
-  <section id="result" class="result" hidden aria-live="polite">
-    <div id="resultHead"></div>
-    <div id="transcript" class="transcript"></div>
-  </section>
   <section id="thread" class="thread" hidden aria-live="polite"></section>
   <details id="rulings" class="rulings" hidden><summary><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg><span id="rulingsHead"></span></summary><div id="rulingsList"></div></details>
   <label class="autoplay"><input id="autoplay" type="checkbox"> Play the reply when it arrives</label>
@@ -1163,6 +1183,8 @@
   function showHead() {
     var at = place();
     title.textContent = at ? nameHere() : "Speak to your companion";
+    // A bookmark or a home screen icon shows about ten letters: the companion and the episode's number come first.
+    nameTab(at);
     episodeLabel.textContent = at ? "Another episode or composition" : "Choose an episode or a composition";
     var words = (conversation && (abouts[conversation] || (talkers[conversation] ? talkers[conversation] + ", with " + companion().name : "")))
       || (at && !isComposition(at) ? nameOf(home) : "");
@@ -1178,6 +1200,16 @@
     headSignal = now ? now[0] : "";
     sayState();
     if (at) menu.removeAttribute("pinned"); else menu.setAttribute("pinned", "");
+  }
+
+  function nameTab(at) {
+    var n = at ? episodeNumber(at) : null;
+    var about = (conversation && abouts[conversation]) || (at && !isComposition(at) ? nameOf(home) : "");
+    var name = !at ? "Speak to your companion"
+      : [companion().name, n === null ? nameHere() : n, about].filter(Boolean).join(" ");
+    if (document.title !== name) document.title = name;
+    var icon = document.getElementById("tabName");
+    if (icon) icon.setAttribute("content", at ? companion().name + " " + (n === null ? nameHere() : n) : "Companion");
   }
 
   // Who listens. What the menu opens covers Stop, the time and what goes wrong with a take, so while one is in hand
@@ -2177,24 +2209,46 @@
   // One of these texts shows at a time, the first that has words: what went wrong, a reply that waits, what the
   // recorder does, what is awaited, how many messages wait for their touch, and who listens.
   var says = document.getElementById("says");
+  // A recording that closing the page would lose stands before a reply, and so does one gaia does not have yet. One that
+  // arrived leaves the place to the reply and to the recording in hand.
+  var recordings = document.getElementById("recordings"), brief = document.getElementById("brief");
   var sayer = null, turned = false;
+  function sayBrief() {
+    var first = safe && safe.first();
+    var next = first || (result.hidden || !resultHead.textContent ? null
+      : { tone: "good", drawing: "", title: resultHead.firstChild.textContent, brief: resultHead.textContent.slice(resultHead.firstChild.textContent.length).trim() });
+    var key = next ? [next.tone, next.drawing, next.title, next.brief].join("|") : "";
+    if (brief.getAttribute("data-key") !== key) {
+      brief.setAttribute("data-key", key);
+      brief.className = "brief " + (next ? next.tone : "");
+      brief.innerHTML = next ? next.drawing + '<span id="briefWords"><strong></strong><small></small></span><svg class="open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>' : "";
+      if (next) { brief.querySelector("strong").textContent = next.title; brief.querySelector("small").textContent = next.brief; }
+    }
+    return !next ? 0 : !first ? 1 : first.tone === "bad" ? 4 : first.home ? 3 : 2;
+  }
   function pickSay() {
-    var failed = / error/.test(status.className);
-    var order = waitsForThem && replyNotice.textContent === saidWaiting ? [link, status, replyStatus, replyNotice, listening]
-      : [link, failed ? status : replyNotice, failed ? replyNotice : status, replyStatus, listening];
-    var now = order.filter(function (one) { return !one.hidden && one.textContent; })[0] || null;
+    var failed = / error/.test(status.className), place = sayBrief();
+    var at = function (n) { return place === n ? recordings : null; };
+    var order = waitsForThem && replyNotice.textContent === saidWaiting
+      ? [link, failed ? status : null, at(4), at(3), status, at(2), replyStatus, replyNotice, at(1), listening]
+      : [link, failed ? status : null, at(4), at(3), replyNotice, status, at(2), replyStatus, at(1), listening];
+    var now = order.filter(function (one) { return one && !one.hidden && one.textContent; })[0] || null;
     if (now !== sayer) turned = false;
     if (sayer && sayer !== now) sayer.removeAttribute("data-now");
     if (now) now.setAttribute("data-now", "");
     sayer = now;
     says.classList.remove("whole");
-    if (!now || now.scrollHeight <= now.clientHeight + 1) return;
-    var urgent = now === status ? failed : now === link && !/ ok/.test(link.className);
+    if (!now || (now !== recordings && now.scrollHeight <= now.clientHeight + 1)) return;
+    var urgent = now === recordings ? place === 4 : now === status ? failed : now === link && !/ ok/.test(link.className);
     if (urgent !== turned) says.classList.add("whole");
   }
   if (typeof MutationObserver === "function") {
     new MutationObserver(pickSay).observe(says, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden"] });
-    says.addEventListener("click", function () { turned = !turned; pickSay(); });
+    says.addEventListener("click", function (event) {
+      if (event.target.closest && event.target.closest(".recording button")) return; // Send again
+      turned = !turned;
+      pickSay();
+    });
     window.addEventListener("resize", pickSay);
     pickSay();
   }
@@ -2993,22 +3047,23 @@
       var name = item.name || "The companion", there = item.episode === here;
       var cut = "It ends where the page closed or reloaded while you recorded. ";
       if (item.done || item.landed) {
-        if (item.heard) return { tone: "good", sign: "heard", says: name + " has heard " + it + "." };
+        if (item.heard) return { tone: "good", sign: "heard", says: name + " has heard " + it + ".", brief: name + " has heard " + it + "." };
         // While it is stored, nothing is known of its words yet. An older gaia never says more of a take than that it has it.
         var words = item.words || (item.done ? {} : { state: "writing" }), closes = "You can close this page.";
         var takes = items.map(function (one) { return one.take; }).filter(Boolean);
         var says = (item.cut ? cut + "Arrived on gaia" : "Arrived whole on gaia") + (takes.length ? " as take" + (takes.length > 1 ? "s " : " ") + takes.join(" and ") : "");
-        if (item.stuck) return { tone: "wait", sign: "trouble", says: says + ". gaia could not put " + it + " in the conversation: " + stopped(item.stuck) + ".", may: "Somebody has to repair this on gaia, where " + (many ? "they are" : "it is") + " safe. " + closes };
+        if (item.stuck) return { tone: "wait", sign: "trouble", brief: "Arrived on gaia, where a repair is needed.", says: says + ". gaia could not put " + it + " in the conversation: " + stopped(item.stuck) + ".", may: "Somebody has to repair this on gaia, where " + (many ? "they are" : "it is") + " safe. " + closes };
         if (item.away) says += ". gaia does not answer now, so this page cannot say if " + (words.state === "here" ? name + " has heard " + it + "." : its + " words are written.");
         else if (words.state === "here") says += ", with " + its + " words. " + name + " has not heard " + it + " yet.";
         else if (words.state === "writing") says += ". " + Its + " words are being written.";
         else if (words.unreached) says += ". " + Its + " words are not written yet: the service that writes them does not answer gaia. Next try at " + when(words.nextAt) + ".";
         else if (words.state && words.nextAt) says += ". " + Its + " words are not written: " + stopped(words.error) + ". gaia asks again at " + when(words.nextAt) + ".";
         else if (words.state) {
-          return { tone: "wait", sign: "trouble", says: says + ". " + Its + " words are not written, and gaia has stopped asking: " + stopped(words.error) + ".",
+          return { tone: "wait", sign: "trouble", brief: "Arrived on gaia, without " + its + " words.", says: says + ". " + Its + " words are not written, and gaia has stopped asking: " + stopped(words.error) + ".",
             may: "Tap Retry transcription on the take" + (many ? "s" : "") + (there ? " below" : ", in the conversation with " + name) + ". Until then " + name + " does not hear " + it + "." };
         } else says += ".";
-        return { tone: "good", sign: "whole", says: says, may: closes };
+        return { tone: "good", sign: "whole", says: says, may: closes,
+          brief: "Arrived on gaia" + (item.away ? "." : words.state === "here" ? ", with " + its + " words." : words.state === "writing" ? ". " + Its + " words are being written." : words.unreached || words.nextAt ? ". " + Its + " words come later." : ".") };
       }
       var loose = unkept[item.rec], sent = item.sent;
       var kept = loose ? "Keep this page open: this phone could not store a copy, and closing the page loses what gaia does not have."
@@ -3016,21 +3071,22 @@
       // Safari may delete what a page stored after seven days of use without a tap on that page.
       var close = loose ? "" : " You can close this page: this phone keeps " + it + " for a week, and sends " + it + " when you open the page again.";
       var tone = loose ? "bad" : "wait";
+      var short = function (text) { return loose ? "Keep this page open: closing it loses " + it + "." : "Safe on this phone" + text; };
       if (item.refused) {
-        return { tone: tone, sign: loose ? "trouble" : "refused", says: kept + " gaia did not take it: " + stopped(item.refused) + ".",
+        return { tone: tone, sign: loose ? "trouble" : "refused", brief: short(". gaia did not take " + it + "."), says: kept + " gaia did not take it: " + stopped(item.refused) + ".",
           may: "It does not go by itself: that has to be repaired on gaia first." + (loose ? "" : " You can close this page: this phone keeps it for a week."), again: true };
       }
       var goes = " You can record again.";
       if (item.away) {
         var had = amount(item, item.held);
-        return { tone: tone, sign: loose ? "trouble" : "phone",
+        return { tone: tone, sign: loose ? "trouble" : "phone", brief: short(". gaia does not answer."),
           says: kept + " gaia does not answer" + (sent ? ", and may already have " + it + "."
             : had ? ". " + had + " had arrived when it last answered." : ", so this page cannot say if any of " + it + " arrived."),
           may: (many ? "They go" : "It goes") + " by " + (many ? "themselves" : "itself") + " when gaia answers." + goes + close };
       }
-      if (item.trouble) return { tone: tone, sign: loose ? "trouble" : "phone", says: kept + " gaia could not take " + it + ": " + stopped(item.trouble) + ".", may: (many ? "They are" : "It is") + " sent again within half a minute." + goes + close };
+      if (item.trouble) return { tone: tone, sign: loose ? "trouble" : "phone", brief: short(". " + (many ? "They are" : "It is") + " sent again soon."), says: kept + " gaia could not take " + it + ": " + stopped(item.trouble) + ".", may: (many ? "They are" : "It is") + " sent again within half a minute." + goes + close };
       var came = amount(item, Math.max(item.coming || 0, item.held || 0));
-      return { tone: tone, sign: loose ? "trouble" : "going", says: kept + " On " + its + " way to gaia.", came: many || !came ? "" : came + " has arrived.", may: (goes + close).trim() };
+      return { tone: tone, sign: loose ? "trouble" : "going", brief: short(", on " + its + " way to gaia."), says: kept + " On " + its + " way to gaia.", came: many || !came ? "" : came + " has arrived.", may: (goes + close).trim() };
     }
     var SIGNS = {
       phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
@@ -3056,8 +3112,10 @@
       return title + (one.name ? " for " + one.name : "") + (number && episodeOf(one.episode) !== episodeOf(here) ? " in Episode " + number : "");
     }
     var RANK = { bad: 0, wait: 1, good: 2 };
-    var shape = "", rows = [];
+    var shape = "", rows = [], top = null;
     return {
+      // What the two lines at the top say: the group that stands first, and how many recordings are in the others.
+      first: function () { return top; },
       show: function (items, here) {
         // Recordings of which the same is true stand together, and what may be lost stands first.
         var groups = [];
@@ -3068,6 +3126,9 @@
         });
         groups.forEach(function (g) { g.now = where(g.items, here); });
         groups.sort(function (a, b) { return RANK[a.now.tone] - RANK[b.now.tone]; });
+        var head = groups[0], more = items.length - (head ? head.items.length : 0);
+        top = head ? { tone: head.now.tone, drawing: drawing(head.now.sign), title: titled(head.items, here) + (more ? " and " + more + " more" : ""), brief: head.now.brief,
+          home: !(head.items[0].done || head.items[0].landed) } : null;
         // Only the words that changed are written again, so a screen reader does not read every row at each change.
         var next = groups.map(function (g) { return [g.now.tone, g.now.sign, !!g.now.came, !!g.now.may, !!g.now.again].concat(g.items.map(function (item) { return item.rec; })).join(" "); }).join("|");
         if (next !== shape) {
