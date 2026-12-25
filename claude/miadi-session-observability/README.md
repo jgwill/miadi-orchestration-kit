@@ -14,7 +14,8 @@ jgwill/miadi-orchestration-kit#56.
   `prompt.md`, or from `MIADI_RUN_MISSION`). Since 0.1.26 it also holds `account_person`, the
   person on the wheel the local account acts for (`MIADI_ACCOUNT_PERSON`, else
   `~/.miadi/person.env`, jgwill/Miadi#887). tmux restore and `tide agents restore` read
-  these lines to bring agents back.
+  these lines to bring agents back. Since 0.1.70 it also holds `ceremony`, for a session that was
+  started for one ([A session's place in a ceremony](#a-sessions-place-in-a-ceremony)).
 - **Steering line** (0.1.61). Every prompt a session receives appends one line to
   `<root>/data/steering.jsonl`: `at` and `at_ms`, `session_id`, `event: "prompt.submit"`,
   `agent`, the tmux pane (`session`, `window`, `pane`, `pane_id`, `socket`, or null outside
@@ -396,6 +397,43 @@ The list is `MIADI_TEAMS_FILE`, else `$MIADI_ORCHESTRATION_KIT_ROOT/teams/teams.
 installed plugin is a copy of this folder, so it cannot reach the kit by a relative path.
 `teams/README.md` is the text people read, and the two are kept in step.
 
+## A session's place in a ceremony
+
+A session started with `mct new … --ceremony <id>` takes part in that ceremony, from its start to
+its end. It writes its own participation, through Miadi, with its account's key. Since 0.1.70,
+jgwill/Miadi#1124. A session that names no ceremony is as before.
+
+- **Which ceremony.** `MIADI_CEREMONY` in the agent's environment, an id or
+  `miadi-ceremony://<id>`, with `MIADI_CEREMONY_ROLE` (`worker`, `witness`, `coordinator` or
+  `companion`; `worker` when it is not said). A launcher that sets no environment sets the tmux
+  option instead: `tmux set-option -t <session> @miadi-ceremony <id>`. A session that comes back
+  after a reboot reads it from its own earlier line.
+- **What is written, and when.**
+
+  | the session | its participation |
+  |---|---|
+  | starts | `Joined`, once |
+  | receives its first prompt | `Working` |
+  | ends | `Suspended`, with `left_at` and the line that brings it back |
+  | comes back | `Working` again: the same participation, never a second one |
+  | says that its work is back | `Returned`, with its reason |
+
+  Each change is kept beside the line, with who made it and why.
+- **What the session says itself.** `node scripts/session-participation.mjs state --state Returned
+  --reason "<what came back>"`, or `Waiting` when it waits for a person. `show` lists the
+  ceremonies it takes part in. The session is told this at its start.
+- **On the binding line.** `ceremony` is `{"id", "role", "source"}` on every line. The line
+  `session.ceremony` is written once the participation exists, and adds `participation`. A line
+  with no `participation` says which ceremony was named, not that the session has a place there.
+- **A refusal.** A ceremony the account may not read, a closed one, no key, or no answer from
+  Miadi: the session is told in one sentence, and works without it. What happened is kept in
+  `_session_ceremony.log`.
+- **What it never does.** A participation says that a session takes part. It carries nothing that
+  was said there, and it opens nothing to anyone. The key is written nowhere, and travels to
+  `https` or to this machine only.
+- **Not covered.** A session whose machine lost power writes no end. Its participation stays
+  `Working` until the session comes back. Codex, pi and Hermes sessions write none yet.
+
 ## Which copy is canonical
 
 - `hooks/claude_hooks/` is the only Claude Code capture. The hand-wired hooks it replaced are
@@ -454,6 +492,7 @@ bash tests/uncommitted-not-written.sh
 bash tests/session-end-inventory.sh
 bash tests/session-decisions.sh
 node --test scripts/session-decisions.test.mjs
+node --test tests/session-ceremony.test.mjs
 CLAUDE_SESSIONDATA_ROOT=$(mktemp -d) claude --restricted --plugin-dir . --model haiku
 ```
 

@@ -19,6 +19,15 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/claude_hooks/session_ceremony.sh\" start",
+            "timeout": 20
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
