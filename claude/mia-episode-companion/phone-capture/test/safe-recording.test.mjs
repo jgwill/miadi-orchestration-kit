@@ -392,6 +392,22 @@ test("reopened while gaia does not answer, the page says what it cannot know, an
   } finally { road.close(); g.close(); }
 });
 
+test("when the service that writes the words has reached its limit, the page says so, and when gaia asks again", { skip, timeout: 180_000 }, async () => {
+  const g = await gaia();
+  g.words.refusal = "Groq refused (429): Rate limit reached for model whisper. Please try again in 48s.";
+  const road = await way(g.port);
+  try {
+    const p = await phone(road);
+    await p.record(5);
+    await p.stop();
+    await p.saying(/Its words are not written yet: the service that writes them has reached its limit for now\. gaia asks again at /, 20);
+    assert.doesNotMatch(await p.page.innerText("body"), /429|Groq refused|Rate limit/, "never the raw refusal");
+    assert.match(await p.page.innerText("body"), /This recording is safe, and gaia asks again at /);
+    await p.shot("15-words-after-the-limit");
+    await p.context.close();
+  } finally { road.close(); g.close(); }
+});
+
 test("when gaia stopped asking for the words, the page says what the person has to do", { skip, timeout: 180_000 }, async () => {
   const g = await gaia({ transcriptRetryMs: [] });
   g.words.refusal = "Groq refused (400): the file has no sound";

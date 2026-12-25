@@ -184,6 +184,7 @@ export function withTranscriptFailure(result, takeRoot) {
   try {
     const kept = JSON.parse(readFileSync(join(takeRoot, "transcript-error.json"), "utf8"));
     const next = kept.unreached === true ? "the service that writes the words does not answer, and gaia asks again by itself as soon as it does"
+      : kept.limited === true ? `the service that writes the words has reached its limit, and gaia asks again by itself, next at ${kept.nextAt}`
       : typeof kept.nextAt === "string" && kept.nextAt ? `gaia tries again at ${kept.nextAt}` : "gaia does not try again by itself";
     return { ...result, blocker: `no transcript: ${String(kept.error ?? "").slice(0, 300)} (try ${kept.attempts ?? 1}; ${next}; the phone page has Retry transcription)` };
   } catch {
