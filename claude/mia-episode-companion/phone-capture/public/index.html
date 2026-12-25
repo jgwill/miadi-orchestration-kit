@@ -3013,11 +3013,12 @@
       var loose = unkept[item.rec], sent = item.sent;
       var kept = loose ? "Keep this page open: this phone could not store a copy, and closing the page loses what gaia does not have."
         : item.cut ? cut + "Safe on this phone." : "Safe on this phone, whole.";
-      var close = loose ? "" : " You can close this page: this phone keeps " + it + ", and sends " + it + " when you open the page again.";
+      // Safari may delete what a page stored after seven days of use without a tap on that page.
+      var close = loose ? "" : " You can close this page: this phone keeps " + it + " for a week, and sends " + it + " when you open the page again.";
       var tone = loose ? "bad" : "wait";
       if (item.refused) {
         return { tone: tone, sign: loose ? "trouble" : "refused", says: kept + " gaia did not take it: " + stopped(item.refused) + ".",
-          may: "It does not go by itself: that has to be repaired on gaia first." + (loose ? "" : " You can close this page: this phone keeps it."), again: true };
+          may: "It does not go by itself: that has to be repaired on gaia first." + (loose ? "" : " You can close this page: this phone keeps it for a week."), again: true };
       }
       var goes = " You can record again.";
       if (item.away) {

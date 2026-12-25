@@ -337,7 +337,8 @@ ask. That changes who can enter, so it is not done here. Nothing is open to more
   take and the partial one name each other in `recovery.json`.
 - **Leaving the page loses nothing.** The page keeps each slice in the phone's IndexedDB until
   gaia stores the take, says on return whether it still records, and sends what a reloaded or closed
-  page left when it opens again. A phone that refuses to store a copy is told so: keep this page open.
+  page left when it opens again. The page says "for a week": Safari may delete what a page stored after seven days of use without
+  a tap on it (webkit.org/tracking-prevention). A phone that refuses to store a copy is told so: keep this page open.
 - **The page says where each recording is, until the companion has heard it.** Under the controls, one row for each
   (`safePart` in `public/index.html`): on this phone, and how much of it gaia has; on its way; arrived whole on gaia;
   waiting for its words, with the hour of the next try; heard. With what the person may do: keep the page open, close

@@ -242,7 +242,7 @@ test("gaia stored a recording and its answer was lost: for ten minutes the page 
       const now = await p.said();
       assert.doesNotMatch(now, /not stored|not sent|unsent/i, "the page does not know that, so it does not say it");
       assert.match(now, /(^|\n)Your recording of .+\nSafe on this phone, whole\. gaia does not answer, and may already have it\./);
-      assert.match(now, /You can close this page: this phone keeps it, and sends it when you open the page again\./);
+      assert.match(now, /You can close this page: this phone keeps it for a week, and sends it when you open the page again\./);
       assert.equal(await p.button(), "Record", "the person can go on speaking");
     }
     await p.shot("1-answer-lost");
@@ -456,7 +456,7 @@ test("a recording gaia refuses stays on this phone, with the reason and a way to
     await p.page.route("**/api/takes?*", (route) => (refuses ? route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ success: false, error: "no episode of that name" }) }) : route.continue()));
     await p.record(4);
     await p.stop();
-    await p.saying(/Safe on this phone, whole\. gaia did not take it: no episode of that name\.\nIt does not go by itself: that has to be repaired on gaia first\. You can close this page/, 15);
+    await p.saying(/Safe on this phone, whole\. gaia did not take it: no episode of that name\.\nIt does not go by itself: that has to be repaired on gaia first\. You can close this page: this phone keeps it for a week\./, 15);
     await p.shot("9-refused");
     refuses = false;
     await p.page.tap("#safe button");
