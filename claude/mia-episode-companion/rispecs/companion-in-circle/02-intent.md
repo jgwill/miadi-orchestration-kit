@@ -4,7 +4,7 @@
 
 A companion seat takes part in a ceremony of its episode as `companion`. Each take the person records for that ceremony, each reply and walk the companion gives, and each mark it answers is a record of that ceremony, with its own id, kept under `<episode>/ceremonies/<ceremony-id>/` and committed with the episode. The episode room, the ceremony's page and the circle's memory read the conversation from there. Another agent builds its own companion by writing the same participation and the same records.
 
-Guillaume, 2026-12-08: "all the things that we store or that we worked on when we have the Mia Episode Companion would be stored inside of the ceremonies and this unique identifier on the file systems. [...] It's going to open the door for other agents to create their own companion based on the example."
+Guillaume, 2026-12-08: what a person and Mia keep and work on together is stored inside the ceremonies, in files, each under its ceremony's unique identifier. Other agents can then make their own companion from this example.
 
 Guillaume, 2026-12-07 (jgwill/Miadi#1197): several ceremonies can follow, each its own discussion and its own seat. Two people, each with their own factory account, can each talk with Mia in their own ceremony of the same episode. Other personas (Orpheus, Ava) follow the same shape.
 
