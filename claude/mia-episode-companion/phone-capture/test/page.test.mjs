@@ -96,7 +96,8 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
   const ids = ["safe", "choices", "find", "filter", "matches", "elsewhere", "elsewhereSays", "elsewhereList", "listening", "record", "timer", "status", "result", "resultHead", "transcript",
     "replyControls", "replyNotice", "thread", "replyAudio", "hearReply", "copyReply", "replyStatus", "autoplay", "ask", "links",
     "startSeatRow", "startSeat", "link", "pause", "extras", "talkRow", "talk", "talkNew", "talkPerson", "talkWith", "talkStart", "talkCancel", "newer",
-    "menu", "title", "menuState", "menuNote", "noteText", "whereOpen", "whereWords", "where", "ways", "episodeLabel", "talkHead", "says", "recordings", "brief"];
+    "menu", "title", "menuState", "menuNote", "noteText", "whereOpen", "whereWords", "where", "ways", "episodeLabel", "talkHead", "says", "recordings", "brief",
+    "page", "words", "talksHere", "talksHereList", "talksHereHead", "shown", "shownName", "shownOut", "shownClose", "stage"];
   const elements = Object.fromEntries(ids.map((id) => [id, element(id)]));
   elements.startSeat.checked = /<input id="startSeat"[^>]* checked>/.test(HTML);
   const made = [];
@@ -386,7 +387,7 @@ test("a reply that arrives while Ada records stays silent, says it is waiting, a
   assert.equal(h.made[0].state, "recording", "the recorder is still recording");
   assert.equal(h.elements.record.textContent, "Stop & send");
   assert.equal(h.elements.replyAudio.played || 0, playedBefore, "nothing played under the take");
-  assert.match(h.elements.replyNotice.textContent, /Mia replied at .*Read it just below\. Her voice waits until you have sent your take/);
+  assert.match(h.elements.replyNotice.textContent, /Mia replied at .*Read it in the conversation\. Her voice waits until you have sent your take/);
   assert.deepEqual(h.recorderPosts.slice(0, 1), [true], "gaia was told the microphone is open");
 });
 

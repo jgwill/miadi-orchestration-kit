@@ -76,12 +76,12 @@ test("Stop answers while the page is scrolled to the last reply, and the documen
       const x = stop.left + stop.width / 2;
       const y = stop.top + stop.height / 2;
       return { documentScrolled: window.scrollY, lastInView: last.bottom <= window.innerHeight + 1 && last.top < window.innerHeight,
-        stopInView: stop.top >= 0 && stop.bottom <= window.innerHeight, dockTop: Math.round(dock.top), hit: document.elementFromPoint(x, y)?.id, x, y };
+        stopInView: stop.top >= 0 && stop.bottom <= window.innerHeight, dockEnd: Math.round(window.innerHeight - dock.bottom), words: Math.round(document.getElementById("words").getBoundingClientRect().bottom - dock.top), hit: document.elementFromPoint(x, y)?.id, x, y };
     });
     assert.equal(seen.documentScrolled, 0, "the document never scrolls, so Safari keeps its toolbar");
     assert.ok(seen.lastInView, "the last reply was scrolled into view");
-    assert.ok(seen.stopInView, "Stop stays at the top while he reads");
-    assert.equal(seen.dockTop, 0, "the controls stick to the top edge, no reply shows above them");
+    assert.ok(seen.stopInView, "Stop stays under the thumb while he reads");
+    assert.deepEqual([seen.dockEnd, seen.words], [0, 0], "the controls stand at the bottom edge, and the words end where they begin");
     assert.equal(seen.hit, "record", "nothing covers Stop");
 
     await page.touchscreen.tap(seen.x, seen.y);

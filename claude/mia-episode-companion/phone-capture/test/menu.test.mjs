@@ -107,12 +107,15 @@ test("with an episode chosen, one line stands above Record, and the menu opens o
     await page.locator("#thread .entry").first().waitFor();
     await page.locator("#menuState", { hasText: "Mia is listening" }).waitFor();
     assert.equal(await page.getByRole("heading", { name: "Episode 904" }).isVisible(), true);
-    assert.ok(await top("#record") < 100, `Record starts at ${await top("#record")} px`);
+    // The words have the height of the phone: the line above them, and Record under the thumb.
+    const height = page.viewportSize().height;
+    assert.ok(await top("#words") < 70, `the words start at ${await top("#words")} px`);
+    assert.ok(await top("#record") > height - 100, `Record starts at ${await top("#record")} px of ${height}`);
     assert.equal(await page.locator("#filter").isVisible(), false);
     await shot("menu-closed");
     const before = [await top("#record"), await top("#thread .entry")];
     await button.tap();
-    await page.getByText(ABOUT).waitFor();
+    await page.locator("#talk").getByText(ABOUT).waitFor();
     await shot("menu-open");
     assert.deepEqual([await top("#record"), await top("#thread .entry")], before, "nothing under the menu moves");
     for (const name of ["Open the room", "Open the drawings"]) assert.equal(await page.getByRole("link", { name }).isVisible(), true);
@@ -145,12 +148,12 @@ test("the menu goes to the conversation of another ceremony, to another episode,
 test("a menu taller than the screen scrolls to its last choice", { skip }, async () => {
   await open(async ({ page, button }) => {
     await button.tap();
-    await page.getByText(ABOUT).nth(11).waitFor();
+    await page.locator("#talk").getByText(ABOUT).nth(11).waitFor();
     const last = page.getByRole("button", { name: "Start another conversation" });
     await last.scrollIntoViewIfNeeded();
     const box = await last.boundingBox();
     assert.ok(box.y >= 0 && box.y + box.height <= page.viewportSize().height, JSON.stringify(box));
-    assert.equal(await page.evaluate(() => document.body.scrollTop), 0, "the page under it stays");
+    assert.equal(await page.evaluate(() => document.getElementById("words").scrollTop), 0, "the page under it stays");
     assert.ok(await page.locator("#filter").evaluate((node) => node.getBoundingClientRect().top) > 0, "and the search stays at the top of the menu");
     // An iPhone's keyboard covers the page without making it smaller: the menu ends above it.
     await page.evaluate(() => { Object.defineProperty(visualViewport, "height", { value: 380, configurable: true }); visualViewport.dispatchEvent(new Event("resize")); });

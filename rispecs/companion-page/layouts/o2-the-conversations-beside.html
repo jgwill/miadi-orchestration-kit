@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1512">
+<title>O2, the conversations beside</title>
+<link rel="stylesheet" href="parts.css">
+<style>
+  /* O2. The conversations of the episode stand beside the one that is open. A phone shows one or the other,
+     and one touch goes back to them. A drawing opens over the words. */
+  #page { grid-template:"head" auto "controls" auto "words" 1fr / 100%; }
+  .head .menu { display:none; }
+  .head .back { display:grid; }
+  .drawing { grid-area:1 / 1 / -1 / -1; z-index:8; }
+  .drawing header .back { display:grid; } .drawing .close { display:none; }
+  .newer { bottom:max(18px, env(safe-area-inset-bottom)); }
+  [data-screen="list"] .list { display:block; grid-area:1 / 1 / -1 / -1; z-index:7; }
+  @container page (min-width:42rem) and (min-height:34rem) {
+    #page { grid-template:"list head" auto "list controls" auto "list words" 1fr / 17rem minmax(0, 1fr); }
+    .head .back { display:none; } .head { padding-left:20px; }
+    .list, [data-screen="list"] .list { display:block; grid-area:list; z-index:0; border-right:1px solid var(--line); }
+    .drawing { grid-area:1 / 2 / -1 / -1; border-left:1px solid var(--line); }
+    .controls { padding-inline:20px; } .column { padding-inline:20px; }
+    .newer { left:calc(50% + 8.5rem); }
+  }
+  @container page (min-width:62rem) and (min-height:34rem) {
+    #page { grid-template-columns:21rem minmax(0, 1fr); }
+    .head, .controls { width:100%; max-width:calc(42rem + 8px); margin:0 auto; }
+    .newer { left:calc(50% + 10.5rem); }
+  }
+</style>
+</head>
+<body data-layout="list">
+<div id="frame"><main id="page"></main></div>
+<script src="conversation.js"></script>
+<script src="parts.js"></script>
+</body>
+</html>
