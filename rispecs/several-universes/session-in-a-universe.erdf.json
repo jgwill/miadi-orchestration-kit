@@ -1,0 +1,150 @@
+{
+  "settings": {
+    "namespace": "MiadiKit.Universes",
+    "name": "SessionInAUniverse",
+    "description": "What a session records about the universe it works in. Universe, Series and Place are defined in jgwill/Miadi rispecs/several-universes."
+  },
+  "entities": [
+    {
+      "name": "Universe",
+      "description": "Defined in jgwill/Miadi. Proposed.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "title",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "Agent",
+      "description": "Exists today: an agent person on the factory's wheel.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "Place",
+      "description": "Defined in jgwill/Miadi. An agent has its own place, stated by the universe's owner.",
+      "attributes": [
+        {
+          "name": "agent_id",
+          "type": "string",
+          "key": "pk",
+          "references": "Agent.id"
+        },
+        {
+          "name": "universe_id",
+          "type": "string",
+          "key": "pk",
+          "references": "Universe.id"
+        },
+        {
+          "name": "capacity",
+          "type": "string",
+          "description": "maker | reader"
+        }
+      ],
+      "weak": true
+    },
+    {
+      "name": "Session",
+      "description": "Exists today. One run of an agent, named on its binding line.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk"
+        },
+        {
+          "name": "agent_id",
+          "type": "string",
+          "references": "Agent.id"
+        },
+        {
+          "name": "universe_id",
+          "type": "string",
+          "references": "Universe.id",
+          "description": "Proposed. Written once, when the session starts."
+        },
+        {
+          "name": "universe_source",
+          "type": "string",
+          "description": "Proposed. flag | add-dir | cwd | environment | only-one"
+        },
+        {
+          "name": "episode",
+          "type": "string",
+          "nullable": true,
+          "description": "Exists today."
+        }
+      ]
+    },
+    {
+      "name": "Companion",
+      "description": "Exists today. An agent bound to one episode.",
+      "attributes": [
+        {
+          "name": "session_id",
+          "type": "string",
+          "key": "pk",
+          "references": "Session.id"
+        },
+        {
+          "name": "person_id",
+          "type": "string",
+          "description": "The person it accompanies."
+        },
+        {
+          "name": "episode",
+          "type": "string",
+          "description": "Its address, universe included."
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "from": "Universe",
+      "to": "Session",
+      "cardinality": "1:N",
+      "label": "is worked in by"
+    },
+    {
+      "from": "Agent",
+      "to": "Session",
+      "cardinality": "1:N",
+      "label": "runs"
+    },
+    {
+      "from": "Agent",
+      "to": "Place",
+      "cardinality": "1:N",
+      "label": "has"
+    },
+    {
+      "from": "Universe",
+      "to": "Place",
+      "cardinality": "1:N",
+      "label": "gives"
+    },
+    {
+      "from": "Session",
+      "to": "Companion",
+      "cardinality": "1:1",
+      "label": "can be"
+    }
+  ]
+}
