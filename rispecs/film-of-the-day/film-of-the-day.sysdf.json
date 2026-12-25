@@ -1,0 +1,33 @@
+{
+  "settings": {
+    "namespace": "Miadi.FilmOfTheDay",
+    "name": "FilmOfTheDay",
+    "description": "The system of rispecs/film-of-the-day: what a film of the day is made of, the life of one film, the decision that opens it, and one evening. Its specification is SPEC.md beside it.",
+    "notes": "2026-12-24, jgwill/miadi-orchestration-kit#314. One film was made by hand in Episode 587 (miadi-chronicle://587). Nothing here runs by itself."
+  },
+  "members": [
+    {
+      "path": "film-of-the-day.erdf.json",
+      "notes": "role: data. The day, its changes, the story, the scenes, the film, the page and the ruling."
+    },
+    {
+      "path": "one-film.smdf.json",
+      "notes": "role: one-film. One evening, from the end of the day to a ruling, or to no film."
+    },
+    {
+      "path": "film-today.dmdf.json",
+      "notes": "role: film-today. Is there a film today."
+    },
+    {
+      "path": "a-day-ends-with-a-film.sqdf.json",
+      "notes": "role: a-day-ends-with-a-film."
+    }
+  ],
+  "actors": [
+    {
+      "name": "Person",
+      "kind": "person",
+      "description": "The person whose day it was. They watch the film first, and say what it was worth."
+    }
+  ]
+}

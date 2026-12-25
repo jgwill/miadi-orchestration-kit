@@ -1,0 +1,231 @@
+{
+  "settings": {
+    "namespace": "Miadi.FilmOfTheDay",
+    "name": "ADayEndsWithAFilm",
+    "description": "An evening after a day that changed several things for a person. It follows what was done by hand on 2026-12-24. No part of it runs by itself yet."
+  },
+  "participants": [
+    {
+      "name": "Person",
+      "actor": "Person",
+      "description": "Whose day it was."
+    },
+    {
+      "name": "Companion",
+      "service": "mia-episode-companion",
+      "description": "Reads, decides, writes the story, and tells the person."
+    },
+    {
+      "name": "Records",
+      "service": "repositories and progress files",
+      "description": "What was merged, and what is live."
+    },
+    {
+      "name": "FilmToday",
+      "service": "film-today.dmdf.json",
+      "description": "The decision model."
+    },
+    {
+      "name": "Voice",
+      "service": "the miadi-voice server",
+      "description": "Says the sentences."
+    },
+    {
+      "name": "Orpheus",
+      "service": "orpheus-companion music tool",
+      "description": "Renders and hears the score. A tool here, not a conversation."
+    },
+    {
+      "name": "FilmPlugin",
+      "service": "miadi-film",
+      "description": "The film's folder, its drawing, its check."
+    },
+    {
+      "name": "Storage",
+      "service": "media storage",
+      "description": "Keeps a checked film, private."
+    }
+  ],
+  "messages": [
+    {
+      "from": "Companion",
+      "to": "Records",
+      "label": "the day has ended",
+      "event": "DayEnded",
+      "machine": "OneFilm",
+      "state": "Reading"
+    },
+    {
+      "from": "Records",
+      "to": "Companion",
+      "label": "29 changes, and which are live",
+      "carries": "Change",
+      "event": "RecordRead",
+      "machine": "OneFilm",
+      "state": "Proposing",
+      "reply": true
+    },
+    {
+      "from": "Companion",
+      "to": "FilmToday",
+      "label": "one question and seven lines, each with its reference",
+      "carries": "Story",
+      "event": "StoryWritten",
+      "machine": "OneFilm",
+      "state": "Deciding"
+    },
+    {
+      "from": "FilmToday",
+      "to": "Companion",
+      "label": "film, by the rule that held",
+      "event": "FilmChosen",
+      "machine": "OneFilm",
+      "state": "Speaking",
+      "reply": true
+    },
+    {
+      "from": "Companion",
+      "to": "Voice",
+      "label": "the sentences of each scene",
+      "carries": "Sentence"
+    },
+    {
+      "from": "Voice",
+      "to": "Companion",
+      "label": "nine voices, with their lengths",
+      "carries": "Sentence",
+      "event": "StorySpoken",
+      "machine": "OneFilm",
+      "state": "Scoring",
+      "reply": true
+    },
+    {
+      "from": "Companion",
+      "to": "Orpheus",
+      "label": "a score written on those lengths",
+      "carries": "Score"
+    },
+    {
+      "from": "Orpheus",
+      "to": "Companion",
+      "label": "the music, and what it hears in it",
+      "carries": "Score",
+      "event": "ScoreFitted",
+      "machine": "OneFilm",
+      "state": "Drawing",
+      "reply": true
+    },
+    {
+      "from": "Companion",
+      "to": "FilmPlugin",
+      "label": "a picture for each scene, looked at",
+      "carries": "Picture",
+      "event": "PicturesChosen",
+      "machine": "OneFilm",
+      "state": "Joining"
+    },
+    {
+      "from": "FilmPlugin",
+      "to": "Companion",
+      "label": "one file, and its page",
+      "carries": "Film",
+      "event": "FilmJoined",
+      "machine": "OneFilm",
+      "state": "Checking",
+      "reply": true
+    },
+    {
+      "from": "FilmPlugin",
+      "to": "Companion",
+      "label": "length, voices, levels and frames are right",
+      "event": "CheckPassed",
+      "machine": "OneFilm",
+      "state": "Ready",
+      "reply": true
+    },
+    {
+      "from": "Companion",
+      "to": "Storage",
+      "label": "this version, private",
+      "carries": "Film"
+    },
+    {
+      "from": "Companion",
+      "to": "Person",
+      "label": "a film of today, 1 minute 55, and where to watch it",
+      "carries": "Page"
+    },
+    {
+      "from": "Person",
+      "to": "Companion",
+      "label": "what it was worth",
+      "carries": "Ruling",
+      "event": "PersonWatched",
+      "machine": "OneFilm",
+      "state": "Ruled"
+    }
+  ],
+  "fragments": [
+    {
+      "kind": "alt",
+      "label": "no question holds the day",
+      "after": 3,
+      "messages": [
+        {
+          "from": "FilmToday",
+          "to": "Companion",
+          "label": "a page alone",
+          "event": "PageChosen",
+          "machine": "OneFilm",
+          "state": "PageOnly",
+          "reply": true
+        }
+      ]
+    },
+    {
+      "kind": "alt",
+      "label": "the story says more than the record",
+      "after": 3,
+      "messages": [
+        {
+          "from": "FilmToday",
+          "to": "Companion",
+          "label": "write it again",
+          "event": "StoryRefused",
+          "machine": "OneFilm",
+          "state": "Proposing",
+          "reply": true
+        }
+      ]
+    },
+    {
+      "kind": "alt",
+      "label": "the day holds something a film may be out of place beside",
+      "after": 3,
+      "messages": [
+        {
+          "from": "FilmToday",
+          "to": "Companion",
+          "label": "ask first",
+          "event": "AskFirst",
+          "machine": "OneFilm",
+          "state": "Asking",
+          "reply": true
+        },
+        {
+          "from": "Companion",
+          "to": "Person",
+          "label": "would you like a film of today?"
+        },
+        {
+          "from": "Person",
+          "to": "Companion",
+          "label": "not today",
+          "event": "PersonSaidNo",
+          "machine": "OneFilm",
+          "state": "NoFilm"
+        }
+      ]
+    }
+  ]
+}

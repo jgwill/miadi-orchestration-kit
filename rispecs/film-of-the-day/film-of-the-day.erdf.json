@@ -1,0 +1,349 @@
+{
+  "settings": {
+    "namespace": "Miadi.FilmOfTheDay",
+    "name": "FilmOfTheDay",
+    "description": "What one film of the day is made of, from the changes of the day to the person's ruling. Specified in SPEC.md, jgwill/miadi-orchestration-kit#314."
+  },
+  "entities": [
+    {
+      "name": "Day",
+      "description": "The hours one film can tell. They start where the last film ended, or 24 hours before.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk",
+          "description": "The date of its evening, yymmdd."
+        },
+        {
+          "name": "from",
+          "type": "datetime",
+          "description": "First hour."
+        },
+        {
+          "name": "to",
+          "type": "datetime",
+          "description": "Last hour."
+        },
+        {
+          "name": "changes",
+          "type": "number",
+          "description": "How many changes were merged, counted by code."
+        }
+      ]
+    },
+    {
+      "name": "Change",
+      "description": "One merged change, read from the repositories.",
+      "attributes": [
+        {
+          "name": "ref",
+          "type": "string",
+          "key": "pk",
+          "description": "owner/repo#number."
+        },
+        {
+          "name": "day_id",
+          "type": "string",
+          "key": "fk",
+          "description": "The day it was merged in."
+        },
+        {
+          "name": "merged_at",
+          "type": "datetime",
+          "description": "When."
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Its title, as written."
+        },
+        {
+          "name": "live_at",
+          "type": "datetime",
+          "description": "When a person could first use it. Empty when it is not live."
+        }
+      ]
+    },
+    {
+      "name": "Story",
+      "description": "What the companion proposes to tell: one question, then a line for each thing.",
+      "attributes": [
+        {
+          "name": "day_id",
+          "type": "string",
+          "key": "pk",
+          "description": "The day it tells."
+        },
+        {
+          "name": "question",
+          "type": "string",
+          "description": "In a person's words."
+        },
+        {
+          "name": "true_to_the_record",
+          "type": "boolean",
+          "description": "Each line was checked against the change it names."
+        }
+      ]
+    },
+    {
+      "name": "Scene",
+      "description": "One line of the story, with the time it takes.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk",
+          "description": "S1, S2 and so on. It keeps its number for the life of the film."
+        },
+        {
+          "name": "day_id",
+          "type": "string",
+          "key": "fk",
+          "description": "Its story."
+        },
+        {
+          "name": "change_ref",
+          "type": "string",
+          "key": "fk",
+          "description": "The change it shows. Empty for the opening and the close."
+        },
+        {
+          "name": "bars",
+          "type": "number",
+          "description": "Its length in bars of the film's music."
+        },
+        {
+          "name": "for_a_person",
+          "type": "string",
+          "description": "What the thing changes for a person, in one sentence."
+        }
+      ]
+    },
+    {
+      "name": "Sentence",
+      "description": "What the voice says, one sentence.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk",
+          "description": "S4-2: the scene, and its place in it."
+        },
+        {
+          "name": "scene_id",
+          "type": "string",
+          "key": "fk",
+          "description": "Its scene."
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "description": "The words."
+        },
+        {
+          "name": "from",
+          "type": "number",
+          "description": "Second of the film, measured on the voice."
+        },
+        {
+          "name": "to",
+          "type": "number",
+          "description": "Second of the film."
+        }
+      ]
+    },
+    {
+      "name": "Picture",
+      "description": "A real page with invented names, or a drawing made from the records.",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string",
+          "key": "pk",
+          "description": "Its file."
+        },
+        {
+          "name": "scene_id",
+          "type": "string",
+          "key": "fk",
+          "description": "Where it is shown."
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "description": "page or drawing."
+        },
+        {
+          "name": "looked_at",
+          "type": "boolean",
+          "description": "Someone looked at it for a name, an address, a token and a code that opens something."
+        }
+      ]
+    },
+    {
+      "name": "Score",
+      "description": "The music of the film, written for it.",
+      "attributes": [
+        {
+          "name": "day_id",
+          "type": "string",
+          "key": "pk",
+          "description": "Its film."
+        },
+        {
+          "name": "bar_seconds",
+          "type": "number",
+          "description": "The length of one bar, which the scenes are counted in."
+        },
+        {
+          "name": "sha256",
+          "type": "string",
+          "description": "Digest of the score."
+        }
+      ]
+    },
+    {
+      "name": "Film",
+      "description": "One rendered version.",
+      "attributes": [
+        {
+          "name": "sha256",
+          "type": "string",
+          "key": "pk",
+          "description": "Digest of the file."
+        },
+        {
+          "name": "day_id",
+          "type": "string",
+          "key": "fk",
+          "description": "The day it tells."
+        },
+        {
+          "name": "version",
+          "type": "string",
+          "description": "v1, v2."
+        },
+        {
+          "name": "seconds",
+          "type": "number",
+          "description": "Between 60 and 120."
+        },
+        {
+          "name": "place",
+          "type": "string",
+          "description": "A path on a host, or its address in the media storage. Never public."
+        }
+      ]
+    },
+    {
+      "name": "Page",
+      "description": "One HTML file that loads nothing and holds the film.",
+      "attributes": [
+        {
+          "name": "day_id",
+          "type": "string",
+          "key": "pk",
+          "description": "The day it tells."
+        },
+        {
+          "name": "film_sha256",
+          "type": "string",
+          "key": "fk",
+          "description": "The version it holds."
+        }
+      ]
+    },
+    {
+      "name": "Ruling",
+      "description": "What the person said after watching, or after an evening without a film.",
+      "attributes": [
+        {
+          "name": "decision_id",
+          "type": "string",
+          "key": "pk",
+          "description": "The run of film-today it answers."
+        },
+        {
+          "name": "day_id",
+          "type": "string",
+          "key": "fk",
+          "description": "The day."
+        },
+        {
+          "name": "outcome",
+          "type": "string",
+          "description": "worth_it, not_worth_it, one_was_missing, right_to_make_none."
+        },
+        {
+          "name": "by",
+          "type": "string",
+          "description": "Who ruled."
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "from": "Day",
+      "to": "Change",
+      "cardinality": "1:N",
+      "label": "holds"
+    },
+    {
+      "from": "Day",
+      "to": "Story",
+      "cardinality": "1:1",
+      "label": "is told by"
+    },
+    {
+      "from": "Story",
+      "to": "Scene",
+      "cardinality": "1:N",
+      "label": "is cut into"
+    },
+    {
+      "from": "Change",
+      "to": "Scene",
+      "cardinality": "1:N",
+      "label": "is shown by"
+    },
+    {
+      "from": "Scene",
+      "to": "Sentence",
+      "cardinality": "1:N",
+      "label": "says"
+    },
+    {
+      "from": "Scene",
+      "to": "Picture",
+      "cardinality": "1:N",
+      "label": "shows"
+    },
+    {
+      "from": "Story",
+      "to": "Score",
+      "cardinality": "1:1",
+      "label": "is carried by"
+    },
+    {
+      "from": "Day",
+      "to": "Film",
+      "cardinality": "1:N",
+      "label": "has versions"
+    },
+    {
+      "from": "Film",
+      "to": "Page",
+      "cardinality": "1:1",
+      "label": "is held by"
+    },
+    {
+      "from": "Day",
+      "to": "Ruling",
+      "cardinality": "1:N",
+      "label": "is ruled on"
+    }
+  ]
+}
