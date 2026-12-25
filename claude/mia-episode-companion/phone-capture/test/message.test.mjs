@@ -277,10 +277,9 @@ test("Stop & send with gaia unreachable: the recording and its pictures go toget
       await page.locator("#record").tap();
       await page.waitForFunction(() => document.getElementById("record").textContent === "Stop & send");
       await page.locator("#record").tap();
-      await page.waitForFunction(() => document.getElementById("record").textContent === "Send again");
+      await page.waitForFunction(() => /Safe on this phone, whole\./.test(document.getElementById("safe").textContent));
       assert.deepEqual(b.takes(), []);
       b.setDown(false);
-      await page.locator("#record").tap();
       await page.waitForFunction(() => /is in the episode/.test(document.getElementById("resultHead").textContent));
     });
     const [event] = b.events();

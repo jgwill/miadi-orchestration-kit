@@ -80,7 +80,7 @@ test("the page speaks in one place of one height, so nothing under it moves", { 
     // The page reads who listens every 10 s, which would write over the texts below on a slow host.
     await page.evaluate(() => { for (let id = setInterval(() => {}, 1e6); id > 0; id -= 1) clearInterval(id); });
     await say("status", "");
-    const long = "Not stored: gaia did not answer. Your recording is kept on this phone and sent again by itself in 5 s, or tap Send again. gaia also holds 412 kB of it.";
+    const long = "The recorder stopped with an error after 12:04 (UnknownError: The operation failed). What it captured is kept, and this page sends it.";
     assert.deepEqual(await say("replyStatus", "Waiting for Mia… 0:04"), { top: place, shown: ["replyStatus"] });
     assert.deepEqual(await say("status", "Recording for Episode 904."), { top: place, shown: ["status"] });
     assert.deepEqual(await say("replyNotice", "Mia replied at 11:24. Read it just below. Her voice waits until you have sent your take."), { top: place, shown: ["replyNotice"] });
