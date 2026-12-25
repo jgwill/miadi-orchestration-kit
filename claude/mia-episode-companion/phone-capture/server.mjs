@@ -41,6 +41,7 @@ import {
   ConcatSegmentJoiner,
   FileImportDriver,
   GROQ_TRANSCRIPTIONS_URL,
+  GROQ_TRANSLATIONS_URL,
   GroqTranscriber,
   mimeOf,
   resolveConfig,
@@ -235,7 +236,25 @@ export class SpokenLanguageTranscriber {
     const language = options.language ?? this.language;
     const result = await this.inner.transcribe(filepath, filename, { language });
     if (language !== "en") return result;
-    return { ...result, language: "en", transcription: "", translation: result.transcription || result.translation };
+    return { ...result, language: "en", transcription: "", translation: String(result.transcription ?? "").trim() ? result.transcription : result.translation };
+  }
+}
+
+// Groq is asked twice for a recording: for its words, then for their translation into English. Spoken English needs the
+// first only, and its second answer was thrown away. Each call counts against the service's limits (1,800 seconds of
+// sound an hour, 7,200 a day), so every recording cost twice its length, and a six-minute one was refused on its second
+// call at each try (Episode 598, take 261225114931). The translation is asked when the first answer holds no words.
+export class OneCallForEnglish extends GroqTranscriber {
+  async transcribe(filepath, filename, options = {}) {
+    if ((options.language ?? this.defaultLanguage) !== "en") return super.transcribe(filepath, filename, options);
+    let said = "";
+    const fetchImpl = async (url, init) => {
+      if (url === GROQ_TRANSLATIONS_URL && said) return new Response(JSON.stringify({ text: "" }));
+      const answer = await this.fetchImpl(url, init);
+      if (url === GROQ_TRANSCRIPTIONS_URL && answer.ok) said = String((await answer.clone().json().catch(() => null))?.text ?? "").trim();
+      return answer;
+    };
+    return new GroqTranscriber({ keyProvider: this.keyProvider, fetchImpl, defaultLanguage: "en", timeoutMs: this.timeoutMs }).transcribe(filepath, filename, { language: "en" });
   }
 }
 
@@ -2213,7 +2232,7 @@ async function main() {
   const parts = {
     driver: new FileImportDriver(),
     joiner: new ConcatSegmentJoiner(),
-    transcriber: new SpokenLanguageTranscriber(new TrailingSilenceTranscriber(new GroqTranscriber({ defaultLanguage: config.language })), config.language),
+    transcriber: new SpokenLanguageTranscriber(new TrailingSilenceTranscriber(new OneCallForEnglish({ defaultLanguage: config.language })), config.language),
   };
   const service = new CaptureService({ config, ...parts });
   service.registryClient = new StudioRegistry(service.registryClient);

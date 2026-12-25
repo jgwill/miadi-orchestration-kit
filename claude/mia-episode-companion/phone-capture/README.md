@@ -332,7 +332,8 @@ ask. That changes who can enter, so it is not done here. Nothing is open to more
     A service that answers and is lost while it is asked is asked again a minute later, ten times at most.
   - *The service has reached a limit* (Groq's 429, for example two hours of sound a day): gaia waits what the service
     asks, and at least 1, 5, 15 and 30 minutes, then an hour each time, for 48 hours. Such a take is `"limited": true`,
-    the page says it in plain words, and these refusals use none of the tries below.
+    the page says it in plain words, and these refusals use none of the tries below. Spoken English costs its own length
+    once: the service is asked for a translation only when the language is another one, or when no words came.
   - *The service answered and refused for another reason*: gaia tries again after 1, 5 and 15 minutes, then stops.
 - **gaia not receiving is said at once.** A part that fails, or gets no answer in 15 s, shows a
   red line while recording; parts resend from what gaia holds. A recording gaia recovered while
