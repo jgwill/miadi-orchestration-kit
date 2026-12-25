@@ -328,7 +328,7 @@ A take that came through a proxy with no login, as from a tagged device, Funnel 
 
 ## Who reads a conversation
 
-Since 0.6.83 (`readers.mjs`). A request comes from one of four:
+Since 0.6.83 (`readers.mjs`), and by a seat in Miadi since 0.6.86. A request comes from one of four:
 
 | who | how it is known | what they read |
 |---|---|---|
