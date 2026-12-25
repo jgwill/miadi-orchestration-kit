@@ -6,14 +6,16 @@
 //
 //   music.mjs hear <audio> [--words <transcript.json>] [--from <seconds>] [--to <seconds>] [--json]
 //   music.mjs render <score.abc> [--leave-empty <low>-<high>] [--json]
+//   music.mjs sheet <score.abc> [--json]
 //
 // `hear` reads the whole recording: its parts, and in each musical part the sounds, the notes, the beat and the bars.
 // With --from or --to it reads that stretch as music, whatever it sounds like.
+// `sheet` engraves the score as a picture and as pages to print, beside the score.
 //
 // Exit: 0 done; 1 it ran and the answer is no (nothing musical heard, or notes in the band that was to stay empty);
 // 2 usage, a missing file, or a step that failed.
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -119,7 +121,37 @@ export async function render(score, { leaveEmpty = null } = {}) {
   };
 }
 
-const USAGE = "usage: music.mjs hear <audio> [--words <transcript.json>] [--from <seconds>] [--to <seconds>] [--json] | render <score.abc> [--leave-empty <low>-<high> (MIDI numbers)] [--json]";
+/** One step of the engraving. Its own words come back, and are the error when it fails. */
+function step(command, args, cwd) {
+  const ran = spawnSync(command, args, { cwd, encoding: "utf8" });
+  if (ran.error?.code === "ENOENT") throw new Error(`${command} is not installed on this host`);
+  const words = `${ran.stdout ?? ""}${ran.stderr ?? ""}`.trim();
+  if (ran.status !== 0) {
+    const errors = [...new Set(words.split("\n").filter((line) => /error/i.test(line)))].join("\n");
+    throw new Error(`${command}: ${errors || words || `exit ${ran.status}`}`);
+  }
+  return words;
+}
+
+/** The score engraved for a person to read: one picture for each page, and one PDF of them all. Nothing is written when a step fails. */
+export function sheet(score, { width = 1600 } = {}) {
+  const out = score.replace(/\.abc$/i, "");
+  const work = mkdtempSync(join(tmpdir(), "orpheus-sheet-"));
+  try {
+    const words = step("abcm2ps", [score, "-g", "-O", "page.svg"], work);
+    const pages = readdirSync(work).filter((name) => /^page\d+\.svg$/.test(name)).sort();
+    if (!pages.length) throw new Error("abcm2ps wrote no page: the score holds no tune");
+    pages.forEach((name) => step("rsvg-convert", ["-b", "white", "-w", String(width), name, "-o", name.replace("svg", "png")], work));
+    step("abcm2ps", [score, "-O", "sheet.ps"], work);
+    step("ps2pdf", ["sheet.ps", "sheet.pdf"], work);
+    const pictures = pages.map((name, i) => ({ from: name.replace("svg", "png"), to: `${out}${i ? `-${i + 1}` : ""}.png` }));
+    pictures.forEach(({ from, to }) => copyFileSync(join(work, from), to));
+    copyFileSync(join(work, "sheet.pdf"), `${out}.pdf`);
+    return { pictures: pictures.map(({ to }) => to), pdf: `${out}.pdf`, warnings: words.split("\n").filter((line) => /warning/i.test(line)) };
+  } finally { rmSync(work, { recursive: true, force: true }); }
+}
+
+const USAGE = "usage: music.mjs hear <audio> [--words <transcript.json>] [--from <seconds>] [--to <seconds>] [--json] | render <score.abc> [--leave-empty <low>-<high> (MIDI numbers)] [--json] | sheet <score.abc> [--json]";
 
 /** The reading as text: a line for each part, then its tempos, its range and its sounds. */
 function told({ seconds, readIn, parts }) {
@@ -147,7 +179,7 @@ async function main(argv) {
   const band = empty === null ? null : /^(\d{1,3})-(\d{1,3})$/.exec(empty)?.slice(1).map(Number) ?? [];
   const part = { from: start === null ? 0 : Number(start || NaN), to: end === null ? null : Number(end || NaN) };
   const badPart = !(part.from >= 0) || (part.to !== null && !(part.to > part.from));
-  if (!["hear", "render"].includes(command) || !file || badPart || (band && (band.length !== 2 || band[0] > band[1] || band[1] > 127))) { console.error(USAGE); return 2; }
+  if (!["hear", "render", "sheet"].includes(command) || !file || badPart || (band && (band.length !== 2 || band[0] > band[1] || band[1] > 127))) { console.error(USAGE); return 2; }
   const path = resolve(file);
   if (!existsSync(path)) { console.error(`no such file: ${path}`); return 2; }
   if (command === "hear") {
@@ -155,6 +187,11 @@ async function main(argv) {
     const heard = await hear(path, { ...part, ...(transcript === null ? {} : { words: resolve(transcript) }) });
     console.log(json ? JSON.stringify(heard, null, 2) : told(heard));
     return heard.parts.some((one) => one.sounds) ? 0 : 1;
+  }
+  if (command === "sheet") {
+    const engraved = sheet(path);
+    console.log(json ? JSON.stringify(engraved, null, 2) : [...engraved.pictures, engraved.pdf, ...engraved.warnings].join("\n"));
+    return 0;
   }
   const made = await render(path, { leaveEmpty: band });
   const inside = made.leftEmpty?.notesInside ?? 0;
