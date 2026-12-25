@@ -1,0 +1,344 @@
+{
+  "schema": "miadi.companion-build-receipt/1",
+  "build_id": "7c1f0b52-3e9a-4d27-9b64-0f5a8e21c6d3",
+  "companion": {
+    "id": "fc-example-seed-library",
+    "version": "0.1.0",
+    "manifest_sha256": "dfe14edcc726474b65e36544d54798881818012c3a0ceada60f4a01d4726481d",
+    "reader_form_sha256": "52b84023ec6c5125ea01b771748678635c6422818a873182de859b6b2cdbc4c9"
+  },
+  "film": {
+    "version": "v2",
+    "sha256": "2b7e5a10c4d96f38e1b0a7d25c93f846710eacb48d5f29363b81f07c6ea4d952",
+    "duration_s": 84
+  },
+  "cues": {
+    "format": "reperes",
+    "sha256": "f2a7237db5e2cb63552f642993d3ad7a5269461808f0b7eda838def1f4a36fa2"
+  },
+  "lock": {
+    "version": "0.1.0",
+    "sha256": "e0dfdf32a69d34e9804079344613d3034ccedc8617e38a2d9a6fe5a817068ce7",
+    "pins": [
+      {
+        "pin_id": "tweego@2.1.1",
+        "sha256": "7270b8827c6f079d4429d328af347714bb226dc42a4b7a1f4a3afaf41d833066"
+      },
+      {
+        "pin_id": "chapbook@2.3.1",
+        "sha256": "a3a4d223ba57d7e04f103ff838b44057f7de385f21d8e59f253dc8b2c18523ca"
+      },
+      {
+        "pin_id": "miadi-companion@0.1.0",
+        "sha256": "81b30624c07c9b33d09426f6a980f1ddd6ee499847b340178e515e8a1db5bc61"
+      }
+    ]
+  },
+  "renderer": "chapbook_extension",
+  "story_format": {
+    "name": "Miadi Companion",
+    "version": "0.1.0"
+  },
+  "runtime": "node 24.22.2",
+  "film_probe": "ffprobe 6.1",
+  "audience": {
+    "kind": "named",
+    "answer_sha256": "bd554e48ac19d637bfb3e4bf7954dba0d161b5176a7d5f627905d1f8041249e2"
+  },
+  "sources_left_out": 1,
+  "outputs": [
+    {
+      "path": "authors/companion.twee",
+      "sha256": "357b6ed2f45d40090d8fc9d4ecdaab231a249626cdd3b74df1bcf04841cbd707",
+      "bytes": 6120
+    },
+    {
+      "path": "reader/companion.html",
+      "sha256": "a0c0a39220a56dc987349c945af1dee3fdb0b6e663bde10def038f08c26266c7",
+      "bytes": 236000
+    },
+    {
+      "path": "reader/companion.reader.json",
+      "sha256": "52b84023ec6c5125ea01b771748678635c6422818a873182de859b6b2cdbc4c9",
+      "bytes": 6813
+    },
+    {
+      "path": "reader/companion.vtt",
+      "sha256": "f691b0dd13e1fc98f46557178786898a278aeb6194be8d4c82d4683bb082c05e",
+      "bytes": 842
+    },
+    {
+      "path": "reader/film.mp4",
+      "sha256": "2b7e5a10c4d96f38e1b0a7d25c93f846710eacb48d5f29363b81f07c6ea4d952",
+      "bytes": 4817920
+    }
+  ],
+  "checks": [
+    {
+      "code": "LN1",
+      "result": "passed"
+    },
+    {
+      "code": "LN2",
+      "result": "passed"
+    },
+    {
+      "code": "LN3",
+      "result": "passed"
+    },
+    {
+      "code": "LN4",
+      "result": "passed"
+    },
+    {
+      "code": "LN5",
+      "result": "passed"
+    },
+    {
+      "code": "LN6",
+      "result": "passed"
+    },
+    {
+      "code": "LN7",
+      "result": "passed"
+    },
+    {
+      "code": "LN8",
+      "result": "passed"
+    },
+    {
+      "code": "C1",
+      "result": "passed"
+    },
+    {
+      "code": "C2",
+      "result": "passed"
+    },
+    {
+      "code": "C3",
+      "result": "passed"
+    },
+    {
+      "code": "C4",
+      "result": "passed"
+    },
+    {
+      "code": "C5",
+      "result": "passed"
+    },
+    {
+      "code": "C6",
+      "result": "passed"
+    },
+    {
+      "code": "C7",
+      "result": "passed"
+    },
+    {
+      "code": "C8",
+      "result": "passed"
+    },
+    {
+      "code": "C9",
+      "result": "passed"
+    },
+    {
+      "code": "C10",
+      "result": "passed"
+    },
+    {
+      "code": "C11",
+      "result": "passed"
+    },
+    {
+      "code": "C12",
+      "result": "passed"
+    },
+    {
+      "code": "C13",
+      "result": "passed"
+    },
+    {
+      "code": "PA1",
+      "result": "passed"
+    },
+    {
+      "code": "PA2",
+      "result": "passed"
+    },
+    {
+      "code": "PA3",
+      "result": "passed"
+    },
+    {
+      "code": "PA4",
+      "result": "passed"
+    },
+    {
+      "code": "PA5",
+      "result": "passed"
+    }
+  ],
+  "tests": [
+    {
+      "test": "T1",
+      "engine": "chromium",
+      "engine_version": "145.0.7632.6",
+      "result": "passed",
+      "by": "companion build"
+    },
+    {
+      "test": "T2",
+      "engine": "chromium",
+      "engine_version": "145.0.7632.6",
+      "result": "passed",
+      "by": "companion build"
+    },
+    {
+      "test": "T3",
+      "engine": "chromium",
+      "engine_version": "145.0.7632.6",
+      "result": "passed",
+      "by": "companion build"
+    },
+    {
+      "test": "T4",
+      "engine": "chromium",
+      "engine_version": "145.0.7632.6",
+      "result": "passed",
+      "by": "companion build"
+    },
+    {
+      "test": "T5",
+      "part": "keyboard",
+      "engine": "chromium",
+      "engine_version": "145.0.7632.6",
+      "result": "passed",
+      "by": "companion build"
+    },
+    {
+      "test": "T6",
+      "engine": "chromium",
+      "engine_version": "145.0.7632.6",
+      "result": "passed",
+      "by": "companion build"
+    },
+    {
+      "test": "T7",
+      "engine": "chromium",
+      "engine_version": "145.0.7632.6",
+      "result": "passed",
+      "by": "companion build"
+    },
+    {
+      "test": "T1",
+      "engine": "firefox",
+      "engine_version": "146.0",
+      "result": "passed",
+      "by": "companion build"
+    },
+    {
+      "test": "T2",
+      "engine": "firefox",
+      "engine_version": "146.0",
+      "result": "passed",
+      "by": "companion build"
+    },
+    {
+      "test": "T3",
+      "engine": "firefox",
+      "engine_version": "146.0",
+      "result": "passed",
+      "by": "companion build"
+    },
+    {
+      "test": "T4",
+      "engine": "firefox",
+      "engine_version": "146.0",
+      "result": "passed",
+      "by": "companion build"
+    },
+    {
+      "test": "T5",
+      "part": "keyboard",
+      "engine": "firefox",
+      "engine_version": "146.0",
+      "result": "passed",
+      "by": "companion build"
+    },
+    {
+      "test": "T6",
+      "engine": "firefox",
+      "engine_version": "146.0",
+      "result": "passed",
+      "by": "companion build"
+    },
+    {
+      "test": "T7",
+      "engine": "firefox",
+      "engine_version": "146.0",
+      "result": "passed",
+      "by": "companion build"
+    },
+    {
+      "test": "T1",
+      "engine": "webkit",
+      "engine_version": "26.0",
+      "result": "passed",
+      "by": "companion build"
+    },
+    {
+      "test": "T2",
+      "engine": "webkit",
+      "engine_version": "26.0",
+      "result": "passed",
+      "by": "companion build"
+    },
+    {
+      "test": "T3",
+      "engine": "webkit",
+      "engine_version": "26.0",
+      "result": "passed",
+      "by": "companion build"
+    },
+    {
+      "test": "T4",
+      "engine": "webkit",
+      "engine_version": "26.0",
+      "result": "passed",
+      "by": "companion build"
+    },
+    {
+      "test": "T5",
+      "part": "keyboard",
+      "engine": "webkit",
+      "engine_version": "26.0",
+      "result": "passed",
+      "by": "companion build"
+    },
+    {
+      "test": "T6",
+      "engine": "webkit",
+      "engine_version": "26.0",
+      "result": "passed",
+      "by": "companion build"
+    },
+    {
+      "test": "T7",
+      "engine": "webkit",
+      "engine_version": "26.0",
+      "result": "passed",
+      "by": "companion build"
+    },
+    {
+      "test": "T5",
+      "part": "screen_reader",
+      "engine": "firefox",
+      "result": "not_taken",
+      "reason": "no person with a screen reader was asked yet"
+    }
+  ],
+  "built_at": "2026-05-03T09:14:27Z",
+  "built_by": "example agent, for the example authors",
+  "host": "example-host"
+}

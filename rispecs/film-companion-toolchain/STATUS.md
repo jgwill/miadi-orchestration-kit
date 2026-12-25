@@ -1,0 +1,152 @@
+# Status
+
+As of 2026-12-24. This repository was read at `6395078` on 2026-12-22, and Chapbook and Twine again on 2026-12-24. **Specified. Nothing is built, installed or downloaded.**
+
+## By phase
+
+| phase | state | file |
+|---|---|---|
+| R Reverse-engineer | done | [`01-reverse-engineer.md`](./01-reverse-engineer.md) |
+| I Intent | done | [`02-intent.md`](./02-intent.md), [`film-companion-toolchain.kin.md`](./film-companion-toolchain.kin.md) |
+| S Specify | done, six held decisions stay open (H5 to H10) | [`SPEC.md`](./SPEC.md), parts 03, 04, 07, 08, six drawings and their system |
+| E Export | done. No HTML mockup: this part designs commands and files, and no screen of its own | [`05-export.md`](./05-export.md), the rows of `rispecs/README.md` and `.miadi/capabilities.jsonl` |
+| Return | not run. It waits for slice L3 | |
+
+## Built and not built
+
+| | state |
+|---|---|
+| the lock | specified, with three pins. Two digests are measured, the compiler installed on gaia and Chapbook's file [S31]. The one of our `format.js` is written when L3 builds it |
+| the shapes of the receipt and of the audience answer, one example of each | written, and valid. The example's Twee, page, track, lock and tests do not exist |
+| commands, checks, fixtures | not written |
+| the story format Miadi Companion: `format.js`, `GRAMMAR.md`, the starter | specified, not written. Its name is a working name, H6 |
+| the three renderers | not written, not measured |
+| the decision on the renderer | the model is valid and its table was tried on made-up inputs. No real run |
+| the skill and its links | not written |
+| the package | not made |
+| the editor's pin in jgwill/Miadi | not proposed there yet, H5 |
+
+## Tried
+
+In a scratch folder on gaia, with the compiler already installed there [S9]. Nothing was placed outside that folder.
+
+| tried | result |
+|---|---|
+| a story that asks for Chapbook 2.3.1 | refused, exit code 1 [OB1] |
+| a story that asks for a small format of ours, in a separate folder | compiled, and the installed formats were still listed [OB4] |
+| the same story twice | the same digest [OB5] |
+| the page turned back into Twee | the same words [OB6] |
+| the decision table on six made-up sets of results | the six outcomes of 04 [S18]. The same six again on 2026-12-24, with version 0.1.3 |
+
+## Checks on this folder
+
+| check | result |
+|---|---|
+| `check_system` on [`film-companion-toolchain.sysdf.json`](./film-companion-toolchain.sysdf.json) | 0 error, 0 warning, 6 members, all scenario paths accepted |
+| `validate_decision_model` on [`companion-renderer.dmdf.json`](./companion-renderer.dmdf.json) | valid |
+| `rispecs_layout_check.py` on the repository, before | 2 folders, 0 error, 32 warnings, 0 info |
+| the same, after | 2 folders, 0 error, 32 warnings, 0 info: unchanged |
+| findings on `rispecs/film-companion-toolchain/` | none, in the default listing or with `--all` |
+
+## Citation gate
+
+Run on 2026-12-22, before the pull request. A second agent, which had not written the text, read the folder against its sources, replayed the compiler trials and read the upstream records. It returned 25 findings. The ones about upstream, licences and this repository were checked again at their source by the session that wrote the text, and all 25 led to a change, two of them in the other family. The ones that changed the design:
+
+| found | now |
+|---|---|
+| read-back would have refused the script the build itself writes for Chapbook | it refuses a script this build did not write, by digest (04, 07) |
+| the page would have carried the sources it must leave out | it holds the manifest as its audience receives it, and PA1 compares that form (04) |
+| the text said that Twine tells a person when it lacks a format | it changes the format by itself [OB27]. Read-back lists the change |
+| the package placed tools before the owner had read a plan | the package brings them unused, `companion install` places them (03, 08) |
+| ME8 made L3 and L5 wait on each other | ME8 is measured in two containers in L3 |
+| no rule refused an empty passage | LN8 |
+
+The numbered observations balance: 46 observed, 43 used, 3 parked, 0 dropped ([`06-source-ledger.md`](./06-source-ledger.md)). Every `[S…]` and `[OB…]` used is defined, checked by a script. No secret, private address or walk content is in the folder. The corrected text was read again by its authoring session and not by the second agent.
+
+## Second reading
+
+2026-12-22. An agent that had written neither text read both pull requests and returned ten findings [S24]. Each was checked again in the files by the authoring session. H5 to H10 stay open. The other family's `STATUS.md` holds the whole table and what was tried on the examples. What changed here:
+
+| | now |
+|---|---|
+| F1, F2 | the build writes `authors/` and `reader/`, and everything a reader gets is made from the reader's form (04, 07) |
+| F3 | [`companion-receipt.schema.json`](./companion-receipt.schema.json), one name per digest, one result per check and per test (08), the ERD and `CompanionBuild` |
+| F4 | the story of a format is put inside the page (04) |
+| F5 | [`companion-audience.schema.json`](./companion-audience.schema.json), bound to the manifest and the film by digest (08) |
+| F6 | the links block, the encoding table and its way back, the track's cues, what `--take` refuses (04, 07) |
+| F7 | L2 starts from the two examples (05) |
+| F8 | "a required measure is missing", two containers in L3, a real host in L6, L4 waits for H7 (04, SPEC). The table of the decision keeps its conditions and outcomes. One label changed, version 0.1.2 |
+| F9 | `companion packet` takes the question and writes a draft (07) |
+| F10 | the skill opens by saying what it is not (07). H1 and H6 are asked together (08) |
+
+## The story format named, 2026-12-24
+
+Asked by Guillaume that day [S29]: "it feels like there's something that goes in the kit itself for the format. So I want to make sure that this is clear in what we're delivering here." To the change proposed to him by Claude in their conversation, he answered "Update the specification".
+
+| | before | now |
+|---|---|---|
+| the first renderer | "a Chapbook extension", added by each story's script. Twine showed "Chapbook" | Miadi Companion, a story format of the kit with Chapbook's engine inside. The story holds no code (04) |
+| the third renderer | "a story format of our own" | "an engine of our own" (04, SPEC, the decision, the ERD, the receipt) |
+| what ships | the format was not among the pieces | first in 05, 08, SPEC and README, with its place, its grammar page and its starter |
+| the lock | two pins | a third one for our `format.js`, built from the engine's (03) |
+| a person's Twine | nothing to add | they add the format once, by its address, before they open a story (03) |
+| a story that comes back | a script was compared with the build's | any script or stylesheet is refused (04, 07) |
+| the receipt | `renderer` alone | `story_format` beside it, and the schema refuses a pair that does not agree. The example is now one of Miadi Companion, with invented digests |
+| H6 | the package and the command | the format's name too |
+| H7 | | says that no Miadi format ships if the page without an engine is kept |
+
+The measures, the order of the rules, their conditions and the identifiers of the outcomes did not change.
+
+Where a study and the sources differ, the sources were followed: how a person adds the format [OB31], the insert that draws its own player [OB34], and a book begun in Twine without a manifest [OB37]. The trial reported in S26 was not run again here.
+
+| check, 2026-12-24 | result |
+|---|---|
+| `check_system` | 0 error, 0 warning, 6 members, every scenario path accepted |
+| `validate_decision_model` | valid, version 0.1.3 |
+| `rispecs_layout_check.py` on the repository | 2 folders, 0 error, 32 warnings, 0 info: unchanged, none on this folder |
+| sources and observations | every code used is defined. 37 observed, 34 used, 3 parked, 0 dropped |
+| the example receipt | valid. Five receipts whose renderer and format name disagree, or that lack the name, are refused |
+| the examples of the two families | the results of 2026-12-22, unchanged |
+
+## Second reading of the format, 2026-12-24
+
+Asked by Guillaume. An agent that had written neither text read this folder at `0966242` and the other family at `efe85b7e`, and returned fifteen points [S30]. Each was checked at its source by the authoring session before anything changed. All fifteen held. Points 4, 5, 7 and 15 are the other family's, and its `STATUS.md` has them.
+
+| | found | now |
+|---|---|---|
+| 1 | the inserts took an argument, which Chapbook evaluates as JavaScript and the frame's policy refuses | the id is part of the insert's name. The policy is not widened (04) [OB38] |
+| 2 | the block could not reach the engine as described, and an empty story script shows an error under that policy | one plain script that waits for the first passage to be announced, and V18 names the frame and the error (04, 05) [OB39] [OB40] |
+| 3 | Twine keeps an older version that a person added, and does not move their stories | said as the code does it (03, 04, 07) [OB41]. The version rule stays |
+| 4 | the kin file spoke of no change on the other side | it says that the other family notes the new field |
+| 6 | nothing in the format was named for the label, the open question and the messages with the page | a row and two sentences (04) [OB46] |
+| 8 | H6 in the kin file did not hold the format's name | it does |
+| 9 | this file counted one digest to measure where two were missing | Chapbook's was measured here from the bytes GitHub serves, and is the one the reader gave. One is left, ours |
+| 10 | the example's page was smaller than the engine | an invented size above it [OB43]. The example's pin of Chapbook has the measured digest |
+| 11 | Chapbook's file names an image our folder lacks | ours names none (04) [OB45] |
+| 12 | Add shows no preview, and a file address serves the desktop application only | both said (03) [OB42] |
+| 13 | the lint named one of the things Chapbook evaluates | it names four (04) |
+| 14 | the lock and the ERD did not agree on `licence` and `built_from` | `undecided` while H9 is open, and one pin as a text (03, the ERD) [OB44] |
+
+**One small difference with the reading.** It gives 144,223 for the engine's size. That is a number of characters. In bytes it is 144,237 [S31].
+
+**Reported and not run again here:** the reader's trials in jsdom, where the evaluation of text was refused and the seven passages of the example were drawn. **Not tried by anyone:** a real browser, Twine, a phone.
+
+| check, after these corrections | result |
+|---|---|
+| `check_system` | 0 error, 0 warning, 6 members, every scenario path accepted |
+| `validate_decision_model` | valid, version 0.1.3, not changed |
+| `rispecs_layout_check.py` on the repository | 2 folders, 0 error, 32 warnings, 0 info: unchanged, none on this folder |
+| sources and observations | every code used is defined. 46 observed, 43 used, 3 parked, 0 dropped |
+| the examples of the two families | valid, with the digests of the files. The refusals of 2026-12-22 and of the table above are the same |
+
+## Corrections
+
+**2026-12-22, 18:45, from Guillaume.** The order in [`05-export.md`](./05-export.md) named, as a step still to come, a person who says they watched v4 of the Episode 583 film. Guillaume had watched it and validated it on 2026-12-15, verdict great. Jerry's own watching is a separate matter and is still awaited. The other family's `STATUS.md` holds the whole correction.
+
+The cause is an empty field read as a fact. So `companion discover` answers "no record" where a film's sheet has none, and never "not watched" ([`07`](./07-agent-skills-and-doctor.spec.md)).
+
+## Open
+
+- H5 to H10, in [`SPEC.md`](./SPEC.md).
+- V6 to V12, V14 and V16 to V18, in [`05-export.md`](./05-export.md).
+- The host `hu` was not visited. What is said of it is the survey of 2026-12-17.
