@@ -15,7 +15,7 @@
 // hooks/claude_hooks/session_ceremony.sh runs it. In a hook it never fails the session: a refusal is said in
 // plain words, to the session and in the log.
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { homedir, hostname } from "node:os";
+import { homedir, hostname, userInfo } from "node:os";
 import { join as path } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -91,8 +91,8 @@ export async function ceremoniesOf(session, options = {}) {
 export const resumeCommand = (session, cwd) => `${cwd ? `cd ${/^[\w@%+=:,./-]+$/.test(cwd) ? cwd : `'${cwd.replace(/'/g, `'\\''`)}'`} && ` : ""}claude --resume ${session}`;
 
 /** Write the participation, or find the one this session holds. A suspended one works again: the session came back. */
-export async function join({ session, ceremony, role = "worker", cwd = "", tmux = "", team = "", at = new Date().toISOString(), host = hostname() }, options = {}) {
-  const seat = { agent: "claude", host, ...(cwd ? { cwd } : {}), ...(tmux ? { tmux } : {}), resume_command: resumeCommand(session, cwd) };
+export async function join({ session, ceremony, role = "worker", cwd = "", tmux = "", team = "", at = new Date().toISOString(), host = hostname(), account = userInfo().username }, options = {}) {
+  const seat = { agent: "claude", host, account, ...(cwd ? { cwd } : {}), ...(tmux ? { tmux } : {}), resume_command: resumeCommand(session, cwd) };
   const { participation, existing } = await call(door(ceremony), {
     ...options,
     method: "POST",

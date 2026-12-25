@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { accountKey, contextLine, mayCarryKey, resumeCommand, startedAgain } from "../scripts/session-participation.mjs";
@@ -108,6 +108,7 @@ describe("a session in a ceremony", { concurrency: 6 }, () => {
     assert.match(said, new RegExp(`takes part in the ceremony miadi-ceremony://${CEREMONY} as witness \\(participation ${CEREMONY}/p1, Joined\\)`));
     assert.match(said, /state --state Returned/);
     assert.deepEqual([w.store[0].role, w.store[0].origin, w.store[0].state, w.store[0].session.resume_command], ["witness", "named", "Joined", "cd /tmp && claude --resume s1"]);
+    assert.equal(w.store[0].session.account, userInfo().username, "the account is what makes its tmux name an address");
     const first = w.lines("s1").find((l) => l.event === "session.start");
     assert.deepEqual(first.ceremony, { id: CEREMONY, role: "witness", source: "env" });
     assert.deepEqual(w.lines("s1").find((l) => l.event === "session.ceremony").ceremony, { id: CEREMONY, role: "witness", source: "env", participation: `${CEREMONY}/p1` });
