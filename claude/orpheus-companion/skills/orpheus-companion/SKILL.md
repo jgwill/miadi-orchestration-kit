@@ -121,6 +121,17 @@ Start the score with three kinds of comment lines, so anyone can undo a choice:
 When the person sings over the piece, keep the band they sing in empty: measure it on their newest take, and pass it as
 `--leave-empty`. Never add a note to a piece you present as made of the person's own notes.
 
+When the person asks for the sheet music, engrave a score as a page they can read:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/music/music.mjs" sheet made/<name>/<name>.abc
+```
+
+It writes `<name>.png` for the screen (`<name>-2.png` and so on when there are more pages) and `<name>.pdf` to print,
+beside the score, and refuses a score with an error. A note's length must be one a single note can have: ten sixteenths
+are written `G8-G2`, not `G10`. Look at the picture before you send it, and send both files as cards: a picture opens on
+any phone.
+
 Send what you made as cards on the reply, named from this conversation's folder:
 `--related "The answer=made/<name>/<name>.mp3" --related "The score=made/<name>/<name>.abc"`. The person plays the
 sound under your reply and opens the score there.

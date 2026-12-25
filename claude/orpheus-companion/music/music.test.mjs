@@ -1,7 +1,7 @@
 // Runs on synthetic sound only: tones with harmonics, noises and a buzzing voice that slides, never a person's recording.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -249,6 +249,26 @@ test("a score the renderer refuses is not called a piece", { skip }, () => {
   const answer = run("render", file);
   assert.equal(answer.status, 2, answer.stdout);
   assert.ok(answer.stderr.trim());
+});
+
+const engraves = ["abcm2ps", "rsvg-convert", "ps2pdf"].every((name) => spawnSync("sh", ["-c", `command -v ${name}`]).status === 0);
+
+test("sheet engraves a picture and pages to print, and writes nothing for a score with a length no note can have", { skip: engraves ? false : "needs abcm2ps, rsvg-convert and ps2pdf" }, () => {
+  const head = 'X:1\nT:Test\nM:4/4\nL:1/16\nV:1 name="Cello"\nK:Gm\n';
+  const good = join(dir, "sheet.abc"), bad = join(dir, "bad.abc");
+  writeFileSync(good, `${head}G8-G2z2F4|\n`);
+  const answer = run("sheet", good, "--json");
+  assert.equal(answer.status, 0, answer.stderr);
+  const made = JSON.parse(answer.stdout);
+  assert.deepEqual([made.pictures, made.pdf], [[join(dir, "sheet.png")], join(dir, "sheet.pdf")]);
+  assert.equal(readFileSync(made.pictures[0]).subarray(1, 4).toString(), "PNG");
+  assert.equal(readFileSync(made.pdf).subarray(0, 4).toString(), "%PDF");
+
+  writeFileSync(bad, `${head}G10z2F4|\n`);
+  const refused = run("sheet", bad);
+  assert.equal(refused.status, 2, refused.stdout);
+  assert.match(refused.stderr, /bad\.abc:7:\d+: error/);
+  assert.ok(!existsSync(join(dir, "bad.png")) && !existsSync(join(dir, "bad.pdf")));
 });
 
 test("usage", () => {
