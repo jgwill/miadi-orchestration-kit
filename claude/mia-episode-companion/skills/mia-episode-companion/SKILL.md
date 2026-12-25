@@ -198,7 +198,7 @@ return stays the return; the canvas only shows what it names. No line when no hu
 picture's path. Open every picture with Read before drafting, and answer what it shows together with
 what was said: the voice, the words and the pictures are one message. Give the developmental editor
 the typed words with the take's text, and one plain sentence on what each picture shows, because it
-reads no files. The wake's commit command carries `message.json` and the pictures.
+reads no files. `message.json` and the pictures are committed with the take's records.
 
 **When he spoke at the canvas** (the take carries `canvas.json`, and the wake says
 `spoken at his stateloom canvas, looking at …`), the return can be a walk through the
@@ -400,10 +400,10 @@ reached it as `[Image #N]` only.
   use shell TTS.
 - **Chronicle writes** follow the Chronicle's own AGENTS.md: named files, `main`, push
   after commit.
-- **A take recorded on gaia arrives uncommitted.** The phone-capture bridge
-  (this plugin's `phone-capture/`, started by its SessionStart hook) writes the bundle into
-  this checkout without git. The wake then prints the exact commit command, which stages
-  textual records only, never the audio.
+- **The factory commits the conversation.** The phone service hands over a take's text records when it stores
+  them, and `mia-listen` the exchange file when it writes a line (jgwill/Miadi#1229). The wake says so, and you commit
+  nothing for the take. Where the host cannot, the wake prints the exact commit command, which stages textual records
+  only, never the audio: run it. `inquiry-weave uncommitted` lists what is still uncommitted.
 
 ## When this seat belongs to one person's conversation
 
@@ -454,8 +454,8 @@ S15, then seat the person and Miette.
 
 The conversation itself is kept in that ceremony: `mia-listen` writes one line per take heard,
 reply, walk and mark answered in `ceremonies/<id>/companion/p<n>.jsonl`, under the ids the phone
-page already uses (spec D3). Commit that file by name with the take's textual files: the wake's
-commit line carries it. Replies given before the exchange existed are written once with
+page already uses (spec D3). The factory commits that file at each line, and the wake prints its
+commit command only where the host cannot. Replies given before the exchange existed are written once with
 `mia-listen exchange import`. When the person asks that something said there be withdrawn,
 `mia-listen exchange retract <id> --reason "<why>"` writes a line that names it, under your own
 participation. The line you wrote stays in the file. The ceremony page, the thread and the circle's

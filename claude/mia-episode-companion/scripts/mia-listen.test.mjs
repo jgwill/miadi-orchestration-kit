@@ -28,6 +28,8 @@ process.env.MIADI_MIA_DECIDE = "0";
 process.env.MIADI_KEEP_POSTED = "0";
 // Nor does a listener of theirs press Enter in the pane these tests run in.
 process.env.MIADI_SEAT_BOX = "0";
+// Nor does the factory commit what they write: the wake prints its command, and land-files.test.mjs holds the rest.
+process.env.MIADI_LAND_FILES = "off";
 
 test("the person's name comes from MIADI_MIA_COMPANION_PERSON_NAME, and is \"the person\" when unset", async () => {
   const { personName } = await import("./mia-listen.mjs");
@@ -789,7 +791,7 @@ function stubCapture() {
 function replyMark(fx, args, input, env) {
   return new Promise((done) => {
     const child = spawn(process.execPath, [SCRIPT, "reply", ...args, "--episode", fx.episodeRoot], {
-      env: { HOME: process.env.HOME, MIADI_MIA_COMPANION_STATE_DIR: fx.state, ...env },
+      env: { HOME: process.env.HOME, MIADI_MIA_COMPANION_STATE_DIR: fx.state, MIADI_LAND_FILES: "off", ...env },
     });
     let stdout = "", stderr = "";
     child.stdout.on("data", (chunk) => { stdout += chunk; });
@@ -1274,6 +1276,47 @@ test("heard, reply and await keep the companion's lines in its ceremony; status 
   assert.match(woke.stdout, new RegExp(`add -- captures/260101000002/capture\\.json captures/260101000002/transcription_260101000002_EN\\.txt ceremonies/${CEREMONY}/companion/p2\\.jsonl &&`), "the exchange is committed by name with the take's records");
   assert.match(woke.stdout, /delivers the return \(below\), then runs the commit above/);
   assert.deepEqual(exchangeLines(file).map((l) => [l.kind, l.item_id, l.via]).at(-1), ["take", "260101000002", "listener"]);
+});
+
+test("where the factory commits, the listener hands over the take and the exchange, and the wake prints no commit", async () => {
+  const fx = fixture();
+  const exchange = seatInCeremony(fx);
+  const calls = join(fx.base, "calls");
+  const bin = join(fx.base, "inquiry-weave");
+  writeFileSync(bin, `#!/bin/sh
+if [ "$1" = "--help" ]; then echo "land-files --door <who>"; exit 0; fi
+echo "$*" >> "${calls}"
+`, { mode: 0o755 });
+  const seat = { CLAUDE_CODE_SESSION_ID: "sid-companion", MIADI_LAND_FILES: bin };
+  const handed = async (count) => {
+    const read = () => (existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n") : []);
+    for (let i = 0; i < 100 && read().length < count; i++) await new Promise((done) => setTimeout(done, 100));
+    return read().map((line) => line.split(" -- "));
+  };
+
+  run(fx, ["status", "--no-fetch"], seat);
+  writeTake(fx.episodeRoot, "260101000002", "A new take at the threshold.\n");
+  writeFileSync(join(fx.episodeRoot, "captures", "260101000002", "260101000002.m4a"), "sound");
+  const woke = run(fx, ["await", "--no-fetch", "--timeout", "30", "--interval", "5"], seat);
+  assert.equal(woke.code, 0, woke.stderr);
+  assert.match(woke.stdout, /Committed: by the factory, which commits this take's records and the exchange by itself/);
+  assert.doesNotMatch(woke.stdout, /commit -q -m/);
+  const here = (name) => join(fx.episodeRoot, name);
+  const heard = await handed(2);
+  assert.deepEqual(heard.map(([, files]) => files).sort(), [
+    exchange,
+    ["capture.json", "transcription_260101000002_EN.txt"].map((name) => here(`captures/260101000002/${name}`)).join(" "),
+  ].sort(), "the exchange, and the take's records without its recording");
+  assert.ok(heard.every(([asked]) => asked.startsWith(`land-files --chronicle-root ${fx.episodeRoot} --door mia-listen --subject `) && asked.includes("Episode 900")));
+
+  const capture = await stubCapture();
+  const posted = await replyMark(fx, ["260101000002"], "Ada, I heard it.\n", { ...seat, MIADI_PHONE_CAPTURE_PORT: String(capture.port) });
+  capture.server.close();
+  assert.equal(posted.status, 0, posted.stderr);
+  const all = await handed(3);
+  assert.equal(all.length, 3);
+  assert.equal(all[2][1], exchange, "the reply's line goes at once, without the companion's own commit");
+  assert.doesNotMatch(all.map(([asked]) => asked).join("\n"), /heard it|threshold/, "no word of a take is in a commit's subject");
 });
 
 test("exchange import writes the seat's earlier replies and heard takes once, and leaves out other sessions' replies", () => {
