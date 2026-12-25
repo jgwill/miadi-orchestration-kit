@@ -38,7 +38,7 @@ On gaia (Ubuntu 22.04), where Orpheus answers, and in two containers of an empty
 | H13 | The page's service sends the sound of a recording to Groq, which writes its words and their English. What `music.mjs hear` does stays on the host. The skill said that recordings stay on the host, and was corrected on December 24 | `@miadi/capture-service` `transcription.ts`; orpheus-companion 0.1.8 |
 | H14 | Orpheus's own voice is one of Microsoft's, reached with `edge_tts`. That service refuses version 7.2.8 (HTTP 403) and accepts 7.4.2. While it refused, the app spoke with Piper on the host, which had one voice for each language, so Orpheus and Mia were heard with the same voice. Since jgwill/Miadi#1411 each persona has its own again, and a persona can name a voice of the host's, spoken first | `edge_tts` run by hand at both versions; `tts-generate.py`; `ffprobe` on fifty replies |
 | H15 | Every recording of the page is sent for its words. A companion wakes only on a recording that has its words in English. One kind of recording is already kept apart: a label for a drawing, with a `purpose`, wakes no one, and is sent for its words all the same | `phone-capture/server.mjs`; `mia-listen.mjs` |
-| H16 | A recording leaves the host in two more ways. The host's data is archived each day, recordings included, and one archive a week goes to a storage service outside. The same data is mirrored to a second computer. Git carries almost none: `.m4a`, `.wav` and `.flac` are ignored, and `.sf2` and `.mp3` are not | the archive's own list of files; `miadi-data-backup.sh`; `miadi-host-carry.py`; `git check-ignore` |
+| H16 | The host's data, recordings included, is backed up each day on the host's second disk, each week in a storage account of the owner's, and on a second computer of the owner's. Git carries almost none of the sound: `.m4a`, `.wav` and `.flac` are ignored, and `.sf2` and `.mp3` are not | the archive's own list of files; `miadi-data-backup.sh`; `miadi-host-carry.py`; `git check-ignore` |
 | H17 | `render` plays one SoundFont, the one the host names. A piece made on December 24 needed two: the general instruments, and one made for the piece. It was rendered outside `music.mjs` | `music.mjs`; `@miadi/jeremyai` `toolchain.ts` |
 
 The whole table, with each version, is kept with Episode 587 (miadi-chronicle://587).
@@ -119,7 +119,7 @@ Each row can be shipped alone, and each one removes a line from what a person do
 | G8 | `miadi-server` carries an app that knows Orpheus's voice, and a voice engine: `edge_tts` 7.4.2 or later, and Piper with its voices for when the service refuses (H14) | `miadi-server`, jgwill/miadi-orchestration-kit#142 | a new build, and a Python environment as `miadi-music-measure` has | nothing |
 | G9, **done** 2026-12-24 | The skill, the README and the page say where a recording goes (H13) | orpheus-companion 0.1.8, mia-episode-companion 0.6.72 | | |
 | G10 | `render` takes further SoundFonts, each played over the one before it, so an instrument made for one piece sits on top of the general ones. The answer names every SoundFont used | `@miadi/jeremyai`, `music.mjs` | one more option in each, and a test that hears both instruments. fluidsynth already accepts several files | G1 |
-| G11 | A recording can be marked **sound only** (O9) | `phone-capture`, `mia-listen`, the archive of the host | O9 | nothing |
+| G11 | A recording can be marked **sound only** (O9) | `phone-capture`, `mia-listen` | O9 | nothing |
 
 **Why a new package and not `miadi-music`.** An album host uses `miadi-music` with no companion. The three packages need
 `node`, which that host may not have. `miadi-music` names `miadi-music-orpheus` in its Suggests.
@@ -239,11 +239,16 @@ line in `persona_to_local_voice`. Nothing more is planned here.
 
 ## O9. A recording that is sound only
 
-A person can decide that a recording stays on the host. Its words are then written by no service, and Orpheus hears it by
-measuring it (`music.mjs hear`). It is for a sound, a melody or a voice that its author does not want outside. The words and
-the voices that go outside today stay accepted for every other recording.
+A person can decide that a recording goes to no service of somebody else. Its words are then not asked of the service that
+writes them, and Orpheus hears it by measuring it (`music.mjs hear`). It is for a sound, a melody or a voice that its author
+does not want to give to another company. The words and the voices that go to such services today stay accepted for every
+other recording.
 
-**What the person does.** Before they record, one choice beside the Record button: "Sound only. It stays on this computer."
+**The line is ownership, not the building.** The owner's machines and the accounts the owner holds are the owner's property.
+Their recordings are backed up there like the rest of their data (H16), and the mark does not change that. What the mark
+stops is the sending to a service that is not theirs.
+
+**What the person does.** Before they record, one choice beside the Record button: "Sound only. No service writes its words."
 It is said again on the recording afterwards. A composition can hold the choice as its standing rule, and then each recording
 about it starts with the choice made.
 
@@ -252,19 +257,18 @@ about it starts with the choice made.
 | code | rule | where |
 |---|---|---|
 | B1 | The mark arrives **with** the recording, never after it. A mark set once the words were asked for would be untrue | the page, `phone-capture` |
-| B2 | No transcriber outside is called: not at the arrival, not by the page's Retry, and not by the service's own later tries, which today repeat a transcription that is missing | `phone-capture` |
+| B2 | No transcriber of somebody else is called: not at the arrival, not by the page's Retry, and not by the service's own later tries, which today repeat a transcription that is missing | `phone-capture` |
 | B3 | The recording's file says so (`words: none, by the person's choice`), so it is not read as a failure | `capture.json` |
 | B4 | The listener wakes Orpheus on it without English words, and says that there are none. Orpheus answers from the sound, and says when it needs a word from the person. It asks for no second recording | `mia-listen`, the skill |
-| B5 | It is left out of the archive that goes outside, and saved in the one that stays (H16). The backup keeps a list of such folders, `MIADI_BACKUP_HOUSE` (jgwill/Miadi#1412). A recording marked sound only is stored in one folder on that list, and the take's folder holds a link to it: an archive then carries the link and not the sound. The mirror to a second computer is asked of the person: it may be a computer of theirs | `phone-capture`, and `miadi-data-backup.sh` in jgwill/Miadi |
-| B6 | What is made **from** it follows it: an instrument cut from the recording, a copy, a rendering that lets it be heard. Notes and scores do not, unless the person says so | the skill, `.gitignore` |
-| B7 | Once O8 is built, the host may write its words itself, if the person agrees. Nothing goes outside for it | O8 |
+| B5 | It is backed up with everything else, in the owner's own places (H16). When the person who recorded is not the owner of the host, they are told where the backups go before they choose | the page |
+| B6 | What is made **from** it follows it: an instrument cut from the recording, a copy, a rendering that lets it be heard go to no service of somebody else either. Notes and scores may, unless the person says otherwise | the skill |
+| B7 | Once O8 is built, the host may write its words itself, if the person agrees. No service is asked for it | O8 |
 
-**It is reached when** a recording marked sound only is answered by Orpheus with its notes, the host has made no request with
-it to any address outside, and the next archive that leaves the host does not list it. The first two are tested with a service
-that counts what it receives. The third is read from the archive's own list.
+**It is reached when** a recording marked sound only is answered by Orpheus with its notes, the host has sent it to no service
+of somebody else, and the next backup lists it. The first two are tested with a service that counts what it receives. The
+third is read from the archive's own list.
 
-A recording made before this exists cannot be marked: its sound was sent for its words when it arrived, and the archives that
-already left hold it.
+A recording made before this exists cannot be marked: its sound was sent for its words when it arrived.
 
 ## The scenario, drawn
 
