@@ -83,9 +83,10 @@ test("nothing scrolls sideways at any iPhone's width, whatever the words", { ski
         root.querySelectorAll("*").forEach((node) => { if (node.shadowRoot) look(node.shadowRoot); });
       };
       look(document.body);
-      document.body.scrollLeft = 50; // a page that can move to the side does
-      const moved = document.body.scrollLeft;
-      document.body.scrollLeft = 0;
+      const all = [document.body, document.getElementById("page"), document.getElementById("words")];
+      const moved = Math.max(...all.map((one) => { one.scrollLeft = 50; const at = one.scrollLeft; one.scrollLeft = 0; return at; })); // a page that can move to the side does
+      // The words and the page clip what is too wide for them, so each is asked whether it holds more than it shows.
+      out.push(...[...all, document.querySelector(".dock"), document.querySelector(".head")].filter((one) => one.scrollWidth > one.clientWidth).map((one) => `${one.id || one.className} holds ${one.scrollWidth} px in ${one.clientWidth}`));
       return { body: document.body.scrollWidth, html: document.documentElement.scrollWidth, moved, out };
     });
     for (const width of [320, 375, 390, 430, 440]) {
