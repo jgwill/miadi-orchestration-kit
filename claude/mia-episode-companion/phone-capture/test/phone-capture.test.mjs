@@ -1553,3 +1553,56 @@ test("a whole recording sent after gaia recovered only its start is stored, not 
     b.close();
   }
 });
+
+// ---------- what this service writes, the factory commits (jgwill/Miadi#1229) ----------
+
+/** Stands for scripts/land-files.mjs: what was handed over, by name inside the episode. */
+function landings() {
+  const handed = [];
+  const land = (files, { door, subject, root, onEnd }) => {
+    handed.push({ files: files.map((file) => file.slice(root.length + 1)), door, subject, onEnd });
+    return true;
+  };
+  const until = async (count) => {
+    for (let i = 0; i < 100 && handed.length < count; i++) await new Promise((done) => setTimeout(done, 50));
+    assert.equal(handed.length, count);
+    return handed.at(-1);
+  };
+  return { handed, until, more: { land, landAfterMs: 5 } };
+}
+
+test("a stored take's text records are handed over to be committed at once, never its recording", async () => {
+  const l = landings();
+  const b = await bridge({ transcriber: stubTranscriber, ...l.more });
+  try {
+    const { take } = await (await fetch(`${b.url}/api/takes`, { method: "POST", headers: { "content-type": "audio/mp4" }, body: Buffer.from("bytes") })).json();
+    const one = await l.until(1);
+    assert.equal(one.door, "phone service");
+    assert.equal(one.subject, `Store ${take} in Episode 901`, "the subject holds no word of the take");
+    assert.ok(one.files.includes(`captures/${take}/capture.json`) && one.files.includes(`captures/${take}/transcription_${take}_EN.txt`), one.files.join(" "));
+    assert.ok(existsSync(join(b.chronicleRoot, EPISODE, "captures", take, `${take}.m4a`)));
+    assert.ok(!one.files.some((file) => /\.(m4a|webm|wav|mp3)$/.test(file)), one.files.join(" "));
+    one.onEnd(1, "kept as owed");
+    assert.ok(b.logged.some((line) => line.includes(`Store ${take} in Episode 901: not committed yet: kept as owed`)), "a landing that did not go through is said");
+  } finally {
+    b.close();
+  }
+});
+
+test("words that come later are handed over when they come, and why they failed is not", async () => {
+  const f = flaky();
+  const l = landings();
+  const b = await bridge({ transcriber: f.transcriber, transcriptRetryMs: [60_000], ...l.more });
+  try {
+    const { take } = await (await fetch(`${b.url}/api/takes`, { method: "POST", headers: { "content-type": "audio/mp4" }, body: Buffer.from("bytes") })).json();
+    const first = await l.until(1);
+    assert.ok(first.files.includes(`captures/${take}/capture.json`));
+    assert.ok(existsSync(join(b.chronicleRoot, EPISODE, "captures", take, "transcript-error.json")));
+    assert.ok(!first.files.some((file) => /transcript-error|_EN\.txt/.test(file)), first.files.join(" "));
+    f.state.down = false;
+    await b.retry({ now: Date.now() + 61_000 });
+    assert.ok((await l.until(2)).files.includes(`captures/${take}/transcription_${take}_EN.txt`));
+  } finally {
+    b.close();
+  }
+});

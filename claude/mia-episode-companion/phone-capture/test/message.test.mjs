@@ -16,6 +16,7 @@ import { createApp } from "../server.mjs";
 import { commitLine, formatWake, scanWorktree } from "../../scripts/mia-listen.mjs";
 import { readTake } from "../../scripts/jev-check.mjs";
 
+process.env.MIADI_LAND_FILES = "off"; // the host's own command commits nothing of a fixture, and a wake prints its commit line
 const EPISODE = "2026-12-16-episode-902-message-fixture";
 const ID = "mfixture-0123456789";
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
