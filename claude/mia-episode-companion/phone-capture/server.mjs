@@ -1259,6 +1259,7 @@ export function createApp({
     const people = peopleIn(folderOf(chronicleRoot, place));
     return logins.map((login) => inviteOf(people, login)).find(Boolean) ?? (since ? { since: sinceOf(people, since) } : null);
   }
+  const presenceFor = (guest, viewer, place, presence = presenceOf(place)) => (guest ? seenBy(guest, place, presence) : presenceWithin(relayedLimit(viewer, place), place, presence));
   // Such a reader reaches the routes that cut what they show, and no other.
   const CUT_ROUTES = new Set(["/api/thread", "/api/replies", "/api/recorder", "/api/takes", "/api/takes/part", "/api/takes/diagnostic"]);
   function admitRelayed({ pathname }, viewer) {
@@ -1424,7 +1425,7 @@ export function createApp({
     const said = all.sort(byTime).slice(-THREAD_LIMIT).map(who.show);
     // `include=marks` adds the marks this place's companion answers, capped on their own so they never push a take out.
     const items = wantsMarks(url) ? [...said, ...shownTo(limit, marksOf(episode))].sort(byTime) : said;
-    return { success: true, episode, presence: guest ? seenBy(guest, episode, presenceOf(episode)) : presenceWithin(limit, episode, presenceOf(episode)), recorder: recorderState(episode), ...(who.several ? { several: true } : {}), ...(limit?.since ? { since: limit.since } : {}), ...hushed(guest, episode), items };
+    return { success: true, episode, presence: presenceFor(guest, viewer, episode), recorder: recorderState(episode), ...(who.several ? { several: true } : {}), ...(limit?.since ? { since: limit.since } : {}), ...hushed(guest, episode), items };
   }
 
   // GET /api/thread?episode=&ceremony= — the same items, for one ceremony of the episode. Its companion is the
@@ -1447,7 +1448,7 @@ export function createApp({
     const who = saidBy(said, viewer);
     return {
       success: true, episode, ceremony: room.id, place,
-      presence: place ? presenceWithin(relayedLimit(viewer, place), place, presenceOf(place)) : { state: "away" }, recorder: recorderState(place ?? episode),
+      presence: place ? presenceFor(null, viewer, place) : { state: "away" }, recorder: recorderState(place ?? episode),
       ...(who.several ? { several: true } : {}),
       items: [...said.sort(byTime).slice(-THREAD_LIMIT).map(who.show), ...marks].sort(byTime),
     };
@@ -1572,7 +1573,7 @@ export function createApp({
       .reverse()
       .slice(0, 10)
       .map((reply) => publicReply(reply, repliesDir, readFeedback(repliesDir, episode)));
-    const presence = guest ? seenBy(guest, episode, presenceOf(episode)) : presenceWithin(limit, episode, presenceOf(episode));
+    const presence = presenceFor(guest, viewer, episode);
     return { success: true, episode, listening: presence.state !== "away", presence, recorder: recorderState(episode), replies };
   }
 
@@ -2334,7 +2335,7 @@ export function createApp({
       }
       if (req.method === "POST" && url.pathname === "/api/takes") {
         const kept = await storeTake(req, url);
-        sendJson(res, 200, guest && kept.presence ? { ...kept, presence: seenBy(guest, kept.episode, kept.presence) } : kept);
+        sendJson(res, 200, kept.presence ? { ...kept, presence: presenceFor(guest, requester(req.headers), kept.episode, kept.presence) } : kept);
         return;
       }
       if (req.method === "POST" && url.pathname === "/api/companion/start") {

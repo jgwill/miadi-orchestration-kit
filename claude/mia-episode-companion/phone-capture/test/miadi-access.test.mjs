@@ -387,6 +387,11 @@ test("what the companion is answering from before is not told to a seat", async 
       assert.deepEqual(await seen(path, { ...relayed("hedy@github"), "x-miadi-since": SINCE }), ["answering", ["261225140100"], ["m-after"]]);
       assert.deepEqual(await seen(path, ADA), ["answering", ["261225135900", "261225140100"], ["m-before", "m-after"]]);
     }
+    b.says["hedy@github"] = seated(can("", "use"));
+    for (const who of [HEDY, { ...relayed("hedy@github"), "x-miadi-since": SINCE }]) {
+      const { presence } = (await b.record(ORPHEUS, who, "&start=0")).body;
+      assert.deepEqual([presence.takes, presence.marks], [["261225140100"], ["m-after"]], "nor to whoever just recorded");
+    }
     const health = (await b.ask("/api/health", HEDY)).body;
     assert.deepEqual(Object.keys(health), ["success", "build"], "nor what this machine is storing");
   }).finally(() => rmSync(beat, { force: true }));
