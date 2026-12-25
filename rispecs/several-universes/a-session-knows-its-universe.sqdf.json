@@ -34,7 +34,7 @@
     {
       "name": "Guard",
       "service": "the kit's write guard",
-      "description": "Reads every command that writes an episode."
+      "description": "Reads every command that touches an episode. The rights on the folders are set by the system, under it."
     },
     {
       "name": "Factory",
@@ -49,7 +49,7 @@
     {
       "from": "Person",
       "to": "Launcher",
-      "label": "opens a companion on miadi-universe://their-id/1"
+      "label": "opens a companion on miadi-universe://their-name/1"
     },
     {
       "from": "Launcher",
@@ -107,14 +107,27 @@
     },
     {
       "kind": "alt",
-      "label": "the path is in another universe",
+      "label": "the path is in another universe, to read or to write",
       "after": 6,
       "messages": [
         {
           "from": "Guard",
           "to": "AgentSeat",
-          "label": "refuses, names both universes and the way to cite instead",
+          "label": "refuses, and says how to cite instead",
           "reply": true
+        }
+      ]
+    },
+    {
+      "kind": "opt",
+      "label": "the conversation was summarized",
+      "after": 7,
+      "messages": [
+        {
+          "from": "Hook",
+          "to": "AgentSeat",
+          "label": "the same line again: the universe, its owner, the series, the capacity",
+          "carries": "Session"
         }
       ]
     }

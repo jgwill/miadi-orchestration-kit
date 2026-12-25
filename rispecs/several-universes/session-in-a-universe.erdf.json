@@ -82,7 +82,12 @@
         {
           "name": "universe_source",
           "type": "string",
-          "description": "Proposed. flag | add-dir | cwd | environment | only-one"
+          "description": "Proposed. flag | address | environment | add-dir | cwd | only-one"
+        },
+        {
+          "name": "series",
+          "type": "string",
+          "description": "Proposed. The series it writes in."
         },
         {
           "name": "episode",
