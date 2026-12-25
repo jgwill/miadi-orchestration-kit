@@ -15,7 +15,7 @@ In short, a **universe** is what a creator makes, a world with an owner, that ho
 Measured in this repository on 2026-12-24.
 
 - A session learns where the chronicle is from two variables of its host, `MIADI_CHRONICLE_ROOT` and `MIADI_CHRONICLE_MW_URL`. They name one place, so every session of a host works in the same series.
-- 50 files of `skills/` and `claude/` name that variable or its path on gaia. Ten scripts among them, tests left out, hold the path itself, most often as what to use when the variable is missing.
+- 50 files of `skills/` and `claude/` name that variable or its path on gaia. Nine scripts among them, tests left out, hold the path itself, most often as what to use when the variable is missing.
 - The server plugin gives its three tool servers the address of one factory and one memory (`claude/miadi-chronicle-episode-kit/.mcp.json`).
 - The binding line of a session records its episode, found from `--add-dir`, then the folder, then a declared name (`_tb_episode_json` in `terminal_binding.sh`). It records no universe.
 - The hook that keeps episodes from being made by hand guards one folder (`guard-mkdir-in-chronicle.sh`). In any other folder it lets everything through.
@@ -129,7 +129,7 @@ sequenceDiagram
 | `claude/miadi-session-observability` | the binding line gains `universe` (S6) | 1 |
 | `claude/miadi-chronicle-episode-kit` hooks | the start line (S5), and the guard that knows several universes (S9) | 2 |
 | `claude/miadi-chronicle-episode-kit/.mcp.json` | nothing to write: the tool servers read the variables S1 sets. Their versions move when jgwill/Miadi releases the resolver | with it |
-| the ten scripts that hold a path | they ask the resolver, or stop when no universe is named | 3 |
+| the nine scripts that hold a path | they ask the resolver, or stop when no universe is named | 3 |
 | `skills/chronicle-episode` | "the ledger" becomes "the series of your universe" in its environment table and its five proofs. The number and the address come from the tool's answer | 4 |
 | `skills/factory-acts` | three acts are added: which universe am I in, open a session in another, cite an episode of another | 4 |
 | `mia-episode-companion`, `orpheus-companion`, `ava-companion` | the companion's place is an address with its universe. Its listener watches that universe's captures only | 5 |
