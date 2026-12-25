@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CaptureService, ConcatSegmentJoiner, FileImportDriver, resolveConfig } from "@miadi/capture-service";
 import { createApp } from "../server.mjs";
-import { askerOf, sinceOf } from "../readers.mjs";
+import { askerOf, shownTo, sinceOf } from "../readers.mjs";
 import { miadiAccess, permissionsFor, seatOpens } from "../miadi-access.mjs";
 import { requester } from "../../scripts/who-spoke.mjs";
 import { startConversation } from "../conversations.mjs";
@@ -31,7 +31,7 @@ const relayed = (...logins) => ({ ...RELAY, "x-miadi-login": logins.map(encodeUR
 
 const can = (mia = "", orpheus = "") => [["mia", mia], ["orpheus", orpheus]].map(([id, what]) => ({ id, name: id, use: what !== "", start: what === "start" }));
 const SEAT = { [EPISODE]: { why: "seat", ceremonies: [ROOT] } };
-const miadi = (companions = can(), episodes = SEAT, more = {}) => ({ person: { id: "node:human:1:hedy", name: "Hedy" }, administrator: false, companions, episodes, ...more });
+const miadi = (companions = can(), episodes = SEAT, more = {}) => ({ person: { id: "node:human:1:hedy", name: "Hedy" }, administrator: false, companions, episodes, seat_from: "2026-12-01T00:00:00.000Z", ...more });
 
 /** One page on one chronicle. `says` is what Miadi answers, by login; a login it does not hold is one it did not answer for. */
 async function trial({ says = {}, guestsOnly = false, words = async () => ({ transcription: "Hi.", translation: "Hi.", model: "stub", language: "en" }) } = {}) {
@@ -77,7 +77,7 @@ async function trial({ says = {}, guestsOnly = false, words = async () => ({ tra
   };
   const sound = { method: "POST", headers: { "content-type": "audio/wav" } };
   return {
-    app, says, asked, started, ask, chronicleRoot, uploadsDir, reply,
+    app, says, asked, started, ask, chronicleRoot, repliesDir, uploadsDir, reply,
     texts: async (place, who) => { const { status, body } = await ask(`/api/thread?${at(place)}`, who); return status === 200 ? body.items.map((one) => one.text) : status; },
     post: (path, who, body) => ask(path, who, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
     record: (place, who, more = "") => ask(`/api/takes?${at(place)}${more}`, who, { ...sound, body: wav() }),
@@ -106,6 +106,7 @@ test("a seat opens what Miadi says it opens, and no composition", () => {
   assert.equal(seatOpens(miadi(), "miadi-studio/ada/air-001/companion/2612251337-orpheus"), false);
   assert.equal(seatOpens(miadi(can(), {}), "constructor"), false);
   assert.equal(seatOpens(null, EPISODE), false);
+  for (const seat_from of [undefined, "", "soon"]) assert.equal(seatOpens(miadi(can(), SEAT, { seat_from }), EPISODE), false, "from when is not said");
   assert.deepEqual(permissionsFor(miadi(can("use", "start")), "mia"), { use: true, start: false });
   assert.deepEqual(permissionsFor(miadi(can("use", "start")), "orpheus"), { use: true, start: true });
   assert.deepEqual(permissionsFor(null, "mia"), { use: false, start: false });
@@ -313,4 +314,128 @@ test("the host's person and this machine are asked nothing, and read everything"
     const thread = (await b.ask(`/api/thread?${at(EPISODE)}`, ADA)).body;
     assert.deepEqual([thread.talk, thread.presence.takeStarts], [undefined, true]);
   });
+});
+
+/** Said before and after SINCE in the conversation with Orpheus, for every door: replies that walk a drawing and carry a file, marks, and an answer to each. */
+function moreSaid(b) {
+  const lines = [], id = (n) => `00000000-0000-4000-8000-00000000000${n}`;
+  const say = (n, when, text, more) => lines.push({ id: id(n), episode: ORPHEUS, text, at: `2026-12-25T${when}.000Z`, origin: null, ...more });
+  const drawings = `ceremonies/${ROOT}/diagrams`, drawn = join(b.chronicleRoot, EPISODE, drawings);
+  mkdirSync(drawn, { recursive: true });
+  writeFileSync(join(drawn, "walk.html"), "<p>A drawing</p>");
+  const walk = { steps: [{ say: "Here." }, { say: "There." }], related: [{ label: "The drawing", file: `${drawings}/walk.html` }] };
+  say(2, "18:59:30", "Answered before.", { take: "261225135900", ...walk });
+  say(3, "19:03:00", "A late answer to before.", { take: "261225135900", ...walk });
+  say(4, "19:04:00", "About the first mark.", { mark: { id: "m-before" } });
+  say(5, "19:05:00", "About the second mark.", { mark: { id: "m-after" } });
+  say(6, "19:06:00", "Walked after.", { take: "261225140100", ...walk });
+  const audio = join(b.repliesDir, "audio");
+  for (const n of [2, 3, 6]) {
+    mkdirSync(join(audio, id(n)), { recursive: true });
+    for (const name of [`${id(n)}.mp3`, `${id(n)}/step-0.mp3`, `${id(n)}/step-1.mp3`]) writeFileSync(join(audio, name), "sound");
+  }
+  const file = join(b.repliesDir, `${placeKey(ORPHEUS)}.jsonl`);
+  writeFileSync(file, readFileSync(file, "utf8") + lines.map((one) => JSON.stringify(one) + "\n").join(""));
+  const mark = (name, when) => ({ id: name, text: `Mark ${name}`, author: { id: "a", name: "Ada", role: "person" }, at: `2026-12-25T${when}.000Z` });
+  writeFileSync(join(drawn, "walk.smdf.marks.json"), JSON.stringify({ marks: [mark("m-before", "18:58:30"), mark("m-after", "19:02:00")] }));
+  return { before: [id(2), id(3)], late: id(4), after: id(6) };
+}
+const AFTER = ["To Orpheus, after.", "An answer", "About the second mark.", "Walked after."], ALL = 9;
+const seated = (more = can()) => miadi(more, SEAT, { seat_from: SINCE });
+
+test("a seat reads from the moment Miadi gives, in every door", async () => {
+  await within({ says: { "hedy@github": seated(can("start", "start")) } }, async (b) => {
+    const { before, late, after } = moreSaid(b);
+    const get = async (path, who = HEDY) => (await b.ask(path, who)).status;
+    // The messages, with and without the marks, and what they count.
+    assert.deepEqual(await b.texts(ORPHEUS, HEDY), AFTER);
+    assert.equal((await b.texts(ORPHEUS, ADA)).length, ALL - 1, "the host's person reads it whole");
+    const thread = (await b.ask(`/api/thread?include=marks&${at(ORPHEUS)}`, HEDY)).body;
+    assert.deepEqual(thread.items.filter((one) => one.kind === "mark").map((one) => one.id), ["m-after"]);
+    assert.equal(thread.since, SINCE);
+    assert.deepEqual(await b.texts(EPISODE, HEDY), [], "the episode's own conversation, by the same rule");
+    // The replies' own list, also when one take or one mark is named.
+    const replies = async (more = "") => (await b.ask(`/api/replies?${at(ORPHEUS)}${more}`, HEDY)).body.replies.map((one) => one.text).sort();
+    assert.deepEqual(await replies(), AFTER.slice(1).sort());
+    assert.deepEqual([await replies("&take=261225135900"), await replies("&mark=m-before"), await replies("&mark=m-after")], [[], [], ["About the second mark."]]);
+    // A take's sound, its pictures and its words asked for again.
+    for (const [take, shut] of [["261225135900", true], ["261225140100", false]]) {
+      const doors = [await get(`/api/captures/audio/${take}.m4a`), await get(`/api/takes/${take}/pictures/1.png?${at(ORPHEUS)}`), (await b.post(`/api/takes/${take}/transcribe`, HEDY, { episode: ORPHEUS })).status];
+      assert.deepEqual(doors.map((status) => status === 403), [shut, shut, shut], `${take}: ${doors}`);
+    }
+    // A reply's voice, each step of its walk, the file on its card, and a thumb on it.
+    const doors = async (id) => [...await Promise.all(["audio", "steps/0/audio", "steps/1/audio", "files/0"].map((what) => get(`/api/replies/${id}/${what}`))), (await b.post(`/api/replies/${id}/voice`, HEDY, {})).status, (await b.post(`/api/replies/${id}/feedback`, HEDY, { value: "up" })).status];
+    for (const id of [...before, late]) assert.deepEqual(await doors(id), Array(6).fill(403));
+    const open = await doors(after);
+    assert.equal(open.includes(403), false, String(open));
+    assert.deepEqual(open.slice(0, 4), [200, 200, 200, 200]);
+    // A companion is not started for what was said before.
+    assert.equal((await b.post("/api/companion/start", HEDY, { episode: ORPHEUS, take: "261225135900" })).status, 403);
+    assert.equal((await b.post("/api/companion/start", HEDY, { episode: ORPHEUS, takes: ["261225140100", "261225135900"] })).status, 403);
+    assert.equal((await b.post("/api/companion/start", HEDY, { episode: ORPHEUS, take: "261225140100" })).status, 200);
+  });
+});
+
+test("what the companion is answering from before is not told to a seat", async () => {
+  const beat = join(stateDir, `${placeKey(ORPHEUS)}.listening.json`);
+  await within({ says: { "hedy@github": seated() } }, async (b) => {
+    moreSaid(b);
+    writeFileSync(beat, JSON.stringify({ state: "answering", takes: ["261225135900", "261225140100"], marks: ["m-before", "m-after"], at: new Date().toISOString() }));
+    const seen = async (path, who) => { const { presence } = (await b.ask(`${path}?${at(ORPHEUS)}`, who)).body; return [presence.state, presence.takes, presence.marks]; };
+    for (const path of ["/api/thread", "/api/replies"]) {
+      assert.deepEqual(await seen(path, HEDY), ["answering", ["261225140100"], ["m-after"]]);
+      assert.deepEqual(await seen(path, { ...relayed("hedy@github"), "x-miadi-since": SINCE }), ["answering", ["261225140100"], ["m-after"]]);
+      assert.deepEqual(await seen(path, ADA), ["answering", ["261225135900", "261225140100"], ["m-before", "m-after"]]);
+    }
+    const health = (await b.ask("/api/health", HEDY)).body;
+    assert.deepEqual(Object.keys(health), ["success", "build"], "nor what this machine is storing");
+  }).finally(() => rmSync(beat, { force: true }));
+});
+
+test("a conversation begun after that moment opens whole, and a name opens the past of one conversation for one person", async () => {
+  await within({ says: { "hedy@github": seated(can("", "start")), "grace@tail.example": seated(), "mary@tail.example": seated() } }, async (b) => {
+    const begun = await b.post("/api/conversations", ADA, { episode: EPISODE, person: "Ada", companion: "orpheus" });
+    const place = begun.body.conversation.path;
+    assert.equal((await b.record(place, ADA)).status, 200);
+    assert.equal((await b.texts(place, HEDY)).length, 1);
+    assert.equal("since" in (await b.ask(`/api/thread?${at(place)}`, ADA)).body, false);
+    // By name: from the start, or from an hour earlier than the seats' moment. It opens that conversation and no other.
+    const folder = join(b.chronicleRoot, ORPHEUS);
+    invitePerson(folder, { login: "grace@tail.example", name: "Grace" });
+    assert.equal((await b.texts(ORPHEUS, GRACE)).length, 3);
+    assert.deepEqual(await b.texts(EPISODE, GRACE), []);
+    assert.deepEqual(await b.texts(ORPHEUS, HEDY), ["To Orpheus, after.", "An answer"], "her name opens nothing to another person");
+    invitePerson(folder, { login: "mary@tail.example", name: "Mary", since: "2026-12-25T18:58:30.000Z" });
+    assert.equal((await b.texts(ORPHEUS, MARY)).length, 3, "the hour by a name stays as it was set");
+  });
+  assert.equal(sinceOf([{ since: "2026-12-25T18:00:00.000Z" }, {}], SINCE), SINCE);
+  assert.equal(sinceOf([{ since: "2026-12-25T20:00:00.000Z" }, {}], SINCE), "2026-12-25T20:00:00.000Z");
+  const answers = [{ kind: "reply", mark: { id: "m-1" }, at: "2026-12-25T21:00:00.000Z" }];
+  assert.deepEqual([shownTo({ since: SINCE }, answers), shownTo({ since: SINCE }, answers, [{ kind: "mark", id: "m-1", at: SINCE }])], [[], answers]);
+});
+
+test("whom Miadi lets read by a seat alone reads from its moment there too", async () => {
+  await within({}, async (b) => {
+    const { before, late, after } = moreSaid(b);
+    const seat = { ...relayed("hedy@github"), "x-miadi-since": SINCE };
+    const texts = async (query, who = seat) => (await b.ask(`/api/thread?${query}`, who)).body.items.map((one) => one.text ?? one.id);
+    assert.deepEqual(await texts(at(ORPHEUS)), AFTER);
+    assert.deepEqual(await texts(at(EPISODE)), []);
+    assert.deepEqual(await texts(`${at(EPISODE)}&ceremony=${ROOT}`), AFTER, "the conversations of one ceremony");
+    assert.deepEqual((await texts(`${at(EPISODE)}&ceremony=${ROOT}&include=marks`)).filter((one) => one.startsWith("Mark")), ["Mark m-after"]);
+    assert.equal((await texts(`${at(EPISODE)}&ceremony=${ROOT}`, relayed("ada@tail.example"))).length, ALL - 1, "a writer, whom Miadi sends no moment for");
+    assert.deepEqual((await b.ask(`/api/replies?${at(ORPHEUS)}`, seat)).body.replies.map((one) => one.text).sort(), AFTER.slice(1).sort());
+    for (const id of [...before, late]) for (const what of ["audio", "steps/0/audio"]) assert.equal((await b.ask(`/api/replies/${id}/${what}`, seat)).status, 403);
+    assert.equal((await b.post(`/api/replies/${before[0]}/feedback`, seat, { value: "up" })).status, 403);
+    assert.equal((await b.ask(`/api/replies/${after}/audio`, seat)).status, 200);
+    for (const path of [`/api/takes/261225140100/pictures/1.png?${at(ORPHEUS)}`, "/api/captures/audio/261225140100.m4a", `/api/replies/${after}/files/0`, "/api/episodes", "/api/conversations/open", `/api/conversations?${at(EPISODE)}`]) assert.equal((await b.ask(path, seat)).status, 403, path);
+    // A name there keeps its own hour, and a limit on somebody's name holds for the seated too.
+    invitePerson(join(b.chronicleRoot, ORPHEUS), { login: "hedy@github", name: "Hedy", since: "2026-12-25T18:58:30.000Z" });
+    assert.equal((await texts(at(ORPHEUS))).length, ALL - 1);
+    invitePerson(join(b.chronicleRoot, ORPHEUS), { login: "irene@tail.example", name: "Irene", since: "2026-12-25T19:05:30.000Z" });
+    assert.deepEqual(await texts(at(ORPHEUS), { ...relayed("grace@tail.example"), "x-miadi-since": SINCE }), []);
+  });
+  assert.equal(requester({ "x-miadi-since": SINCE }).since, undefined, "nobody passed it on");
+  assert.equal(requester({ ...ADA, "x-miadi-since": SINCE }).since, undefined);
+  assert.equal(requester({ ...RELAY, "x-miadi-since": "soon" }).since, undefined);
 });

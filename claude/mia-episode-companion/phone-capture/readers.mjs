@@ -40,16 +40,22 @@ export function inviteOf(people, login) {
 }
 
 /**
- * What a seat opens where the conversation limits somebody by name: from the latest hour named there. The limit is the
- * conversation's, and a person may come by another account than the one it was set for.
+ * From when a seat reads a conversation: the moment `from` that Miadi gives for every seat, or the latest hour the
+ * conversation names for somebody when that is later. The hour is the conversation's, and a person may come by another
+ * account than the one it was set for.
  */
-export const sinceOf = (people) => people.map((person) => person.since ?? "").filter(Boolean).sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? "";
+export const sinceOf = (people, from = "") => [from, ...people.map((person) => person.since ?? "")].filter(Boolean).sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? "";
 
 const from = (at, since) => !since || (Date.parse(at) || 0) >= Date.parse(since);
 
-/** Of a conversation's items, those said since the guest came. A reply to a take from before stays with that take. */
-export function shownTo(invite, items) {
+/**
+ * Of a conversation's items, those said since the guest came. A reply to a take or a mark from before stays with what
+ * it answers. `marks` are the place's own, for a list that holds the replies without them.
+ */
+export function shownTo(invite, items, marks = []) {
   if (!invite?.since) return items;
-  const takes = new Set(items.filter((item) => item.kind === "take" && from(item.at, invite.since)).map((item) => item.take));
-  return items.filter((item) => from(item.at, invite.since) && (item.kind !== "reply" || !item.take || takes.has(item.take)));
+  const since = (kind, key) => new Set([...items, ...marks].filter((item) => item.kind === kind && from(item.at, invite.since)).map((item) => item[key]));
+  const takes = since("take", "take"), marked = since("mark", "id");
+  const answersThem = (reply) => (!reply.take || takes.has(reply.take)) && (!reply.mark?.id || marked.has(reply.mark.id));
+  return items.filter((item) => from(item.at, invite.since) && (item.kind !== "reply" || answersThem(item)));
 }

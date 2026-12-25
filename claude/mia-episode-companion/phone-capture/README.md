@@ -328,20 +328,21 @@ A take that came through a proxy with no login, as from a tagged device, Funnel 
 
 ## Who reads a conversation
 
-Since 0.6.83 (`readers.mjs`), and by a seat in Miadi since 0.6.86. A request comes from one of four:
+Since 0.6.83 (`readers.mjs`), and by a seat in Miadi since 0.6.87. A request comes from one of four:
 
 | who | how it is known | what they read |
 |---|---|---|
 | this machine | no `X-Forwarded-For`, no `X-Forwarded-Host`, no login | everything: the seats post replies |
 | the host's person | their login is in `MIADI_MIA_COMPANION_PERSON_LOGIN` | everything |
-| a relay on this machine | `X-Forwarded-For` without `X-Forwarded-Host` and without a login (Miadi's room). Miadi names its reader in `X-Miadi-Login` | what that application lets its reader see, from the hour a conversation gives that reader |
+| a relay on this machine | `X-Forwarded-For` without `X-Forwarded-Host` and without a login (Miadi's room). Miadi names its reader in `X-Miadi-Login`, and in `X-Miadi-Since` the moment from which a seat alone lets them read | what that application lets its reader see, from the hour a conversation gives that reader, or else from that moment |
 | a guest | any other login, or a request `tailscale serve` passed on with no login | the conversations that name their login, and those their seat in Miadi opens |
 
 ### By a name in the conversation
 
 A guest is named with their login where the conversation is kept: in `people` of its `conversation.json`, or, for the
 conversation every episode has, in `companion-people.json` beside `episode.yaml`. With `since`, they read what was said
-from then on: no earlier take, no reply to an earlier take, no picture and no sound of them. The command writes it:
+from then on: no earlier take or mark, no reply to one however late it came, and no picture, sound, step or file of
+them. Without `since` they read it from its start, also when their seat alone would open less. The command writes it:
 
 ```bash
 mia-listen.mjs invite --episode <the conversation's folder> --login "<the login their phone shows>" --name "<name>" [--from start|now|<time>]
@@ -357,7 +358,10 @@ account's `MIADI_ACCOUNT_TOKEN` (jgwill/Miadi#1427, `rispecs/companion-access/SP
 - A seat in the episode's Root Circle opens the episode and its own conversation. A further conversation opens as the
   ceremony that holds it does. A composition has no circle, so only a name opens a conversation about one.
 - The administrator's role alone opens nothing here. It gives the permissions.
-- Where a conversation limits somebody by an hour, a reader who comes by a seat reads from the latest hour named there.
+- A seat reads from one moment, the same for everybody: `seat_from` in Miadi's answer. What was said before it stays with
+  those who could read it then, and a conversation begun later opens whole. An answer without that moment opens nothing.
+- Where a conversation limits somebody by a later hour, a reader who comes by a seat reads from that hour.
+- `--from start` above opens the past of one conversation to one person. Only the person whose conversation it is decides it.
 - A seat reads and listens. To answer, a person needs "Talk with" that companion. The page says so before they record.
 - To start a companion, by a take or by a touch, and to begin a conversation of their own, a person needs "Start" that
   companion. A take from somebody without it is kept and waits. `takeStarts: false` in `presence` says it to the page.

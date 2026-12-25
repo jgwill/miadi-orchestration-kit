@@ -1203,14 +1203,14 @@ export function createApp({
   // ---------- who reads what (./readers.mjs) ----------
   const closedWords = () => `This conversation is private. Ask ${String(process.env.MIADI_MIA_COMPANION_PERSON_NAME ?? "").trim() || "the person it belongs to"} to invite you.`;
   const closed = () => new Refusal(403, closedWords());
-  // What opens a place to a guest: their name there, from the hour it says, or else their seat in Miadi. A seat never
-  // opens more than the name does: a limit set by name holds for whoever is seated too.
+  // What opens a place to a guest: their name there, from the hour it says, or else their seat in Miadi, from the moment
+  // Miadi gives for every seat. A limit set by name holds for whoever is seated too.
   function opening(guest, place) {
     if (!guest.login) return null;
     const people = peopleIn(episodeDir(chronicleRoot, place));
     const invite = inviteOf(people, guest.login);
     if (invite) return { ...invite, by: "name" };
-    return seatOpens(guest.access, place) ? { since: sinceOf(people), by: "seat" } : null;
+    return seatOpens(guest.access, place) ? { since: sinceOf(people, guest.access.seat_from), by: "seat" } : null;
   }
   const mayRead = (guest, place) => !guest || Boolean(opening(guest, place));
   // Whoever is named in a conversation answers in it. A seat reads, and answers with the permission to talk with its companion.
@@ -1227,7 +1227,7 @@ export function createApp({
   // For the page, before anybody records: { talk: false, why } where a guest only reads, nothing elsewhere.
   const hushed = (guest, place) => (!guest || mayTalk(guest, place) ? {} : { talk: false, why: lacks("use", companionAt(place)).message });
   // A take starts the companion that is away, unless its sender may not start it. The page then says that it waits.
-  const seenBy = (guest, place, presence) => (!guest || mayStart(guest, companionAt(place)) ? presence : { ...presence, takeStarts: false });
+  const seenBy = (guest, place, presence) => (guest ? { ...presenceWithin(guest, place, presence), ...(mayStart(guest, companionAt(place)) ? {} : { takeStarts: false }) } : presence);
   function placesOf(guest) {
     if (!guest.login) return [];
     return [...listEpisodes(chronicleRoot), ...listCompositions(chronicleRoot)]
@@ -1238,16 +1238,33 @@ export function createApp({
     const found = listTakes(episodeDir(chronicleRoot, place)).filter((one) => one.take === take);
     return shownTo(guest, found).length > 0;
   }
+  // What a limit leaves of a place's takes and replies. Its marks say which replies answer something from before.
+  const cut = (limit, place, items) => (limit?.since ? shownTo(limit, items, marksOf(place, { every: true })) : items);
   function seesReply(guest, reply) {
     const takes = listTakes(episodeDir(chronicleRoot, reply.episode));
-    return shownTo(guest, [...takes, { kind: "reply", take: reply.take, at: reply.at }]).some((item) => item.kind === "reply");
+    return cut(guest, reply.episode, [...takes, { kind: "reply", take: reply.take, mark: reply.mark, at: reply.at }]).some((item) => item.kind === "reply");
+  }
+  // Who is there, without the takes and marks from before that the companion may still be answering.
+  function presenceWithin(limit, place, presence) {
+    if (!limit?.since) return presence;
+    const seen = new Set(shownTo(limit, [...listTakes(folderOf(chronicleRoot, place)), ...marksOf(place, { every: true })]).map((item) => item.take ?? item.id));
+    const kept = (one) => ({ ...one, ...Object.fromEntries(["takes", "marks"].filter((list) => Array.isArray(one[list])).map((list) => [list, one[list].filter((id) => seen.has(id))])) });
+    return { ...kept(presence), ...(presence.start && typeof presence.start === "object" ? { start: kept(presence.start) } : {}) };
   }
 
-  // Miadi passes its readers' requests on by its own rule, and names them. A limit set by name holds there too.
-  function relayedLimit({ relayed, logins }, place) {
+  // Miadi passes its readers' requests on by its own rule, and names them. A limit set by name holds there too, and
+  // whoever reads by a seat alone (`since`) reads from that moment.
+  function relayedLimit({ relayed, logins, since }, place) {
     if (!relayed) return null;
     const people = peopleIn(folderOf(chronicleRoot, place));
-    return logins.map((login) => inviteOf(people, login)).find(Boolean) ?? null;
+    return logins.map((login) => inviteOf(people, login)).find(Boolean) ?? (since ? { since: sinceOf(people, since) } : null);
+  }
+  // Such a reader reaches the routes that cut what they show, and no other.
+  const CUT_ROUTES = new Set(["/api/thread", "/api/replies", "/api/recorder", "/api/takes", "/api/takes/part", "/api/takes/diagnostic"]);
+  function admitRelayed({ pathname }, viewer) {
+    if (!viewer.since || CUT_ROUTES.has(pathname)) return;
+    const reply = findReply(repliesDir, pathname.match(/^\/api\/replies\/([0-9a-f-]{36})\/(?:voice|audio|feedback|steps\/\d{1,2}\/audio)$/)?.[1] ?? "");
+    if (!reply || !seesReply(relayedLimit(viewer, reply.episode), reply)) throw closed();
   }
 
   // What a guest asks for, before any route reads it. Everything that is not named here is refused to them, so a route
@@ -1297,8 +1314,10 @@ export function createApp({
     }
     if (sends && pathname === "/api/recorder") return talks(at((await readJson(req)).episode));
     if (sends && pathname === "/api/companion/start") {
-      const seat = at((await readJson(req)).episode), companion = companionAt(seat.place);
+      const body = await readJson(req);
+      const seat = at(body.episode), companion = companionAt(seat.place);
       if (!mayStart(guest, companion)) throw lacks("start", companion);
+      if (!(Array.isArray(body.takes) ? body.takes : [body.take]).every((take) => seesTake(seat, seat.place, take))) throw closed();
       return seat;
     }
     if (sends && pathname === "/api/takes/diagnostic") {
@@ -1385,11 +1404,13 @@ export function createApp({
   };
 
   // The marks the companion of this place answers: the episode's own seat, or a conversation's (one seat a mark).
-  function marksOf(place) {
+  // `every` gives those of its drawings, whoever answers them now.
+  function marksOf(place, { every = false } = {}) {
     const root = folderOf(chronicleRoot, place);
     const conversation = readConversation(root);
     const home = folderOf(chronicleRoot, homeId(place));
-    return readMarksIn(drawingHomes({ root, folder: place, ...(conversation ? { home, conversation, composition: conversation.composition } : {}) }), { room: linkBases.room });
+    const homes = drawingHomes({ root, folder: place, ...(conversation ? { home, conversation, composition: conversation.composition } : {}) });
+    return readMarksIn(every ? homes.map((one) => ({ ...one, mine: null })) : homes, { room: linkBases.room });
   }
 
   function listThread(url, viewer = { login: "" }, guest = null) {
@@ -1398,12 +1419,12 @@ export function createApp({
     const dir = episodeDir(chronicleRoot, episode);
     if (ceremony) return ceremonyThread(url, episode, dir, ceremony, viewer);
     const limit = guest ?? relayedLimit(viewer, episode);
-    const all = shownTo(limit, [...listTakes(dir), ...repliesOf(episode)]);
+    const all = cut(limit, episode, [...listTakes(dir), ...repliesOf(episode)]);
     const who = saidBy(all, viewer, guest ? personOf(episode) : null);
     const said = all.sort(byTime).slice(-THREAD_LIMIT).map(who.show);
     // `include=marks` adds the marks this place's companion answers, capped on their own so they never push a take out.
     const items = wantsMarks(url) ? [...said, ...shownTo(limit, marksOf(episode))].sort(byTime) : said;
-    return { success: true, episode, presence: seenBy(guest, episode, presenceOf(episode)), recorder: recorderState(episode), ...(who.several ? { several: true } : {}), ...(limit?.since ? { since: limit.since } : {}), ...hushed(guest, episode), items };
+    return { success: true, episode, presence: guest ? seenBy(guest, episode, presenceOf(episode)) : presenceWithin(limit, episode, presenceOf(episode)), recorder: recorderState(episode), ...(who.several ? { several: true } : {}), ...(limit?.since ? { since: limit.since } : {}), ...hushed(guest, episode), items };
   }
 
   // GET /api/thread?episode=&ceremony= — the same items, for one ceremony of the episode. Its companion is the
@@ -1412,7 +1433,7 @@ export function createApp({
   function ceremonyThread(url, episode, dir, named, viewer) {
     const room = roomOf(episode, named);
     let said, marks = [];
-    const from = (place, items) => shownTo(relayedLimit(viewer, place), items);
+    const from = (place, items) => cut(relayedLimit(viewer, place), place, items);
     if (room.root) {
       const kept = inRootCeremony({ episode, episodeRoot: dir, ceremony: room.id, takes: listTakes(dir), replies: repliesOf(episode), marks: wantsMarks(url) ? marksOf(episode) : [] });
       said = from(episode, [...kept.takes, ...kept.replies]);
@@ -1420,13 +1441,13 @@ export function createApp({
     } else {
       said = room.conversations.flatMap(({ path }) => from(path, [...listTakes(folderOf(chronicleRoot, path)).map((take) => ({ ...take, episode: path })), ...repliesOf(path)]));
       // Everyone here reads the ceremony, so its page shows every mark on its drawings, whichever companion answers it.
-      if (wantsMarks(url)) marks = readMarksIn([{ root: dir, rel: ceremonyDrawings(room.id) }], { room: linkBases.room });
+      if (wantsMarks(url)) marks = shownTo(viewer.since ? { since: viewer.since } : null, readMarksIn([{ root: dir, rel: ceremonyDrawings(room.id) }], { room: linkBases.room }));
     }
     const place = room.place ?? room.conversations.at(-1)?.path ?? null;
     const who = saidBy(said, viewer);
     return {
       success: true, episode, ceremony: room.id, place,
-      presence: place ? presenceOf(place) : { state: "away" }, recorder: recorderState(place ?? episode),
+      presence: place ? presenceWithin(relayedLimit(viewer, place), place, presenceOf(place)) : { state: "away" }, recorder: recorderState(place ?? episode),
       ...(who.several ? { several: true } : {}),
       items: [...said.sort(byTime).slice(-THREAD_LIMIT).map(who.show), ...marks].sort(byTime),
     };
@@ -1539,18 +1560,19 @@ export function createApp({
     };
   }
 
-  function listReplies(url, guest = null) {
+  function listReplies(url, viewer = {}, guest = null) {
     const episode = url.searchParams.get("episode") || defaultEpisode;
     episodeDir(chronicleRoot, episode);
     const take = url.searchParams.get("take");
     const mark = url.searchParams.get("mark");
     const kept = readReplies(repliesDir, episode).map((reply) => ({ ...reply, kind: "reply" }));
-    const replies = (guest?.since ? shownTo(guest, [...listTakes(episodeDir(chronicleRoot, episode)), ...kept]).filter((item) => item.kind === "reply") : kept)
+    const limit = guest ?? relayedLimit(viewer, episode);
+    const replies = (limit?.since ? cut(limit, episode, [...listTakes(episodeDir(chronicleRoot, episode)), ...kept]).filter((item) => item.kind === "reply") : kept)
       .filter((reply) => (!take || reply.take === take) && (!mark || reply.mark?.id === mark))
       .reverse()
       .slice(0, 10)
       .map((reply) => publicReply(reply, repliesDir, readFeedback(repliesDir, episode)));
-    const presence = seenBy(guest, episode, presenceOf(episode));
+    const presence = guest ? seenBy(guest, episode, presenceOf(episode)) : presenceWithin(limit, episode, presenceOf(episode));
     return { success: true, episode, listening: presence.state !== "away", presence, recorder: recorderState(episode), replies };
   }
 
@@ -2212,7 +2234,7 @@ export function createApp({
   const handle = async function handle(req, res, { guestsOnly = false } = {}) {
     const url = new URL(req.url ?? "/", "http://phone-capture");
     try {
-      if (guestsOnly) delete req.headers["x-miadi-login"]; // Miadi is on this machine, and never comes by that door
+      if (guestsOnly) for (const name of ["x-miadi-login", "x-miadi-since"]) delete req.headers[name]; // Miadi is on this machine, and never comes by that door
       const asker = askerOf(req.headers, { guestsOnly });
       // The listed origins (the trading chart, a stateloom canvas) may send takes and read the
       // conversation. A reply is still posted from this host only (postReply checks it).
@@ -2233,6 +2255,7 @@ export function createApp({
         }
       }
       const guest = asker.kind === "guest" ? await admit(req, url, { login: asker.login, access: asker.seat ? await askAccess(asker.login) : null }) : null;
+      if (!guest) admitRelayed(url, requester(req.headers));
       if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
         createReadStream(join(HERE, "public", "index.html")).pipe(res);
@@ -2261,7 +2284,7 @@ export function createApp({
         return;
       }
       if (req.method === "GET" && url.pathname === "/api/health") {
-        sendJson(res, 200, { success: true, pid: process.pid, build: BUILD, defaultEpisode, capture: service.status() });
+        sendJson(res, 200, guest ? { success: true, build: BUILD } : { success: true, pid: process.pid, build: BUILD, defaultEpisode, capture: service.status() });
         return;
       }
       if (req.method === "GET" && url.pathname === "/api/links") {
@@ -2333,7 +2356,7 @@ export function createApp({
       }
       if (url.pathname === "/api/replies") {
         if (req.method === "POST") { sendJson(res, 200, await postReply(req)); return; }
-        if (req.method === "GET") { sendJson(res, 200, listReplies(url, guest)); return; }
+        if (req.method === "GET") { sendJson(res, 200, listReplies(url, requester(req.headers), guest)); return; }
       }
       if (req.method === "GET" && url.pathname === "/api/rulings") { sendJson(res, 200, listRulings(url)); return; }
       const rulingRoute = url.pathname.match(/^\/api\/rulings\/(rg-\d{17}-\d+)$/);

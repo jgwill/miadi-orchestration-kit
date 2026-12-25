@@ -2,10 +2,10 @@
 //
 //   GET $MIADI_API_URL/api/companion/access?login=<login>
 //   { person: { id, name } | null, administrator, companions: [{ id, name, use, start }],
-//     episodes: { "<folder>": { why: "seat" | null, ceremonies: ["<id>", …] } } }
+//     episodes: { "<folder>": { why: "seat" | null, ceremonies: ["<id>", …] } }, seat_from: "<time>" }
 //
 // A seat in an episode's Root Circle opens the episode (`why: "seat"`), and a conversation opens as the ceremony it is
-// held in does (`ceremonies`). The rule is Miadi's, and nothing here adds to it. The administrator's role opens nothing:
+// held in does (`ceremonies`). Either opens what was said from `seat_from` on, and an answer without it opens nothing. The rule is Miadi's, and nothing here adds to it. The administrator's role opens nothing:
 // it gives the permissions.
 //
 // An answer serves for FRESH_MS. After that it serves once more while the next one is asked for, and never past
@@ -45,7 +45,7 @@ export function miadiAccess({ env = process.env, fetchImpl = fetch, now = Date.n
 
 /** Whether a seat opens this place: an episode's own conversation, or one held in a ceremony. A composition has no circle. */
 export function seatOpens(access, place) {
-  if (!access) return false;
+  if (!access || Number.isNaN(Date.parse(access.seat_from))) return false;
   const held = parsePlace(place);
   if (held) return Boolean(held.ceremony) && (access.episodes[held.episode]?.ceremonies ?? []).includes(held.ceremony);
   return Object.hasOwn(access.episodes, place) && access.episodes[place].why === "seat";
