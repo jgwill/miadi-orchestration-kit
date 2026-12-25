@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // What Orpheus needs to hear a recording as music and to prove a render. recording.mjs beside this file reads the
-// recording. The rest is in the packages of jgwill/Miadi: @miadi/ava8-measure (the FFT, reading of a MIDI file),
+// recording. The rest is in the packages of jgwill/Miadi: @miadi/orpheus-measure (the FFT, reading of a MIDI file),
 // @miadi/songbird (the key of what was sung) and @miadi/jeremyai (score to MIDI to sound). They are imported from the host's Miadi checkout (MIADI_SRC),
 // as jev-check reads its decider by path, so nothing is installed here and nothing is sent out.
 //
@@ -21,12 +21,18 @@ import { RATE, noteName, readRecording } from "./recording.mjs";
 
 const round = (value) => Math.round(value * 100) / 100;
 
-async function miadi(path) {
+/** @miadi/orpheus-measure was published as @miadi/ava8-measure until 0.2.0: a checkout from before the rename holds the second folder. */
+export const MEASURE = ["orpheus-measure", "ava8-measure"];
+
+/** A built file of a package in the host's Miadi checkout. A package that changed its name is given by its names, the current one first. */
+export async function miadi(names, path) {
   for (const root of [process.env.MIADI_SRC, "/src/Miadi"].filter(Boolean)) {
-    const file = join(root, "packages", path);
-    if (existsSync(file)) return import(pathToFileURL(file).href);
+    for (const name of [names].flat()) {
+      const file = join(root, "packages", name, "dist", path);
+      if (existsSync(file)) return import(pathToFileURL(file).href);
+    }
   }
-  throw new Error(`packages/${path} is not built in this host's Miadi checkout (MIADI_SRC)`);
+  throw new Error(`packages/${[names].flat()[0]}/dist/${path} is not built in this host's Miadi checkout (MIADI_SRC)`);
 }
 
 /** The timed pieces of a transcript, or null when it holds none: Whisper's `words` or `segments`, each with start and end. */
@@ -45,8 +51,8 @@ function timed(path) {
  */
 export async function hear(path, { from = 0, to = null, words = join(dirname(path), "transcription.json") } = {}) {
   const started = Date.now();
-  const { rfft, irfft } = await miadi("ava8-measure/dist/fft.js");
-  const { keyFromNotes } = await miadi("songbird/dist/index.js");
+  const { rfft, irfft } = await miadi(MEASURE, "fft.js");
+  const { keyFromNotes } = await miadi("songbird", "index.js");
   const pcm = execFileSync("ffmpeg", ["-v", "error", "-i", path, "-ss", String(from), ...(to === null ? [] : ["-to", String(to)]), "-ac", "1", "-ar", String(RATE), "-f", "f32le", "-"], { maxBuffer: 2 ** 30 });
   const samples = new Float32Array(pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + (pcm.byteLength & ~3)));
   const heard = readRecording(samples, RATE, { rfft, irfft }, { spoken: timed(words), asMusic: from > 0 || to !== null, offset: from });
@@ -91,8 +97,8 @@ export function pulls({ notes, division, timeSignatures = [] }, pitchName = note
 
 /** Score to MIDI to MP3, then the rendered MIDI read back. A step that fails throws with the tool's own words. */
 export async function render(score, { leaveEmpty = null } = {}) {
-  const { abcToMidiFile, encodeAudio, findSoundfont, midiToAudio } = await miadi("jeremyai/dist/index.js");
-  const { bandOccupancy, pitchName, read } = await miadi("ava8-measure/dist/midi.js");
+  const { abcToMidiFile, encodeAudio, findSoundfont, midiToAudio } = await miadi("jeremyai", "index.js");
+  const { bandOccupancy, pitchName, read } = await miadi(MEASURE, "midi.js");
   const out = score.replace(/\.abc$/i, "");
   const logDir = mkdtempSync(join(tmpdir(), "orpheus-render-"));
   const made = await abcToMidiFile({ abcPath: score, midiPath: `${out}.mid`, logDir });

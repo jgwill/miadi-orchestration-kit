@@ -2,7 +2,7 @@
 // their notes, the sounds without pitch, the beat and the bars.
 //
 // Samples in, numbers out. Nothing here opens a file, prints or imports from Node, and the FFT is handed in, so this
-// file can move into @miadi/ava8-measure beside segmentNotes (jgwill/miadi-orchestration-kit#300). It starts in the
+// file can move into @miadi/orpheus-measure beside segmentNotes (jgwill/miadi-orchestration-kit#300). It starts in the
 // plugin because the packages of a host's Miadi checkout are rebuilt only when its app is refreshed.
 //
 // segmentNotes cuts frames of one voice into notes and gives notes to whatever it is handed. This starts from the

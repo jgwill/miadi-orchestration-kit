@@ -1,18 +1,18 @@
 // Runs on synthetic sound only: tones with harmonics, noises and a buzzing voice that slides, never a person's recording.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { RATE, readRecording, tempo } from "./recording.mjs";
-import { pulls } from "./music.mjs";
+import { MEASURE, miadi, pulls } from "./music.mjs";
 
 const TOOL = fileURLToPath(new URL("music.mjs", import.meta.url));
 const run = (...args) => spawnSync(process.execPath, [TOOL, ...args], { encoding: "utf8" });
 const tools = ["ffmpeg", "fluidsynth", "abc2midi"].every((name) => spawnSync("sh", ["-c", `command -v ${name}`]).status === 0);
-const ready = tools && ["ava8-measure", "songbird", "jeremyai"].every((name) => existsSync(join(process.env.MIADI_SRC || "/src/Miadi", "packages", name, "dist")));
+const ready = tools && [MEASURE, "songbird", "jeremyai"].every((names) => [names].flat().some((name) => existsSync(join(process.env.MIADI_SRC || "/src/Miadi", "packages", name, "dist"))));
 const skip = ready ? false : "needs ffmpeg, fluidsynth, abc2midi and a built Miadi checkout (MIADI_SRC)";
 const dir = mkdtempSync(join(tmpdir(), "orpheus-music-"));
 
@@ -144,12 +144,34 @@ test("a loose rhythm is not called sure and keeps its other readings, and a kept
 });
 
 test("a transcript never makes the choice: a phrase it writes as words stays music, and one without times is left aside", { skip }, async () => {
-  const { rfft, irfft } = await import(pathToFileURL(join(process.env.MIADI_SRC || "/src/Miadi", "packages/ava8-measure/dist/fft.js")).href);
+  const { rfft, irfft } = await miadi(MEASURE, "fft.js");
   const { out } = known(), read = (spoken) => readRecording(out, RATE, { rfft, irfft }, { spoken }).parts.map((part) => part.kind);
   assert.deepEqual(read([{ start: 0.3, end: 16.6 }]), read(null));
   const file = join(dir, "told.json");
   writeFileSync(file, JSON.stringify({ english: "no times here" }));
   assert.match(run("hear", join(dir, "whole.wav"), "--words", file).stderr, /no timed words/);
+});
+
+test("the measuring package is found under its name and under the one it had before, the current name first", async () => {
+  const before = process.env.MIADI_SRC;
+  const checkout = (...folders) => {
+    const root = mkdtempSync(join(dir, "checkout-"));
+    for (const folder of folders) {
+      mkdirSync(join(root, "packages", folder, "dist"), { recursive: true });
+      writeFileSync(join(root, "packages", folder, "dist", "which.mjs"), `export const which = ${JSON.stringify(folder)};`);
+    }
+    return root;
+  };
+  try {
+    for (const [folders, found] of [[["ava8-measure"], "ava8-measure"], [["orpheus-measure"], "orpheus-measure"], [["ava8-measure", "orpheus-measure"], "orpheus-measure"]]) {
+      process.env.MIADI_SRC = checkout(...folders);
+      assert.equal((await miadi(MEASURE, "which.mjs")).which, found);
+    }
+    process.env.MIADI_SRC = checkout();
+    await assert.rejects(miadi(MEASURE, "which.mjs"), /packages\/orpheus-measure\/dist\/which\.mjs is not built/);
+  } finally {
+    if (before === undefined) delete process.env.MIADI_SRC; else process.env.MIADI_SRC = before;
+  }
 });
 
 test("nothing is read from an empty or very short recording", () => {

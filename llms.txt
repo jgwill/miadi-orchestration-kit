@@ -27,7 +27,7 @@ Some plugins, skills, or packages may move between the two repositories. When so
 | Kit lane | Miadi packages and CLIs it calls |
 | --- | --- |
 | `skills/chronicle-episode`, `claude/miadi-chronicle-episode-kit` | `passages` (`mkepisode`), `@miadi/inquiry-weave`, `@miadi/voice-mcp`, `@miadi/musical-composition-to-episode` (the skill text still names the deprecated `@miadi/composition-to-episode`) |
-| `claude/orpheus-companion` | `ava8-measure`, `songbird`, `jeremyai`, read from a built Miadi checkout |
+| `claude/orpheus-companion` | `orpheus-measure` (`ava8-measure` before its rename), `songbird`, `jeremyai`, read from a built Miadi checkout |
 | `claude/mia-episode-companion` | `@miadi/capture`, `capture-client`, `capture-service`, `episode-capture`, `transcription`, `episodic-memory-schema`, `node-service-kit`, `voice`, `voice-client` |
 | `claude/miadi-session-orchestrator` | the `@miadi/plan-insight` pipeline |
 | `pi/miadi-pi-network` | publishes its own `@miadi/pi-network` hub from this repository |
