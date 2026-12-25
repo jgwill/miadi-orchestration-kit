@@ -436,7 +436,7 @@ function listTakes(dir) {
 // `whose`: for a reader who is a guest, the person a take is from when nothing recorded who spoke it, "" when that is
 // not known either. The host's person reads such a take as their own.
 function saidBy(items, viewer, whose = null) {
-  const mine = (speaker) => Boolean(viewer.login) && speaker.login.toLowerCase() === viewer.login.toLowerCase();
+  const mine = (speaker) => Boolean(viewer.login) && (viewer.logins ?? [viewer.login]).some((one) => speaker.login.toLowerCase() === one.toLowerCase());
   const older = (item) => whose !== null && item.kind === "take" && !item.speaker;
   const several = items.some((item) => (item.speaker ? !mine(item.speaker) : older(item)));
   const named = (speaker) => ({ name: speaker.name, ...(mine(speaker) ? { you: true } : {}) });
@@ -1244,7 +1244,11 @@ export function createApp({
   }
 
   // Miadi passes its readers' requests on by its own rule, and names them. A limit set by name holds there too.
-  const relayedLimit = (login, place) => (login ? inviteOf(peopleIn(folderOf(chronicleRoot, place)), login) : null);
+  function relayedLimit({ relayed, logins }, place) {
+    if (!relayed) return null;
+    const people = peopleIn(folderOf(chronicleRoot, place));
+    return logins.map((login) => inviteOf(people, login)).find(Boolean) ?? null;
+  }
 
   // What a guest asks for, before any route reads it. Everything that is not named here is refused to them, so a route
   // added later is closed until somebody opens it. Returns the guest with their invitation, whose `since` cuts what the
@@ -1393,7 +1397,7 @@ export function createApp({
     const ceremony = url.searchParams.get("ceremony") || "";
     const dir = episodeDir(chronicleRoot, episode);
     if (ceremony) return ceremonyThread(url, episode, dir, ceremony, viewer);
-    const limit = guest ?? (viewer.relayed ? relayedLimit(viewer.login, episode) : null);
+    const limit = guest ?? relayedLimit(viewer, episode);
     const all = shownTo(limit, [...listTakes(dir), ...repliesOf(episode)]);
     const who = saidBy(all, viewer, guest ? personOf(episode) : null);
     const said = all.sort(byTime).slice(-THREAD_LIMIT).map(who.show);
@@ -1408,7 +1412,7 @@ export function createApp({
   function ceremonyThread(url, episode, dir, named, viewer) {
     const room = roomOf(episode, named);
     let said, marks = [];
-    const from = (place, items) => (viewer.relayed ? shownTo(relayedLimit(viewer.login, place), items) : items);
+    const from = (place, items) => shownTo(relayedLimit(viewer, place), items);
     if (room.root) {
       const kept = inRootCeremony({ episode, episodeRoot: dir, ceremony: room.id, takes: listTakes(dir), replies: repliesOf(episode), marks: wantsMarks(url) ? marksOf(episode) : [] });
       said = from(episode, [...kept.takes, ...kept.replies]);

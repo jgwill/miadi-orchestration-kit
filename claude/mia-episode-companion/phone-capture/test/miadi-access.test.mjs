@@ -27,7 +27,7 @@ const at = (place) => `episode=${encodeURIComponent(place)}`;
 const phone = (login) => ({ "tailscale-user-login": login, "x-forwarded-for": "100.64.0.9", "x-forwarded-host": "gaia.example:8443" });
 const ADA = phone("ada@tail.example"), GRACE = phone("grace@tail.example"), HEDY = phone("Hedy@github"), MARY = phone("mary@tail.example");
 const RELAY = { "x-forwarded-for": "127.0.0.1" };
-const relayed = (login) => ({ ...RELAY, "x-miadi-login": encodeURIComponent(login) });
+const relayed = (...logins) => ({ ...RELAY, "x-miadi-login": logins.map(encodeURIComponent).join(",") });
 
 const can = (mia = "", orpheus = "") => [["mia", mia], ["orpheus", orpheus]].map(([id, what]) => ({ id, name: id, use: what !== "", start: what === "start" }));
 const SEAT = { [EPISODE]: { why: "seat", ceremonies: [ROOT] } };
@@ -275,6 +275,7 @@ test("what Miadi passes on is read by its rule, in the person's own name and wit
     assert.equal((await b.texts(ORPHEUS, RELAY)).length, 3);
     assert.equal((await b.texts(ORPHEUS, relayed("ada@tail.example"))).length, 3);
     assert.deepEqual(await b.texts(ORPHEUS, relayed("hedy@github")), ["To Orpheus, after.", "An answer"]);
+    assert.deepEqual(await b.texts(ORPHEUS, relayed("hedy@mail.example", "Hedy@github")), ["To Orpheus, after.", "An answer"], "the login it was written for is their second");
     const ceremony = async (login) => (await b.ask(`/api/thread?${at(EPISODE)}&ceremony=${ROOT}`, relayed(login))).body.items.map((one) => one.text);
     assert.deepEqual([(await ceremony("ada@tail.example")).length, await ceremony("hedy@github")], [3, ["To Orpheus, after.", "An answer"]]);
     const { body } = await b.record(ORPHEUS, relayed("hedy@github"));

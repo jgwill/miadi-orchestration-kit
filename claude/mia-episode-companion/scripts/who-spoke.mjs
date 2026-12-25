@@ -44,22 +44,22 @@ export function headerText(value) {
 
 // Miadi passes a person's request on and says who they are itself, by their sign-in there. Only an application of this
 // machine is read so: whatever `tailscale serve` passes on carries x-forwarded-host.
-function relayedLogin(headers) {
-  if (!headers["x-forwarded-for"] || headers["x-forwarded-host"] || headers["tailscale-user-login"]) return "";
-  try { return str(decodeURIComponent(str(headers["x-miadi-login"]))).slice(0, 200); } catch { return ""; }
+function relayedLogins(headers) {
+  if (!headers["x-forwarded-for"] || headers["x-forwarded-host"] || headers["tailscale-user-login"]) return [];
+  try { return str(headers["x-miadi-login"]).split(",").map((one) => str(decodeURIComponent(one)).slice(0, 200)).filter(Boolean); } catch { return []; }
 }
 
 /**
  * Who a request comes from: { login, display, unsigned }. `unsigned`: it came through a proxy that named no login.
- * `relayed`: Miadi named them.
+ * `relayed`: Miadi named them, and `logins` are all those it knows them by, `login` the first.
  */
 export function requester(headers = {}) {
-  const relayed = relayedLogin(headers);
-  const login = relayed || headerText(headers["tailscale-user-login"]).slice(0, 200);
+  const logins = relayedLogins(headers), relayed = logins.length > 0;
+  const login = logins[0] || headerText(headers["tailscale-user-login"]).slice(0, 200);
   return {
     login, display: login && !relayed ? headerText(headers["tailscale-user-name"]).slice(0, 80) : "",
     unsigned: !login && Boolean(headers["x-forwarded-for"]),
-    ...(relayed ? { relayed: true } : {}),
+    ...(relayed ? { relayed, logins } : {}),
   };
 }
 
