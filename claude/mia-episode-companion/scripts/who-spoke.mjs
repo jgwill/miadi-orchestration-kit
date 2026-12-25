@@ -23,7 +23,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { readConversation, rootCeremony } from "./companion-place.mjs";
+import { peopleIn, rootCeremony } from "./companion-place.mjs";
 
 const str = (value) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "");
 const same = (a, b) => str(a).toLowerCase() === str(b).toLowerCase();
@@ -107,12 +107,12 @@ export async function actorOf({ login = "", display = "" } = {}, { people = [], 
  * say, or null when the take keeps no record of it. `maybeHost`: only the login's own name is known, and this host has
  * not said which login is its person's, so it may be them.
  */
-export function speakerOf(root, takeId, { people = (root && readConversation(root)?.people) || [], env = process.env } = {}) {
+export function speakerOf(root, takeId, { people = root ? peopleIn(root) : [], env = process.env } = {}) {
   let message;
   try { message = JSON.parse(readFileSync(join(root, "captures", takeId, "message.json"), "utf8")); } catch { message = null; }
   const actor = message?.actor?.kind === "person" ? message.actor : null;
   const login = str(actor?.id);
-  if (!login) return message?.source?.unsigned === true || people.length > 1 ? { login: "", name: SOMEONE, by: "", unsigned: true } : null;
+  if (!login) return message?.source?.unsigned === true || people.filter((one) => !one.invited).length > 1 ? { login: "", name: SOMEONE, by: "", unsigned: true } : null;
   // A name given to the login since, in the conversation or on this host, comes before the one the take kept.
   const known = knownHere(login, people, env);
   if (known) return { login, ...known };

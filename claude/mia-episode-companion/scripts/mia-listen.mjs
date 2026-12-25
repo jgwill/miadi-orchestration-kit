@@ -29,7 +29,7 @@ import {
 } from "./companion-exchange.mjs";
 import { contextLine, join as takePlace, tmuxSeat } from "./companion-participation.mjs";
 import { accountPlace, answeredBy, dropBeat, isAccountName, myAccount, readMove, runs, shareBeat, writeMove } from "./companion-account.mjs";
-import { CONVERSATION_FILE, homeOf, peopleOf, personOf, placeKey, readComposition, readConversation } from "./companion-place.mjs";
+import { CONVERSATION_FILE, homeOf, invitePerson, peopleOf, personOf, placeKey, readComposition, readConversation } from "./companion-place.mjs";
 import { answeredElsewhere, ceremonyOf, drawingAt, drawingHomes, drawingLines, drawingsPage } from "./companion-drawings.mjs";
 import { companionOf, companionOfSession, nodeOf } from "./companions.mjs";
 import { keepPostedAtWake, loadRecord, saveRecord } from "./keep-posted.mjs";
@@ -1881,6 +1881,9 @@ function parseArgs(argv) {
     else if (arg === "--dry-run") args.dryRun = true;
     else if (arg === "--command") args.command = true;
     else if (arg === "--now") args.now = true;
+    else if (arg === "--login") args.login = argv[++i] ?? "";
+    else if (arg === "--name") args.name = argv[++i] ?? "";
+    else if (arg === "--from") args.from = argv[++i] ?? "";
     else if (arg === "-h" || arg === "--help") args.help = true;
     else args._.push(arg);
   }
@@ -1920,6 +1923,10 @@ const USAGE = `usage: mia-listen.mjs <command> [--episode <dir>] [--no-fetch]
                       the account that answers it now, whose listener then stops by itself. What was heard goes
                       with it: no take is lost and none is answered twice. Refused while a take is being answered:
                       [--now] gives that take to the other account, and a reply this one still posts is refused
+  invite --login "<login>" --name "<name>" [--from start|now|<time>]
+                      let another person read this conversation on the phone page and record in it, from now on
+                      unless said otherwise. The login is the one their phone shows. Only when the person this
+                      conversation belongs to wants it: everything said in it from then on is theirs to read
   exchange import     write the exchange lines (spec D3) for what was said before the exchange existed: each
                       reply this participation's session posted (phone-capture's replies/<episode>.jsonl) and
                       each take the seat heard or a reply answered, matched by id, once. Replies other sessions
@@ -2451,7 +2458,7 @@ function moveTo(episode, args) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const command = args._[0] ?? "status";
-  if (args.help || !["status", "await", "show", "heard", "reply", "wake", "exchange", "send", "move"].includes(command)) {
+  if (args.help || !["status", "await", "show", "heard", "reply", "wake", "exchange", "send", "move", "invite"].includes(command)) {
     console.log(USAGE);
     return args.help ? 0 : EXIT_NO_EPISODE;
   }
@@ -2480,6 +2487,18 @@ async function main() {
   talking = personOf(episode);
 
   if (command === "move") return moveTo(episode, args);
+
+  if (command === "invite") {
+    const since = args.from === "start" ? "" : !args.from || args.from === "now" ? new Date().toISOString() : args.from;
+    let made;
+    try { made = invitePerson(episode.root, { login: args.login, name: args.name, since }); } catch (error) {
+      console.error(`mia-listen: ${error.message}: invite --login "<login>" --name "<name>" [--from start|now|<time>]`);
+      return EXIT_NO_EPISODE;
+    }
+    const { person, file, already } = made;
+    console.log(`mia-listen: ${person.name} ${already ? "already reads" : "now reads"} ${shortLabel(episode)} ${person.since ? `from ${person.since}` : "from its start"}, and can record in it\n  written in ${join(episode.root, file)}: commit it by name`);
+    return 0;
+  }
 
   if (command === "status") {
     const scan = scanAll(episode, { fetch: args.fetch });

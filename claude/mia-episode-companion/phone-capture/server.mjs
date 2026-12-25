@@ -29,13 +29,14 @@ import { buildOnDisk } from "./build.mjs";
 import { startCompanion, startState } from "./companion-start.mjs";
 import { startConversation } from "./conversations.mjs";
 import { ceremonyBlock, ceremonyRoom, inRootCeremony } from "./ceremony.mjs";
-import { CONVERSATION_FILE, ceremonyAbout, ceremonyCircle, folderOf, homeId, listCompositions, listConversations, parseComposition, parsePlace, placeKey, readComposition, readConversation, rootCeremony, STUDIO } from "../scripts/companion-place.mjs";
+import { CONVERSATION_FILE, ceremonyAbout, ceremonyCircle, folderOf, homeId, listCompositions, listConversations, parseComposition, parsePlace, peopleIn, placeKey, readComposition, readConversation, rootCeremony, STUDIO } from "../scripts/companion-place.mjs";
 import { ceremonyDrawings, ceremonyOf, drawingHomes, drawingsPage } from "../scripts/companion-drawings.mjs";
 import { companionById, companionsFor, DEFAULT_COMPANION } from "../scripts/companions.mjs";
 import { landFiles, takeRecords } from "../scripts/land-files.mjs";
 import { accountsDir, announceService, answeredBy, myAccount, runs } from "../scripts/companion-account.mjs";
 import { companionSeen, seatSeen, wakeAnswered } from "../scripts/companion-wake.mjs";
 import { actorOf, miadiPeople, requester, speakerOf } from "../scripts/who-spoke.mjs";
+import { askerOf, inviteOf, shownTo } from "./readers.mjs";
 import {
   CaptureService,
   ConcatSegmentJoiner,
@@ -288,6 +289,41 @@ export class TrailingSilenceTranscriber {
   }
 }
 
+// ---------- a recording without sound ----------
+// Jerry, Episode 598, 2026-12-25: two recordings of 27 and 18 seconds came from an iPhone whose microphone gave nothing,
+// with a loudest point of -78 dB. The words service writes "you" or "Thank you" for such a sound, and the person learned
+// it from the companion's answer, minutes later. A phone's microphone in a quiet room stays above this line.
+const SILENT_BELOW_DB = -70;
+
+/** The loudest point of a recording in dB and its length in seconds: { peak, seconds }, peak null when ffmpeg cannot say. */
+export async function loudestOf(filepath) {
+  try {
+    const { stderr } = await execFileAsync("ffmpeg", ["-hide_banner", "-i", filepath, "-map", "0:a:0", "-af", "volumedetect", "-f", "null", "-"], { timeout: 60_000, maxBuffer: 8 * 1024 * 1024 });
+    const peak = /max_volume: (-?[\d.]+|-inf) dB/.exec(stderr)?.[1];
+    const [, h, m, s] = [...stderr.matchAll(/time=(\d+):(\d+):([\d.]+)/g)].at(-1) ?? [];
+    return { peak: peak === undefined ? null : peak === "-inf" ? -Infinity : Number(peak), seconds: s === undefined ? 0 : Number(h) * 3600 + Number(m) * 60 + Number(s) };
+  } catch (_) {
+    return { peak: null, seconds: 0 };
+  }
+}
+const withoutSound = ({ peak }) => peak !== null && peak < SILENT_BELOW_DB;
+
+// A take without sound says so, and no service guesses words for it.
+export class SoundCheckTranscriber {
+  constructor(inner, measure = loudestOf) {
+    this.inner = inner;
+    this.measure = measure;
+    this.name = inner.name;
+  }
+
+  async transcribe(filepath, filename, options = {}) {
+    const heard = await this.measure(filepath);
+    if (!withoutSound(heard)) return this.inner.transcribe(filepath, filename, options);
+    const words = `(${Math.max(1, Math.round(heard.seconds))} seconds without sound: the microphone of this phone gave nothing.)`;
+    return { transcription: words, translation: words, model: "none", language: "en" };
+  }
+}
+
 // ---------- replies ----------
 // Mia posts her return here (mia-listen.mjs reply), and the page shows it beside the take.
 // One append-only JSONL per episode, with a voice sidecar per reply once it has been heard.
@@ -334,7 +370,7 @@ const TAKE_ID = /^\d{12}$/;
 function listTakes(dir) {
   const captures = join(dir, "captures");
   if (!existsSync(captures)) return [];
-  const people = readConversation(dir)?.people ?? [];
+  const people = peopleIn(dir);
   return readdirSync(captures, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && TAKE_ID.test(entry.name))
     .map((entry) => {
@@ -399,9 +435,13 @@ function listTakes(dir) {
 function saidBy(items, viewer) {
   const mine = (speaker) => Boolean(viewer.login) && speaker.login.toLowerCase() === viewer.login.toLowerCase();
   const several = items.some((item) => item.speaker && !mine(item.speaker));
+  const named = (speaker) => ({ name: speaker.name, ...(mine(speaker) ? { you: true } : {}) });
+  const spoke = new Map(items.filter((item) => item.kind === "take" && item.speaker?.login).map((item) => [item.take, item.speaker]));
   return {
     several,
-    show: ({ speaker, ...item }) => (speaker ? { ...item, by: { name: speaker.name, ...(mine(speaker) ? { you: true } : {}) } } : item),
+    // A take says who spoke it, and a reply whom it answers: the person of the take it answers.
+    show: ({ speaker, ...item }) => (speaker ? { ...item, by: named(speaker) }
+      : item.kind === "reply" && spoke.has(item.take) ? { ...item, to: named(spoke.get(item.take)) } : item),
   };
 }
 
@@ -554,14 +594,17 @@ const CORS_ORIGINS = (process.env.MIADI_PHONE_CAPTURE_CORS_ORIGINS || "https://t
 // not to the conversation, so the listening seat is told not to answer it.
 const PURPOSES = new Set(["labelling"]);
 
+// Kept on the request: what a guest may do is read from the same body before the route reads it.
+const BODY = Symbol("body");
 async function readJson(req, limit = 256 * 1024) {
+  if (req[BODY] !== undefined) return req[BODY];
   let body = "";
   for await (const chunk of req) {
     body += chunk;
     if (body.length > limit) throw new Refusal(413, "request body too large");
   }
   try {
-    return JSON.parse(body || "{}");
+    return (req[BODY] = JSON.parse(body || "{}"));
   } catch {
     throw new Refusal(400, "body is not JSON");
   }
@@ -1100,10 +1143,10 @@ export function createApp({
   // Who talks with a companion in this episode: its own conversation first, then the others, each with its presence.
   // A composition has only the conversations people started about it.
   const named = ({ id, name }) => ({ id, name });
-  function listPlaces(url) {
+  function listPlaces(url, guest = null) {
     const episode = homeId(url.searchParams.get("episode") || defaultEpisode);
     const composition = !!parseComposition(episode);
-    return { success: true, episode, companions: companionsFor({ composition }).map(named), conversations: placesIn(episode) };
+    return { success: true, episode, companions: companionsFor({ composition }).map(named), conversations: placesIn(episode).filter(({ path }) => mayRead(guest, path)) };
   }
 
   // The ceremony a conversation is held in, and its talking circle as that ceremony's notes name it.
@@ -1127,16 +1170,110 @@ export function createApp({
   // GET /api/conversations/open: the conversations of each episode and composition that holds further ones, by its
   // path, so the page's search reaches a ceremony's companion. Its own door, and not fields of /api/episodes: the
   // Miadi app passes that one on to every writer, and what a ceremony is for is read by the people of its circle.
-  function listOpen() {
+  function listOpen(guest = null) {
     const homes = {};
     for (const { path } of [...listEpisodes(chronicleRoot), ...listCompositions(chronicleRoot)]) {
       const further = listConversations(folderOf(chronicleRoot, path));
-      if (further.length) homes[path] = placesIn(path, further);
+      const read = further.length ? (guest ? placesIn(path, further).filter((one) => mayRead(guest, one.path)) : placesIn(path, further)) : [];
+      if (read.length) homes[path] = read;
     }
     return { success: true, homes };
   }
 
-  async function postConversation(req) {
+  // GET /api/episodes. A guest finds the episodes that hold a conversation they are invited to, and why there are no others.
+  function listHomes(guest = null) {
+    const [episodes, compositions] = [listEpisodes(chronicleRoot), listCompositions(chronicleRoot)];
+    if (!guest) return { success: true, defaultEpisode, episodes, compositions };
+    const open = new Set(placesOf(guest).map(homeId));
+    const theirs = (list) => list.filter(({ path }) => open.has(path));
+    return { success: true, defaultEpisode: open.has(homeId(defaultEpisode)) ? defaultEpisode : "", episodes: theirs(episodes), compositions: theirs(compositions), yours: placesOf(guest), closed: closedWords() };
+  }
+
+  // ---------- who reads what (./readers.mjs) ----------
+  const closedWords = () => `This conversation is private. Ask ${String(process.env.MIADI_MIA_COMPANION_PERSON_NAME ?? "").trim() || "the person it belongs to"} to invite you.`;
+  const closed = () => new Refusal(403, closedWords());
+  const invited = (guest, place) => inviteOf(peopleIn(episodeDir(chronicleRoot, place)), guest.login);
+  const mayRead = (guest, place) => !guest || Boolean(invited(guest, place));
+  function placesOf(guest) {
+    if (!guest.login) return [];
+    return [...listEpisodes(chronicleRoot), ...listCompositions(chronicleRoot)]
+      .flatMap(({ path }) => [path, ...listConversations(folderOf(chronicleRoot, path)).map((one) => one.path)])
+      .filter((place) => mayRead(guest, place));
+  }
+  function seesTake(guest, place, take) {
+    const found = listTakes(episodeDir(chronicleRoot, place)).filter((one) => one.take === take);
+    return shownTo(guest, found).length > 0;
+  }
+  function seesReply(guest, reply) {
+    const takes = listTakes(episodeDir(chronicleRoot, reply.episode));
+    return shownTo(guest, [...takes, { kind: "reply", take: reply.take, at: reply.at }]).some((item) => item.kind === "reply");
+  }
+
+  // What a guest asks for, before any route reads it. Everything that is not named here is refused to them, so a route
+  // added later is closed until somebody opens it. Returns the guest with their invitation, whose `since` cuts what the
+  // route shows.
+  async function admit(req, url, guest) {
+    const { pathname } = url;
+    const reads = req.method === "GET" || req.method === "HEAD", sends = req.method === "POST";
+    const at = (place) => {
+      const invite = guest.login ? invited(guest, place) : null;
+      if (!invite) throw closed();
+      return { ...guest, ...invite, place };
+    };
+    const named = () => {
+      if (url.searchParams.get("ceremony")) throw closed(); // it may gather conversations they are not in
+      return at(url.searchParams.get("episode") || defaultEpisode);
+    };
+    // A recording is continued, and asked about, by the phone that began it.
+    const ofTheirs = (seat) => {
+      const held = readPartMeta(recordingId(url));
+      if (held && String(held.from?.login ?? "").toLowerCase() !== guest.login.toLowerCase()) throw closed();
+      return seat;
+    };
+    if (reads && (pathname === "/" || pathname === "/index.html" || pathname.startsWith("/lib/") || pathname === "/api/health" || pathname === "/api/links")) return guest;
+    if (reads && ["/api/episodes", "/api/conversations/open"].includes(pathname)) return guest;
+    if (!guest.login) throw closed();
+    if (reads && pathname === "/api/conversations") return guest;
+    if (pathname.startsWith("/api/messages/")) {
+      if (!placesOf(guest).length) throw closed();
+      return guest;
+    }
+    if (reads && ["/api/handoff", "/api/thread", "/api/replies", "/api/recorder"].includes(pathname)) return named();
+    if ((sends && pathname === "/api/takes") || pathname === "/api/takes/part") return ofTheirs(named());
+    const take = pathname.match(/^\/api\/takes\/(\d{12})\/(pictures\/[\w.-]{1,20}|transcribe)$/);
+    if (take) {
+      const seat = take[2] === "transcribe" ? at((await readJson(req)).episode || defaultEpisode) : named();
+      if (!seesTake(seat, seat.place, take[1])) throw closed();
+      return seat;
+    }
+    if (sends && ["/api/recorder", "/api/companion/start"].includes(pathname)) return at((await readJson(req)).episode);
+    if (sends && pathname === "/api/takes/diagnostic") {
+      if (!placesOf(guest).length) throw closed();
+      return guest;
+    }
+    // A conversation of their own, in an episode where they are already with someone. They read it, being its person.
+    if (sends && pathname === "/api/conversations") {
+      const { episode } = await readJson(req);
+      if (!placesOf(guest).some((place) => homeId(place) === episode)) throw closed();
+      return guest;
+    }
+    const said = pathname.match(/^\/api\/replies\/([0-9a-f-]{36})\/(voice|audio|feedback|steps\/\d{1,2}\/audio|files\/\d)$/);
+    if (said) {
+      const reply = findReply(repliesDir, said[1]);
+      if (!reply) throw new Refusal(404, `no such reply: ${said[1]}`);
+      const seat = at(reply.episode);
+      if (!seesReply(seat, reply)) throw closed();
+      return seat;
+    }
+    const sound = pathname.match(/^\/api\/captures\/audio\/(\d{12})\.(?:m4a|wav)$/);
+    if (reads && sound) {
+      if (!placesOf(guest).some((place) => seesTake(at(place), place, sound[1]))) throw closed();
+      return guest;
+    }
+    throw closed();
+  }
+
+  async function postConversation(req, guest = null) {
     const body = await readJson(req);
     const episode = typeof body.episode === "string" ? body.episode : "";
     if (parsePlace(episode)) throw new Refusal(400, "a conversation is started in an episode or about a composition");
@@ -1147,7 +1284,7 @@ export function createApp({
     if (!person || person.length > 60) throw new Refusal(400, `say who talks with ${companion.name}, in at most 60 characters`);
     let made;
     try {
-      made = await newConversation({ episodeRoot, episode, person, companion, startedBy: String(req.headers["tailscale-user-login"] ?? ""), host: hostname() });
+      made = await newConversation({ episodeRoot, episode, person, companion, ...(guest ? { login: guest.login } : {}), startedBy: String(req.headers["tailscale-user-login"] ?? ""), host: hostname() });
     } catch (error) {
       throw new Refusal(502, `the conversation was not started: ${error instanceof Error ? error.message : error}`);
     }
@@ -1157,7 +1294,7 @@ export function createApp({
   }
 
   // The people a take of this place may be from, for the name of a login.
-  const nameActor = (from, episode) => actorOf(from, { people: readConversation(folderOf(chronicleRoot, episode))?.people ?? [], ask: askMiadi });
+  const nameActor = (from, episode) => actorOf(from, { people: peopleIn(folderOf(chronicleRoot, episode)), ask: askMiadi });
 
   function recordingIn(episode) {
     return [...(recorders.get(episode)?.values() ?? [])].filter((one) => Date.now() - one.seen <= RECORDING_STALE_MS);
@@ -1196,17 +1333,17 @@ export function createApp({
     return readMarksIn(drawingHomes({ root, folder: place, ...(conversation ? { home, conversation, composition: conversation.composition } : {}) }), { room: linkBases.room });
   }
 
-  function listThread(url, viewer = { login: "" }) {
+  function listThread(url, viewer = { login: "" }, guest = null) {
     const episode = url.searchParams.get("episode") || defaultEpisode;
     const ceremony = url.searchParams.get("ceremony") || "";
     const dir = episodeDir(chronicleRoot, episode);
     if (ceremony) return ceremonyThread(url, episode, dir, ceremony, viewer);
-    const takes = listTakes(dir);
-    const who = saidBy(takes, viewer);
-    const said = [...takes, ...repliesOf(episode)].sort(byTime).slice(-THREAD_LIMIT).map(who.show);
+    const all = shownTo(guest, [...listTakes(dir), ...repliesOf(episode)]);
+    const who = saidBy(all, viewer);
+    const said = all.sort(byTime).slice(-THREAD_LIMIT).map(who.show);
     // `include=marks` adds the marks this place's companion answers, capped on their own so they never push a take out.
-    const items = wantsMarks(url) ? [...said, ...marksOf(episode)].sort(byTime) : said;
-    return { success: true, episode, presence: presenceOf(episode), recorder: recorderState(episode), ...(who.several ? { several: true } : {}), items };
+    const items = wantsMarks(url) ? [...said, ...shownTo(guest, marksOf(episode))].sort(byTime) : said;
+    return { success: true, episode, presence: presenceOf(episode), recorder: recorderState(episode), ...(who.several ? { several: true } : {}), ...(guest?.since ? { since: guest.since } : {}), items };
   }
 
   // GET /api/thread?episode=&ceremony= — the same items, for one ceremony of the episode. Its companion is the
@@ -1341,12 +1478,13 @@ export function createApp({
     };
   }
 
-  function listReplies(url) {
+  function listReplies(url, guest = null) {
     const episode = url.searchParams.get("episode") || defaultEpisode;
     episodeDir(chronicleRoot, episode);
     const take = url.searchParams.get("take");
     const mark = url.searchParams.get("mark");
-    const replies = readReplies(repliesDir, episode)
+    const kept = readReplies(repliesDir, episode).map((reply) => ({ ...reply, kind: "reply" }));
+    const replies = (guest?.since ? shownTo(guest, [...listTakes(episodeDir(chronicleRoot, episode)), ...kept]).filter((item) => item.kind === "reply") : kept)
       .filter((reply) => (!take || reply.take === take) && (!mark || reply.mark?.id === mark))
       .reverse()
       .slice(0, 10)
@@ -1871,8 +2009,15 @@ export function createApp({
     if (meta.bytes + fresh.length > MAX_BYTES) throw new Refusal(413, `a take is limited to ${MAX_BYTES / 1024 / 1024} MB`);
     mkdirSync(uploadsDir, { recursive: true });
     if (fresh.length) appendFileSync(partPath(rec), fresh, { mode: 0o600 });
-    writePartMeta({ ...meta, episode, ceremony, message, paused, bytes: meta.bytes + fresh.length, updatedAt: now });
-    return { success: true, rec, bytes: meta.bytes + fresh.length };
+    const bytes = meta.bytes + fresh.length;
+    writePartMeta({ ...meta, episode, ceremony, message, paused, bytes, updatedAt: now });
+    // Measured until the first sound comes. `silent` is how many seconds hold none, and the page tells the person while
+    // they still speak.
+    if (meta.sound || !fresh.length) return { success: true, rec, bytes };
+    const heard = await loudestOf(partPath(rec));
+    const held = readPartMeta(rec);
+    if (heard.peak !== null && !withoutSound(heard) && held?.state === "open") writePartMeta({ ...held, sound: true });
+    return { success: true, rec, bytes, ...(withoutSound(heard) ? { silent: Math.round(heard.seconds) } : {}) };
   }
 
   // POST /api/takes/diagnostic {rec, episode, ...} — what the page saw when recording went
@@ -2002,9 +2147,10 @@ export function createApp({
     }
   }
 
-  const handle = async function handle(req, res) {
+  const handle = async function handle(req, res, { guestsOnly = false } = {}) {
     const url = new URL(req.url ?? "/", "http://phone-capture");
     try {
+      const asker = askerOf(req.headers, { guestsOnly });
       // The listed origins (the trading chart, a stateloom canvas) may send takes and read the
       // conversation. A reply is still posted from this host only (postReply checks it).
       if (url.pathname.startsWith("/api/") && req.headers.origin) {
@@ -2023,6 +2169,7 @@ export function createApp({
           return;
         }
       }
+      const guest = asker.kind === "guest" ? await admit(req, url, { login: asker.login }) : null;
       if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
         createReadStream(join(HERE, "public", "index.html")).pipe(res);
@@ -2068,13 +2215,13 @@ export function createApp({
         return;
       }
       if (req.method === "GET" && url.pathname === "/api/episodes") {
-        sendJson(res, 200, { success: true, defaultEpisode, episodes: listEpisodes(chronicleRoot), compositions: listCompositions(chronicleRoot) });
+        sendJson(res, 200, listHomes(guest));
         return;
       }
-      if (req.method === "GET" && url.pathname === "/api/conversations/open") { sendJson(res, 200, listOpen()); return; }
+      if (req.method === "GET" && url.pathname === "/api/conversations/open") { sendJson(res, 200, listOpen(guest)); return; }
       if (url.pathname === "/api/conversations") {
-        if (req.method === "GET") { sendJson(res, 200, listPlaces(url)); return; }
-        if (req.method === "POST") { sendJson(res, 200, await postConversation(req)); return; }
+        if (req.method === "GET") { sendJson(res, 200, listPlaces(url, guest)); return; }
+        if (req.method === "POST") { sendJson(res, 200, await postConversation(req, guest)); return; }
       }
       if (req.method === "POST" && url.pathname === "/api/takes/part") {
         const out = await appendPart(req, url);
@@ -2117,12 +2264,12 @@ export function createApp({
         }
       }
       if (req.method === "GET" && url.pathname === "/api/thread") {
-        sendJson(res, 200, listThread(url, requester(req.headers)));
+        sendJson(res, 200, listThread(url, requester(req.headers), guest));
         return;
       }
       if (url.pathname === "/api/replies") {
         if (req.method === "POST") { sendJson(res, 200, await postReply(req)); return; }
-        if (req.method === "GET") { sendJson(res, 200, listReplies(url)); return; }
+        if (req.method === "GET") { sendJson(res, 200, listReplies(url, guest)); return; }
       }
       if (req.method === "GET" && url.pathname === "/api/rulings") { sendJson(res, 200, listRulings(url)); return; }
       const rulingRoute = url.pathname.match(/^\/api\/rulings\/(rg-\d{17}-\d+)$/);
@@ -2232,7 +2379,7 @@ async function main() {
   const parts = {
     driver: new FileImportDriver(),
     joiner: new ConcatSegmentJoiner(),
-    transcriber: new SpokenLanguageTranscriber(new TrailingSilenceTranscriber(new OneCallForEnglish({ defaultLanguage: config.language })), config.language),
+    transcriber: new SoundCheckTranscriber(new SpokenLanguageTranscriber(new TrailingSilenceTranscriber(new OneCallForEnglish({ defaultLanguage: config.language })), config.language)),
   };
   const service = new CaptureService({ config, ...parts });
   service.registryClient = new StudioRegistry(service.registryClient);
@@ -2275,6 +2422,15 @@ async function main() {
       console.log(`[phone-capture] pending registrations: ${flushed.delivered} delivered, ${flushed.remaining} queued`);
     }
   });
+  // The door for the people of another network, whose requests a tunnel brings to this machine: every one of them is a
+  // guest's (./readers.mjs), and none passes for a process of this machine.
+  const guestPort = Number(process.env.MIADI_PHONE_CAPTURE_GUEST_PORT || 0);
+  if (guestPort) {
+    createServer((req, res) => handle(req, res, { guestsOnly: true })).listen(guestPort, "127.0.0.1", () => console.log(`[phone-capture] guests: http://127.0.0.1:${guestPort}`));
+  }
+  if (!String(process.env.MIADI_MIA_COMPANION_PERSON_LOGIN ?? "").trim()) {
+    console.log("[phone-capture] MIADI_MIA_COMPANION_PERSON_LOGIN is not set: everyone who reaches this page reads every conversation");
+  }
   // A take that lands in an episode whose Mia seat runs no listener wakes that seat once, through tide's
   // schedule queue (scripts/companion-wake.mjs, jgwill/miadi-orchestration-kit#193). MIADI_COMPANION_WAKE=0 turns it off.
   if (process.env.MIADI_COMPANION_WAKE !== "0") {
