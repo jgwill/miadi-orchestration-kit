@@ -235,7 +235,7 @@ link="$url/"
 [ -n "$episode" ] && link="$url/?episode=$episode"
 
 person="${MIADI_MIA_COMPANION_PERSON_NAME:-the person}"
-context="phone-capture is running on this host. ${person^} can record from the iPhone in Safari at $link$serve_note. Takes land in the chosen episode's captures/ uncommitted; mia-listen wakes on them."
+context="phone-capture is running on this host. ${person^} can record from the iPhone in Safari at $link$serve_note. Takes land in the chosen episode's captures/, and the service commits their records, never the recording (on a host that cannot, the wake carries the commit line); mia-listen wakes on them."
 case "$started" in
   yes) report "📱 phone-capture ${restarted:+re}started · $link$serve_note" "$context" ;;
   serve) report "📱 phone-capture: tailscale serve restored · $link" "$context" ;;
