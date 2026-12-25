@@ -362,8 +362,10 @@ ask. That changes who can enter, so it is not done here. Nothing is open to more
 - **Who recorded** is the `Tailscale-User-Login` header that `tailscale serve` adds. It is
   kept as `recorded_by` in the take's context, and with their name as `actor` in `message.json`
   (see "Two people in one conversation").
-- **No git.** The bundle lands uncommitted in gaia's checkout. Mia commits its textual
-  files by name when she hears it.
+- **The factory commits it.** This service runs no git. A second after a take is stored, or its late words, or the
+  note of a recovery, it names the take's text records and pictures to `inquiry-weave land-files`
+  (`../scripts/land-files.mjs`), never the recording. A landing that did not go through is said in this service's log
+  and kept as owed for the next one. On a host without that command, the companion commits them when it hears the take.
 
 ## Test
 

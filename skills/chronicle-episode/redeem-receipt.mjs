@@ -3,15 +3,16 @@
  * Driven by redeem-receipt.sh (VESSEL, MW_URL, IW, DRY_RUN in the environment).
  *
  * registerEpisodeNode preflights GET /api/nodes/<id>, so an existing card is
- * reported already-registered and never overwritten. Writes exactly one file.
+ * reported already-registered and never overwritten. Writes exactly one file, and commits and pushes that
+ * file where the host's inquiry-weave can (landWritten, jgwill/Miadi#1229).
  */
 
-import { basename, join } from "node:path"
+import { basename, dirname, join } from "node:path"
 import { readFileSync, writeFileSync } from "node:fs"
 
 const vessel = process.env.VESSEL.replace(/\/+$/, "")
 const episodeName = basename(vessel)
-const { registerEpisodeNode } = await import(`file://${process.env.IW}`)
+const { registerEpisodeNode, landWritten } = await import(`file://${process.env.IW}`)
 
 /** Tolerant read of the vessel manifest — top-level plain scalars only. */
 function manifestField(yaml, key) {
@@ -101,10 +102,18 @@ if (dryRun) {
   console.log(`wrote ${receiptPath}: ${outcome.state} ${outcome.node_id}`)
   if (outcome.state === "pending") {
     console.log(`still pending — ${outcome.error}`)
-    console.log("The receipt is now truthful about the failure. Commit it, and retry when the wheel answers.")
-  } else {
-    console.log(`Now stage it by name:\n  git -C /srv/miadi/episodes add ${receiptPath}`)
+    console.log("The receipt is now truthful about the failure. Retry when the wheel answers.")
   }
+  const landing = landWritten && await landWritten({
+    chronicleRoot: dirname(vessel),
+    files: [receiptPath],
+    door: "redeem-receipt",
+    subject: `${number ? `ep${number}` : episodeName}: registration receipt says ${outcome.state}`,
+    body: "Written by redeem-receipt.\n\nRef: jgwill/Miadi#1229",
+  })
+  if (landing?.state === "landed") console.log(`committed and pushed${landing.sha ? `: ${landing.sha}` : ""}`)
+  else if (landing) console.log(`not committed yet, and kept as owed for the next landing: ${landing.observed}`)
+  else console.log(`Now commit it by name:\n  git -C ${dirname(vessel)} add -- ${receiptPath}`)
 }
 
 process.exitCode = outcome.state === "pending" || outcome.state === "would-stay-pending" ? 1 : 0

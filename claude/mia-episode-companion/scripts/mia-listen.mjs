@@ -35,6 +35,7 @@ import { companionOf, companionOfSession, nodeOf } from "./companions.mjs";
 import { keepPostedAtWake, loadRecord, saveRecord } from "./keep-posted.mjs";
 import { sendNow } from "./seat-box.mjs";
 import { messageLines, takeMessage, withMessage } from "./take-message.mjs";
+import { canLand, landFiles, takeRecords } from "./land-files.mjs";
 import { byPerson, isOneOfThem, namesOf, speakerOf } from "./who-spoke.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
@@ -1002,29 +1003,37 @@ export function wakeContext(episodeRoot, ownCeremony = "", { only = false } = {}
   return lines;
 }
 
-// Whether the take's textual records are committed in this checkout, and if not, the
-// one command that commits them by name and pushes (integrating once on a refusal).
-export function commitLine(episode, take, exchange = "", starts = []) {
+// What this seat's conversation wrote, handed to the factory to commit (land-files.mjs, jgwill/Miadi#1229): files of
+// this place, from its root. False when this host cannot, and then the wake prints the command.
+function land(episode, files, subject) {
+  if (!episode.git) return false;
+  return landFiles(files.map((file) => join(episode.root, file)), { door: "mia-listen", by: companionOf(episode).name, subject: `${subject} in ${shortLabel(episode)}`, root: episode.root });
+}
+
+// The takes a wake carries. The capture service commits its own takes when it stores them, so there is usually nothing
+// left here: this is for a take that came another way, or from a service that does not commit yet.
+function landTakes(episode, takes) {
+  const here = [...new Set(takes.filter((take) => take.source === "worktree").map((take) => take.takeId))];
+  land(episode, here.flatMap((id) => takeRecords(episode.root, id)), `Store ${here.join(" and ")}`);
+}
+
+// The marks beside a drawing, after an answer in one's thread. A drawing of another repository is not the chronicle's:
+// the landing refuses it, and it stays as it was.
+function landMarks(episode, drawing) {
+  if (episode.git) landFiles([resolve(episode.root, sidecarOf(drawing))], { door: "mia-listen", by: companionOf(episode).name, subject: `Answer a mark on ${basename(drawing)} in ${shortLabel(episode)}`, root: episode.root });
+}
+
+// Whether the take's textual records are committed in this checkout, and if not, who commits them: the factory, or
+// this seat with the one command that commits them by name and pushes (integrating once on a refusal).
+export function commitLine(episode, take, exchange = "", starts = [], lands = Boolean(episode.git) && canLand()) {
   // The exchange file (spec D3) is committed by name with the take's textual records. It exists once the
   // take's line is written, and the reply adds its line before the commit runs.
-  const kept = [...(episode.conversation ? [CONVERSATION_FILE] : []), ...(exchange && existsSync(join(episode.root, exchange)) ? [exchange] : [])];
+  const kept = lands ? [] : [...(episode.conversation ? [CONVERSATION_FILE] : []), ...(exchange && existsSync(join(episode.root, exchange)) ? [exchange] : [])];
   if (take.source !== "worktree") return [`Committed: yes, on ${take.source}.`, ...exchangeCommitLines(episode, take, kept)].join("\n");
   // A take's own textual records, then those of the starts it carries (Q1, Episode 587): one commit
   // stores the recording and the take that held only its start.
   // What the person typed and the pictures they added are part of the take, and go with it.
-  const textual = [take.takeId, ...starts].flatMap((id) => {
-    try {
-      return [
-        ...readdirSync(join(episode.root, "captures", id))
-          .filter((name) => ["capture.json", "message.json", "transcription.json", "purpose.json"].includes(name) || /^transcription_.*\.txt$/.test(name))
-          .sort()
-          .map((name) => `captures/${id}/${name}`),
-        ...(takeMessage(episode.root, id)?.pictures ?? []).map((picture) => picture.relativePath),
-      ];
-    } catch {
-      return [];
-    }
-  });
+  const textual = [take.takeId, ...starts].flatMap((id) => takeRecords(episode.root, id));
   const R = `git -C "${episode.root}"`;
   let tracked = false;
   try {
@@ -1044,6 +1053,7 @@ export function commitLine(episode, take, exchange = "", starts = []) {
     return [said, ...exchangeCommitLines(episode, take, kept)].join("\n");
   }
   if (!episode.git) return "Committed: no, and this folder is not in a git checkout.";
+  if (lands) return "Committed: by the factory, which commits this take's records and the exchange by itself. There is nothing for you to commit.";
   const label = shortLabel(episode);
   return [
     `Committed: no. Commit its textual records${kept.length ? " and the exchange" : ""} by name, never the audio${kept.length ? ", after the reply" : ""}:`,
@@ -2277,6 +2287,7 @@ async function keepInExchange(episode, build, { seat } = {}) {
     const records = build(found.participation);
     if (!records.length) return "";
     const kept = keepRecords(episode.root, found.participation.participation_id, records);
+    if (kept.written.length) land(episode, [kept.path, ...(episode.conversation ? [CONVERSATION_FILE] : [])], "Keep the exchange");
     const said = kept.written.length ? kept.written.map((id) => id.split("/").pop()).join(", ") : "nothing new";
     return `mia-listen: kept in the exchange ${kept.path}: ${said}`;
   } catch (error) {
@@ -2312,6 +2323,7 @@ async function answerMark(episode, takeId, mark, text, related, given) {
   }
   if (answer && takeId) settleOwed(episode, [takeId]);
   const thread = answerInThread(mark, words, process.env, companionOf(episode));
+  if (thread.ok) landMarks(episode, mark.doc);
   const keptLine = await keepInExchange(episode, (participation) => {
     const reply = answer ? replyRecord(episode.root, { id: answer.id, take: takeId ?? null, text, related, steps, origin: answer.posted.origin, mark: { id: mark.id, doc: mark.doc } }, participation, { via: "reply" }) : null;
     return [
@@ -2354,8 +2366,9 @@ async function retractLine(episode, args) {
   try {
     const target = lineToRetract(episode.root, participation.participation_id, args._[2]);
     const kept = keepRecords(episode.root, participation.participation_id, [retractRecord(target, participation, { reason: args.reason, askedBy: args.askedBy || personName(), via: "retract" })], { dryRun: Boolean(args.dryRun) });
+    const landing = !args.dryRun && kept.written.length > 0 && land(episode, [kept.path], "Withdraw a line of the companion exchange");
     console.log(kept.written.length
-      ? `mia-listen: ${done} ${target.split("/").pop()} in ${kept.path}${!args.dryRun && episode.git ? `\n  commit it by name: git -C "${episode.root}" add -- ${kept.path} && git -C "${episode.root}" commit -q -m "Withdraw a line of the companion exchange of ${shortLabel(episode)}" -- ${kept.path}` : ""}`
+      ? `mia-listen: ${done} ${target.split("/").pop()} in ${kept.path}${!args.dryRun && episode.git && !landing ? `\n  commit it by name: git -C "${episode.root}" add -- ${kept.path} && git -C "${episode.root}" commit -q -m "Withdraw a line of the companion exchange of ${shortLabel(episode)}" -- ${kept.path}` : ""}`
       : `mia-listen: ${target.split("/").pop()} is already withdrawn in ${kept.path}`);
     return 0;
   } catch (error) {
@@ -2505,6 +2518,7 @@ async function main() {
     const scan = scanAll(episode, { fetch: false });
     const heard = (loadState(episode)?.delivered ?? []).map((key) => String(key).split(":")[0]);
     const result = importExchange(episode, participation, { replies, takes: scan.takes, heard, dryRun: Boolean(args.dryRun) });
+    const landing = !args.dryRun && result.written.length > 0 && land(episode, [result.path], "Keep the companion exchange");
     console.log([
       `mia-listen: exchange import${args.dryRun ? " (dry run, nothing kept)" : ""} · participation ${participation.participation_id} (${how}), session ${participation.session_id}`,
       `  ${result.path}: ${result.written.length} line${result.written.length === 1 ? "" : "s"} ${args.dryRun ? "to write" : "written"}, ${result.present.length} already there`,
@@ -2512,7 +2526,7 @@ async function main() {
       `  takes heard or answered: ${result.takes}`,
       ...(result.missing.length ? [`  takes named but not validated in this checkout: ${result.missing.join(", ")}`] : []),
       ...(result.others.length ? [`  left out, posted by other sessions: ${result.others.map((o) => `${o.id} (${o.session || o.occupantId || "no origin"})`).join(", ")}`] : []),
-      ...(!args.dryRun && result.written.length && episode.git ? [`  commit it by name: git -C "${episode.root}" add -- ${result.path} && git -C "${episode.root}" commit -q -m "Keep the companion exchange of ${shortLabel(episode)}" -- ${result.path}`] : []),
+      ...(!args.dryRun && result.written.length && episode.git && !landing ? [`  commit it by name: git -C "${episode.root}" add -- ${result.path} && git -C "${episode.root}" commit -q -m "Keep the companion exchange of ${shortLabel(episode)}" -- ${result.path}`] : []),
     ].join("\n"));
     return 0;
   }
@@ -2620,6 +2634,7 @@ async function main() {
       return EXIT_NO_EPISODE;
     }
     if (command === "show") {
+      landTakes(episode, matches);
       console.log(formatWake(episode, matches, { rearm: false, canvas: await canvasContext(process.env, { episode: episode.root }), participation: await seatParticipation(episode) }));
       return 0;
     }
@@ -2736,6 +2751,7 @@ async function main() {
       // The person recorded, so what they left in this seat's input box is written: it goes in with the take.
       const box = await sendNow({ pane: process.env.TMUX_PANE });
       const keepPosted = await keeping;
+      landTakes(episode, [...answer, ...folded.map((start) => start.take)]);
       console.log(formatWake(episode, answer, { marks, canvas, nextAct, keepPosted, participation, folded, late, box }));
       return 0;
     }

@@ -29,9 +29,10 @@ import { buildOnDisk } from "./build.mjs";
 import { startCompanion, startState } from "./companion-start.mjs";
 import { startConversation } from "./conversations.mjs";
 import { ceremonyBlock, ceremonyRoom, inRootCeremony } from "./ceremony.mjs";
-import { ceremonyAbout, ceremonyCircle, folderOf, homeId, listCompositions, listConversations, parseComposition, parsePlace, placeKey, readComposition, readConversation, rootCeremony, STUDIO } from "../scripts/companion-place.mjs";
+import { CONVERSATION_FILE, ceremonyAbout, ceremonyCircle, folderOf, homeId, listCompositions, listConversations, parseComposition, parsePlace, placeKey, readComposition, readConversation, rootCeremony, STUDIO } from "../scripts/companion-place.mjs";
 import { ceremonyDrawings, ceremonyOf, drawingHomes, drawingsPage } from "../scripts/companion-drawings.mjs";
 import { companionById, companionsFor, DEFAULT_COMPANION } from "../scripts/companions.mjs";
+import { landFiles, takeRecords } from "../scripts/land-files.mjs";
 import { accountsDir, announceService, answeredBy, myAccount, runs } from "../scripts/companion-account.mjs";
 import { companionSeen, seatSeen, wakeAnswered } from "../scripts/companion-wake.mjs";
 import { actorOf, miadiPeople, requester, speakerOf } from "../scripts/who-spoke.mjs";
@@ -914,6 +915,8 @@ export function createApp({
   askMiadi = miadiPeople(),
   cancelWake = (job) => execFileAsync("tide", ["schedule", "cancel", job], { timeout: 20_000 }),
   openCompanion = startCompanion, newConversation = startConversation, messagesDir = join(uploadsDir, "messages"), eventsFile = "", pausedStaleMs = PAUSED_STALE_MS,
+  // Commits files of the chronicle by name, in the background (scripts/land-files.mjs). Without it nothing here is committed.
+  land = null, landAfterMs = 1000,
 }) {
   // The pictures and typed words of a message, held here until its recording is stored.
   const drafts = new MessageDrafts(messagesDir);
@@ -1129,6 +1132,7 @@ export function createApp({
     } catch (error) {
       throw new Refusal(502, `the conversation was not started: ${error instanceof Error ? error.message : error}`);
     }
+    landHere(folderOf(chronicleRoot, made.path), [CONVERSATION_FILE], `Conversation ${made.id} starts in ${placeWords(episode)}`);
     log(`conversation ${made.id} with ${companion.name} started in ${episode}${made.ceremony ? `, ceremony ${made.ceremony}` : ""}`);
     return { success: true, episode, conversation: { path: made.path, id: made.id, ceremony: made.ceremony, companion: named(companion), people: made.people.map((who) => who.name) } };
   }
@@ -1517,6 +1521,7 @@ export function createApp({
         nextAt: away ? Date.now() + lookEveryMs : asks !== null ? afterLimit(asks) : transcriptRetryMs.length ? Date.now() + transcriptRetryMs[0] : null,
       })
       : null;
+    landTake(episode, stopped.tlid);
     const presence = presenceOf(episode);
     return {
       success: true,
@@ -1616,6 +1621,7 @@ export function createApp({
         nameTranscript(folder, take);
         rmSync(join(folder, TRANSCRIPT_ERROR), { force: true });
         rmSync(retryPath(take), { force: true });
+        landTake(episode, take);
         log(`take ${take}: transcribed on try ${attempts} (${by})${transcribed.cached ? ", from words already there" : ""}`);
         const english = transcribed.transcription?.english || transcribed.transcription?.translation || "";
         const purpose = readJsonFile(join(folder, "purpose.json"))?.purpose || "";
@@ -1666,11 +1672,41 @@ export function createApp({
     return tried;
   }
 
+  // The factory commits what this service writes of a take, without waiting for the companion's turn (jgwill/Miadi#1229):
+  // its textual records and pictures by name, never its recording. A moment later, since the record of a recovery is
+  // written after the take, and one landing takes both.
+  const landing = new Map(); // place/take → the timer
+  function landTake(episode, take) {
+    if (!land) return;
+    const key = `${episode}/${take}`;
+    clearTimeout(landing.get(key));
+    landing.set(key, setTimeout(() => {
+      landing.delete(key);
+      const root = episodeDir(chronicleRoot, episode);
+      landHere(root, takeRecords(root, take), `Store ${take} in ${placeWords(episode)}`);
+    }, landAfterMs));
+  }
+  function landHere(root, files, subject) {
+    if (!land || !files.length) return;
+    const handed = land(files.map((file) => join(root, file)), {
+      door: "phone service", subject, root,
+      onEnd: (code, said) => { if (code !== 0) log(`${subject}: not committed yet: ${said || `exit ${code}`}`); },
+    });
+    if (!handed) log(`${subject}: this host's inquiry-weave commits no files, so the companion does`);
+  }
+  const placeWords = (episode) => {
+    const place = parsePlace(episode);
+    if (place?.composition) return `the composition ${place.shelf}/${place.slug}`;
+    const number = EPISODE_NAME.exec(place?.episode ?? episode)?.[1];
+    return number ? `Episode ${Number(number)}` : episode;
+  };
+
   // What a take says about its recovery, merged into its recovery.json.
   function noteRecovery(episode, take, fields) {
     try {
       const path = join(episodeDir(chronicleRoot, episode), "captures", take, RECOVERED);
       writeFileSync(path, `${JSON.stringify({ ...(readJsonFile(path) ?? {}), ...fields }, null, 2)}\n`);
+      landTake(episode, take);
     } catch (error) {
       log(`take ${take}: ${RECOVERED} not written: ${error instanceof Error ? error.message : error}`);
     }
@@ -2209,6 +2245,7 @@ async function main() {
     // Every message a person sends is announced here, one event a line, for a reader on this host.
     eventsFile: process.env.MIADI_COMPANION_EVENTS || join(process.env.MIADI_HOME || join(homedir(), ".miadi"), "companion", "events.jsonl"),
     links: { loom: process.env.MIADI_PHONE_CAPTURE_LOOM_URL, room: process.env.MIADI_PHONE_CAPTURE_ROOM_URL },
+    land: landFiles,
   });
   try { announceService(chronicleRoot); } catch (error) { console.error(`[phone-capture] this service's account is not announced to the other accounts: ${error.message}`); }
   createServer(handle).listen(port, host, () => {

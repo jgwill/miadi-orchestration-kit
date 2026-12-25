@@ -67,7 +67,16 @@ The companion's exchange is kept in that ceremony (`scripts/companion-exchange.m
 listener's wake and `reply` write one line per take heard, reply, walk and mark answered in
 `ceremonies/<id>/companion/p<n>.jsonl`, under the ids phone-capture already gives, once per id. The seat finds
 its participation through Miadi the first time and remembers it beside its state. `status` and each wake name
-the ceremony, its circle and the participation, and the wake's commit line carries the exchange file.
+the ceremony, its circle and the participation.
+
+What a conversation writes, the factory commits, without waiting for the companion's turn (jgwill/Miadi#1229,
+`scripts/land-files.mjs`). The phone service hands over a take's text records and pictures as soon as they are stored,
+again when words come late, and a new conversation's `conversation.json`. `mia-listen` hands over the exchange file
+each time it writes a line. The files are named one by one to `inquiry-weave land-files`, which makes one landing at a
+time in the shared checkout, keeps what it cannot push as owed for the next landing, and never takes a recording.
+`inquiry-weave uncommitted` lists what is still uncommitted and since when. On a host whose `inquiry-weave` does not
+have that command, or with `MIADI_LAND_FILES=off`, the wake prints the commit command, which carries the exchange file.
+
 `mia-listen exchange import` writes the lines for replies given before, from phone-capture's
 `replies/<episode>.jsonl`: only the replies this participation's session posted.
 
