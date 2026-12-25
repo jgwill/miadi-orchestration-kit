@@ -19,6 +19,7 @@ Object.assign(process.env, {
 const { beatAfterReply, composeWake, findEpisode, formatWake, markWakeHeard, owedOf, returnOwed, scanWorktree, spokenApart } = await import("../../scripts/mia-listen.mjs");
 const { wakePrompt } = await import("../../scripts/companion-wake.mjs");
 const { takeRecord } = await import("../../scripts/companion-exchange.mjs");
+const { actorOf, requester } = await import("../../scripts/who-spoke.mjs");
 
 const EPISODE = "2026-12-24-episode-905-two-phones-fixture";
 const CEREMONY = "102cc0f1-d313-461e-878f-ca67ee592513";
@@ -42,6 +43,7 @@ async function trial({ words = [], voice } = {}) {
   mkdirSync(join(root, "ceremonies", CEREMONY), { recursive: true });
   writeFileSync(join(root, "episode.yaml"), "episode: 905\n");
   writeFileSync(join(root, "ceremonies", CEREMONY, "notes.md"), `**Opened:** 2026-12-24T10:00:00.000Z by Mia through miadi:/api/chronicle/episodes/${EPISODE}/circle\n**Participants:** node:human:0:ada, ${GRACE}\n`);
+  writeFileSync(join(root, "companion-people.json"), JSON.stringify({ schema: "miadi.companion-people.v1", people: [{ id: GRACE, login: "grace@tail.example", name: "Grace" }] }));
   const config = resolveConfig({}, {
     port: 8799, host: "127.0.0.1", takesDir: join(base, "takes"), driver: "file-import",
     publicBaseUrl: "http://gaia.invalid", chronicleRoot, mwApiUrl: "http://wheel.invalid", language: "en",
@@ -78,7 +80,7 @@ test("two people who record at once are each named, each answered, and each sees
     assert.equal(hers.success && theirs.success, true, JSON.stringify([hers, theirs]));
     assert.notEqual(hers.take, theirs.take);
     assert.deepEqual(b.message(hers.take).actor, { kind: "person", id: "ada@tail.example", name: "Ada", named_by: "host" });
-    assert.deepEqual(b.message(theirs.take).actor, { kind: "person", id: "grace@tail.example", name: "Grace", named_by: "miadi", person: GRACE });
+    assert.deepEqual(b.message(theirs.take).actor, { kind: "person", id: "grace@tail.example", name: "Grace", named_by: "conversation", person: GRACE });
 
     // One wake carries both, apart, with a return for each.
     const composed = await composeWake(b.episode, { settleMs: 0 });
@@ -106,10 +108,11 @@ test("two people who record at once are each named, each answered, and each sees
     assert.equal((await b.post("/api/replies", { episode: EPISODE, take: theirs.take, text: "Grace, here it is." })).success, true);
 
     // Each phone sees both takes and both replies, with who said what.
-    const seen = async (phone) => { const answer = await b.thread(phone); return { several: answer.several, takes: Object.fromEntries(answer.items.filter((one) => one.kind === "take").map((one) => [one.take, one.by])), replies: answer.items.filter((one) => one.kind === "reply").map((one) => one.text) }; };
-    const replies = ["Ada, two things are left.", "Grace, here it is."];
-    assert.deepEqual(await seen(ADA_PHONE), { several: true, takes: { [hers.take]: { name: "Ada", you: true }, [theirs.take]: { name: "Grace" } }, replies });
-    assert.deepEqual(await seen(GRACE_PHONE), { several: true, takes: { [hers.take]: { name: "Ada" }, [theirs.take]: { name: "Grace", you: true } }, replies });
+    const seen = async (phone) => { const answer = await b.thread(phone); return { several: answer.several, takes: Object.fromEntries(answer.items.filter((one) => one.kind === "take").map((one) => [one.take, one.by])), replies: answer.items.filter((one) => one.kind === "reply").map((one) => [one.text, one.to]) }; };
+    // A reply says whom it answers: "you" on that person's own phone.
+    const replies = (ada, grace) => [["Ada, two things are left.", { name: "Ada", ...ada }], ["Grace, here it is.", { name: "Grace", ...grace }]];
+    assert.deepEqual(await seen(ADA_PHONE), { several: true, takes: { [hers.take]: { name: "Ada", you: true }, [theirs.take]: { name: "Grace" } }, replies: replies({ you: true }, {}) });
+    assert.deepEqual(await seen(GRACE_PHONE), { several: true, takes: { [hers.take]: { name: "Ada" }, [theirs.take]: { name: "Grace", you: true } }, replies: replies({}, { you: true }) });
     assert.doesNotMatch(JSON.stringify(await b.thread(ADA_PHONE)), /tail\.example/, "a login is not shown to the other phone");
 
     // The exchange keeps who spoke.
@@ -151,9 +154,11 @@ test("one person's takes read as they always did, and another person alone is ne
 test("a login nobody of the ceremony is known by is named by its own display name, and the wake says so", async () => {
   const b = await trial();
   try {
-    const stranger = await b.record(MARY_PHONE), nobody = await b.record(NO_LOGIN);
-    assert.equal(stranger.success, true, "the take is kept: this service refuses nobody the tailnet lets in, as before");
-    assert.deepEqual(b.message(stranger.take).actor, { kind: "person", id: "mary@tail.example", name: "Mary Shélley", named_by: "tailscale", host_checked: true });
+    // Kept while this service still refused nobody (before 0.6.83).
+    const stranger = await b.record({}), nobody = await b.record(NO_LOGIN);
+    const actor = await actorOf(requester(MARY_PHONE), { ask: async () => null });
+    assert.deepEqual(actor, { kind: "person", id: "mary@tail.example", name: "Mary Shélley", named_by: "tailscale", host_checked: true });
+    writeFileSync(join(b.root, "captures", stranger.take, "message.json"), JSON.stringify({ ...b.message(stranger.take), actor }));
     const wake = (take) => formatWake(b.episode, scanWorktree(b.root, EPISODE).filter((one) => one.takeId === take));
     assert.match(wake(stranger.take), /^NEW TAKE FROM MARY SHÉLLEY ·/);
     assert.match(wake(stranger.take), /mary@tail\.example is not known as the login of anyone this ceremony names/);
@@ -256,6 +261,9 @@ test("on two phones, each take has its person's name, and each phone plays each 
       }
       await page.waitForTimeout(1500); // six more looks at gaia
       assert.deepEqual(await page.evaluate(() => window.played), [one.id, two.id]);
+      const mine = page === ada;
+      assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#thread .entry.mia .who")].map((who) => [who.firstChild.textContent, who.querySelector(".to")?.textContent])),
+        [["Mia", mine ? "to Grace" : "to you"], ["Mia", mine ? "to you" : "to Ada"]], "each reply says whom it answers");
     }
   } finally {
     await browser.close();

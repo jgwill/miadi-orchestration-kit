@@ -159,7 +159,8 @@
   .reply-actions button.primary { background:var(--mint); color:#062117; }
   audio { width:100%; margin-top:10px; }
   .autoplay { display:flex; align-items:center; gap:9px; margin:2px 0 0; color:var(--muted); font-size:.9rem; font-weight:400; }
-  .autoplay input { width:22px; height:22px; accent-color:var(--mint); }
+  .autoplay input { flex:none; width:22px; height:22px; accent-color:var(--mint); }
+  .autoplay.in-menu { min-height:44px; margin-top:14px; color:var(--ink); }
   .notice { color:var(--gold); }
   .start-seat { margin-top:8px; }
   .start-seat[hidden] { display:none; }
@@ -265,6 +266,7 @@
   .entry .typed span { display:block; font-size:.76rem; font-weight:700; color:var(--muted); }
   .entry .pictures { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
   .entry .pictures img { display:block; width:72px; height:72px; object-fit:cover; border-radius:8px; border:1px solid var(--line); }
+  .entry .who .to { color:var(--mint); font-weight:700; }
   .entry .note { margin-top:6px; font-size:.8rem; color:var(--gold); }
 </style>
 </head>
@@ -294,6 +296,7 @@
     <div id="links" class="links-row" hidden></div>
     <section id="where" class="where" aria-label="Where this conversation is held"></section>
     </fieldset>
+    <label class="autoplay in-menu"><input id="autoplay" type="checkbox"> Play new messages when they arrive</label>
     </companion-menu>
     <fieldset id="elsewhere" class="elsewhere" hidden>
       <p id="elsewhereSays"></p>
@@ -337,7 +340,6 @@
   </div>
   <section id="thread" class="thread" hidden aria-live="polite"></section>
   <details id="rulings" class="rulings" hidden><summary><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg><span id="rulingsHead"></span></summary><div id="rulingsList"></div></details>
-  <label class="autoplay"><input id="autoplay" type="checkbox"> Play the reply when it arrives</label>
   <small>Recorded on this phone and stored on gaia with the episode or the composition. Its sound is sent to Groq, a service outside the factory, which writes the words. The session listening there reads them. Your takes, your marks on the episode's drawings and the companion's replies stay here as one conversation, newest first. A reply that arrives while you record waits, silent, until you have sent your take. Keep the screen on while you speak.</small>
 </main>
 <button id="newer" class="newer" type="button" hidden>↑ New message</button>
@@ -391,7 +393,23 @@
   function episodeOf(path) { return String(path || "").split(/\/(?:ceremonies|companion)\//)[0]; }
   function isComposition(path) { return /^miadi-studio\//.test(String(path || "")); }
   function place() { return conversation || home; }
-  function canTalk() { return !!place() && (!!conversation || !isComposition(place())); }
+  // guests: what gaia says to somebody who reads only the conversations they are invited to ({ yours, closed }), null
+  // for the host's own person. closedHere: why this place is closed to whoever holds this phone.
+  var guests = null, closedHere = "";
+  function canTalk() { return !closedHere && !!place() && (!!conversation || !isComposition(place())); }
+  // An episode's address brings a guest to the one conversation that is theirs there.
+  function mine(path) {
+    if (!guests || !guests.yours || guests.yours.indexOf(path) >= 0) return path;
+    var there = guests.yours.filter(function (one) { return !path || episodeOf(one) === episodeOf(path); });
+    return there.length === 1 ? there[0] : path;
+  }
+  function closeHere(words) {
+    if (closedHere === words) return;
+    closedHere = words;
+    if (state === "idle") setState("idle");
+    sayListening(presence);
+    if (words) say(words, true);
+  }
   function here() { return isComposition(place()) ? "in this conversation" : "in this episode"; }
   var button = document.getElementById("record");
   var timer = document.getElementById("timer");
@@ -1017,7 +1035,7 @@
     var count = one ? "1 message you have not heard. " : rest.length + " messages you have not heard. ";
     var words = "";
     if (rest.length && busy()) {
-      words = (one ? who.name + " replied at " + when(rest[0].at) + ". Read it just below. " : count + "Read them just below. ")
+      words = (one ? who.name + " replied" + toWhom(rest[0]) + " at " + when(rest[0].at) + ". Read it just below. " : count + "Read them just below. ")
         + who.Her + " voice waits until you have sent your take.";
     } else if (rest.length && inHand() && autoplay.checked) {
       words = count + (one ? "It plays" : "They play") + " when your take is sent.";
@@ -1252,6 +1270,7 @@
     showAsk();
     startSeatRow.hidden = !nobodyThere(seen) || !canTalk();
     if (startSeatRow.hidden) startSeat.checked = true;
+    if (closedHere) { listening.className = "listening"; listening.textContent = ""; return; }
     if (place() && !canTalk()) {
       listening.className = "listening none";
       listening.textContent = "To speak about this composition, start a conversation, or choose one already started.";
@@ -1338,12 +1357,15 @@
       reached(!!asked);
       if (!asked) return;
       var answer = await asked.json();
-      if (!answer.success || episode !== place()) return;
+      if (episode !== place()) return;
+      if (asked.status === 403) { thread.hidden = true; threadKey = ""; closeHere(answer.error); return; }
+      if (!answer.success) return;
+      closeHere("");
       if (answer.presence) showListening(answer.presence);
       var items = answer.items || [];
       var there = answer.presence ? answer.presence.state + ":" + answer.presence.seat + ":" + (answer.presence.start ? answer.presence.start.state : "") : "";
       var key = episode + "|" + there + "|" + !!answer.several + "|" + items.map(function (item) {
-        return (item.id || item.take) + ":" + (item.text || "").length + (item.kind === "reply" && isUnheard(item) ? "u" : "") + (item.feedback || "")
+        return (item.id || item.take) + ":" + toWhom(item) + (item.text || "").length + (item.kind === "reply" && isUnheard(item) ? "u" : "") + (item.feedback || "")
           + (item.transcriptError ? ":e" + item.transcriptError.attempts + (item.transcriptError.nextAt || "") : "")
           + (item.recovered ? ":r" + (item.recovered.supersededBy || "") + (item.recovered.supersedes || "") : "")
           + (item.kind === "mark" ? ":" + item.status + ":" + (item.replies || []).length : "");
@@ -1439,6 +1461,9 @@
     return by.you ? by.name + " (you)" : by.name;
   }
 
+  // Whom a reply answers, beside the companion's name (Guillaume, Episode 587, take 261225140648).
+  function toWhom(item) { return item && item.to ? " to " + (item.to.you ? "you" : item.to.name) : ""; }
+
   function renderThread(items, several) {
     thread.textContent = "";
     var marks = {};
@@ -1461,6 +1486,12 @@
       var name = document.createElement("strong");
       name.textContent = mia ? companion().name : takenBy(item.by, several);
       who.appendChild(name);
+      if (mia && toWhom(item)) {
+        var to = document.createElement("span");
+        to.className = "to";
+        to.textContent = toWhom(item).trim();
+        who.appendChild(to);
+      }
       var meta = document.createElement("span");
       meta.textContent = (mia ? "" : "take " + item.take + " · ") + when(item.at) + (item.account ? " · from the " + item.account + " account" : "");
       who.appendChild(meta);
@@ -1974,12 +2005,13 @@
 
   startSeat.addEventListener("change", function () { showListening(presence); });
 
-  function stand(path) { home = episodeOf(path); conversation = path === home ? "" : path; }
+  function stand(path) { home = episodeOf(path); conversation = path === home ? "" : path; closedHere = ""; }
 
   // The page turns to one place: an episode, or a conversation in it. Only a touch or a key brings it here, and never
   // while a recording is in hand. `stay` keeps the menu open, on the conversations of the episode just chosen.
   function enter(path, stay) {
     if (inHand()) return;
+    path = mine(path);
     filter.value = "";
     every = false;
     if (path === place()) { drawMatches(); openMenu(!!stay); return; }
@@ -2194,6 +2226,7 @@
       if (!answer.success) throw new Error(answer.error || "HTTP " + response.status);
       closeTalkNew();
       withWhom[answer.conversation.path] = answer.conversation.companion;
+      if (guests && guests.yours) guests.yours.push(answer.conversation.path);
       enter(answer.conversation.path);
       say(person + "'s conversation is open. The first recording starts " + answer.conversation.companion.name + ".");
     } catch (error) {
@@ -2289,6 +2322,7 @@
   async function readEpisodes(alone) {
     var open = alone ? {} : readOpen();
     var answer = await (await fetch("api/episodes")).json();
+    guests = answer.closed ? answer : null;
     hold(answer.episodes.concat(answer.compositions || []), await open);
   }
   // The conversations of every episode that holds further ones. Without them the episodes are still found.
@@ -2386,6 +2420,7 @@
       // With a place at the address, Record does not wait for what every other episode holds: that is read after.
       var chosen = new URLSearchParams(location.search).get("episode") || "";
       await readEpisodes(!!chosen);
+      chosen = mine(chosen);
       // Only the link chooses an episode. Without one, the person picks: a remembered
       // episode would quietly aim the next take at whatever he recorded last. A link to an
       // episode gaia does not hold chooses none either: it used to open the newest one.
@@ -2395,6 +2430,7 @@
       showHead();
       setState("idle");
       if (!pickType()) say("This browser cannot record audio/mp4. Use Safari on the iPhone.", true);
+      else if (guests && (lost || !(guests.yours || []).length)) say(guests.closed, true);
       else if (lost) say("gaia holds no episode at this address. Choose one above.", true);
       else if (!place()) say("Choose the episode or the composition this take belongs to.");
       remember("episode", place());
@@ -2518,6 +2554,7 @@
     partBusy = false;
     lastAckAt = Date.now();
     linkLost = null;
+    silence = false;
     showLink("");
     var rec = recId;
     (media.getAudioTracks ? media.getAudioTracks() : []).forEach(function (track) {
@@ -2626,8 +2663,10 @@
   // recorder or a page that fails loses at most those seconds (the person, 2026-10-12).
   var recId = "", sentBytes = 0, partBusy = false, partTimer = null;
   var PART_EVERY_MS = 10000;
-  function partsOn() { partsOff(); partTimer = setInterval(sendPart, PART_EVERY_MS); }
-  function partsOff() { if (partTimer) clearInterval(partTimer); partTimer = null; }
+  // The first part goes sooner: gaia measures it, and says when it holds no sound.
+  var FIRST_PART_MS = 5000, firstPart = null;
+  function partsOn() { partsOff(); firstPart = setTimeout(sendPart, FIRST_PART_MS); partTimer = setInterval(sendPart, PART_EVERY_MS); }
+  function partsOff() { if (partTimer) clearInterval(partTimer); if (firstPart) clearTimeout(firstPart); partTimer = firstPart = null; }
   async function sendPart() {
     if (!recId || partBusy || !chunks.length) return;
     var whole = new Blob(chunks, { type: (recorder && recorder.mimeType) || "audio/mp4" });
@@ -2653,6 +2692,7 @@
       if (typeof answer.bytes !== "number") throw new Error(answer.error || ("HTTP " + response.status));
       sentBytes = answer.bytes;
       gaiaHeard();
+      saySilence(answer.silent || 0);
       if (answer.reopened) {
         showLink("While no part reached gaia, it stored the start of this recording as take " + answer.recovered
           + ". This phone is sending the whole recording again, so the take gaia keeps has its end.", false);
@@ -2681,6 +2721,21 @@
     var quiet = Math.max(0, Math.floor((Date.now() - linkLost.since) / 1000));
     showLink("gaia has received nothing since " + mmss(heardUpTo) + " (" + quiet + " s, " + linkLost.reason + "). Keep talking: this phone keeps the whole recording and sends what gaia missed as soon as gaia answers."
       + (unkept[recId] ? " Keep this page open: this phone could not store a copy." : ""), true);
+  }
+  // The recorder runs and the microphone gives nothing: said while the person speaks, and taken back when sound comes
+  // (Jerry's iPhone, Episode 598, takes 261225140026 and 261225140516). The recording goes on.
+  var silence = false;
+  function saySilence(seconds) {
+    if (state !== "recording") return;
+    if (seconds) {
+      if (!silence) diagnose("no-sound", { seconds: seconds });
+      silence = true;
+      if (!linkLost) showLink("No sound has reached this recording in " + seconds + " seconds. If you are speaking, stop, end any call, take off the headset, and record again.", true);
+    } else if (silence) {
+      silence = false;
+      showLink("Sound comes in now.", false);
+      linkClear = setTimeout(function () { showLink(""); }, 4000);
+    }
   }
   function gaiaMissed(reason) {
     if (state !== "recording") return;

@@ -26,6 +26,8 @@ import { companionById } from "./companions.mjs";
 
 export const CONVERSATION_FILE = "conversation.json";
 export const CONVERSATION_SCHEMA = "miadi.companion-conversation.v1";
+export const PEOPLE_FILE = "companion-people.json"; // beside episode.yaml
+export const PEOPLE_SCHEMA = "miadi.companion-people.v1";
 export const STUDIO = "miadi-studio";
 const NAME = "[A-Za-z0-9][A-Za-z0-9._-]{0,199}";
 const PLACE = new RegExp(`^(${NAME})/ceremonies/(${NAME})/companion/(${NAME})$`);
@@ -112,8 +114,8 @@ function folders(dir) {
 
 // A person a conversation names: their name, with their node on the wheel and their Tailscale login when it says them.
 const personIn = (person) => {
-  const [id, login] = [line(person?.id, 200), line(person?.login, 200)];
-  return { ...(id ? { id } : {}), ...(login ? { login } : {}), name: line(person?.name, 60) };
+  const [id, login, since] = [line(person?.id, 200), line(person?.login, 200), line(person?.since, 40)];
+  return { ...(id ? { id } : {}), ...(login ? { login } : {}), name: line(person?.name, 60), ...(since && !Number.isNaN(Date.parse(since)) ? { since } : {}) };
 };
 
 /** The conversation whose folder this is: { id, companion, ceremony, people, … }, or null. */
@@ -132,6 +134,49 @@ export function readConversation(dir) {
   } catch {
     return null;
   }
+}
+
+/**
+ * The people named where a conversation is kept: those of its conversation.json, or, for the conversation every
+ * episode has, those of the episode's companion-people.json. A person with a `login` reads it on the phone page, from
+ * `since` when they came to it later (phone-capture/readers.mjs).
+ */
+export function peopleIn(dir) {
+  if (existsSync(join(dir, CONVERSATION_FILE))) return readConversation(dir)?.people ?? [];
+  try {
+    const record = JSON.parse(readFileSync(join(dir, PEOPLE_FILE), "utf8"));
+    // `invited`: these came to the conversation of the host's person, who is not in the list.
+    return record?.schema === PEOPLE_SCHEMA && Array.isArray(record.people) ? record.people.map((one) => ({ ...personIn(one), invited: true })).filter((person) => person.name) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Names a person where a conversation is kept, with the login their phone shows, and returns { person, file, already }.
+ * `since` "" opens the whole conversation to them. A person of that login, or of that name with no login, is the one named.
+ */
+export function invitePerson(dir, { login, name, since = "" }) {
+  const person = personIn({ login, name, since });
+  if (!person.login || !person.name) throw new Error("name the person and the login their phone shows");
+  if (since && !person.since) throw new Error(`"${since}" is no time`);
+  const path = join(dir, existsSync(join(dir, CONVERSATION_FILE)) ? CONVERSATION_FILE : PEOPLE_FILE);
+  let record = { schema: PEOPLE_SCHEMA, people: [] };
+  if (existsSync(path)) record = JSON.parse(readFileSync(path, "utf8"));
+  const people = Array.isArray(record.people) ? record.people : [];
+  const same = (a, b) => line(a, 200).toLowerCase() === line(b, 200).toLowerCase();
+  let at = people.findIndex((one) => one?.login && same(one.login, person.login));
+  if (at < 0) at = people.findIndex((one) => !one?.login && same(one?.name, person.name));
+  const { since: _, ...before } = at < 0 ? {} : people[at];
+  const next = { ...before, ...person };
+  const already = at >= 0 && JSON.stringify(personIn(people[at])) === JSON.stringify(personIn(next));
+  if (!already) {
+    record.people = at < 0 ? [...people, next] : people.map((one, index) => (index === at ? next : one));
+    const tmp = `${path}.${process.pid}.tmp`;
+    writeFileSync(tmp, `${JSON.stringify(record, null, 2)}\n`);
+    renameSync(tmp, path);
+  }
+  return { person: personIn(next), file: basename(path), already };
 }
 
 /** The open conversations of an episode besides its own, or of a composition, oldest first: each with its `path`, the place's id. */

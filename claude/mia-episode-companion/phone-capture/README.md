@@ -187,6 +187,7 @@ session start will bring it back unless the plugin is disabled.
 | `MIADI_CHRONICLE_ROOT` | required | where episodes live |
 | `MIADI_PHONE_CAPTURE_EPISODE` | none | the preselected episode |
 | `MIADI_PHONE_CAPTURE_PORT` / `_HOST` | `8771` / `127.0.0.1` | loopback only. `tailscale serve` is the way in |
+| `MIADI_PHONE_CAPTURE_GUEST_PORT` | none | a second port on `127.0.0.1`, for the guests of another network ("Who reads a conversation") |
 | `MIADI_PHONE_CAPTURE_HTTPS_PORT` | `8443` | the `tailscale serve` port `ensure.sh` maps |
 | `MIADI_PHONE_CAPTURE_PUBLIC_URL` | `http://<host>:<port>` | base of the audio `uri` each registration carries |
 | `MIADI_PHONE_CAPTURE_STATE_DIR` | `$XDG_STATE_HOME/miadi-phone-capture` | the take library (`takes/`) and in-flight uploads |
@@ -309,12 +310,43 @@ A take that came through a proxy with no login, as from a tagged device, Funnel 
 - **Two takes sent in the same second** are both kept. A take's id is its time to the second, so the later one waits
   for the next second.
 
-**A login that is not one of the ceremony's people.** Today the service refuses nobody the tailnet lets reach `:8443`:
-any such login can read every conversation it can address and record into it. Before 0.6.66 the wake gave their words
-as the host's person's. Now they are named by their own login, and the wake says that this login is not known as one of
-the people the conversation or its ceremony names, with nothing private to repeat to them and no go-ahead to act on.
-What should exist, and does not yet: a conversation opens only to the people it names, and another login is told whom to
-ask. That changes who can enter, so it is not done here. Nothing is open to more people than before.
+- **Whom a reply answers** is `to: {name, you?}` on it: the person of the take it answers. The page writes it beside the
+  companion's name.
+
+## Who reads a conversation
+
+Since 0.6.83 (`readers.mjs`). A request comes from one of four:
+
+| who | how it is known | what they read |
+|---|---|---|
+| this machine | no `X-Forwarded-For`, no `X-Forwarded-Host`, no login | everything: the seats post replies |
+| the host's person | their login is in `MIADI_MIA_COMPANION_PERSON_LOGIN` | everything |
+| a relay on this machine | `X-Forwarded-For` without `X-Forwarded-Host` and without a login (Miadi's room) | what that application lets its reader see |
+| a guest | any other login, or a request `tailscale serve` passed on with no login | only the conversations that name their login |
+
+A guest is named with their login where the conversation is kept: in `people` of its `conversation.json`, or, for the
+conversation every episode has, in `companion-people.json` beside `episode.yaml`. With `since`, they read what was said
+from then on: no earlier take, no reply to an earlier take, no picture and no sound of them. The command writes it:
+
+```bash
+mia-listen.mjs invite --episode <the conversation's folder> --login "<the login their phone shows>" --name "<name>" [--from start|now|<time>]
+```
+
+- A guest records, hears the voices, gives a thumb and starts a conversation of their own in an episode where they are
+  already with a companion. They read that one whole.
+- Every route that `admit` in `server.mjs` does not name is refused to a guest, so a new route is closed until opened there.
+- A refusal is a 403 that says whom to ask, and holds nothing of what is there. The page writes it and offers no recording.
+- Without `MIADI_MIA_COMPANION_PERSON_LOGIN` nobody can be told from the host's person: every reader is taken for them,
+  and the service says so in its log when it starts.
+- `MIADI_PHONE_CAPTURE_GUEST_PORT` opens a second port on `127.0.0.1` for a tunnel from another network. Whatever comes
+  there is a guest's, whatever it says of itself.
+
+## A recording without sound
+
+While somebody records, the page sends what it has after five seconds and then every ten. gaia measures the loudest point
+of what it holds until it finds sound, and answers `silent: <seconds>` when there is none (under -70 dB). The page says so
+while the recording goes on, and takes it back when sound comes in. A take that ends without sound keeps its audio, and its
+words are "(26 seconds without sound: …)": the words service is not asked, because it answers "you" or "Thank you" to silence.
 
 ## What it holds to
 

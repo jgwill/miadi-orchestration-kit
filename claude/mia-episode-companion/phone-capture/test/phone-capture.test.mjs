@@ -18,6 +18,8 @@ const LISTENER = fileURLToPath(new URL("../../scripts/mia-listen.mjs", import.me
 // Hermetic: the listener these tests run never reads the live stateloom hub.
 process.env.STATELOOM_BRIDGE_URL = "http://127.0.0.1:9";
 delete process.env.SMCRAFT_BRIDGE_URL;
+// The phone of these tests is the host's person's.
+process.env.MIADI_MIA_COMPANION_PERSON_LOGIN = "jgi@example";
 const EPISODE = "2026-09-20-episode-901-phone-fixture";
 
 async function bridge({ transcriber, voice = null, language = "fr", locate, links, publicBaseUrl = "https://gaia.example:8443", cancelWake, transcriptRetryMs, openCompanion, ...more } = {}) {
