@@ -6,7 +6,7 @@
 
 | relative | where it lives | what it gave |
 |---|---|---|
-| Guillaume's take of 2026-12-24 | Episode 587 (miadi-chronicle://587) | "so the agent and the whole system" can choose a universe, and a pull request in each repository |
+| Guillaume's take of 2026-12-24 | Episode 587 (miadi-chronicle://587) | a person, their agent and every part of the factory can choose a universe, and a pull request in each repository |
 | Guillaume's take 261224215058 | Episode 587 | characters who come from another universe, and an episode shaped by one of Jerry's (S17, S18) |
 | jgwill/Miadi#1264 | the issue | Jerry's place, with Nyro and Sugi, two kinds of agents |
 
