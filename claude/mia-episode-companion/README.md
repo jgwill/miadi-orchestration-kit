@@ -42,6 +42,14 @@ A SessionStart hook (`hooks/person.sh`) tells Mia the name, and the wake
 (`NEW TAKE FROM <NAME>`), the delivery lines and phone-capture's context all use it. Unset,
 they say "the person" and Mia is told not to guess a name.
 
+When somebody else records in the same conversation, the wake names them instead
+(`scripts/who-spoke.mjs`). For the person above to be known by the login their phone sends, set that too,
+comma-separated when they have several. Without it, their takes carry the name their Tailscale login shows:
+
+```bash
+export MIADI_MIA_COMPANION_PERSON_LOGIN="<their Tailscale login>"
+```
+
 A second SessionStart hook (`hooks/listener.sh`) runs on a resume. The listener ends with the
 Claude Code process that started it, so a resumed seat that has listened on its episode is told
 that nothing is listening and to start the listener again in its first turn. A hook starts no
@@ -59,7 +67,16 @@ The companion's exchange is kept in that ceremony (`scripts/companion-exchange.m
 listener's wake and `reply` write one line per take heard, reply, walk and mark answered in
 `ceremonies/<id>/companion/p<n>.jsonl`, under the ids phone-capture already gives, once per id. The seat finds
 its participation through Miadi the first time and remembers it beside its state. `status` and each wake name
-the ceremony, its circle and the participation, and the wake's commit line carries the exchange file.
+the ceremony, its circle and the participation.
+
+What a conversation writes, the factory commits, without waiting for the companion's turn (jgwill/Miadi#1229,
+`scripts/land-files.mjs`). The phone service hands over a take's text records and pictures as soon as they are stored,
+again when words come late, and a new conversation's `conversation.json`. `mia-listen` hands over the exchange file
+each time it writes a line. The files are named one by one to `inquiry-weave land-files`, which makes one landing at a
+time in the shared checkout, keeps what it cannot push as owed for the next landing, and never takes a recording.
+`inquiry-weave uncommitted` lists what is still uncommitted and since when. On a host whose `inquiry-weave` does not
+have that command, or with `MIADI_LAND_FILES=off`, the wake prints the commit command, which carries the exchange file.
+
 `mia-listen exchange import` writes the lines for replies given before, from phone-capture's
 `replies/<episode>.jsonl`: only the replies this participation's session posted.
 
@@ -272,7 +289,24 @@ of a few minutes when Safari's recorder failed at Stop, and the page said nothin
 - **When the phone never finishes**, the service turns parts that stopped growing for three
   minutes into a take in the episode. A take sent later under that id gets that take back,
   never a second one.
-- **A reply that arrives while another plays** waits for it to end, then plays.
+- **A reply that arrives while another plays** waits for it to end, then plays. It waits as well when the person started
+  that one by hand, or paused it.
+- **What the person missed plays when they come back to the page** (0.6.65, Episode 587, take 261224093820): every
+  message they have not heard, oldest first, one after the other. Where Safari wants a touch, the page says how many
+  wait, and one touch on Hear Mia plays them all. See `phone-capture/README.md`.
+- **The talking circle a conversation is held in** (0.6.69, Episode 587, take 261223173153): one touch opens the ceremony
+  or its circle on Miadi, and a touch on the top says which circle it is, who is seated and the intention in full. Miadi
+  answers those to the person it knows, with the sign-in they have there. See `phone-capture/README.md`.
+- **What the page says is true when something fails** (0.6.70, the whole walk of jgwill/Miadi#1197). Off its network, the
+  page says "No connection" and that a recording is kept on the phone. A companion that did not start is said, with the
+  reason. A companion that crashed is said to be away: her listener ends with her, where it went on saying "listening".
+  The service answers the phones while it asks tide for the sessions, which held every request for up to 11 s.
+- **The page says where the sound goes** (0.6.72, jgwill/miadi-orchestration-kit#306). A recording is kept on the host,
+  and its sound is sent to Groq, which writes the words. The page did not say so, and Orpheus's skill told him that
+  recordings stay on the host. Both now say what happens.
+- **A companion takes part under its own name** (0.6.71, jgwill/Miadi#1197). Once the host names its node on the wheel,
+  the seat of Orpheus writes its participation in the ceremony, in a new conversation and in one that is already open,
+  which keeps its exchange file. See "Another companion" below.
 
 A take is not left without its words, and a recording does not lose its end in silence (0.6.31,
 Episode 587, take 261210220649). On 2026-12-10 gaia's network dropped at 02:50:20Z while the
@@ -286,7 +320,7 @@ failed, the reason was dropped, and nothing tried again.
   the two takes names the other in `recovery.json`, read by the page and by `mia-listen`'s wake.
 - **A take stored without its transcript** keeps why in `captures/<take>/transcript-error.json`
   and in the service log, on every path, the recovery path included. gaia tries again by itself
-  after 1, 5 and 15 minutes. The page shows the reason and a **Retry transcription** button,
+  after 1, 5 and 15 minutes, and for 48 hours when the service had reached its limit. The page shows the reason and a **Retry transcription** button,
   `POST /api/takes/<take>/transcribe`, which runs transcribe and assign for that take.
   `mia-listen status` names the reason for a take waiting without words.
 - **Leaving the page and coming back** (take 261210220958): each slice of the recording is kept in
@@ -307,7 +341,9 @@ says it rides with the next wake. A start whose whole has not arrived wakes Mia 
 Under each reply (0.4.0, same day): a 👍 and a 👎 the person can press, kept with the reply,
 and cards for what the reply names, passed with `mia-listen.mjs reply --related
 "<label>=<target>"` (a file of the episode opens in the chronicle room). A sound plays under the reply, and a file in a
-conversation's folder opens on the phone page, without the room's sign-in (0.6.45).
+conversation's folder opens on the phone page, without the room's sign-in (0.6.45). A page (`.html`) of the episode
+opens there too, since the room gives it as a download only (0.6.67). It runs with the styles, scripts and pictures it
+holds, in a sandbox: it reads nothing of the phone page and loads nothing from the network, so write it as one file.
 
 While Mia answers a take, the room says so until the reply to that take lands or the listener runs
 again (0.6.35, Episode 587, take 261214144354). A note posted with `reply` and no take id, as
@@ -341,6 +377,17 @@ load the host's policy files. The plugin cannot reduce that.
 ## Answering a mail
 
 The skill `mia-correspondence` is Mia's turn for a mail, used first when Ava writes to Mia: read, trace, draft, the developmental editor, the send in the thread, and a thread record so the next mail resumes the same seat. The correspondent's half is `ava-writes-to-mia` in the ava-companion plugin (jgwill/miadi-orchestration-kit#178).
+
+## Writing to another agent
+
+The skill `letter-to-an-agent` makes a letter for someone who was not in the conversation, an agent or a person. The content is first a JSON structure (who asks, goals, asks, choices, where things stand, what is missing and why), then a text a person reads. `scripts/letter.mjs` checks both, the agent `letter-reader` reads them once, and the decision `letter-leaves` says send, revise or hold. Nothing in it sends a letter.
+
+```bash
+node scripts/letter.mjs new > letter.json                     # an empty structure, each field saying what it holds
+node scripts/letter.mjs check letter.json --text letter.md    # what is wrong in either, or between them
+```
+
+In a trial of 2026-12-24, readers who knew nothing stated 27 of 30 facts from such a letter, and 22 from the plain mail it replaces. What was measured, and its limits: `rispecs/letter-to-an-agent/letter-to-an-agent.spec.md` (jgwill/miadi-orchestration-kit#293).
 
 ## Several people in one episode
 
@@ -405,17 +452,23 @@ miadi-studio/<shelf>/<slug>/companion/<yyMMddHHmm>-<companion>/
 The wake gives what `composition.json` holds (key, tempo, clips, notes) and the piece's folder. Takes are registered on the
 wheel with `composition: "<shelf>/<slug>"` and no episode. The seat is
 `composition-<shelf>-<slug>-<yyMMddHHmm>-<companion>-companion` (ironsilk 0.9.129). `?episode=miadi-studio/<shelf>/<slug>`
-opens the page on a composition. A card on a reply opens a sound, a score, a MIDI file, a picture, a PDF or a text of
-the piece.
+opens the page on a composition. A card on a reply opens a sound, a score, a MIDI file, a picture, a PDF, a page
+or a text of the piece.
 
 ### Another companion
 
 A companion is one entry in `scripts/companions.mjs`: its id, name, plugin, skill and voice, whether it
-measures sound, and its node on the wheel. Its plugin links `scripts/`, `decisions/`, `hooks/person.sh`,
+measures sound, and the host value that holds its node on the wheel (`MIADI_<COMPANION>_PERSON`, in the environment or in
+`/etc/miadi/miadi.env`). Its plugin links `scripts/`, `decisions/`, `hooks/person.sh`,
 `hooks/listener.sh` and the editor agent of this one, and sets `MIADI_COMPANION_NAME` in its hooks. It also needs
 an entry in tide's `SEATS` with its launcher alias, and a persona in `@miadi/voice`. A companion with no node
 writes no participation: a person says whom an agent comes from before Miadi holds it. Its exchange is kept in the
 conversation's folder all the same, under the conversation's name.
+
+With a node, its seat writes its participation when it starts, or the next time it listens in a conversation that was
+already open. It signs with its own token (`MIADI_SEAT_TOKEN`) when it has one that opens the ceremony. Otherwise the
+account of its host writes it and names the node in `speaks_as`, which Miadi allows an admin. An id that is not an active
+agent of the companion's name writes nothing.
 
 ## Limits
 

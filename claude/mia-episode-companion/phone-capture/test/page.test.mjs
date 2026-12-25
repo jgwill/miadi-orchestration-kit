@@ -87,16 +87,16 @@ function element(id) {
 
 function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake = false, replyDelay = 0, replyAnytime = 0, extraReplies = () => [], pollEvery = 0, thread = () => [], takeAnswer = { success: true, take: "260922090000", english: "Heard.", listening: true }, takeStatus = 200, neverStop = false, presence = () => ({ state: "listening" }), links = { success: true, loom: "", room: "" },
   parts = null, streaming = false, partTimeout = 0, transcribe = () => ({ success: true, english: "Heard." }),
-  takeFailures = 0, resend = 0, episodesFailures = 0, reload = 0 } = {}) {
+  takeFailures = 0, pace = 0, episodesFailures = 0, reload = 0, cut = () => false } = {}) {
   let takesLeft = takeFailures, episodesLeft = episodesFailures;
   clock = makeClock();
   const docHandlers = {}, winHandlers = {};
   const started = clock.now();
   const recorderPosts = [];
-  const ids = ["choices", "find", "filter", "matches", "elsewhere", "elsewhereSays", "elsewhereList", "listening", "record", "timer", "status", "result", "resultHead", "transcript",
+  const ids = ["safe", "choices", "find", "filter", "matches", "elsewhere", "elsewhereSays", "elsewhereList", "listening", "record", "timer", "status", "result", "resultHead", "transcript",
     "replyControls", "replyNotice", "thread", "replyAudio", "hearReply", "copyReply", "replyStatus", "autoplay", "ask", "links",
     "startSeatRow", "startSeat", "link", "pause", "extras", "talkRow", "talk", "talkNew", "talkPerson", "talkWith", "talkStart", "talkCancel", "newer",
-    "menu", "title", "menuState", "menuNote", "episodeLabel", "talkHead", "says"];
+    "menu", "title", "menuState", "menuNote", "noteText", "whereOpen", "whereWords", "where", "ways", "episodeLabel", "talkHead", "says", "recordings", "brief"];
   const elements = Object.fromEntries(ids.map((id) => [id, element(id)]));
   elements.startSeat.checked = /<input id="startSeat"[^>]* checked>/.test(HTML);
   const made = [];
@@ -126,6 +126,8 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
   const episodeList = [{ path: EPISODE, number: 900 }, { path: "2026-06-10-episode-044-teaching-academic-foundations-of-miaco", number: 44 }];
   const fetchStub = async (url, options) => {
     calls.push({ url, options, at: clock.now() });
+    if (cut() === "silent") return new Promise((_, fail) => options?.signal?.addEventListener("abort", () => fail(new Error("aborted")))); // it goes nowhere, and nothing says so until the page gives it up
+    if (cut()) throw new Error("Load failed");
     if (url.startsWith("api/episodes")) {
       if (episodesLeft-- > 0) throw new Error("Load failed");
       return { json: async () => ({ success: true, defaultEpisode: EPISODE, episodes: episodeList }) };
@@ -199,7 +201,7 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
     clearInterval: clock.clear,
     clearTimeout: clock.clear,
     setTimeout: (fn, ms) => {
-      const wait = ms === 5000 && resend ? resend : ms === 10000 && reload ? reload : ms === 15000 && partTimeout ? partTimeout : ms;
+      const wait = ms === 3000 && pace ? pace : ms === 10000 && reload ? reload : ms === 15000 && partTimeout ? partTimeout : ms;
       return clock.setTimeout(fn, wait);
     },
     location: { search },
@@ -233,21 +235,25 @@ test("two taps during the microphone prompt start one recorder, and Stop ends th
   assert.equal(h.calls.filter((c) => c.url.startsWith("api/takes?")).length, 1, "one take is sent");
 });
 
-test("a failed upload keeps the recording and offers to send it again", async () => {
-  const h = harness({ takeStatus: 500 });
+const safeSays = (h) => findAll(h.elements.safe, () => true).map((node) => node.textContent ?? "").filter(Boolean).join("\n");
+
+test("a failed upload keeps the recording and sends it again by itself, and the person can record the next one", async () => {
+  const h = harness({ takeStatus: 500, pace: 40 });
   await settle(10);
   h.tap();
   await settle(60);
   h.tap();
   await settle(120);
-  assert.equal(h.elements.record.textContent, "Send again");
-  assert.match(h.elements.status.textContent, /Your recording is kept/);
+  assert.equal(h.elements.record.textContent, "Record");
+  assert.match(safeSays(h), /^Your recording of .+\nKeep this page open: this phone could not store a copy, and closing the page loses what gaia does not have\./);
 
-  h.calls.length = 0;
+  const sent = h.calls.filter((c) => c.url.startsWith("api/takes?"));
+  assert.ok(sent.length > 1, "the same recording is sent again");
+  assert.equal(new Set(sent.map((c) => c.url)).size, 1);
+  assert.equal(h.made.length, 1, "sending again does not open the microphone");
   h.elements.record.fire("click");
-  await settle(120);
-  assert.equal(h.calls.filter((c) => c.url.startsWith("api/takes?")).length, 1, "the same recording is sent again");
-  assert.equal(h.made.length, 1, "retrying does not open the microphone again");
+  await settle(60);
+  assert.equal(h.made.length, 2, "and the next recording waits for nothing");
 });
 
 test("a recorder that never reports stopped does not hang the page", async () => {
@@ -407,7 +413,7 @@ test("after the take is sent with ?play=0, the reply that waited is offered, not
   await h.tap();
   await settle(60);
   assert.equal(h.recorderPosts.at(-1), false, "gaia was told the microphone closed");
-  assert.match(h.elements.replyNotice.textContent, /Mia replied while you were recording/);
+  assert.equal(h.elements.replyNotice.textContent, "1 message you have not heard. Tap Hear Mia to hear it.");
   assert.doesNotMatch(String(h.elements.replyAudio.src || ""), /api\/replies\/r-new/, "the waiting reply is offered, not played");
   assert.equal(h.elements.thread.hidden, false, "the conversation is on the page after the take is sent");
   assert.equal(h.elements.thread.appended.length, 3, "every take and reply is in it");
@@ -432,12 +438,45 @@ test("after the take is sent, the replies that arrived while he recorded play by
   await h.tap();
   await settle(60);
   assert.equal(h.elements.replyAudio.getAttribute("src"), "api/replies/r-a/audio", "the oldest waiting reply plays without a tap");
-  assert.match(h.elements.replyNotice.textContent, /1 more of her replies wait after this one/);
+  assert.match(h.elements.replyNotice.textContent, /^Mia's message of .* waits\. It plays when this one ends\.$/);
   h.elements.replyAudio.paused = true;
   h.elements.replyAudio.ended = true;
   await h.elements.replyAudio.fire("ended");
   await settle(10);
   assert.equal(h.elements.replyAudio.getAttribute("src"), "api/replies/r-b/audio", "then the next one");
+});
+
+// Safari refuses a sound on a page just opened. Their tap on Record earns it, so what waited plays after Send.
+test("what Safari refused when the page opened plays by itself once a take is sent", async () => {
+  const waits = { id: "r-waits", take: null, text: "Said while they were away.", at: new Date(Date.now() + 3600_000).toISOString(), audio: null };
+  const h = harness({ pollEvery: 20, extraReplies: () => [waits] });
+  let touched = false;
+  h.elements.replyAudio.play = () => (touched ? Promise.resolve() : Promise.reject(Object.assign(new Error("a touch is needed"), { name: "NotAllowedError" })));
+  await settle(60);
+  assert.equal(h.elements.replyNotice.textContent, "1 message you have not heard. Tap Hear Mia to hear it.");
+  touched = true;
+  h.tap();
+  await settle(40);
+  await h.tap();
+  await settle(60);
+  assert.equal(h.elements.replyAudio.getAttribute("src"), "api/replies/r-waits/audio");
+  assert.equal(h.elements.replyAudio.loop, false, "her voice plays, not the silence");
+});
+
+// The message that came mid-take is shown, and the player still holds the one before it.
+test("the player's own ▶ counts for the message it holds, not for the newer one shown", async () => {
+  const h = harness({ search: "?episode=" + EPISODE + "&play=0", pollEvery: 20, extraReplies: (ms) => (ms < 60 ? [OLD] : [NEW, OLD]) });
+  await settle(15);
+  await h.elements.hearReply.fire("click");
+  h.tap();
+  await settle(140);
+  await h.tap();
+  await settle(60);
+  assert.equal(h.elements.replyAudio.getAttribute("src"), "api/replies/r-old/audio");
+  await h.elements.replyAudio.fire("play");
+  await h.elements.replyAudio.fire("ended");
+  await settle(20);
+  assert.equal(h.elements.replyNotice.textContent, "1 message you have not heard. Tap Hear Mia to hear it.");
 });
 
 // Guillaume, Episode 44, 2026-11-16: "the message was playing. And then your new message came
@@ -464,27 +503,27 @@ test("a reply that arrives while another is still loading waits for it too", asy
 
 // Ada, Episode 120, 2026-10-12: a few minutes in, the recorder failed at Stop and the
 // page said nothing was sent. What it captured stays, and gaia is told what happened.
-test("a recorder error keeps what it captured, says why, offers Send, and tells gaia", async () => {
-  const h = harness();
+test("a recorder error keeps what it captured, says why, sends it, and tells gaia", async () => {
+  const h = harness({ takeFailures: 1, pace: 40 });
   await settle(10);
   h.tap();
   await settle(60);
   await h.made[0].onerror({ error: { name: "UnknownError", message: "The operation failed" } });
   await settle(20);
-  assert.equal(h.elements.record.textContent, "Send again");
-  assert.match(h.elements.status.textContent, /The recorder stopped with an error after 0:00 \(UnknownError: The operation failed\)\. What it captured is kept: tap Send\./);
+  assert.equal(h.elements.record.textContent, "Record");
+  assert.match(h.elements.status.textContent, /The recorder stopped with an error after 0:00 \(UnknownError: The operation failed\)\. What it captured is kept, and this page sends it\./);
   const told = h.diagnostics.find((d) => d.kind === "recorder-error");
   assert.ok(told, "gaia is told what the page saw");
   assert.equal(told.name, "UnknownError");
-  h.calls.length = 0;
   h.elements.filter.value = "44";
   await h.elements.filter.fire("input");
   await h.elements.matches.appended[0].appended[0].fire("click");
   assert.equal(h.elements.title.textContent, "Episode 44", "the page may go elsewhere while it waits");
-  h.elements.record.fire("click");
-  await settle(60);
+  await settle(80);
   const sent = h.calls.filter((c) => c.url.startsWith("api/takes?"));
-  assert.equal(sent.length, 1, "the captured audio is sent");
+  assert.equal(sent.length, 2, "the captured audio is sent, and again when its answer did not come");
+  assert.equal(sent[0].url, sent[1].url);
+  assert.match(safeSays(h), /in Episode \d+\nArrived whole on gaia as take \d+/, "and it says where it went");
   assert.ok(sent[0].url.startsWith("api/takes?episode=" + EPISODE + "&"), "to the episode it was recorded in");
   assert.match(sent[0].url, new RegExp("&rec=" + told.rec + "$"), "under the same recording id, so gaia never stores it twice");
 });
@@ -861,7 +900,7 @@ test("when gaia stops receiving, the page says so at once, resends from what gai
   await settle(100);
   assert.equal(h.elements.link.hidden, false, "the page says it at once, on screen");
   assert.equal(h.elements.link.className, "link");
-  assert.match(h.elements.link.textContent, /^gaia has received nothing since 0:00 \(\d+ s, Load failed\)\. Keep talking: this phone keeps the whole recording and sends what gaia missed as soon as gaia answers\.$/);
+  assert.match(h.elements.link.textContent, /^gaia has received nothing since 0:00 \(\d+ s, Load failed\)\. Keep talking: this phone keeps the whole recording and sends what gaia missed as soon as gaia answers\. Keep this page open: this phone could not store a copy\.$/, "this phone has no storage");
   assert.equal(h.diagnostics.filter((d) => d.kind === "parts-stalled").length, 1, "gaia is told once per silence");
   const missed = tries.filter((t) => t.down);
   assert.ok(missed.length >= 2, "the page keeps trying");
@@ -959,6 +998,26 @@ test("a take without its words shows why and when gaia tries again, and Retry tr
   assert.deepEqual(texts, ["The end of what I said."]);
 });
 
+test("while the service that writes the words does not answer, the page says that gaia asks again by itself, and no hour goes by unkept", async () => {
+  const at = new Date().toISOString();
+  const waits = /^Its words come by themselves when the service that writes them answers\.$/;
+  const h = harness({
+    thread: () => [{ kind: "take", take: "260922090000", at, text: "", transcriptError: { error: "fetch failed", attempts: 1, at, nextAt: at, unreached: true } }],
+    takeAnswer: { success: true, take: "260922090000", english: "", listening: true, transcriptError: "fetch failed", transcriptRetryAt: at, transcriptUnreached: true },
+  });
+  await settle(30);
+  await h.tap();
+  await settle(60);
+  await h.tap();
+  await settle(60);
+  const [why, again] = findAll(h.elements.thread, (node) => node.className === "retry")[0].appended;
+  assert.match(why.textContent, waits);
+  assert.equal(again.textContent, "Retry transcription", "the button stays");
+  const head = findAll(h.elements.resultHead, () => true).map((node) => node.text ?? node.textContent ?? "").join("");
+  assert.doesNotMatch(head, /fetch failed|tries again at/);
+  assert.match(safeSays(h), /\nArrived whole on gaia as take \d+\. Its words are not written yet: the service that writes them does not answer gaia\. Next try at .+\.\nYou can close this page\.$/);
+});
+
 test("a take gaia recovered says its end may be missing, and which take holds the whole recording", async () => {
   const at = new Date().toISOString();
   const h = harness({ thread: () => [
@@ -976,7 +1035,7 @@ test("a take gaia recovered says its end may be missing, and which take holds th
 // Episode 587, take 261210220958: Guillaume came back to the page, pressed Stop & send, the page could
 // not reach gaia, and nothing tried to reach it again.
 test("a send that could not reach gaia goes again by itself, and at once when the phone is back online", async () => {
-  const h = harness({ takeFailures: 2, resend: 40 });
+  const h = harness({ takeFailures: 2, pace: 40 });
   const sends = () => h.calls.filter((c) => c.url.startsWith("api/takes?")).length;
   await settle();
   await h.tap();
@@ -984,11 +1043,10 @@ test("a send that could not reach gaia goes again by itself, and at once when th
   await h.tap();
   await settle();
   assert.equal(sends(), 1);
-  assert.equal(h.elements.record.textContent, "Send again");
-  assert.match(h.elements.status.textContent, /kept on this phone and sent again by itself in 5 s, or tap Send again\./);
-  await settle(80);
-  assert.equal(sends(), 2, "the first try again goes by itself");
-  assert.match(h.elements.status.textContent, /sent again by itself in 15 s/);
+  assert.equal(h.elements.record.textContent, "Record");
+  assert.match(safeSays(h), /Keep this page open: this phone could not store a copy, and closing the page loses what gaia does not have\. gaia does not answer, and may already have it\.\nIt goes by itself when gaia answers\. You can record again\./);
+  await settle(45);
+  assert.equal(sends(), 2, "it goes again by itself");
   await h.fireWindow("online");
   await settle();
   assert.equal(sends(), 3, "back online, it goes at once");
@@ -1043,4 +1101,46 @@ test("a page that cannot reach gaia when it opens says so and tries again by its
   assert.equal(h.calls.filter((c) => c.url.startsWith("api/episodes")).length, 2);
   assert.equal(h.elements.record.textContent, "Record");
   assert.equal(h.elements.record.disabled, false);
+});
+
+// The whole walk of jgwill/Miadi#1197: a phone off its network kept saying that Mia was listening.
+for (const how of ["refused", "silent"]) {
+  test(`off its network (each request ${how}), the page says it has no connection, and says who listens once it is back`, async () => {
+    let cut = "";
+    const h = harness({ cut: () => cut, presence: () => ({ state: "listening", takes: [] }) });
+    await settle(30);
+    assert.match(h.elements.listening.textContent, /is listening/);
+    cut = how;
+    await settle(14_000);
+    if (how === "refused") assert.equal(h.elements.menuState.textContent, "No connection");
+    await settle(35_000);
+    assert.equal(h.elements.menuState.textContent, "No connection");
+    assert.match(h.elements.listening.textContent, /gaia does not answer now\. What you record is kept on this phone/);
+    cut = "";
+    await settle(11_000);
+    assert.match(h.elements.menuState.textContent, /is listening/);
+    assert.match(h.elements.listening.textContent, /is listening/);
+  });
+}
+
+test("one request that fails says nothing: it is asked again 3 s later", async () => {
+  let cut = "";
+  const h = harness({ cut: () => cut, presence: () => ({ state: "listening", takes: [] }) });
+  await settle(30);
+  cut = "refused";
+  await settle(10_500);
+  cut = "";
+  assert.match(h.elements.menuState.textContent, /is listening/);
+  const asked = h.calls.filter((call) => call.url.startsWith("api/thread")).length;
+  await settle(3_000);
+  assert.equal(h.calls.filter((call) => call.url.startsWith("api/thread")).length, asked + 1);
+  assert.match(h.elements.menuState.textContent, /is listening/);
+});
+
+// The whole walk of jgwill/Miadi#1197: a take left for a companion that had crashed, in an account where tide starts nobody.
+test("a companion that did not start is said, with the reason, where the page promised that a take starts her", async () => {
+  const h = harness({ presence: () => ({ state: "away", seat: false, takeStarts: true, start: { state: "failed", takes: ["260922090000"], detail: "tide is in observer mode." } }) });
+  await settle(30);
+  assert.match(h.elements.listening.textContent, /Mia's seat did not start: tide is in observer mode\. Your take is kept/);
+  assert.doesNotMatch(h.elements.listening.textContent, /A take you record starts/);
 });

@@ -34,8 +34,8 @@ export async function openCeremony({ episode, person, companion = DEFAULT_COMPAN
   return id;
 }
 
-/** `startedBy` is the account of the device that pressed Start, which may not be the person who talks. */
-export async function startConversation({ episodeRoot, episode, person, companion = DEFAULT_COMPANION, startedBy = "", host = "", open = openCeremony, at = new Date() }) {
+/** `login` is the person's own, when it is known: they read the conversation. `startedBy` is the account of the device that pressed Start, which may not be the person who talks. */
+export async function startConversation({ episodeRoot, episode, person, login = "", companion = DEFAULT_COMPANION, startedBy = "", host = "", open = openCeremony, at = new Date() }) {
   const ceremony = readComposition(episodeRoot) ? undefined : await open({ episode, person, companion });
-  return createConversation(episodeRoot, { ceremony, companion: companion.id, people: [{ name: person }], host, startedBy, at });
+  return createConversation(episodeRoot, { ceremony, companion: companion.id, people: [{ name: person, ...(login ? { login } : {}) }], host, startedBy, at });
 }

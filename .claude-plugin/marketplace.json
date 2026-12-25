@@ -9,7 +9,7 @@
       "name": "miadi-chronicle-episode-kit",
       "source": "./claude/miadi-chronicle-episode-kit",
       "description": "Creates, adopts, registers, works in, and closes Miadi Chronicle episodes from one host-neutral skill, and refuses mkdir under the chronicle root with a PreToolUse hook that returns the mkepisode invocation instead. For a server agent, an agent with an account on a host that holds the chronicle checkout. It carries the server agent's skills that came from /etc/claude-code.",
-      "version": "0.3.101"
+      "version": "0.3.102"
     },
     {
       "name": "miadi-chronicle-client",
@@ -21,13 +21,13 @@
       "name": "mia-episode-companion",
       "source": "./claude/mia-episode-companion",
       "description": "Mia, a development companion, in a Claude Code seat: wakes the session when a phone voice take lands in the episode, and answers through draft, a developmental-editor agent, revision, and a Jev check. The person's name comes from MIADI_MIA_COMPANION_PERSON_NAME.",
-      "version": "0.6.64"
+      "version": "0.6.71"
     },
     {
       "name": "orpheus-companion",
       "source": "./claude/orpheus-companion",
-      "description": "Orpheus, a companion for music, in a Claude Code seat bound to one conversation of a Chronicle episode. A person records, types or adds a picture on the phone page; the seat's listener wakes it, and Orpheus answers with its own name and voice. It can read the notes of what was sung and render a score to sound on the host, and it says what was measured, what the person gave and what it chose. It runs on the code of Mia's companion (claude/mia-episode-companion): the same listener, editor, page and records.",
-      "version": "0.1.5"
+      "description": "Orpheus, a companion for music, in a Claude Code seat bound to one conversation of a Chronicle episode. A person records, types or adds a picture on the phone page; the seat's listener wakes it, and Orpheus answers with its own name and voice. It reads a whole recording at once, speech, singing and mouth drums, and can render a score to sound on the host, and it says what was measured, what the person gave and what it chose. It runs on the code of Mia's companion (claude/mia-episode-companion): the same listener, editor, page and records.",
+      "version": "0.1.9"
     },
     {
       "name": "miette-plan-insight",

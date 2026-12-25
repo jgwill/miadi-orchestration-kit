@@ -5,7 +5,7 @@ import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,6 +17,9 @@ beforeEach(() => new Promise((done) => setImmediate(done)));
 // Hermetic: no child ever reaches a real Miadi when it looks for its participation (spec D2, D3).
 process.env.MIADI_API_URL = "http://127.0.0.1:9";
 delete process.env.MIADI_MIA_COMPANION_CEREMONY;
+// No value of the host these tests run on names a companion's node.
+process.env.MIADI_ETC = "/nonexistent";
+delete process.env.MIADI_ORPHEUS_PERSON;
 // The person's name is the host's (MIADI_MIA_COMPANION_PERSON_NAME), never the plugin's.
 // Every test below runs as a host that set it; children inherit it.
 process.env.MIADI_MIA_COMPANION_PERSON_NAME = "Ada";
@@ -25,6 +28,8 @@ process.env.MIADI_MIA_DECIDE = "0";
 process.env.MIADI_KEEP_POSTED = "0";
 // Nor does a listener of theirs press Enter in the pane these tests run in.
 process.env.MIADI_SEAT_BOX = "0";
+// Nor does the factory commit what they write: the wake prints its command, and land-files.test.mjs holds the rest.
+process.env.MIADI_LAND_FILES = "off";
 
 test("the person's name comes from MIADI_MIA_COMPANION_PERSON_NAME, and is \"the person\" when unset", async () => {
   const { personName } = await import("./mia-listen.mjs");
@@ -374,6 +379,13 @@ test("reply --related resolves a file of the episode, a review, an issue and a U
     "https://miadi-review-service.vercel.app/review/e29a4fc3-302a-4309-8ad9-39085ee26283");
   assert.equal(relatedCard("Issue=jgwill/Miadi#706", episode, env).href, "https://github.com/jgwill/Miadi/issues/706");
   assert.equal(relatedCard("Page=https://claude.ai/artifact/x", episode, env).kind, "artifact");
+  // The room gives a page as a download, so the phone page opens it (GET /api/replies/<id>/files/<n>), for a public episode too.
+  writeFileSync(join(root, "branches", "marks", "layouts.html"), "<!doctype html>\n");
+  assert.deepEqual(relatedCard("Layouts=branches/marks/layouts.html", episode, env), {
+    label: "Layouts", kind: "file", file: "branches/marks/layouts.html",
+    href: "https://miadi.example/chronicle/2026-07-10-episode-120-fixture?file=branches%2Fmarks%2Flayouts.html",
+  });
+  assert.equal(relatedCard("Layouts=branches/marks/layouts.html", episode, { ...env, MIADI_CHRONICLE_URL_BASE: "https://miadi.example.org/chronicle" }, { audience: "public" }).file, "branches/marks/layouts.html");
   assert.throws(() => relatedCard("Missing=branches/none.md", episode, env), /no such file/);
   assert.throws(() => relatedCard("Escape=../etc/passwd", episode, env), /no such file/);
   assert.throws(() => relatedCard("no-label-separator", episode, env), /<label>=<target>/);
@@ -779,7 +791,7 @@ function stubCapture() {
 function replyMark(fx, args, input, env) {
   return new Promise((done) => {
     const child = spawn(process.execPath, [SCRIPT, "reply", ...args, "--episode", fx.episodeRoot], {
-      env: { HOME: process.env.HOME, MIADI_MIA_COMPANION_STATE_DIR: fx.state, ...env },
+      env: { HOME: process.env.HOME, MIADI_MIA_COMPANION_STATE_DIR: fx.state, MIADI_LAND_FILES: "off", ...env },
     });
     let stdout = "", stderr = "";
     child.stdout.on("data", (chunk) => { stdout += chunk; });
@@ -883,8 +895,8 @@ test("reply --mark still answers in the thread when phone-capture is down, and s
 test("the next-act decision is off with MIADI_MIA_DECIDE=0, and silent when smcx is not found", async () => {
   const { nextActLines } = await import("./mia-listen.mjs");
   const take = { takeId: "t1", english: { text: "Please start the next step." } };
-  assert.deepEqual(nextActLines({ root: "/nowhere" }, take, [], { MIADI_MIA_DECIDE: "0" }), []);
-  assert.deepEqual(nextActLines({ root: "/nowhere" }, take, [], { PATH: "/nonexistent", HOME: "/nonexistent" }), []);
+  assert.deepEqual(await nextActLines({ root: "/nowhere" }, take, [], { MIADI_MIA_DECIDE: "0" }), []);
+  assert.deepEqual(await nextActLines({ root: "/nowhere" }, take, [], { PATH: "/nonexistent", HOME: "/nonexistent" }), []);
 });
 
 // Episode 587, review A4 and A5: a run names its episode and the seat it decides for, and the
@@ -919,8 +931,8 @@ console.log(JSON.stringify({ line: { id: "cna-test-0001", definition: { version:
     { session: "episode-900-ended", pane_id: "%6", agent: agent({ state: "exited", cwd: root }) },
     { session: "shell", pane_id: "%7", agent: null },
   ];
-  const lines = nextActLines(episode, take, [], env, { origin, panes });
-  const listed = nextActLines(episode, take, [], env, { origin, panes: { error: "tide is not on PATH" } });
+  const lines = await nextActLines(episode, take, [], env, { origin, panes });
+  const listed = await nextActLines(episode, take, [], env, { origin, panes: { error: "tide is not on PATH" } });
   const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line));
 
   assert.match(lines[0], /^Next-act decision \(companion-next-act 0\.2\.0, cna-test-0001\): next_act=steer_running_session\.$/);
@@ -1266,6 +1278,47 @@ test("heard, reply and await keep the companion's lines in its ceremony; status 
   assert.deepEqual(exchangeLines(file).map((l) => [l.kind, l.item_id, l.via]).at(-1), ["take", "260101000002", "listener"]);
 });
 
+test("where the factory commits, the listener hands over the take and the exchange, and the wake prints no commit", async () => {
+  const fx = fixture();
+  const exchange = seatInCeremony(fx);
+  const calls = join(fx.base, "calls");
+  const bin = join(fx.base, "inquiry-weave");
+  writeFileSync(bin, `#!/bin/sh
+if [ "$1" = "--help" ]; then echo "land-files --door <who>"; exit 0; fi
+echo "$*" >> "${calls}"
+`, { mode: 0o755 });
+  const seat = { CLAUDE_CODE_SESSION_ID: "sid-companion", MIADI_LAND_FILES: bin };
+  const handed = async (count) => {
+    const read = () => (existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n") : []);
+    for (let i = 0; i < 100 && read().length < count; i++) await new Promise((done) => setTimeout(done, 100));
+    return read().map((line) => line.split(" -- "));
+  };
+
+  run(fx, ["status", "--no-fetch"], seat);
+  writeTake(fx.episodeRoot, "260101000002", "A new take at the threshold.\n");
+  writeFileSync(join(fx.episodeRoot, "captures", "260101000002", "260101000002.m4a"), "sound");
+  const woke = run(fx, ["await", "--no-fetch", "--timeout", "30", "--interval", "5"], seat);
+  assert.equal(woke.code, 0, woke.stderr);
+  assert.match(woke.stdout, /Committed: by the factory, which commits this take's records and the exchange by itself/);
+  assert.doesNotMatch(woke.stdout, /commit -q -m/);
+  const here = (name) => join(fx.episodeRoot, name);
+  const heard = await handed(2);
+  assert.deepEqual(heard.map(([, files]) => files).sort(), [
+    exchange,
+    ["capture.json", "transcription_260101000002_EN.txt"].map((name) => here(`captures/260101000002/${name}`)).join(" "),
+  ].sort(), "the exchange, and the take's records without its recording");
+  assert.ok(heard.every(([asked]) => asked.startsWith(`land-files --chronicle-root ${fx.episodeRoot} --door mia-listen --subject `) && asked.includes("Episode 900")));
+
+  const capture = await stubCapture();
+  const posted = await replyMark(fx, ["260101000002"], "Ada, I heard it.\n", { ...seat, MIADI_PHONE_CAPTURE_PORT: String(capture.port) });
+  capture.server.close();
+  assert.equal(posted.status, 0, posted.stderr);
+  const all = await handed(3);
+  assert.equal(all.length, 3);
+  assert.equal(all[2][1], exchange, "the reply's line goes at once, without the companion's own commit");
+  assert.doesNotMatch(all.map(([asked]) => asked).join("\n"), /heard it|threshold/, "no word of a take is in a commit's subject");
+});
+
 test("exchange import writes the seat's earlier replies and heard takes once, and leaves out other sessions' replies", () => {
   const fx = fixture();
   const file = seatInCeremony(fx);
@@ -1414,4 +1467,26 @@ test("the wake says what became of a text left in the seat's input box", async (
 test("send says when no text waits, in no episode folder either", () => {
   const out = spawnSync("node", [SCRIPT, "send"], { cwd: tmpdir(), encoding: "utf8", env: { ...process.env, TMUX_PANE: "" } });
   assert.deepEqual([out.status, out.stdout.trim()], [4, "mia-listen: no text waits in this seat's input box"]);
+});
+
+// The whole walk of jgwill/Miadi#1197: a companion crashed, its listener stayed, and every page said "listening".
+test("a listener ends when the companion it runs under has crashed, and no longer says it listens", { skip: existsSync("/proc/self/stat") ? false : "no /proc" }, async () => {
+  const fx = fixture();
+  const claude = join(mkdtempSync(join(tmpdir(), "mia-seat-")), "claude"); // a process of that name
+  symlinkSync("/bin/bash", claude);
+  const seat = spawn(claude, ["-c", '"$0" "$@" & echo $!; wait', process.execPath, SCRIPT, "await", "--no-fetch", "--interval", "5", "--timeout", "60", "--episode", fx.episodeRoot], {
+    env: { ...process.env, MIADI_MIA_COMPANION_STATE_DIR: fx.state }, stdio: ["ignore", "pipe", "ignore"],
+  });
+  const listener = Number(await new Promise((done) => seat.stdout.once("data", (text) => done(String(text).trim()))));
+  const beat = join(fx.state, `${FOLDER}.listening.json`);
+  const until = async (seconds, holds) => { for (let i = 0; i < seconds * 10 && !holds(); i += 1) await new Promise((done) => setTimeout(done, 100)); return holds(); };
+  const runs = () => { try { process.kill(listener, 0); return true; } catch { return false; } };
+  try {
+    assert.ok(await until(30, () => existsSync(beat)), "it listens while its companion runs");
+    seat.kill("SIGKILL");
+    assert.ok(await until(20, () => !runs()), "it still runs 20 s after its companion crashed");
+    assert.equal(existsSync(beat), false, "no page may read that somebody listens");
+  } finally {
+    try { process.kill(listener, "SIGKILL"); } catch { /* it ended */ }
+  }
 });

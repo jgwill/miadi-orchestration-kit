@@ -1,0 +1,256 @@
+{
+  "settings": {
+    "namespace": "miadi.kit.github_participation",
+    "name": "ParticipationLifecycle",
+    "description": "One SourceEvent, not global observer state. Proposed semantics in 03-specify.md; events represent adapter-verified facts.",
+    "asynchronous": false,
+    "objects": [
+      {
+        "instance": "source",
+        "class": "SourceEvent"
+      }
+    ]
+  },
+  "events": [
+    {
+      "name": "AdapterEvents",
+      "events": [
+        {
+          "id": "SourceVerified"
+        },
+        {
+          "id": "Deny"
+        },
+        {
+          "id": "Hold"
+        },
+        {
+          "id": "Admit"
+        },
+        {
+          "id": "StartGeneration"
+        },
+        {
+          "id": "Cancel"
+        },
+        {
+          "id": "GenerationCompleted"
+        },
+        {
+          "id": "GenerationFailed"
+        },
+        {
+          "id": "GenerationUncertain"
+        },
+        {
+          "id": "AuthorizeWrite"
+        },
+        {
+          "id": "PublicationVerified"
+        },
+        {
+          "id": "PublicationUncertain"
+        },
+        {
+          "id": "RevalidateSource"
+        },
+        {
+          "id": "ResumeQueued"
+        },
+        {
+          "id": "ResumeReady"
+        },
+        {
+          "id": "GenerationReconciled"
+        },
+        {
+          "id": "SubmissionAbsentProven"
+        },
+        {
+          "id": "PublicationReconciled"
+        }
+      ]
+    }
+  ],
+  "state": {
+    "name": "Root",
+    "states": [
+      {
+        "name": "Discovered",
+        "description": "Pointer durably discovered; source and actor are not yet trusted.",
+        "transitions": [
+          {
+            "event": "SourceVerified",
+            "nextState": "Verified"
+          },
+          {
+            "event": "Deny",
+            "nextState": "Denied"
+          },
+          {
+            "event": "Hold",
+            "nextState": "Held"
+          }
+        ]
+      },
+      {
+        "name": "Verified",
+        "description": "Current source verified; deterministic policy still decides whether it can enter the queue.",
+        "transitions": [
+          {
+            "event": "Admit",
+            "nextState": "Queued"
+          },
+          {
+            "event": "Deny",
+            "nextState": "Denied"
+          },
+          {
+            "event": "Hold",
+            "nextState": "Held"
+          }
+        ]
+      },
+      {
+        "name": "Queued",
+        "description": "Admitted source and conversation floor persisted.",
+        "transitions": [
+          {
+            "event": "StartGeneration",
+            "nextState": "Generating"
+          },
+          {
+            "event": "Cancel",
+            "nextState": "Cancelled"
+          },
+          {
+            "event": "Hold",
+            "nextState": "Held"
+          }
+        ]
+      },
+      {
+        "name": "Generating",
+        "description": "One turn submitted under current requester authority; do not resubmit an uncertain outcome.",
+        "transitions": [
+          {
+            "event": "GenerationCompleted",
+            "nextState": "Ready"
+          },
+          {
+            "event": "GenerationFailed",
+            "nextState": "Failed"
+          },
+          {
+            "event": "GenerationUncertain",
+            "nextState": "GenerationUnknown"
+          }
+        ]
+      },
+      {
+        "name": "Ready",
+        "description": "Complete result and exact session identity recorded; external write still needs fresh authorization.",
+        "transitions": [
+          {
+            "event": "AuthorizeWrite",
+            "nextState": "Publishing"
+          },
+          {
+            "event": "Cancel",
+            "nextState": "Cancelled"
+          },
+          {
+            "event": "Hold",
+            "nextState": "Held"
+          }
+        ]
+      },
+      {
+        "name": "Publishing",
+        "description": "Writer/source/policy checked and durable write intent persisted; external acceptance may be uncertain.",
+        "transitions": [
+          {
+            "event": "PublicationVerified",
+            "nextState": "Complete"
+          },
+          {
+            "event": "PublicationUncertain",
+            "nextState": "PublicationUnknown"
+          }
+        ]
+      },
+      {
+        "name": "Held",
+        "description": "No new side effect while paused/unavailable. Retain prior stage and artifacts; resume only to the proven safe stage.",
+        "transitions": [
+          {
+            "event": "RevalidateSource",
+            "nextState": "Verified",
+            "description": "Only a never-submitted source returns to admission."
+          },
+          {
+            "event": "ResumeQueued",
+            "nextState": "Queued",
+            "description": "Only a known not-yet-submitted queued turn resumes here."
+          },
+          {
+            "event": "ResumeReady",
+            "nextState": "Ready",
+            "description": "Only a known completed result resumes here, without regeneration."
+          },
+          {
+            "event": "Cancel",
+            "nextState": "Cancelled"
+          }
+        ]
+      },
+      {
+        "name": "GenerationUnknown",
+        "description": "The session authority may already own this turn; reconcile before another submission.",
+        "transitions": [
+          {
+            "event": "GenerationReconciled",
+            "nextState": "Ready",
+            "description": "Exact accepted turn, complete result and unchanged session identity were recovered."
+          },
+          {
+            "event": "SubmissionAbsentProven",
+            "nextState": "Queued",
+            "description": "Authority proves this turn was not accepted; current policy will be checked again."
+          }
+        ]
+      },
+      {
+        "name": "PublicationUnknown",
+        "description": "POST or readback outcome uncertain. Absent evidence is not a safe resend authorization.",
+        "transitions": [
+          {
+            "event": "PublicationReconciled",
+            "nextState": "Complete",
+            "description": "One exact marker, issue, submitted body and expected numeric author were read back."
+          }
+        ]
+      },
+      {
+        "name": "Complete",
+        "kind": "final",
+        "description": "Exact source-bound reply read back and verified; duplicates cannot reopen this event."
+      },
+      {
+        "name": "Denied",
+        "kind": "final",
+        "description": "Source or requester was not admitted; no model turn or reply authorized."
+      },
+      {
+        "name": "Cancelled",
+        "kind": "final",
+        "description": "Pending authority/source changed; no later publication authorized."
+      },
+      {
+        "name": "Failed",
+        "kind": "final",
+        "description": "Known generation failure, not an ambiguous submission or external effect."
+      }
+    ]
+  }
+}

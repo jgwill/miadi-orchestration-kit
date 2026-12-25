@@ -74,7 +74,7 @@ if [ "$mode" = "--install-unit" ]; then
   target="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$unit"
   mkdir -p "$(dirname "$target")" "$state"
   sed -e "s|@HERE@|$here|g" -e "s|@PATH@|$(dirname "$node_bin"):/usr/local/bin:/usr/bin:/bin|" \
-      -e "s|@PERSON@|${MIADI_MIA_COMPANION_PERSON_NAME:-}|" "$here/$unit" > "$target"
+      -e "s|@PERSON@|${MIADI_MIA_COMPANION_PERSON_NAME:-}|" -e "s|@LOGIN@|${MIADI_MIA_COMPANION_PERSON_LOGIN:-}|" "$here/$unit" > "$target"
   systemctl --user daemon-reload
   systemctl --user enable "$unit" >/dev/null 2>&1
   # A service started earlier with setsid holds the port: stop it while it is idle, then start the unit.
@@ -235,7 +235,7 @@ link="$url/"
 [ -n "$episode" ] && link="$url/?episode=$episode"
 
 person="${MIADI_MIA_COMPANION_PERSON_NAME:-the person}"
-context="phone-capture is running on this host. ${person^} can record from the iPhone in Safari at $link$serve_note. Takes land in the chosen episode's captures/ uncommitted; mia-listen wakes on them."
+context="phone-capture is running on this host. ${person^} can record from the iPhone in Safari at $link$serve_note. Takes land in the chosen episode's captures/, and the service commits their records, never the recording (on a host that cannot, the wake carries the commit line); mia-listen wakes on them."
 case "$started" in
   yes) report "📱 phone-capture ${restarted:+re}started · $link$serve_note" "$context" ;;
   serve) report "📱 phone-capture: tailscale serve restored · $link" "$context" ;;

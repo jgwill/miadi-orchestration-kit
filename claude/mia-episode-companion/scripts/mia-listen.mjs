@@ -15,7 +15,7 @@
 // from the object store (fetch, never merge) beside the working tree.
 
 import { createHash, randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import {
   accessSync, constants as fsConstants, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync,
 } from "node:fs";
@@ -25,15 +25,18 @@ import { fileURLToPath } from "node:url";
 
 import {
   cachedParticipation, exchangeIn, importExchange, keepRecords, lineToRetract, markRecord, participationById, participationLine, phoneCaptureReplies,
-  readExchange, readReplies, replyRecord, retractRecord, seatParticipation, takeRecord,
+  readExchange, readReplies, rememberSeat, replyRecord, retractRecord, seatParticipation, takeRecord,
 } from "./companion-exchange.mjs";
+import { contextLine, join as takePlace, tmuxSeat } from "./companion-participation.mjs";
 import { accountPlace, answeredBy, dropBeat, isAccountName, myAccount, readMove, runs, shareBeat, writeMove } from "./companion-account.mjs";
-import { CONVERSATION_FILE, homeOf, personOf, placeKey, readComposition, readConversation } from "./companion-place.mjs";
+import { CONVERSATION_FILE, homeOf, invitePerson, peopleOf, personOf, placeKey, readComposition, readConversation } from "./companion-place.mjs";
 import { answeredElsewhere, ceremonyOf, drawingAt, drawingHomes, drawingLines, drawingsPage } from "./companion-drawings.mjs";
-import { companionOf } from "./companions.mjs";
+import { companionOf, companionOfSession, nodeOf } from "./companions.mjs";
 import { keepPostedAtWake, loadRecord, saveRecord } from "./keep-posted.mjs";
 import { sendNow } from "./seat-box.mjs";
 import { messageLines, takeMessage, withMessage } from "./take-message.mjs";
+import { canLand, landFiles, takeRecords } from "./land-files.mjs";
+import { byPerson, isOneOfThem, namesOf, speakerOf } from "./who-spoke.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
 const JEV_CHECK = resolve(SCRIPT, "..", "jev-check.mjs");
@@ -54,10 +57,17 @@ export function personName(env = process.env) {
 const Person = (env) => { const n = personName(env); return n[0].toUpperCase() + n.slice(1); };
 const possessive = (n) => (/s$/i.test(n) ? `${n}'` : `${n}'s`);
 
+// The takes kept apart by who recorded them (who-spoke.mjs): [{ speaker, name, items }], one entry when one person spoke.
+const takeIdOf = (take) => (typeof take === "string" ? take : take.takeId);
+export const spokenApart = (episode, takes) => byPerson(takes, (take) => speakerOf(episode.root, takeIdOf(take)), personOf(episode) || personName());
+// The takes of `among` recorded by whoever recorded `take`: one return answers them all.
+const withTake = (episode, take, among) => spokenApart(episode, among).find((group) => group.items.includes(take))?.items ?? [take];
+
 const EXIT_NO_EPISODE = 2;
 const EXIT_UNDELIVERED = 3;
 const EXIT_TIMEOUT = 4;
 const EXIT_ELSEWHERE = 5; // another account of this host answers this conversation
+const EXIT_SEAT_ENDED = 6; // the companion this listener woke is gone
 
 // ---------- capture validation ----------
 
@@ -174,7 +184,9 @@ export function withTranscriptFailure(result, takeRoot) {
   if (result.ok || result.blocker !== "capture declares no transcription outputs") return result;
   try {
     const kept = JSON.parse(readFileSync(join(takeRoot, "transcript-error.json"), "utf8"));
-    const next = typeof kept.nextAt === "string" && kept.nextAt ? `gaia tries again at ${kept.nextAt}` : "gaia does not try again by itself";
+    const next = kept.unreached === true ? "the service that writes the words does not answer, and gaia asks again by itself as soon as it does"
+      : kept.limited === true ? `the service that writes the words has reached its limit, and gaia asks again by itself, next at ${kept.nextAt}`
+      : typeof kept.nextAt === "string" && kept.nextAt ? `gaia tries again at ${kept.nextAt}` : "gaia does not try again by itself";
     return { ...result, blocker: `no transcript: ${String(kept.error ?? "").slice(0, 300)} (try ${kept.attempts ?? 1}; ${next}; the phone page has Retry transcription)` };
   } catch {
     return result;
@@ -357,6 +369,34 @@ function stopBeating(episode) {
   if (readMove(at)?.account === myAccount()) try { dropBeat(at); } catch { /* it goes stale in two minutes */ }
 }
 
+// The Claude Code process a listener runs under, by its id and the moment it started, or null when there is none (a
+// person's terminal) or the host has no /proc. A companion that crashes leaves its listener running: it went on saying
+// "listening", every page repeated it, and the next take would have been heard by nobody (jgwill/Miadi#1197).
+function processAt(pid) {
+  const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+  const after = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+  return { name: stat.slice(stat.indexOf("(") + 1, stat.lastIndexOf(")")), state: after[0], parent: Number(after[1]), started: after[19] };
+}
+export function seatProcess(from = process.ppid) {
+  try {
+    for (let pid = from; pid > 1;) {
+      const one = processAt(pid);
+      if (one.name === "claude") return { pid, started: one.started };
+      pid = one.parent;
+    }
+  } catch { /* no /proc, or a process that just ended: not known */ }
+  return null;
+}
+export function seatEnded(seat) {
+  if (!seat) return false;
+  try {
+    const now = processAt(seat.pid);
+    return now.started !== seat.started || now.state === "Z";
+  } catch (error) {
+    return error?.code === "ENOENT" || error?.code === "ESRCH";
+  }
+}
+
 function loadState(episode) {
   try {
     const state = JSON.parse(readFileSync(statePath(episode), "utf8"));
@@ -435,10 +475,10 @@ export function listenerOf(episode) {
 // said the seat ran with no listener while Mia drafted the reply to take 261214143721). One return answers
 // every take of its wake, which asks for it under its last take's id. Marks are answered one at a time.
 // Null when the reply answered nothing the beat carries: the beat stays as it is.
-export function beatAfterReply(present, { take = null, mark = null, reply = null } = {}) {
+export function beatAfterReply(present, { take = null, mark = null, reply = null, answers = null } = {}) {
   const takes = Array.isArray(present?.takes) ? present.takes : [];
   const marks = Array.isArray(present?.marks) ? present.marks : [];
-  const takesLeft = take && takes.includes(take) ? [] : takes;
+  const takesLeft = take && takes.includes(take) ? takes.filter((id) => answers && !answers.includes(id)) : takes;
   const marksLeft = mark ? marks.filter((id) => id !== mark) : marks;
   if (takesLeft.length === takes.length && marksLeft.length === marks.length) return null;
   if (takesLeft.length || marksLeft.length) {
@@ -963,29 +1003,37 @@ export function wakeContext(episodeRoot, ownCeremony = "", { only = false } = {}
   return lines;
 }
 
-// Whether the take's textual records are committed in this checkout, and if not, the
-// one command that commits them by name and pushes (integrating once on a refusal).
-export function commitLine(episode, take, exchange = "", starts = []) {
+// What this seat's conversation wrote, handed to the factory to commit (land-files.mjs, jgwill/Miadi#1229): files of
+// this place, from its root. False when this host cannot, and then the wake prints the command.
+function land(episode, files, subject) {
+  if (!episode.git) return false;
+  return landFiles(files.map((file) => join(episode.root, file)), { door: "mia-listen", by: companionOf(episode).name, subject: `${subject} in ${shortLabel(episode)}`, root: episode.root });
+}
+
+// The takes a wake carries. The capture service commits its own takes when it stores them, so there is usually nothing
+// left here: this is for a take that came another way, or from a service that does not commit yet.
+function landTakes(episode, takes) {
+  const here = [...new Set(takes.filter((take) => take.source === "worktree").map((take) => take.takeId))];
+  land(episode, here.flatMap((id) => takeRecords(episode.root, id)), `Store ${here.join(" and ")}`);
+}
+
+// The marks beside a drawing, after an answer in one's thread. A drawing of another repository is not the chronicle's:
+// the landing refuses it, and it stays as it was.
+function landMarks(episode, drawing) {
+  if (episode.git) landFiles([resolve(episode.root, sidecarOf(drawing))], { door: "mia-listen", by: companionOf(episode).name, subject: `Answer a mark on ${basename(drawing)} in ${shortLabel(episode)}`, root: episode.root });
+}
+
+// Whether the take's textual records are committed in this checkout, and if not, who commits them: the factory, or
+// this seat with the one command that commits them by name and pushes (integrating once on a refusal).
+export function commitLine(episode, take, exchange = "", starts = [], lands = Boolean(episode.git) && canLand()) {
   // The exchange file (spec D3) is committed by name with the take's textual records. It exists once the
   // take's line is written, and the reply adds its line before the commit runs.
-  const kept = [...(episode.conversation ? [CONVERSATION_FILE] : []), ...(exchange && existsSync(join(episode.root, exchange)) ? [exchange] : [])];
+  const kept = lands ? [] : [...(episode.conversation ? [CONVERSATION_FILE] : []), ...(exchange && existsSync(join(episode.root, exchange)) ? [exchange] : [])];
   if (take.source !== "worktree") return [`Committed: yes, on ${take.source}.`, ...exchangeCommitLines(episode, take, kept)].join("\n");
   // A take's own textual records, then those of the starts it carries (Q1, Episode 587): one commit
   // stores the recording and the take that held only its start.
   // What the person typed and the pictures they added are part of the take, and go with it.
-  const textual = [take.takeId, ...starts].flatMap((id) => {
-    try {
-      return [
-        ...readdirSync(join(episode.root, "captures", id))
-          .filter((name) => ["capture.json", "message.json", "transcription.json", "purpose.json"].includes(name) || /^transcription_.*\.txt$/.test(name))
-          .sort()
-          .map((name) => `captures/${id}/${name}`),
-        ...(takeMessage(episode.root, id)?.pictures ?? []).map((picture) => picture.relativePath),
-      ];
-    } catch {
-      return [];
-    }
-  });
+  const textual = [take.takeId, ...starts].flatMap((id) => takeRecords(episode.root, id));
   const R = `git -C "${episode.root}"`;
   let tracked = false;
   try {
@@ -1005,6 +1053,7 @@ export function commitLine(episode, take, exchange = "", starts = []) {
     return [said, ...exchangeCommitLines(episode, take, kept)].join("\n");
   }
   if (!episode.git) return "Committed: no, and this folder is not in a git checkout.";
+  if (lands) return "Committed: by the factory, which commits this take's records and the exchange by itself. There is nothing for you to commit.";
   const label = shortLabel(episode);
   return [
     `Committed: no. Commit its textual records${kept.length ? " and the exchange" : ""} by name, never the audio${kept.length ? ", after the reply" : ""}:`,
@@ -1166,7 +1215,7 @@ const NEXT_ACT_DOC = resolve(SCRIPT, "..", "..", "decisions", "companion-next-ac
 // Each run names its episode and the seat it decides for (--subject, --by), so a person traces a
 // reply to its run without knowing the host's ledger (Episode 587, review A4). The situation names
 // the sessions running for the episode, so session_holds_it can answer yes (review A5).
-export function nextActLines(episode, take, canvas = [], env = process.env, { origin, panes } = {}) {
+export async function nextActLines(episode, take, canvas = [], env = process.env, { origin, panes } = {}) {
   if (env.MIADI_MIA_DECIDE === "0" || !existsSync(NEXT_ACT_DOC)) return [];
   const spoken = str(take?.english?.text).trim();
   if (!spoken) return [];
@@ -1179,7 +1228,7 @@ export function nextActLines(episode, take, canvas = [], env = process.env, { or
   const situation = [
     `The take arrived in ${label}.`,
     ...canvas.filter((line) => typeof line === "string" && line.trim()),
-    ...sessionsSituation(episode, seat, panes === undefined ? tidePanes(env) : panes),
+    ...sessionsSituation(episode, seat, panes === undefined ? await tidePanesApart(env) : panes),
     "What the person authorized earlier in the conversation is known to the seat, not to the listener.",
   ].join("\n");
   let dir = "";
@@ -1201,7 +1250,7 @@ export function nextActLines(episode, take, canvas = [], env = process.env, { or
     }
     let out = "";
     try {
-      out = execFileSync("smcx", args, { encoding: "utf8", timeout: 120_000, env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
+      out = await runApart("smcx", args, { timeout: 120_000, env: childEnv });
     } catch (error) {
       if (error?.code === "ENOENT") return [];
       out = str(error?.stdout);
@@ -1250,14 +1299,38 @@ export function seatName(origin) {
 
 // The panes of the running tmux server and the agent in each (`tide agents list --json`, one
 // object per pane). An object with the reason when tide cannot answer.
+const panesIn = (out) => out.split("\n").filter((line) => line.trim()).flatMap((line) => {
+  try { return [JSON.parse(line)]; } catch { return []; }
+});
+const noPanes = (error) => ({ error: error?.code === "ENOENT" ? "tide is not on PATH" : message(error).split("\n")[0].slice(0, 160) });
 export function tidePanes(env = process.env) {
   try {
-    const out = execFileSync("tide", ["agents", "list", "--json"], { encoding: "utf8", timeout: 20_000, env, stdio: ["ignore", "pipe", "ignore"] });
-    return out.split("\n").filter((line) => line.trim()).flatMap((line) => {
-      try { return [JSON.parse(line)]; } catch { return []; }
-    });
+    return panesIn(execFileSync("tide", ["agents", "list", "--json"], { encoding: "utf8", timeout: 20_000, env, stdio: ["ignore", "pipe", "ignore"] }));
   } catch (error) {
-    return { error: error?.code === "ENOENT" ? "tide is not on PATH" : message(error).split("\n")[0].slice(0, 160) };
+    return noPanes(error);
+  }
+}
+
+// A command waited for without holding this process. The capture service runs its pass, and starts a companion, in the
+// process that answers the phones: tide takes 3 to 20 s to answer on a loaded host, and every page waited with it
+// (jgwill/Miadi#1197). Resolves its stdout. The error carries `stderr` and `stdout`, as execFileSync's does.
+export function runApart(command, args, { input = "", timeout = 20_000, env = process.env } = {}) {
+  return new Promise((done, failed) => {
+    const child = execFile(command, args, { encoding: "utf8", timeout, env, maxBuffer: 16 << 20 }, (error, stdout, stderr) => {
+      if (!error) return done(stdout);
+      if (error.killed && error.signal) error.message = `${command} did not answer in ${Math.round(timeout / 1000)} s`;
+      failed(Object.assign(error, { stdout, stderr }));
+    });
+    child.stdin?.on("error", () => { /* it ended without reading */ });
+    child.stdin?.end(input);
+  });
+}
+
+export async function tidePanesApart(env = process.env) {
+  try {
+    return panesIn(await runApart("tide", ["agents", "list", "--json"], { env }));
+  } catch (error) {
+    return noPanes(error);
   }
 }
 
@@ -1312,6 +1385,20 @@ const markedWhere = (marks) => {
   return marks.length > 1 ? "the episode's drawings" : "a drawing of the episode";
 };
 
+// What a wake says of a speaker it cannot vouch for: a name only their login shows, nobody's name, or a login that
+// none of the people this conversation names is known by.
+function speakerLines(episode, { speaker, name }) {
+  if (!speaker) return [];
+  if (speaker.unsigned) return [`This came with no login, so nobody here can say who recorded it. Do not take them for ${personName()}, and do not guess: ask their name if the answer depends on it.`, ""];
+  const lines = speaker.by === "tailscale" ? [`${name} is the name their Tailscale login shows (${speaker.login}). Miadi knows nobody by that login.`] : [];
+  if (speaker.maybeHost) lines.push(`This host does not say which login is ${possessive(personName())} (MIADI_MIA_COMPANION_PERSON_LOGIN), so ${speaker.login} may be ${personName()}. Go by what they say, and ask who it is when the answer depends on it.`);
+  if (isOneOfThem({ home: homeOf(episode).root, conversation: episode.conversation }, speaker) === false) {
+    const people = peopleOf(episode);
+    lines.push(`${speaker.login} is not known as the login of anyone this ${episode.composition ? "conversation" : "ceremony"} names${people.length ? ` (${namesOf(people)})` : ""}. Answer them, repeat nothing private that another person said, and act on no go-ahead of theirs until one of the people here confirms it.`);
+  }
+  return lines.length ? [...lines, ""] : [];
+}
+
 export function formatWake(episode, takes, { rearm = true, canvas = [], marks = [], nextAct = {}, keepPosted = {}, participation = null, folded = [], late = {}, box = null } = {}) {
   const lines = [];
   const companion = companionOf(episode);
@@ -1319,23 +1406,30 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
   const own = participation?.participation;
   const exchange = own ? exchangeIn(episode.root, own.participation_id) : "";
   const allLate = takes.length > 0 && takes.every((take) => late[take.takeId]);
-  if (takes.length) lines.push(`${allLate ? "UNANSWERED" : "NEW"} TAKE${takes.length > 1 ? "S" : ""} FROM ${personName().toUpperCase()} · ${episodeLabel(episode)}`, "");
+  const spoken = spokenApart(episode, takes);
+  const several = spoken.length > 1;
+  const speakers = namesOf(spoken.map((group) => group.name));
+  const people = peopleOf(episode).length ? peopleOf(episode) : [personName()];
+  const whose = namesOf(people.map(possessive));
+  if (takes.length) lines.push(`${allLate ? "UNANSWERED" : "NEW"} TAKE${takes.length > 1 ? "S" : ""} FROM ${speakers.toUpperCase()} · ${episodeLabel(episode)}`, "");
   if (episode.composition) {
     lines.push(
-      `This conversation is ${possessive(personName())} with ${companion.name}, about this composition. Another conversation about it may be another person's: answer this one, and say nothing here of what was said there.`,
+      `This conversation is ${whose} with ${companion.name}, about this composition. Another conversation about it may be another person's: answer this one, and say nothing here of what was said there.`,
       "",
       ...compositionLines(episode),
     );
   } else if (episode.conversation) {
     lines.push(
-      `This conversation is ${possessive(personName())} with ${companion.name}, in ceremony ${episode.conversation.ceremony}. Another seat may hold the episode's own conversation, or another person's: answer this one, and say nothing here of what was said there.`,
+      `This conversation is ${whose} with ${companion.name}, in ceremony ${episode.conversation.ceremony}. Another seat may hold the episode's own conversation, or another person's: answer this one, and say nothing here of what was said there.`,
       "",
     );
   }
-  for (const take of takes) {
+  if (several) lines.push(`${spoken.length} people spoke. Each one's takes are under their name: answer each person.`, "");
+  for (const { group, take } of spoken.flatMap((one) => one.items.map((item) => ({ group: one, take: item })))) {
     const elsewhere = take.source !== "worktree" ? ` · read from ${take.source}, not yet in this checkout` : "";
+    if (take === group.items[0]) lines.push(...(several ? [`== ${group.name} ==`, ""] : []), ...speakerLines(episode, group));
     lines.push(
-      `take ${take.takeId} · transcribed ${take.capturedAt || "unknown"}${elsewhere}`,
+      `take ${take.takeId}${several || group.speaker ? ` · from ${group.name}` : ""} · transcribed ${take.capturedAt || "unknown"}${elsewhere}`,
       ...take.outputs.map((output) => `  ${output.language || "?"}: ${output.relativePath} sha256=${output.sha256}`),
       `  audio (${companion.hearsSound ? `the words are below; measure the sound when it is music, on this host only` : "custody only, never read"}): ${take.sourceFilename || "unknown"}`,
       "",
@@ -1380,14 +1474,23 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
     ...ceremonyLines(participation, episode, what),
     ...drawingLines(episode),
     ...canvas,
-    ...(takes.length ? [`This is ${personName()} speaking ${episode.composition ? "about their composition" : "in the episode"}. Answer what they say; do not read it as a task list.`] : []),
+    ...(takes.length ? [`${several ? "These are" : "This is"} ${speakers} speaking ${episode.composition ? "about their composition" : "in the episode"}. Answer what ${several ? "each of them says" : "they say"}; do not read it as a task list.`] : []),
     ...(marks.length ? [`This is ${personName()} marking ${markedWhere(marks)}. Answer what they marked, in its thread; do not read it as a task list.`] : []),
     `Turn budget (${companion.skill} skill): this wake carries what an ordinary ${takes.length ? "take" : "mark"} needs.`,
     `1. Hear from the wake. Read a file only if the ${what} names something the wake does not carry; at most two reads.`,
     `2. Draft backstage. Send only ${heard} and the exact draft to the developmental-editor agent, once.`,
     "3. Revise against each recommendation, short enough to say aloud.",
   );
-  if (takes.length) {
+  if (several) {
+    lines.push(
+      "Write one return for each person. Everyone here reads and hears every return on their own phone: open each with the name of who it answers, and carry nothing one of them said in private into the other's.",
+      "4. Jev check: pipe each revised return to jev-check with that person's takes, with one --fact per thing this turn did. Revise or keep each flag, saying why, backstage. A flag, or a check that cannot run, never blocks delivery.",
+      ...spoken.flatMap(({ name, items }) => [`  ${name}: node "${JEV_CHECK}" check --episode "${episode.root}" ${items.map((take) => `--take ${take.takeId}`).join(" ")} --draft - --fact "<what this turn did>" <<'${word}' … ${word}`]),
+      `5. In that same message: one Bash call that ${onTheStage(marks) ? "clears the stage, " : ""}delivers every return (below)${marks.length ? ", answers each mark with its one act (below)" : ""}, then runs the commits above if any is shown${then}`,
+      `Deliver each return under that person's own take, which their phone waits for. ${companion.name}'s voice says them one after the other:`,
+      ...spoken.flatMap(({ name, items }) => [`  node "${SCRIPT}" reply ${items.at(-1).takeId} --episode "${episode.root}" <<'${word}'`, `  <the final return to ${name}, exactly as given>`, `  ${word}`]),
+    );
+  } else if (takes.length) {
     lines.push(
       "4. Jev check: pipe the revised return to jev-check (below), with one --fact per thing this turn did. Revise or keep each flag, saying why, backstage. A flag, or a check that cannot run, never blocks delivery.",
       `  node "${JEV_CHECK}" check --episode "${episode.root}" ${takes.map((take) => `--take ${take.takeId}`).join(" ")} --draft - --fact "<what this turn did>" <<'${word}'`,
@@ -1396,7 +1499,7 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
       marks.length
         ? `5. In that same message: one Bash call that ${onTheStage(marks) ? "clears the stage, " : ""}delivers the return (below), answers each mark with its one act (below), and runs the commit above if one is shown${then}`
         : `5. In that same message: one Bash call that delivers the return (below), then runs the commit above if one is shown${then}`,
-      `Deliver the return to ${possessive(personName())} phone page, which waits for it and can voice it as ${companion.name}:`,
+      `Deliver the return to ${spoken[0].speaker?.unsigned ? "the" : possessive(speakers)} phone page, which waits for it and can voice it as ${companion.name}:`,
       `  node "${SCRIPT}" reply ${takes.at(-1).takeId} --episode "${episode.root}" <<'${word}'`,
       "  <the final return, exactly as given>",
       `  ${word}`,
@@ -1408,7 +1511,8 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
     );
   }
   if (marks.length) lines.push(...markAnswerLines(episode, marks, { walk: !takes.length }));
-  if (takes.length && (canvas.length || marks.length || takes.some((take) => spokenAtLines(episode, take).length))) {
+  // The canvas is the host's person's: where only somebody else spoke, nobody said they are at it.
+  if (takes.length && ((canvas.length && spoken.some((group) => group.name === personName())) || marks.length || takes.some((take) => spokenAtLines(episode, take).length))) {
     lines.push(
       "They are at a diagram: you may answer as a walk through it. Write the return as steps, one sentence or two each, with what to light:",
       `  [{"say": "…", "doc": "diagrams/<name>.smdf.json", "spotlight": ["state:…"]}, {"say": "…", "focus": "message:9"}]`,
@@ -1506,6 +1610,18 @@ function owe(state, takes, keys, at) {
   ];
 }
 
+// One return answers every take of one person, so those are owed together, and another person's apart: a reply to
+// one of them never settles what the other said. A start folded into its whole take goes with the first.
+function owePeople(episode, state, takes, keys, at) {
+  const asking = spokenApart(episode, takes).filter((group) => group.items.some((take) => !purposeLines(episode, take).length));
+  const ids = new Set(takes.map((take) => take.takeId));
+  const of = (key) => key.split(":")[0];
+  return asking.reduce((owed, group, index) => {
+    const own = [...new Set(group.items.map((take) => take.takeId))];
+    return owe({ ...state, owed }, own, keys.filter((key) => own.includes(of(key)) || (index === 0 && !ids.has(of(key)))), at);
+  }, owedOf(state));
+}
+
 function settleOwed(episode, takeIds) {
   const state = loadState(episode);
   const owed = owedOf(state);
@@ -1561,8 +1677,8 @@ export function markWakeHeard(episode, wake, { beat = false, at = new Date() } =
   if (beat) {
     const state = loadState(episode);
     const scan = scanAll(episode, { fetch: false });
-    const asking = scan.takes.filter((take) => takes.includes(take.takeId) && !purposeLines(episode, take).length);
-    if (state && asking.length) saveState(episode, { ...state, owed: owe(state, takes, wake.keys ?? asking.map((take) => take.key), at.toISOString()) });
+    const carried = scan.takes.filter((take) => takes.includes(take.takeId));
+    if (state && carried.length) saveState(episode, { ...state, owed: owePeople(episode, state, carried, wake.keys ?? carried.map((take) => take.key), at.toISOString()) });
     writeBeat(episode, { state: "answering", takes, ...(marks.length ? { marks } : {}), since: at.toISOString() });
   }
   return at.toISOString();
@@ -1639,7 +1755,8 @@ export async function composeWake(episode, { settleMs = STABILITY_POLL_MS, wait 
   const canvas = await canvasContext(process.env, { skip: marks.map((mark) => mark.id), episode: episode.root, marksOnly: !answer.length });
   const remembered = cachedParticipation(episode);
   const keeping = startKeepPosted(episode, answer, remembered ? { participation: remembered } : null);
-  const nextAct = Object.fromEntries(answer.map((take) => [take.takeId, nextActLines(episode, take, canvas)]));
+  const nextAct = {};
+  for (const take of answer) nextAct[take.takeId] = await nextActLines(episode, take, canvas);
   const keepPosted = await keeping;
   const before = talking;
   talking = personOf(episode); // the capture service writes wakes for several conversations, one at a time
@@ -1764,6 +1881,9 @@ function parseArgs(argv) {
     else if (arg === "--dry-run") args.dryRun = true;
     else if (arg === "--command") args.command = true;
     else if (arg === "--now") args.now = true;
+    else if (arg === "--login") args.login = argv[++i] ?? "";
+    else if (arg === "--name") args.name = argv[++i] ?? "";
+    else if (arg === "--from") args.from = argv[++i] ?? "";
     else if (arg === "-h" || arg === "--help") args.help = true;
     else args._.push(arg);
   }
@@ -1774,7 +1894,8 @@ const USAGE = `usage: mia-listen.mjs <command> [--episode <dir>] [--no-fetch]
   status              what this seat has heard and what is waiting, takes and marks
   await               block until an unheard take validates or a mark on the episode's drawings
                       waits on an agent (smcraft Spec 83), print them as one wake, exit 0
-                      [--interval <sec>=20] [--timeout <sec>=0 (none)] → exit 4 on timeout
+                      [--interval <sec>=20] [--timeout <sec>=0 (none)] → exit 4 on timeout, 6 when the
+                      companion it runs under has ended
   show <take-id>      print a take as a wake without marking it heard
   heard <take-id>     mark a take heard without printing it; no reply is owed to it any more
   send                press Enter on the text the person left in this seat's own input box, so it arrives whole
@@ -1802,6 +1923,10 @@ const USAGE = `usage: mia-listen.mjs <command> [--episode <dir>] [--no-fetch]
                       the account that answers it now, whose listener then stops by itself. What was heard goes
                       with it: no take is lost and none is answered twice. Refused while a take is being answered:
                       [--now] gives that take to the other account, and a reply this one still posts is refused
+  invite --login "<login>" --name "<name>" [--from start|now|<time>]
+                      let another person read this conversation on the phone page and record in it, from now on
+                      unless said otherwise. The login is the one their phone shows. Only when the person this
+                      conversation belongs to wants it: everything said in it from then on is theirs to read
   exchange import     write the exchange lines (spec D3) for what was said before the exchange existed: each
                       reply this participation's session posted (phone-capture's replies/<episode>.jsonl) and
                       each take the seat heard or a reply answered, matched by id, once. Replies other sessions
@@ -1885,8 +2010,8 @@ export function relatedCard(spec, from, env = process.env, { audience = "" } = {
   }
   const kind = /\.(svg|png|webp|smdf\.json|erdf\.json|sqdf\.json|dmdf\.json)$/.test(file) ? "diagram" : /\.(mp3|m4a|wav)$/i.test(file) ? "sound" : "file";
   // The phone page reads these itself (GET /api/replies/<id>/files/<n>): a sound plays under the reply, and what is in a
-  // conversation's folder opens without a sign-in in the room.
-  const served = kind === "sound" || from.composition || !inTheRoom(file) ? { file } : {};
+  // conversation's folder opens without a sign-in in the room. The room gives a page (.html) as a download only.
+  const served = kind === "sound" || /\.html$/i.test(file) || from.composition || !inTheRoom(file) ? { file } : {};
   const drawn = DRAWN_BY_THE_BOARD.exec(file);
   const place = drawn
     ? `${encodeURIComponent(episode.folder)}?diagram=${encodeURIComponent(drawn[1])}`
@@ -1896,7 +2021,7 @@ export function relatedCard(spec, from, env = process.env, { audience = "" } = {
   const room = String(env.MIADI_URL_BASE_INTERNAL || env.MIADI_URL_BASE || "").replace(/\/$/, "");
   if (!room) throw new Error("set MIADI_URL_BASE_INTERNAL to link a file of the episode");
   // A composition has no room in Miadi yet: the page that shows the card opens the file itself, for what it can show.
-  if (from.composition && !/\.(mp3|m4a|wav|mid|abc|txt|md|png|jpe?g|webp|svg|pdf)$/i.test(file)) throw new Error(`the phone page does not open ${basename(file)}: name a sound, a score, a MIDI file, a picture, a PDF or a text of the composition`);
+  if (from.composition && !/\.(mp3|m4a|wav|mid|abc|txt|md|png|jpe?g|webp|svg|pdf|html)$/i.test(file)) throw new Error(`the phone page does not open ${basename(file)}: name a sound, a score, a MIDI file, a picture, a PDF, a page or a text of the composition`);
   if (from.composition) return { label, href: `${room}/chronicle`, kind, ...served };
   return { label, href: `${room}/chronicle/${place}`, kind, ...served };
 }
@@ -2169,11 +2294,25 @@ async function keepInExchange(episode, build, { seat } = {}) {
     const records = build(found.participation);
     if (!records.length) return "";
     const kept = keepRecords(episode.root, found.participation.participation_id, records);
+    if (kept.written.length) land(episode, [kept.path, ...(episode.conversation ? [CONVERSATION_FILE] : [])], "Keep the exchange");
     const said = kept.written.length ? kept.written.map((id) => id.split("/").pop()).join(", ") : "nothing new";
     return `mia-listen: kept in the exchange ${kept.path}: ${said}`;
   } catch (error) {
     return `mia-listen: exchange line not written: ${message(error)}`;
   }
+}
+
+// A companion that had no node on the wheel when its conversation was opened takes its place in the ceremony the
+// next time its seat listens: its SessionStart hook does not run again while it stays open.
+export async function joinWhenKnown(episode, { env = process.env, fetchImpl = fetch, tmux = tmuxSeat(env), at = new Date() } = {}) {
+  const companion = companionOf(episode);
+  const sessionId = env.CLAUDE_CODE_SESSION_ID;
+  const ceremony = episode.conversation?.ceremony;
+  if (!sessionId || !ceremony || !nodeOf(companion, env) || companionOfSession(tmux.session)?.id !== companion.id) return null;
+  if (cachedParticipation(episode)?.session_id === sessionId) return null;
+  const result = await takePlace({ episode, sessionId, tmux, ceremony, env, fetchImpl, at });
+  rememberSeat(episode, sessionId, result, at);
+  return result;
 }
 
 // reply --mark: the voiced reply carrying the mark, then the same words in its thread. The
@@ -2191,6 +2330,7 @@ async function answerMark(episode, takeId, mark, text, related, given) {
   }
   if (answer && takeId) settleOwed(episode, [takeId]);
   const thread = answerInThread(mark, words, process.env, companionOf(episode));
+  if (thread.ok) landMarks(episode, mark.doc);
   const keptLine = await keepInExchange(episode, (participation) => {
     const reply = answer ? replyRecord(episode.root, { id: answer.id, take: takeId ?? null, text, related, steps, origin: answer.posted.origin, mark: { id: mark.id, doc: mark.doc } }, participation, { via: "reply" }) : null;
     return [
@@ -2201,7 +2341,7 @@ async function answerMark(episode, takeId, mark, text, related, given) {
   });
   // While the seat answers several marks, or a take beside them, the page keeps saying what is left.
   const present = listenerOf(episode);
-  const next = present?.state === "answering" && (answer || thread.ok) ? beatAfterReply(present, { take: takeId, mark: mark.id, reply: answer?.id }) : null;
+  const next = present?.state === "answering" && (answer || thread.ok) ? beatAfterReply(present, { take: takeId, mark: mark.id, reply: answer?.id, answers: takeId ? withTake(episode, takeId, present.takes ?? []) : null }) : null;
   if (next) writeBeat(episode, next);
   const count = answer?.steps ?? steps.length;
   console.log([
@@ -2211,7 +2351,7 @@ async function answerMark(episode, takeId, mark, text, related, given) {
       ? `answers mark ${mark.id} on ${basename(mark.doc)}, in its thread (${thread.how === "smcx" ? `smcx: ${thread.told}` : thread.told})`
       : `mark ${mark.id} on ${basename(mark.doc)} NOT answered in its thread: ${thread.error}`,
     `${count} step${count === 1 ? "" : "s"} for the canvas`,
-    ...(answer?.recording ? [`${Person()} is recording: it waits silent on their page until they send their take`] : []),
+    ...(answer?.recording ? [`${namesOf(answer.recording_by ?? []) || Person()} is recording: it waits silent on their page until they send their take`] : []),
   ].join(" · "));
   if (keptLine) console.log(keptLine);
   return answer && thread.ok ? 0 : EXIT_UNDELIVERED;
@@ -2233,8 +2373,9 @@ async function retractLine(episode, args) {
   try {
     const target = lineToRetract(episode.root, participation.participation_id, args._[2]);
     const kept = keepRecords(episode.root, participation.participation_id, [retractRecord(target, participation, { reason: args.reason, askedBy: args.askedBy || personName(), via: "retract" })], { dryRun: Boolean(args.dryRun) });
+    const landing = !args.dryRun && kept.written.length > 0 && land(episode, [kept.path], "Withdraw a line of the companion exchange");
     console.log(kept.written.length
-      ? `mia-listen: ${done} ${target.split("/").pop()} in ${kept.path}${!args.dryRun && episode.git ? `\n  commit it by name: git -C "${episode.root}" add -- ${kept.path} && git -C "${episode.root}" commit -q -m "Withdraw a line of the companion exchange of ${shortLabel(episode)}" -- ${kept.path}` : ""}`
+      ? `mia-listen: ${done} ${target.split("/").pop()} in ${kept.path}${!args.dryRun && episode.git && !landing ? `\n  commit it by name: git -C "${episode.root}" add -- ${kept.path} && git -C "${episode.root}" commit -q -m "Withdraw a line of the companion exchange of ${shortLabel(episode)}" -- ${kept.path}` : ""}`
       : `mia-listen: ${target.split("/").pop()} is already withdrawn in ${kept.path}`);
     return 0;
   } catch (error) {
@@ -2317,7 +2458,7 @@ function moveTo(episode, args) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const command = args._[0] ?? "status";
-  if (args.help || !["status", "await", "show", "heard", "reply", "wake", "exchange", "send", "move"].includes(command)) {
+  if (args.help || !["status", "await", "show", "heard", "reply", "wake", "exchange", "send", "move", "invite"].includes(command)) {
     console.log(USAGE);
     return args.help ? 0 : EXIT_NO_EPISODE;
   }
@@ -2346,6 +2487,18 @@ async function main() {
   talking = personOf(episode);
 
   if (command === "move") return moveTo(episode, args);
+
+  if (command === "invite") {
+    const since = args.from === "start" ? "" : !args.from || args.from === "now" ? new Date().toISOString() : args.from;
+    let made;
+    try { made = invitePerson(episode.root, { login: args.login, name: args.name, since }); } catch (error) {
+      console.error(`mia-listen: ${error.message}: invite --login "<login>" --name "<name>" [--from start|now|<time>]`);
+      return EXIT_NO_EPISODE;
+    }
+    const { person, file, already } = made;
+    console.log(`mia-listen: ${person.name} ${already ? "already reads" : "now reads"} ${shortLabel(episode)} ${person.since ? `from ${person.since}` : "from its start"}, and can record in it\n  written in ${join(episode.root, file)}: commit it by name`);
+    return 0;
+  }
 
   if (command === "status") {
     const scan = scanAll(episode, { fetch: args.fetch });
@@ -2384,6 +2537,7 @@ async function main() {
     const scan = scanAll(episode, { fetch: false });
     const heard = (loadState(episode)?.delivered ?? []).map((key) => String(key).split(":")[0]);
     const result = importExchange(episode, participation, { replies, takes: scan.takes, heard, dryRun: Boolean(args.dryRun) });
+    const landing = !args.dryRun && result.written.length > 0 && land(episode, [result.path], "Keep the companion exchange");
     console.log([
       `mia-listen: exchange import${args.dryRun ? " (dry run, nothing kept)" : ""} · participation ${participation.participation_id} (${how}), session ${participation.session_id}`,
       `  ${result.path}: ${result.written.length} line${result.written.length === 1 ? "" : "s"} ${args.dryRun ? "to write" : "written"}, ${result.present.length} already there`,
@@ -2391,7 +2545,7 @@ async function main() {
       `  takes heard or answered: ${result.takes}`,
       ...(result.missing.length ? [`  takes named but not validated in this checkout: ${result.missing.join(", ")}`] : []),
       ...(result.others.length ? [`  left out, posted by other sessions: ${result.others.map((o) => `${o.id} (${o.session || o.occupantId || "no origin"})`).join(", ")}`] : []),
-      ...(!args.dryRun && result.written.length && episode.git ? [`  commit it by name: git -C "${episode.root}" add -- ${result.path} && git -C "${episode.root}" commit -q -m "Keep the companion exchange of ${shortLabel(episode)}" -- ${result.path}`] : []),
+      ...(!args.dryRun && result.written.length && episode.git && !landing ? [`  commit it by name: git -C "${episode.root}" add -- ${result.path} && git -C "${episode.root}" commit -q -m "Keep the companion exchange of ${shortLabel(episode)}" -- ${result.path}`] : []),
     ].join("\n"));
     return 0;
   }
@@ -2466,11 +2620,11 @@ async function main() {
     try {
       const answer = await postReply(episode, takeId, text, related, steps);
       const present = listenerOf(episode);
-      const next = present?.state === "answering" ? beatAfterReply(present, { take: takeId, reply: answer.id }) : null;
+      const next = present?.state === "answering" ? beatAfterReply(present, { take: takeId, reply: answer.id, answers: takeId ? withTake(episode, takeId, present.takes ?? []) : null }) : null;
       if (next) writeBeat(episode, next);
       if (takeId) settleOwed(episode, [takeId]);
       console.log(`mia-listen: reply${takeId ? ` to ${takeId}` : ""} delivered to the phone page (${answer.id})${answer.steps ? `, with ${answer.steps} step${answer.steps === 1 ? "" : "s"} for the canvas` : ""}`);
-      if (answer.recording) console.log(`mia-listen: ${Person()} is recording right now. The reply is on their page, silent, and waits until they have sent their take.`);
+      if (answer.recording) console.log(`mia-listen: ${namesOf(answer.recording_by ?? []) || Person()} is recording right now. The reply is on their page, silent, and waits until they have sent their take.`);
       if (answer.unvoiced) console.error(`mia-listen: ${Person()} can read it but not hear it: ${answer.unvoiced}`);
       const keptLine = await keepInExchange(episode, (participation) => [
         ...(takeId ? takeLines(episode, [takeId], participation, "reply") : []),
@@ -2499,6 +2653,7 @@ async function main() {
       return EXIT_NO_EPISODE;
     }
     if (command === "show") {
+      landTakes(episode, matches);
       console.log(formatWake(episode, matches, { rearm: false, canvas: await canvasContext(process.env, { episode: episode.root }), participation: await seatParticipation(episode) }));
       return 0;
     }
@@ -2523,8 +2678,15 @@ async function main() {
     process.on(signal, () => { stopBeating(episode); process.exit(signal === "SIGINT" ? 130 : 143); });
   }
   process.on("exit", () => { if (!woke) stopBeating(episode); });
+  // Not waited for: a Miadi that is slow to answer never delays hearing a take.
+  joinWhenKnown(episode).then((result) => { if (result) console.error(`mia-listen: ${contextLine(result, episode)}`); }, () => {});
+  const seat = seatProcess();
 
   for (;;) {
+    if (seatEnded(seat)) {
+      console.error(`mia-listen: this listener stopped: its companion (process ${seat.pid}) has ended.`);
+      return EXIT_SEAT_ENDED;
+    }
     const away = answeredBy(accountPlace(episode));
     if (away) {
       console.log(`mia-listen: this listener stopped. ${setAside(episode, away)}`);
@@ -2578,9 +2740,7 @@ async function main() {
     if (answer.length || (marks.length && !holdMarks)) {
       state.delivered = [...new Set([...state.delivered, ...ready.map((take) => take.key)])];
       const late = lateOf(state);
-      if (answer.some((take) => !purposeLines(episode, take).length)) {
-        state.owed = owe(state, [...new Set(answer.map((take) => take.takeId))], ready.map((take) => take.key), new Date().toISOString());
-      }
+      if (answer.length) state.owed = owePeople(episode, state, answer, ready.map((take) => take.key), new Date().toISOString());
       state.marksHeard = [...new Set([...heardMarks(state), ...marks.map((mark) => mark.key)])];
       saveState(episode, state);
       woke = true;
@@ -2600,7 +2760,8 @@ async function main() {
       // The seat's participation names its exchange line, which keep-posted reads for what was already said.
       const participation = await seatParticipation(episode);
       const keeping = startKeepPosted(episode, answer, participation);
-      const nextAct = Object.fromEntries(answer.map((take) => [take.takeId, nextActLines(episode, take, canvas)]));
+      const nextAct = {};
+      for (const take of answer) nextAct[take.takeId] = await nextActLines(episode, take, canvas);
       // The seat heard these takes: their lines go into its exchange before the wake names it (spec D3).
       if (answer.length) {
         const keptLine = await keepInExchange(episode, (p) => takeLines(episode, answer.map((take) => take.takeId), p, "listener", scan), { seat: participation });
@@ -2609,6 +2770,7 @@ async function main() {
       // The person recorded, so what they left in this seat's input box is written: it goes in with the take.
       const box = await sendNow({ pane: process.env.TMUX_PANE });
       const keepPosted = await keeping;
+      landTakes(episode, [...answer, ...folded.map((start) => start.take)]);
       console.log(formatWake(episode, answer, { marks, canvas, nextAct, keepPosted, participation, folded, late, box }));
       return 0;
     }

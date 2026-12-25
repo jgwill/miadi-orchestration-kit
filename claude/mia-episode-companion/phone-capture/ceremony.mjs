@@ -32,7 +32,7 @@ export function ceremonyBlock({ place, ceremony = "" }) {
   const id = ceremony || parsePlace(place)?.ceremony || "";
   if (!id) return null;
   const seat = cachedParticipation({ folder: place });
-  return { id, ...(seat?.ceremony_id === id ? { participation_id: seat.participation_id } : {}) };
+  return { id, ...(seat?.ceremony_id === id ? { participation_id: seat.wheel_participation_id ?? seat.participation_id } : {}) };
 }
 
 /** What the root ceremony's exchange says was said in it, retracted lines left out. */

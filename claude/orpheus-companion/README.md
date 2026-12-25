@@ -14,7 +14,8 @@ folder: Claude Code 2.1.347 loads no agent from a linked file.
 |---|---|
 | [`skills/orpheus-companion`](skills/orpheus-companion/SKILL.md) | who Orpheus is, the turn, hearing a recording as music, making and proving a piece, what stays the person's |
 | [`commands/orpheus-listen.md`](commands/orpheus-listen.md) | `/orpheus-listen`, which starts the listener |
-| [`music/music.mjs`](music/music.mjs) | `hear` reads the notes, range and key of a recording of one voice. `render` turns an ABC score into MIDI and MP3 and reads the rendered MIDI back |
+| [`music/music.mjs`](music/music.mjs) | `hear` reads a whole recording at once: speech, singing, mouth drums and silence, then the sounds, notes, tempos, bars, range and key of each musical part. `render` turns an ABC score into MIDI and MP3, reads the rendered MIDI back, and says which notes of two voices pull against each other. `sheet` engraves an ABC score as a picture and a PDF |
+| [`music/recording.mjs`](music/recording.mjs) | the measuring `hear` uses, as functions over samples. It is meant for `@miadi/orpheus-measure` (jgwill/miadi-orchestration-kit#300) |
 | [`hooks/hooks.json`](hooks/hooks.json) | the seat hooks of Mia's companion, run for Orpheus |
 
 ## Use it
@@ -38,16 +39,47 @@ Hooks load when a session starts and do not change while it runs.
 ## What the host needs
 
 - ironsilk 0.9.129 (miadi-tide 0.1.81) for the seat, and `@miadi/voice` with the persona `orpheus`.
+- `music.mjs sheet`: abcm2ps, rsvg-convert and ps2pdf.
 - `music.mjs`: ffmpeg, fluidsynth with a General MIDI SoundFont, abc2midi, and a built jgwill/Miadi checkout
-  (`MIADI_SRC`) for `@miadi/ava8-measure`, `@miadi/songbird` and `@miadi/jeremyai`. It says what is missing and
-  exits 2. Nothing it reads leaves the host.
+  (`MIADI_SRC`) for `@miadi/orpheus-measure` (`packages/ava8-measure` in a checkout from before its rename),
+  `@miadi/songbird` and `@miadi/jeremyai`. It says what is missing and exits 2. Nothing `music.mjs` reads leaves the
+  host. The words of a recording are another matter: phone-capture sends its sound to Groq to have them written.
+
+## Orpheus in a ceremony, under its own name
+
+Its seats run in another agent's account, and nothing they sign is in that agent's name. Three things, each given by a
+person, let it take part. Without them it answers on the phone page all the same.
+
+| what | who gives it | what it lets Orpheus do |
+|---|---|---|
+| its node on the wheel | a person defines it on Miadi's `/me/agents`, and says whom it comes from and whom it serves. The host then keeps the id: `sudo miadi-config set MIADI_ORPHEUS_PERSON <id>` | its seat writes its participation in the ceremony, at its start or the next time it listens. A conversation that was already open keeps its exchange file |
+| a token | the person who answers for it generates it on `/me/agents`, where it is shown once, and keeps it on the host in `~/.miadi/companion/orpheus.token` of the account its seats run in, mode 600. The launcher `orpheuscompanionyolo` gives it to the next seat as `MIADI_SEAT_TOKEN` | sign as itself. Until it is seated too, Miadi refuses its turn and its diary entry |
+| a seat in the talking circle | whoever facilitates the circle, or an admin | with the token: a turn and a diary entry in the circle's ceremonies |
+
+Before it writes, the seat asks Miadi whether the id is an active agent called Orpheus, and writes nothing when it is not.
 
 ## Not yet
 
-- **Orpheus has no node on the wheel**, so its seat writes no participation in the ceremony. A person says whom a new
-  agent comes from before Miadi holds it. Its id then goes in `node` in `companions.mjs`.
+
 - A plugin for Codex is step S9 of the
   [specification](../../rispecs/orpheus-episode-companion/05-where-the-companion-runs.spec.md).
+
+## How well `hear` reads
+
+Tried on 2026-12-24 on one real recording, on synthetic phrases, and on machine voices in English and French whose
+sentences were also sung by a vocoder on a known melody.
+
+| what | result |
+|---|---|
+| synthetic phrases, onsets within 12 ms of a kept beat | every sound, note and kind, and the tempo |
+| a synthetic phrase whose tempo changes halfway | every note, but one tempo for the whole phrase, called sure |
+| the real recording, against the score Orpheus wrote by hand from it | the parts are cut where Orpheus cut them, except the end of one that runs into speech, which comes early and is marked. Every sound of the written phrase is found, and a note that falls between two pitches is marked with the other one. The tempo Orpheus chose is given second, and the reading says it is unsure |
+| three mixed recordings with 14 known parts | 92% of the sounding time on the right side of speech and music. One sung part between two speeches was read as speech, with a doubt |
+| time | 3 to 4 s of processor for a minute of sound, on a busy host |
+
+It gets wrong what the [skill](skills/orpheus-companion/SKILL.md#hear-a-recording-as-music) lists. Chords, instruments and
+two people singing at once were not tried. The weights that tell speech from music were fitted on this same material, so
+another voice or another room can do worse.
 
 ## Test
 
@@ -55,5 +87,5 @@ Hooks load when a session starts and do not change while it runs.
 node --test claude/orpheus-companion/music/music.test.mjs
 ```
 
-It sings synthetic phrases to `hear` and renders small scores. The shared code is tested in
+It gives `hear` synthetic recordings whose onsets, notes and cuts are known, and renders small scores. The shared code is tested in
 `claude/mia-episode-companion`.

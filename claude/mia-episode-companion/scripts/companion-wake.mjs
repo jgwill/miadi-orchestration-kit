@@ -22,7 +22,6 @@
 //   companion-wake.mjs tick [--root <chronicle root>]   one pass, one JSON line per seat
 //   companion-wake.mjs run  [--interval <sec>=30]       the loop phone-capture runs
 
-import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,7 +29,8 @@ import { accountsDir, answeredBy } from "./companion-account.mjs";
 import { folderOf, homeOf, personOf, placeAt, placeKey } from "./companion-place.mjs";
 import { companionOfCommand, companionOfSession } from "./companions.mjs";
 import { sendLeftText } from "./seat-box.mjs";
-import { cancelWakeJob, composeWake, episodeNumber, findEpisode, listenerOf, markWakeHeard, personName, readWake, returnOwed, stateDir, tidePanes, writeWake } from "./mia-listen.mjs";
+import { namesOf } from "./who-spoke.mjs";
+import { composeWake, episodeNumber, findEpisode, listenerOf, markWakeHeard, personName, readWake, returnOwed, runApart, spokenApart, stateDir, tidePanesApart, writeWake } from "./mia-listen.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
 // The statuses of a tide schedule job that may still type into the pane. "submitted" has typed it.
@@ -81,9 +81,9 @@ export function companionSeats(panes, root, folders) {
 
 // A job's status and, while tide holds it, why ("composing": text waits unsent in the seat's input box;
 // "busy": the seat is in a turn).
-export function jobStatus(job, { tide = "tide" } = {}) {
+export async function jobStatus(job, { tide = "tide" } = {}) {
   try {
-    const shown = JSON.parse(execFileSync(tide, ["schedule", "show", job], { encoding: "utf8", timeout: 20_000, stdio: ["ignore", "pipe", "pipe"] }));
+    const shown = JSON.parse(await runApart(tide, ["schedule", "show", job]));
     return { status: str(shown.status), reason: str(shown.reason) };
   } catch (error) {
     // tide answered that the job is gone (deleted by hand): nothing will type it. Any other failure (tide timing
@@ -94,7 +94,7 @@ export function jobStatus(job, { tide = "tide" } = {}) {
 }
 
 // Withdraw a wake tide has not typed. tide refuses a job it is typing or has typed.
-export const cancelJob = cancelWakeJob;
+export const cancelJob = (job, { tide = "tide" } = {}) => runApart(tide, ["schedule", "cancel", job]);
 
 // Every take and mark a wake carries has a reply on the phone page.
 export function wakeAnswered(wake, replies) {
@@ -112,7 +112,8 @@ export function wakePrompt(wake, episode) {
   const takes = wake.takes?.length ?? 0;
   const marks = wake.marks?.length ?? 0;
   const what = takes ? `NEW TAKE${takes > 1 ? "S" : ""}` : `NEW MARK${marks > 1 ? "S" : ""}`;
-  const name = personOf(episode) || personName();
+  // Who recorded them, each named (who-spoke.mjs); a mark is the host's person's, or the conversation's.
+  const name = (takes && namesOf(spokenApart(episode, wake.takes).map((group) => group.name))) || personOf(episode) || personName();
   const where = `${episode.composition ? `the composition ${episode.composition.shelf}/${episode.composition.slug}` : `episode ${episodeNumber(episode) ?? homeOf(episode).folder}`}${episode.conversation ? `, conversation ${episode.conversation.id}` : ""}`;
   if (takes && wake.late?.length === takes) {
     return `UNANSWERED TAKE${takes > 1 ? "S" : ""} FROM ${name.toUpperCase()} in ${where}. ${name} recorded ${takes > 1 ? "them" : "it"} on the phone page, a companion here heard ${takes > 1 ? "them" : "it"}, `
@@ -145,15 +146,15 @@ export function wakeTarget(seats) {
 // Hand a wake to tide's queue for one seat, due now. Returns the job id.
 // --after-limit (ironsilk 0.9.104): a seat held in Claude Code's usage-limit dialog gets the wake once
 // the limit has reset, the dialog closed first (jgwill/Miadi#1207). A tide without it is asked without it.
-export function scheduleWake(seat, text, { tide = "tide", at = new Date() } = {}) {
+export async function scheduleWake(seat, text, { tide = "tide", at = new Date() } = {}) {
   const base = ["schedule", "add", "--session", seat.session, "--pane", seat.pane, "--at", at.toISOString(), "--file", "-"];
-  const add = (args) => execFileSync(tide, args, { encoding: "utf8", timeout: 30_000, input: text, stdio: ["pipe", "pipe", "pipe"] });
+  const add = (args) => runApart(tide, args, { timeout: 30_000, input: text });
   let out;
   try {
-    out = add([...base, "--after-limit"]);
+    out = await add([...base, "--after-limit"]);
   } catch (error) {
     if (!/no such option/i.test(String(error.stderr ?? ""))) throw error;
-    out = add(base);
+    out = await add(base);
   }
   const job = out.trim().split(/\s+/)[0];
   if (!/^[0-9a-f]{32}$/.test(job)) throw new Error(`tide schedule add answered: ${out.trim().slice(0, 160)}`);
@@ -163,21 +164,21 @@ export function scheduleWake(seat, text, { tide = "tide", at = new Date() } = {}
 // Whether a usage limit keeps this seat from answering. At the reset Claude Code has the seat go on by itself, or tide
 // does (ironsilk 0.9.136, jgwill/Miadi#850): a wake typed before that would end that wait. True while tide watches the
 // seat to continue it, or while the account's five hours or week are used up. A tide without `usage` holds nothing.
-export function limitHolds(seat, { tide = "tide", now = Date.now() } = {}) {
-  const ask = (...args) => {
+export async function limitHolds(seat, { tide = "tide", now = Date.now() } = {}) {
+  const ask = async (...args) => {
     try {
-      return execFileSync(tide, ["usage", ...args], { encoding: "utf8", timeout: 45_000, stdio: ["ignore", "pipe", "ignore"] });
+      return await runApart(tide, ["usage", ...args], { timeout: 45_000 });
     } catch {
       return "";
     }
   };
-  const watched = ask("continue", "status").split("\n").some((line) => {
+  const watched = (await ask("continue", "status")).split("\n").some((line) => {
     const [session, state] = line.split(/ {2,}/);
     return session === seat.session && state === "pending";
   });
   if (watched) return true;
   try {
-    const claude = JSON.parse(ask("--json")).subscriptions.find((one) => one.program === "claude");
+    const claude = JSON.parse(await ask("--json")).subscriptions.find((one) => one.program === "claude");
     return claude.windows.some((window) => ["5h", "week"].includes(window.name) && window.used_percent >= 100 && Date.parse(window.resets_at) > now);
   } catch {
     return false;
@@ -206,7 +207,7 @@ export async function wakeTick({
   listening = (episode) => listenerOf(episode)?.state === "listening", heard = markWakeHeard, giveBack = returnOwed, limited = limitHolds, boxes = new Map(), sendBox = sendLeftText,
 } = {}) {
   if (!root) return [{ skipped: "no MIADI_CHRONICLE_ROOT" }];
-  const listed = panes ?? tidePanes();
+  const listed = panes ?? await tidePanesApart();
   if (!Array.isArray(listed)) return [{ skipped: `tide could not list the panes: ${listed?.error || "no answer"}` }];
   const results = [];
   const found = companionSeats(listed, root, folders ?? companionFolders());
@@ -244,7 +245,13 @@ export async function wakeTick({
     if (!episode) continue;
     const handed = readWake(episode);
     if (handed?.state === "handed" && handed.job) {
-      const got = status(handed.job);
+      const got = await status(handed.job);
+      // The phones are answered while tide is asked: a reply posted meanwhile closed this wake, and it stays closed.
+      const still = readWake(episode);
+      if (still?.job !== handed.job || still.state !== "handed") {
+        results.push({ folder, seat: seat.session, nothing: "the wake was closed while tide was asked about it" });
+        continue;
+      }
       const { status: now, reason = "" } = typeof got === "string" ? { status: got } : got;
       if (now === "unreachable") {
         results.push({ folder, seat: seat.session, waiting: handed.job, status: now, ...(reason ? { reason } : {}) });
@@ -254,7 +261,7 @@ export async function wakeTick({
         // A listener was re-armed while tide held the wake: it hears the takes, which are still unheard.
         if (listening(episode)) {
           try {
-            cancel(handed.job);
+            await cancel(handed.job);
             writeWake(episode, { ...handed, state: "closed:listener", closedAt: at().toISOString() });
             results.push({ folder, seat: seat.session, cancelled: handed.job, why: "a listener runs on the episode and hears the take" });
           } catch (error) {
@@ -266,7 +273,7 @@ export async function wakeTick({
         // second reply (Episode 587, take 261207124555, job dfebdbf4 cancelled by hand at 12:51).
         if (answered(folder, handed)) {
           try {
-            cancel(handed.job);
+            await cancel(handed.job);
             writeWake(episode, { ...handed, state: "closed:answered", closedAt: at().toISOString(), heardAt: heard(episode, handed, { at: at() }) });
             results.push({ folder, seat: seat.session, cancelled: handed.job, why: "the seat answered it in its own turn before tide typed the wake" });
           } catch (error) {
@@ -287,7 +294,11 @@ export async function wakeTick({
       writeWake(episode, { ...handed, state: ["received", "submitted"].includes(now) ? now : `closed:${now}`, closedAt: at().toISOString(), ...(heardAt ? { heardAt } : {}) });
     }
     // What the seat heard and never answered is unheard again: its listener gives it, or the wake below.
-    const back = giveBack(episode, { quietSince: seat.quietSince, now: at().getTime(), answered: (take) => answered(folder, { takes: [take], marks: [] }), held: () => limited(seat) });
+    // Whether a usage limit holds it is asked only when something is due, and the takes are given back after the answer.
+    const owed = { quietSince: seat.quietSince, now: at().getTime(), answered: (take) => answered(folder, { takes: [take], marks: [] }) };
+    let due = false;
+    let back = giveBack(episode, { ...owed, held: () => { due = true; return true; } });
+    if (due && !(await limited(seat))) back = giveBack(episode, { ...owed, held: () => false });
     if (back.length) results.push({ folder, seat: seat.session, back });
     const { wake, reason, again } = await compose(episode, { seatIdle: seat.status === "idle" });
     if (!wake) {
@@ -302,9 +313,16 @@ export async function wakeTick({
       continue;
     }
     try {
-      const job = schedule(seat, wakePrompt(wake, episode), { at: at() });
+      const job = await schedule(seat, wakePrompt(wake, episode), { at: at() });
       writeWake(episode, { ...wake, state: "handed", job, seat: seat.session, pane: seat.pane, sessionId: seat.sessionId, handedAt: at().toISOString(), heldReason: undefined, heldAt: undefined });
       results.push({ folder, seat: seat.session, handed: job, takes: wake.takes, marks: wake.marks, again: Boolean(again) });
+      // Answered while tide took the job: the next pass would find it typed.
+      if (answered(folder, wake)) {
+        try {
+          await cancel(job);
+          writeWake(episode, { ...readWake(episode), state: "closed:answered", closedAt: at().toISOString(), heardAt: heard(episode, wake, { at: at() }) });
+        } catch { /* typed already: the next pass closes it */ }
+      }
     } catch (error) {
       // tide's own words, not the command line: its --at changes every pass, and the journal logs a hold once.
       const said = String(error?.stderr || "").trim().split("\n").filter(Boolean).pop() || String(error?.message || error).split("\n")[0];

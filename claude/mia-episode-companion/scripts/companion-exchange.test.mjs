@@ -14,10 +14,10 @@ process.env.MIADI_MIA_COMPANION_STATE_DIR = join(base, "state");
 process.env.MIADI_KEEP_POSTED = "0";
 
 const {
-  cachedParticipation, exchangePath, importExchange, keepRecords, lineToRetract, markRecord, parseParticipation, readExchange, rememberParticipation, replyRecord,
+  cachedParticipation, exchangePath, importExchange, keepRecords, lineToRetract, markRecord, parseParticipation, participationLine, readExchange, rememberParticipation, replyRecord,
   retractRecord, seatParticipation, takeRecord, MAX_STEPS,
 } = await import("./companion-exchange.mjs");
-const { findEpisode, scanWorktree } = await import("./mia-listen.mjs");
+const { findEpisode, joinWhenKnown, scanWorktree } = await import("./mia-listen.mjs");
 
 const LISTEN = fileURLToPath(new URL("./mia-listen.mjs", import.meta.url));
 const FOLDER = "2026-01-01-episode-901-two-ceremonies";
@@ -239,4 +239,75 @@ test("a file whose tail is damaged (null bytes, no newline) costs only that line
   // A file that ends with its newline gets none added.
   keepRecords(root, q.participation_id, [{ ...note, id: `${ROOT}/reply:third` }]);
   assert.equal(readFileSync(other, "utf8").includes("\n\n"), false);
+});
+
+// ---------- a companion with a node of its own (Orpheus), in a conversation ----------
+
+const ORPHEUS = "node:agent:1767225600000:fixtur";
+const orpheusTmux = { session: "episode-901-2601010900-orpheus-companion" };
+const noHost = mkdtempSync(join(tmpdir(), "no-miadi-etc-"));
+
+// A conversation with Orpheus in the root ceremony's folder, and a Miadi that holds these participations there.
+function withOrpheus(stamp, { seats } = {}) {
+  const id = `${stamp}-orpheus`;
+  const dir = join(root, "ceremonies", ROOT, "companion", id);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "conversation.json"), JSON.stringify({ schema: "miadi.companion-conversation.v1", id, companion: "orpheus", room: { kind: "episode", episode: FOLDER, ceremony: ROOT }, people: [{ name: "Grace" }], at: "2026-01-01T09:00:00.000Z", ...(seats ? { seats } : {}) }));
+  const held = [];
+  const fetchImpl = async (url, init = {}) => {
+    const { pathname } = new URL(url);
+    const answer = (status, json) => ({ ok: status < 400, status, json: async () => json });
+    if (pathname === "/api/identity/me") return answer(200, { person: { id: "node:agent:2:mia", name: "Mia", being: "agent" } });
+    if (pathname === "/api/identity/people") return answer(200, { people: [{ id: ORPHEUS, name: "Orpheus", being: "agent", status: "active" }] });
+    if (init.method !== "POST") return answer(200, { participations: held });
+    held.push({ id: `${ROOT}/p${held.length + 7}`, ...JSON.parse(init.body) });
+    return answer(201, { participation: held.at(-1) });
+  };
+  const env = (session, node = ORPHEUS) => ({ ...seatEnv, CLAUDE_CODE_SESSION_ID: session, MIADI_ETC: noHost, ...(node ? { MIADI_ORPHEUS_PERSON: node } : {}) });
+  return { dir, id, held, fetchImpl, env, place: findEpisode(dir) };
+}
+
+test("a conversation that was already open takes its place on the wheel, and its exchange goes on in the same file", async () => {
+  const c = withOrpheus("2601010900");
+  const before = await seatParticipation(c.place, { env: c.env("s-1", ""), fetchImpl: c.fetchImpl, tmux: orpheusTmux });
+  assert.equal(before.participation.participation_id, `${c.id}/p1`);
+  keepRecords(c.dir, before.participation.participation_id, [replyRecord(c.dir, { id: "r-1", text: "First." }, before.participation, { via: "test" })]);
+
+  const joined = await joinWhenKnown(c.place, { env: c.env("s-1"), fetchImpl: c.fetchImpl, tmux: orpheusTmux });
+  assert.deepEqual([joined.state, c.held.length, c.held[0].speaks_as], ["written", 1, ORPHEUS]);
+  const after = await seatParticipation(c.place, { env: c.env("s-1"), fetchImpl: c.fetchImpl, tmux: orpheusTmux });
+  assert.deepEqual([after.from, after.participation.participation_id, after.participation.wheel_participation_id, after.participation.ceremony_id], ["cache", `${c.id}/p1`, `${ROOT}/p7`, ROOT]);
+  keepRecords(c.dir, after.participation.participation_id, [replyRecord(c.dir, { id: "r-2", text: "Second." }, after.participation, { via: "test" })]);
+  assert.deepEqual(readExchange(join(c.dir, "p1.jsonl")).map((line) => [line.text, line.participation_id]), [["First.", `${c.id}/p1`], ["Second.", `${c.id}/p1`]]);
+  assert.equal(existsSync(join(c.dir, "p7.jsonl")), false);
+  assert.match(participationLine(after, c.place), new RegExp(`ceremony ${ROOT} .* participation ${ROOT}/p7 · exchange p1\\.jsonl`));
+  assert.equal(await joinWhenKnown(c.place, { env: c.env("s-1"), fetchImpl: c.fetchImpl, tmux: orpheusTmux }), null, "listening again asks nothing");
+  // A second seat of the same conversation takes the next number, and a participation of its own.
+  await joinWhenKnown(c.place, { env: c.env("s-2"), fetchImpl: c.fetchImpl, tmux: orpheusTmux });
+  assert.equal((await seatParticipation(c.place, { env: c.env("s-2"), fetchImpl: c.fetchImpl, tmux: orpheusTmux })).participation.participation_id, `${c.id}/p2`);
+});
+
+test("a new conversation keeps its exchange under its participation, as Mia's does", async () => {
+  const c = withOrpheus("2601011000");
+  await joinWhenKnown(c.place, { env: c.env("s-3"), fetchImpl: c.fetchImpl, tmux: orpheusTmux });
+  const found = await seatParticipation(c.place, { env: c.env("s-3"), fetchImpl: c.fetchImpl, tmux: orpheusTmux });
+  assert.deepEqual([found.participation.participation_id, found.participation.wheel_participation_id], [`${ROOT}/p7`, undefined]);
+  assert.equal(JSON.parse(readFileSync(join(c.dir, "conversation.json"), "utf8")).seats, undefined);
+});
+
+test("when Miadi refuses the participation, what is said is still kept in the conversation's folder", async () => {
+  const c = withOrpheus("2601011100");
+  const refusing = async () => ({ ok: false, status: 503, json: async () => ({ error: "away" }) });
+  assert.equal((await joinWhenKnown(c.place, { env: c.env("s-4"), fetchImpl: refusing, tmux: orpheusTmux })).state, "refused");
+  const found = await seatParticipation(c.place, { env: c.env("s-4"), fetchImpl: refusing, tmux: orpheusTmux });
+  assert.equal(found.participation.participation_id, `${c.id}/p1`);
+  assert.match(found.participation.why, /Miadi did not say.*503: away/);
+});
+
+test("only the conversation's own seat takes its place when it listens", async () => {
+  const c = withOrpheus("2601011200");
+  for (const [session, tmux, node] of [["s-5", { session: "t8-helper" }, ORPHEUS], ["s-5", { session: "episode-901-mia-companion" }, ORPHEUS], ["", orpheusTmux, ORPHEUS], ["s-5", orpheusTmux, ""]]) {
+    assert.equal(await joinWhenKnown(c.place, { env: c.env(session, node), fetchImpl: c.fetchImpl, tmux }), null);
+  }
+  assert.equal(c.held.length, 0);
 });

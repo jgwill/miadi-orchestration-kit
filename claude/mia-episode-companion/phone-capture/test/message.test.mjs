@@ -16,6 +16,7 @@ import { createApp } from "../server.mjs";
 import { commitLine, formatWake, scanWorktree } from "../../scripts/mia-listen.mjs";
 import { readTake } from "../../scripts/jev-check.mjs";
 
+process.env.MIADI_LAND_FILES = "off"; // the host's own command commits nothing of a fixture, and a wake prints its commit line
 const EPISODE = "2026-12-16-episode-902-message-fixture";
 const ID = "mfixture-0123456789";
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
@@ -277,10 +278,9 @@ test("Stop & send with gaia unreachable: the recording and its pictures go toget
       await page.locator("#record").tap();
       await page.waitForFunction(() => document.getElementById("record").textContent === "Stop & send");
       await page.locator("#record").tap();
-      await page.waitForFunction(() => document.getElementById("record").textContent === "Send again");
+      await page.waitForFunction(() => /Safe on this phone, whole\./.test(document.getElementById("safe").textContent));
       assert.deepEqual(b.takes(), []);
       b.setDown(false);
-      await page.locator("#record").tap();
       await page.waitForFunction(() => /is in the episode/.test(document.getElementById("resultHead").textContent));
     });
     const [event] = b.events();

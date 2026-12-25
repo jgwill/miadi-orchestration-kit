@@ -1,0 +1,184 @@
+{
+  "settings": {
+    "namespace": "Miadi.FilmCompanionToolchain",
+    "name": "AFreshHostBuildsACompanion",
+    "description": "A host that never had Twine receives the locked tools with its owner's agreement. An agent there builds the example companion and gets a receipt. Nothing in it is built."
+  },
+  "participants": [
+    {
+      "name": "Owner",
+      "actor": "HostOwner",
+      "description": "Answers for the host."
+    },
+    {
+      "name": "Agent",
+      "actor": "Agent",
+      "description": "Works on the host, without a screen."
+    },
+    {
+      "name": "Installer",
+      "service": "install and doctor of the toolchain",
+      "description": "Compares digests, places files, reports."
+    },
+    {
+      "name": "Toolchain",
+      "service": "the companion commands",
+      "description": "Lint, checks, build, parity, receipt."
+    },
+    {
+      "name": "Browser",
+      "service": "a headless browser without network",
+      "description": "Opens the built page for the tests."
+    }
+  ],
+  "messages": [
+    {
+      "from": "Agent",
+      "to": "Installer",
+      "label": "what does this host have?"
+    },
+    {
+      "from": "Installer",
+      "to": "Agent",
+      "label": "no compiler, no Miadi Companion format: here is the plan",
+      "carries": "ToolPin",
+      "reply": true
+    },
+    {
+      "from": "Installer",
+      "to": "Owner",
+      "label": "the files, their digests, where they go, what is left alone",
+      "event": "PlanShown",
+      "machine": "HostInstallLife",
+      "state": "Shown",
+      "carries": "HostInstall"
+    },
+    {
+      "from": "Owner",
+      "to": "Installer",
+      "label": "agreed, this plan",
+      "event": "OwnerApproved",
+      "machine": "HostInstallLife",
+      "state": "Approved"
+    },
+    {
+      "from": "Installer",
+      "to": "Installer",
+      "label": "digest compared, then placed",
+      "event": "FilesPlaced",
+      "machine": "HostInstallLife",
+      "state": "Placed"
+    },
+    {
+      "from": "Installer",
+      "to": "Agent",
+      "label": "the host matches the lock, earlier stories unchanged",
+      "event": "DoctorPassed",
+      "machine": "HostInstallLife",
+      "state": "Ready"
+    },
+    {
+      "from": "Agent",
+      "to": "Toolchain",
+      "label": "the example manifest and its cue file",
+      "carries": "CompanionSource"
+    },
+    {
+      "from": "Toolchain",
+      "to": "Agent",
+      "label": "lint passed",
+      "event": "LintPassed",
+      "machine": "CompanionBuild",
+      "state": "Linted",
+      "reply": true
+    },
+    {
+      "from": "Toolchain",
+      "to": "Agent",
+      "label": "the manifest matches its film and cues",
+      "event": "ManifestChecked",
+      "machine": "CompanionBuild",
+      "state": "Checked",
+      "reply": true
+    },
+    {
+      "from": "Toolchain",
+      "to": "Toolchain",
+      "label": "Twee and HTML from one run",
+      "event": "StoryCompiled",
+      "machine": "CompanionBuild",
+      "state": "Compiled"
+    },
+    {
+      "from": "Toolchain",
+      "to": "Toolchain",
+      "label": "source, page and manifest say the same",
+      "event": "ParityHeld",
+      "machine": "CompanionBuild",
+      "state": "InStep"
+    },
+    {
+      "from": "Toolchain",
+      "to": "Browser",
+      "label": "open the page, no network, a film file from the fixture"
+    },
+    {
+      "from": "Browser",
+      "to": "Toolchain",
+      "label": "the results of each test",
+      "carries": "CheckRun",
+      "reply": true
+    },
+    {
+      "from": "Toolchain",
+      "to": "Agent",
+      "label": "the receipt",
+      "event": "ReceiptWritten",
+      "machine": "CompanionBuild",
+      "state": "Proved",
+      "carries": "BuildReceipt"
+    }
+  ],
+  "fragments": [
+    {
+      "kind": "alt",
+      "label": "the owner declines",
+      "after": 3,
+      "messages": [
+        {
+          "from": "Owner",
+          "to": "Installer",
+          "label": "not on this host",
+          "event": "OwnerDeclined",
+          "machine": "HostInstallLife",
+          "state": "Declined"
+        }
+      ]
+    },
+    {
+      "kind": "alt",
+      "label": "a check refuses the manifest",
+      "after": 8,
+      "messages": [
+        {
+          "from": "Toolchain",
+          "to": "Agent",
+          "label": "the check, the place, expected and found",
+          "event": "CheckRefused",
+          "machine": "CompanionBuild",
+          "state": "Refused",
+          "carries": "CheckRun",
+          "reply": true
+        },
+        {
+          "from": "Agent",
+          "to": "Toolchain",
+          "label": "the manifest, corrected",
+          "event": "SourceCorrected",
+          "machine": "CompanionBuild",
+          "state": "Scaffolded"
+        }
+      ]
+    }
+  ]
+}

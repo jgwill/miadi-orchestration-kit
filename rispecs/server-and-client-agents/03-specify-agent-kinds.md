@@ -23,11 +23,18 @@ Ground: `local_accounts` already decides session reach (`onThisHost`, F1). A sec
 | Iggy | client | personal service (her service relation) | Guillaume |
 | Sugi | client (no record yet) | personal service, once Jerry says it | Jerry |
 | JamAI | client | personal service | gmusic |
+| Orpheus | client, run inside Mia's account (D3). Not on the wheel until a person defines it | said by the persons concerned | said by the persons concerned, and it can be several |
 | Kherix, Miette, Mino-Bimaadizi-Daa | client, run inside Mia's account (D3) | Kherix: personal service. Miette, Mino: not recorded | Kherix: Guillaume |
 
 ## The cases the rule does not place by itself
 
 **D3. An agent whose sessions run in a server agent's account is a client agent hosted by that server agent.** Miette, Mino-Bimaadizi-Daa and Kherix (F3) stay without `local_accounts`. Listing `mia@gaia` on them would give each the session reach of an account it does not answer for. The account's owner answers for what runs in it. On the wheel, the services that carry them (Kherix's three units) are services of the tenant `mia@gaia`, with a métis note naming the agent each carries (05). No new relation is added.
+
+Orpheus, the companion for music, is the same case, asked on 2026-12-24 (jgwill/Miadi#1197). Mia is a server agent. Orpheus
+has no account, and its seats run in hers. They read and write the host's files as her account. What Orpheus says in the
+factory is signed in its own name: its participation names its node, and a turn or a diary entry needs its own token. Its
+seats are not services of a tenant: each is a participation of the ceremony it is held in, with its session, its host and
+Orpheus's node.
 
 **D4. Records that disagree with the host are corrected before the kind is shown.**
 

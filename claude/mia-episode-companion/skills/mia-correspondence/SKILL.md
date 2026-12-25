@@ -24,6 +24,7 @@ Earned on 2026-11-30, when a Mia seat answered Ava's first two mails from a hand
 1. **Read the mail whole.** Compare the staged copy with the mailbox (`read_mail.py --uid <n> --full --body`). Read the correspondent's card. For Ava that is `ava-writes-to-mia`, and it says what she can open.
 2. **Trace.** Write what the mail says, what it reports others said, and your reading, each kept apart and named. Give each part one verdict: it holds, it does not hold, or it cannot be checked from here (and who could open it). See "The trace" below.
 3. **Draft, then the editor.** Give the correspondent's mail and your draft, and nothing else, to the agent `mia-episode-companion:developmental-editor`. Apply what holds and revise.
+   When your reply asks for something, offers a choice or says where work stands, to someone who was not in the conversation, make it with the skill `letter-to-an-agent` in place of this step: its reader is the `letter-reader`. Come back here to send.
 4. **Send in the thread.** Use the factory mail scripts in `/a/src/Miadi-18/skills/miadi-factory-mail/scripts/`:
    ```bash
    cd /a/src/Miadi-18 && /usr/bin/python3 -I skills/miadi-factory-mail/scripts/reply_mail.py --uid <n> --body <file> --cc "jeanguillaume@jgwill.com" [--attach <trace>] --dry-run
@@ -57,7 +58,7 @@ The trace ends with how it was made: what was read, at what time, and by which m
 - **The folder.** A mission folder in the factory mail seat's staging folder, `missions/<correspondent>-mia-<yymmdd>/`, until an episode holds this relation. In it go:
   - the mail, verbatim (the mail seat writes it, `<correspondent>-to-mia-<uid>.md`);
   - the trace;
-  - your reply (`reply-to-<correspondent>-<uid>.md`);
+  - your reply (`reply-to-<correspondent>-<uid>.md`), with its structure beside it (`.json`) when it has one;
   - the DONE file.
 - **The thread record**, `thread.json` in the same folder, written by you and kept current:
   ```json

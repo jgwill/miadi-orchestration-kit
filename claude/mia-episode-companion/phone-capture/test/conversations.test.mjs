@@ -19,6 +19,9 @@ process.env.MIADI_DECISIONS_DIR = join(stateDir, "decisions"); // a fixture's ta
 // The runner writes to the ledger a model names, whatever that folder is: until 2026-12-23 each run of this file left
 // three lines of the fixture's takes in the host's own next-act and keep-posted ledgers, and asked the engine for them.
 process.env.MIADI_MIA_DECIDE = "0";
+// No value of the host these tests run on names a companion's node.
+process.env.MIADI_ETC = "/nonexistent";
+delete process.env.MIADI_ORPHEUS_PERSON;
 process.env.MIADI_KEEP_POSTED = "off";
 process.env.MIADI_MIA_COMPANION_PERSON_NAME = "Ada";
 const { createConversation, folderOf, homeId, listCompositions, listConversations, parsePlace, placeAt, placeKey, readConversation, seatNumber } = await import("../../scripts/companion-place.mjs");
@@ -28,6 +31,7 @@ const { exchangeIn, keepRecords, participationLine, readExchange, replyRecord, s
 const { join: join_ } = await import("../../scripts/companion-participation.mjs");
 const { COMPANIONS } = await import("../../scripts/companions.mjs");
 
+process.env.MIADI_LAND_FILES = "off"; // the host's own command commits nothing of a fixture, and a wake prints its commit line
 const EPISODE = "2026-12-16-episode-903-conversations-fixture";
 const OWN = "102cc0f1-d313-461e-878f-ca67ee592513";
 const THEIRS = "7f0c1a52-0a37-4a5e-9a39-3d8a4a1f2b11";
@@ -195,7 +199,7 @@ test("a conversation with Orpheus: its own seat, its own voice, and a wake that 
     assert.deepEqual(voiced.map((one) => one.persona), ["orpheus"]);
 
     // Its participation is never written in Mia's name.
-    const env = { MIADI_ACCOUNT_TOKEN: "own", CLAUDE_CODE_SESSION_ID: "s-1" };
+    const env = { MIADI_ACCOUNT_TOKEN: "own", CLAUDE_CODE_SESSION_ID: "s-1", MIADI_ETC: b.root };
     const never = async () => { throw new Error("Miadi was asked"); };
     assert.match((await join_({ episode: place, sessionId: "s-1", tmux: { session: origin.session }, ceremony: THEIRS, env, fetchImpl: never })).why, /Orpheus has no node on the wheel yet/);
     // What was said is still kept, in the conversation's own folder and under its own name.

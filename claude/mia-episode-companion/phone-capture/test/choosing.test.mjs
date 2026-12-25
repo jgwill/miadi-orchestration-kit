@@ -18,6 +18,9 @@ const listeners = mkdtempSync(join(tmpdir(), "phone-choosing-state-"));
 process.env.MIADI_MIA_COMPANION_STATE_DIR = listeners;
 process.env.MIADI_DECISIONS_DIR = join(listeners, "decisions");
 process.env.MIADI_MIA_DECIDE = "0";
+// No value of the host these tests run on names a companion's node.
+process.env.MIADI_ETC = "/nonexistent";
+delete process.env.MIADI_ORPHEUS_PERSON;
 process.env.MIADI_KEEP_POSTED = "off";
 
 function playwright() {
@@ -167,7 +170,7 @@ test("Enter takes the only match, or the number typed; an episode with only its 
     await field.fill("904");
     await field.press("Enter");
     assert.deepEqual([await title(), at(), await isOpen()], ["Episode 904", QUIET, false]);
-    assert.equal(await page.locator("#menuNote").innerText(), "A garden in winter");
+    assert.equal((await page.locator("#menuNote").innerText()).trim(), "A garden in winter");
     await menu.tap();
     await field.fill("59");
     await field.press("Enter");
@@ -188,7 +191,7 @@ test("one touch in what was found opens a ceremony's companion, under a title a 
     await season.tap();
     assert.deepEqual([at(), await isOpen()], [SEASON, false]);
     await page.getByText("Mia is listening", { exact: true }).waitFor();
-    assert.equal(await page.locator("#menuNote").innerText(), `Seasons meet Weavers · ${TITLE}`);
+    assert.equal((await page.locator("#menuNote").innerText()).trim(), `Seasons meet Weavers · ${TITLE}`);
     await shot("4-in-the-ceremony");
     // Also by what it is about, or its circle, as a person would say it.
     for (const said of ["weavers", "premiere conversation", "episode 905", "What a Season"]) {

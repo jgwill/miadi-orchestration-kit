@@ -1,0 +1,525 @@
+{
+  "settings": {
+    "namespace": "Miadi.FilmCompanionToolchain",
+    "name": "FilmCompanionToolchain",
+    "description": "What the toolchain holds: the pinned tools and their lock, the formats, one source per companion, the builds with their checks and receipts, the renderers compared, and what each host received. Specified in SPEC.md and parts 03, 04, 07 and 08. Nothing here is built.",
+    "notes": "Drawn 2026-12-22 for jgwill/miadi-orchestration-kit#257. The manifest is specified in rise://jgwill/Miadi/rispecs/film-companion/03-manifest-and-graph.spec.md and appears here as CompanionSource, by its digest."
+  },
+  "entities": [
+    {
+      "name": "ToolchainLock",
+      "description": "One version of companion-toolchain.lock.json. It names the compiler, the story format and the engine inside it.",
+      "attributes": [
+        {
+          "name": "sha256",
+          "type": "string",
+          "key": "pk",
+          "description": "Digest of the lock file."
+        },
+        {
+          "name": "lock_version",
+          "type": "string",
+          "description": "Semantic version of the lock."
+        },
+        {
+          "name": "complete",
+          "type": "boolean",
+          "description": "True when every pin a build uses has a digest measured on the file itself."
+        }
+      ]
+    },
+    {
+      "name": "ToolPin",
+      "description": "One tool or format named by the lock.",
+      "attributes": [
+        {
+          "name": "pin_id",
+          "type": "string",
+          "key": "pk",
+          "description": "Name and version, tweego@2.1.1 for example."
+        },
+        {
+          "name": "lock_sha256",
+          "type": "string",
+          "references": "ToolchainLock.sha256",
+          "description": "The lock that names it."
+        },
+        {
+          "name": "role",
+          "type": "string",
+          "description": "compiler, story_engine, story_format, editor or reference. Miadi Companion is the story_format, Chapbook its story_engine."
+        },
+        {
+          "name": "upstream",
+          "type": "string",
+          "description": "Repository address. For Miadi Companion, this repository."
+        },
+        {
+          "name": "commit",
+          "type": "string",
+          "description": "The commit of that repository."
+        },
+        {
+          "name": "licence",
+          "type": "string",
+          "description": "SPDX identifier, none_reported, or undecided while H9 is open."
+        },
+        {
+          "name": "artefact",
+          "type": "string",
+          "description": "File name of what a host receives."
+        },
+        {
+          "name": "built_from",
+          "type": "string",
+          "nullable": true,
+          "description": "The one pin a built file was made from: chapbook@2.3.1 for Miadi Companion. Empty for an upstream file."
+        },
+        {
+          "name": "sha256",
+          "type": "string",
+          "nullable": true,
+          "description": "Digest measured on that file. Empty until someone measured it."
+        },
+        {
+          "name": "needed_on",
+          "type": "string",
+          "description": "headless, builder, author or nobody."
+        }
+      ]
+    },
+    {
+      "name": "StoryFormat",
+      "description": "One of the three renderers, and the story format its stories name.",
+      "attributes": [
+        {
+          "name": "format_id",
+          "type": "string",
+          "key": "pk",
+          "description": "Name and semantic version."
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "description": "chapbook_extension is Miadi Companion, our format with Chapbook's engine inside. native_html is the page without an engine. standalone_format is an engine of our own."
+        },
+        {
+          "name": "name_in_twine",
+          "type": "string",
+          "description": "What a person sees in Twine: Miadi Companion, or Chapbook for the page without an engine."
+        },
+        {
+          "name": "engine_pin_id",
+          "type": "string",
+          "nullable": true,
+          "references": "ToolPin.pin_id",
+          "description": "The engine inside, by its pin. Empty when the engine is ours."
+        },
+        {
+          "name": "source_sha256",
+          "type": "string",
+          "description": "Digest of its built file."
+        },
+        {
+          "name": "grammar",
+          "type": "string",
+          "description": "Path of the page that documents its passages. GRAMMAR.md for Miadi Companion."
+        }
+      ]
+    },
+    {
+      "name": "RendererCandidate",
+      "description": "What was measured of one renderer on the fixtures.",
+      "attributes": [
+        {
+          "name": "candidate_id",
+          "type": "string",
+          "key": "pk",
+          "description": "The format and the date of the measure."
+        },
+        {
+          "name": "format_id",
+          "type": "string",
+          "references": "StoryFormat.format_id",
+          "description": "The renderer measured."
+        },
+        {
+          "name": "all_measured",
+          "type": "boolean",
+          "description": "Every required measure was taken in every browser engine named."
+        },
+        {
+          "name": "passes",
+          "type": "boolean",
+          "description": "Every required measure passed."
+        },
+        {
+          "name": "opens_in_twine",
+          "type": "boolean",
+          "description": "This candidate's Twee opened in the pinned Twine editor and came back with the same passages."
+        }
+      ]
+    },
+    {
+      "name": "CompanionSource",
+      "description": "The manifest of one companion version, as the toolchain received it. The only thing a person or an agent writes.",
+      "attributes": [
+        {
+          "name": "manifest_sha256",
+          "type": "string",
+          "key": "pk",
+          "description": "Digest of the bytes of companion.json, the authors' manifest."
+        },
+        {
+          "name": "companion_id",
+          "type": "string",
+          "description": "Stable across versions."
+        },
+        {
+          "name": "companion_version",
+          "type": "string",
+          "description": "Semantic version."
+        },
+        {
+          "name": "film_sha256",
+          "type": "string",
+          "description": "The render it belongs to."
+        },
+        {
+          "name": "cue_sha256",
+          "type": "string",
+          "description": "The cue file its times came from."
+        }
+      ]
+    },
+    {
+      "name": "Build",
+      "description": "One run from a manifest to a Twee source and its HTML.",
+      "attributes": [
+        {
+          "name": "build_id",
+          "type": "string",
+          "key": "pk",
+          "description": "A random version 4 UUID."
+        },
+        {
+          "name": "manifest_sha256",
+          "type": "string",
+          "references": "CompanionSource.manifest_sha256",
+          "description": "Its source."
+        },
+        {
+          "name": "lock_sha256",
+          "type": "string",
+          "references": "ToolchainLock.sha256",
+          "description": "The tools it used."
+        },
+        {
+          "name": "format_id",
+          "type": "string",
+          "references": "StoryFormat.format_id",
+          "description": "The renderer it used."
+        },
+        {
+          "name": "twee_sha256",
+          "type": "string",
+          "nullable": true,
+          "description": "Digest of the generated Twee 3 source."
+        },
+        {
+          "name": "html_sha256",
+          "type": "string",
+          "nullable": true,
+          "description": "Digest of the generated HTML."
+        },
+        {
+          "name": "track_sha256",
+          "type": "string",
+          "description": "Digest of the metadata track."
+        },
+        {
+          "name": "reader_form_sha256",
+          "type": "string",
+          "description": "Digest of companion.reader.json, which is also the form inside the page."
+        },
+        {
+          "name": "answer_sha256",
+          "type": "string",
+          "nullable": true,
+          "description": "Digest of the audience answer it read. Empty when nobody could be asked."
+        },
+        {
+          "name": "failed_tests",
+          "type": "integer",
+          "description": "Viewer tests that failed on it."
+        },
+        {
+          "name": "state",
+          "type": "string",
+          "stateOf": "CompanionBuild",
+          "description": "Where the build stands."
+        }
+      ]
+    },
+    {
+      "name": "CheckRun",
+      "description": "One check on one build, with what it found.",
+      "attributes": [
+        {
+          "name": "check_id",
+          "type": "string",
+          "key": "pk",
+          "description": "The check and the build."
+        },
+        {
+          "name": "build_id",
+          "type": "string",
+          "references": "Build.build_id",
+          "description": "The build checked."
+        },
+        {
+          "name": "check",
+          "type": "string",
+          "description": "LN1 to LN8, C1 to C13, PA1 to PA5, or a viewer test."
+        },
+        {
+          "name": "result",
+          "type": "string",
+          "description": "passed, failed, not_taken or not_applicable."
+        },
+        {
+          "name": "expected",
+          "type": "string",
+          "nullable": true,
+          "description": "What the rule asked."
+        },
+        {
+          "name": "found",
+          "type": "string",
+          "nullable": true,
+          "description": "What was there."
+        },
+        {
+          "name": "engine",
+          "type": "string",
+          "nullable": true,
+          "description": "The browser engine and its version, for a viewer test."
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "nullable": true,
+          "description": "Why it was not taken, does not apply or failed."
+        }
+      ]
+    },
+    {
+      "name": "BuildReceipt",
+      "description": "The record handed to the Film Companion family with the companion.",
+      "attributes": [
+        {
+          "name": "receipt_sha256",
+          "type": "string",
+          "key": "pk",
+          "description": "Digest of the bytes of receipt.json."
+        },
+        {
+          "name": "build_id",
+          "type": "string",
+          "references": "Build.build_id",
+          "description": "The build it proves."
+        },
+        {
+          "name": "runtime",
+          "type": "string",
+          "description": "Version of the runtime of the commands and of the film probe. Recorded, not pinned."
+        },
+        {
+          "name": "written_at",
+          "type": "string",
+          "description": "Date and time."
+        },
+        {
+          "name": "sources_left_out",
+          "type": "integer",
+          "description": "How many sources the audience may not open. Never their names."
+        }
+      ]
+    },
+    {
+      "name": "Fixture",
+      "description": "A synthetic companion and film with a known answer.",
+      "attributes": [
+        {
+          "name": "fixture_id",
+          "type": "string",
+          "key": "pk",
+          "description": "Its folder name."
+        },
+        {
+          "name": "expected",
+          "type": "string",
+          "description": "passes, or the code of the check that refuses it."
+        }
+      ]
+    },
+    {
+      "name": "EditedStory",
+      "description": "A story a person changed in Twine and handed back.",
+      "attributes": [
+        {
+          "name": "html_sha256",
+          "type": "string",
+          "key": "pk",
+          "description": "Digest of what came back."
+        },
+        {
+          "name": "build_id",
+          "type": "string",
+          "references": "Build.build_id",
+          "description": "The build it started from."
+        },
+        {
+          "name": "texts_changed",
+          "type": "integer",
+          "description": "Passages whose words changed."
+        },
+        {
+          "name": "refused",
+          "type": "integer",
+          "description": "Changes that are not words: links, tags, times, the format, the line of inserts, any script or stylesheet of the story."
+        }
+      ]
+    },
+    {
+      "name": "SkillCopy",
+      "description": "The skill of one harness, and the contract version it carries.",
+      "attributes": [
+        {
+          "name": "skill_id",
+          "type": "string",
+          "key": "pk",
+          "description": "Harness and version."
+        },
+        {
+          "name": "harness",
+          "type": "string",
+          "description": "claude-code or codex."
+        },
+        {
+          "name": "contract_version",
+          "type": "string",
+          "description": "The version of 07 it follows."
+        }
+      ]
+    },
+    {
+      "name": "HostInstall",
+      "description": "What one host received, and who agreed.",
+      "attributes": [
+        {
+          "name": "install_id",
+          "type": "string",
+          "key": "pk",
+          "description": "Host name and lock version."
+        },
+        {
+          "name": "lock_sha256",
+          "type": "string",
+          "references": "ToolchainLock.sha256",
+          "description": "The lock it was installed from."
+        },
+        {
+          "name": "host_owner",
+          "type": "string",
+          "description": "The person who answers for the host."
+        },
+        {
+          "name": "approved",
+          "type": "boolean",
+          "description": "The owner agreed to the plan they were shown."
+        },
+        {
+          "name": "previous_lock",
+          "type": "string",
+          "nullable": true,
+          "description": "What a rollback returns to."
+        },
+        {
+          "name": "state",
+          "type": "string",
+          "stateOf": "HostInstallLife",
+          "description": "Where the install stands."
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "from": "ToolchainLock",
+      "to": "ToolPin",
+      "cardinality": "1:N",
+      "label": "names"
+    },
+    {
+      "from": "ToolchainLock",
+      "to": "Build",
+      "cardinality": "1:N",
+      "label": "is used by"
+    },
+    {
+      "from": "ToolchainLock",
+      "to": "HostInstall",
+      "cardinality": "1:N",
+      "label": "is installed as"
+    },
+    {
+      "from": "ToolPin",
+      "to": "StoryFormat",
+      "cardinality": "1:N",
+      "label": "is the engine of"
+    },
+    {
+      "from": "StoryFormat",
+      "to": "RendererCandidate",
+      "cardinality": "1:N",
+      "label": "is measured as"
+    },
+    {
+      "from": "StoryFormat",
+      "to": "Build",
+      "cardinality": "1:N",
+      "label": "renders"
+    },
+    {
+      "from": "CompanionSource",
+      "to": "Build",
+      "cardinality": "1:N",
+      "label": "is built by"
+    },
+    {
+      "from": "Build",
+      "to": "CheckRun",
+      "cardinality": "1:N",
+      "label": "is checked by"
+    },
+    {
+      "from": "Build",
+      "to": "BuildReceipt",
+      "cardinality": "1:1",
+      "label": "is proved by"
+    },
+    {
+      "from": "Build",
+      "to": "EditedStory",
+      "cardinality": "1:N",
+      "label": "comes back as"
+    },
+    {
+      "from": "Fixture",
+      "to": "RendererCandidate",
+      "cardinality": "N:M",
+      "label": "measures"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # 06 Specify: a mission brief for a Codex seat
 
-Guillaume, take 261210221322: Codex used with "Jev and this intelligence when you construct its context", so that "you can delegate a mission to that agent and he's going to do much of the part of the work and report to you".
+Guillaume, take 261210221322: Codex is used with Jev, which helps to build its context, so that a mission can be handed to it, and it does much of the work and reports back.
 
 ## Before any brief: Codex has to answer
 

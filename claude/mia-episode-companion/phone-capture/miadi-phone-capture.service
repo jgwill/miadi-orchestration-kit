@@ -12,6 +12,7 @@ Wants=network-online.target
 Type=simple
 Environment=PATH=@PATH@
 Environment="MIADI_MIA_COMPANION_PERSON_NAME=@PERSON@"
+Environment="MIADI_MIA_COMPANION_PERSON_LOGIN=@LOGIN@"
 ExecStart=/bin/bash -c 'if [ -r /usr/share/miadi/env.sh ]; then . /usr/share/miadi/env.sh; fi; exec "@HERE@/ensure.sh" --serve'
 Restart=always
 RestartSec=5

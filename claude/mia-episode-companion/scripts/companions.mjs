@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 // The companions a person can talk with. Everything that differs between two companions is one entry here; the
 // listener, the wake, the exchange and the phone page are the same for all of them
 // (rispecs/orpheus-episode-companion/05-where-the-companion-runs.spec.md, W3).
@@ -10,13 +12,14 @@
 //   voice       its persona in the Miadi voice layer (@miadi/voice)
 //   hearsSound  true when it measures what was sung or played. Mia reads the words only
 //   music       true when it is the one to propose first for a musical composition
-//   node        its own node on the wheel. Mia signs with her own account and needs none here. Another companion's
-//               seat signs with the account of its host, so its participation names the companion by this id.
-//               Orpheus has none yet: a person says whom an agent comes from (define_agent, the wheel's own
-//               rule), and until then its seat writes no participation rather than one in Mia's name.
+//   person      the host value that says its own node on the wheel, MIADI_<COMPANION>_PERSON. Mia signs with her own
+//               account and has none here. Another companion's seat runs in the account of its host, so what it
+//               signs names the companion by this node. A person says whom an agent comes from before the node
+//               exists (/me/agents in Miadi). Until then its seat writes no participation, and never one in the
+//               name of another agent.
 export const COMPANIONS = Object.freeze({
   mia: Object.freeze({ id: "mia", name: "Mia", plugin: "mia-episode-companion", skill: "mia-episode-companion", voice: "mia" }),
-  orpheus: Object.freeze({ id: "orpheus", name: "Orpheus", plugin: "orpheus-companion", skill: "orpheus-companion", voice: "orpheus", hearsSound: true, music: true, node: "" }),
+  orpheus: Object.freeze({ id: "orpheus", name: "Orpheus", plugin: "orpheus-companion", skill: "orpheus-companion", voice: "orpheus", hearsSound: true, music: true, person: "MIADI_ORPHEUS_PERSON" }),
 });
 
 export const DEFAULT_COMPANION = COMPANIONS.mia;
@@ -37,3 +40,18 @@ export const companionOfSession = (session) => companionById(SESSION.exec(String
 
 /** The companion whose plugin a command line launches, or null. */
 export const companionOfCommand = (command) => Object.values(COMPANIONS).find((one) => String(command ?? "").includes(one.plugin)) ?? null;
+
+/** A value of this host: the environment's, else the one in miadi.env, which a seat opened before it was set reads too. "" when neither has it. */
+export function hostValue(name, env = process.env) {
+  const given = String(env[name] ?? "").trim();
+  if (given) return given;
+  try {
+    const lines = readFileSync(`${env.MIADI_ETC || "/etc/miadi"}/miadi.env`, "utf8").split("\n");
+    return lines.findLast((line) => line.startsWith(`${name}=`))?.slice(name.length + 1).trim().replace(/^(["'])(.*)\1$/, "$2") ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** A companion's own node on the wheel: null for one that signs with its own account, "" while this host names none. */
+export const nodeOf = (companion, env = process.env) => (companion?.person ? hostValue(companion.person, env) : null);
