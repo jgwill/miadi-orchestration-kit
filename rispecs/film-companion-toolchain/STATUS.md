@@ -16,7 +16,7 @@ As of 2026-12-24. This repository was read at `6395078` on 2026-12-22, and Chapb
 
 | | state |
 |---|---|
-| the lock | specified, with one digest measured (the compiler installed on gaia) and one to measure |
+| the lock | specified, with three pins. Two digests are measured, the compiler installed on gaia and Chapbook's file [S31]. The one of our `format.js` is written when L3 builds it |
 | the shapes of the receipt and of the audience answer, one example of each | written, and valid. The example's Twee, page, track, lock and tests do not exist |
 | commands, checks, fixtures | not written |
 | the story format Miadi Companion: `format.js`, `GRAMMAR.md`, the starter | specified, not written. Its name is a working name, H6 |
@@ -61,7 +61,7 @@ Run on 2026-12-22, before the pull request. A second agent, which had not writte
 | ME8 made L3 and L5 wait on each other | ME8 is measured in two containers in L3 |
 | no rule refused an empty passage | LN8 |
 
-The numbered observations balance: 37 observed, 34 used, 3 parked, 0 dropped ([`06-source-ledger.md`](./06-source-ledger.md)). Every `[S…]` and `[OB…]` used is defined, checked by a script. No secret, private address or walk content is in the folder. The corrected text was read again by its authoring session and not by the second agent.
+The numbered observations balance: 46 observed, 43 used, 3 parked, 0 dropped ([`06-source-ledger.md`](./06-source-ledger.md)). Every `[S…]` and `[OB…]` used is defined, checked by a script. No secret, private address or walk content is in the folder. The corrected text was read again by its authoring session and not by the second agent.
 
 ## Second reading
 
@@ -108,7 +108,36 @@ Where a study and the sources differ, the sources were followed: how a person ad
 | the example receipt | valid. Five receipts whose renderer and format name disagree, or that lack the name, are refused |
 | the examples of the two families | the results of 2026-12-22, unchanged |
 
-No second agent has read this change.
+## Second reading of the format, 2026-12-24
+
+Asked by Guillaume. An agent that had written neither text read this folder at `0966242` and the other family at `efe85b7e`, and returned fifteen points [S30]. Each was checked at its source by the authoring session before anything changed. All fifteen held. Points 4, 5, 7 and 15 are the other family's, and its `STATUS.md` has them.
+
+| | found | now |
+|---|---|---|
+| 1 | the inserts took an argument, which Chapbook evaluates as JavaScript and the frame's policy refuses | the id is part of the insert's name. The policy is not widened (04) [OB38] |
+| 2 | the block could not reach the engine as described, and an empty story script shows an error under that policy | one plain script that waits for the first passage to be announced, and V18 names the frame and the error (04, 05) [OB39] [OB40] |
+| 3 | Twine keeps an older version that a person added, and does not move their stories | said as the code does it (03, 04, 07) [OB41]. The version rule stays |
+| 4 | the kin file spoke of no change on the other side | it says that the other family notes the new field |
+| 6 | nothing in the format was named for the label, the open question and the messages with the page | a row and two sentences (04) [OB46] |
+| 8 | H6 in the kin file did not hold the format's name | it does |
+| 9 | this file counted one digest to measure where two were missing | Chapbook's was measured here from the bytes GitHub serves, and is the one the reader gave. One is left, ours |
+| 10 | the example's page was smaller than the engine | an invented size above it [OB43]. The example's pin of Chapbook has the measured digest |
+| 11 | Chapbook's file names an image our folder lacks | ours names none (04) [OB45] |
+| 12 | Add shows no preview, and a file address serves the desktop application only | both said (03) [OB42] |
+| 13 | the lint named one of the things Chapbook evaluates | it names four (04) |
+| 14 | the lock and the ERD did not agree on `licence` and `built_from` | `undecided` while H9 is open, and one pin as a text (03, the ERD) [OB44] |
+
+**One small difference with the reading.** It gives 144,223 for the engine's size. That is a number of characters. In bytes it is 144,237 [S31].
+
+**Reported and not run again here:** the reader's trials in jsdom, where the evaluation of text was refused and the seven passages of the example were drawn. **Not tried by anyone:** a real browser, Twine, a phone.
+
+| check, after these corrections | result |
+|---|---|
+| `check_system` | 0 error, 0 warning, 6 members, every scenario path accepted |
+| `validate_decision_model` | valid, version 0.1.3, not changed |
+| `rispecs_layout_check.py` on the repository | 2 folders, 0 error, 32 warnings, 0 info: unchanged, none on this folder |
+| sources and observations | every code used is defined. 46 observed, 43 used, 3 parked, 0 dropped |
+| the examples of the two families | valid, with the digests of the files. The refusals of 2026-12-22 and of the table above are the same |
 
 ## Corrections
 

@@ -43,7 +43,7 @@ A person may edit the story in Twine. What they bring back is sorted.
 | a new passage | listed. A concept is added in the manifest, with its cue |
 | a link, a tag, a name | listed. The graph is written in the manifest |
 | a position on the map | listed and not kept. The build computes positions |
-| the format or its version | listed and not kept. Twine changes it by itself when the person has not added Miadi Companion [OB27], or has added a newer minor version of it [S28] |
+| the format or its version | listed and not kept. Twine changes it by itself when the person has not added Miadi Companion [OB27], or has only a newer minor version of it [S28] |
 | the line of inserts | listed and not kept. The build writes it |
 | the story's script or stylesheet, when it holds anything | the file is refused, and nothing is taken from it. The build writes none: what draws a companion is in the format |
 

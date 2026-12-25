@@ -36,9 +36,11 @@ Upstream repositories were read through GitHub's API. No upstream file was downl
 | S24 | a second reading of both pull requests, by an agent that had written neither, kept in Episode 587 (miadi-chronicle://587) and received on 2026-12-22 | ten findings, each checked again here in the files before anything changed | high for what the two texts said |
 | S25 | the study "The Miadi story format ships inside the orchestration kit", prepared by Claude in a conversation with Guillaume for Episodes 120 and 39 (miadi-chronicle://120, miadi-chronicle://39), 2026-12-24 | that the first renderer ships under our own name, what ships for it, and the places proposed | high for what is asked |
 | S26 | the study "A Miadi story format for film companion books", same author and day, Episode 39, with the code in its appendix | reported, not verified here: Chapbook 2.3.1 under another name, with one insert, walked a two-passage story in jsdom without an error. Twine, a real browser, a phone and a real film were not tried | medium. The report was read, the trial was not run again |
-| S27 | `klembot/chapbook` at 2.3.1, `6192d1ce`, read on 2026-12-24: `scripts/website.mjs`, `package.json`, `src/runtime/index.ts` and `index.html`, `story/story.ts`, `state/state.ts`, `src/twine-extensions/` | how its `format.js` is made and with which fields, when its engine starts, when a story's script runs, what its editor part offers, its declared dependencies | high for the source. The built file was not opened |
-| S28 | `klembot/twinejs` at 2.12.1, `4ebcce6a`, read on 2026-12-24: the help pages on adding, versions and extensions of story formats, and the code that adds, keeps and loads one | how a person adds a format, what Twine keeps of it, how it moves a story to a newer version | high for the source. The editor was not opened |
+| S27 | `klembot/chapbook` at 2.3.1, `6192d1ce`, read on 2026-12-24: `scripts/website.mjs`, `package.json`, `src/runtime/index.ts` and `index.html`, `story/story.ts`, `state/state.ts`, `extensibility.ts`, `display/events.ts`, `template/`, `src/twine-extensions/` | how its `format.js` is made and with which fields, when its engine starts, when a story's script runs, what it evaluates as code, what its editor part offers, its declared dependencies | high for the source. The built file is S31 |
+| S28 | `klembot/twinejs` at 2.12.1, `4ebcce6a`, read on 2026-12-24: the help pages on adding, versions and extensions of story formats, and the code that adds, keeps and loads one | how a person adds a format, what Twine keeps of it, when it moves a story to a newer version. Its help and its code differ on two points [OB41] [OB42], and the code is followed | high for the source. The editor was not opened |
 | S29 | Guillaume, 2026-12-24, received as a steering correction by the authoring session: "it feels like there's something that goes in the kit itself for the format. So I want to make sure that this is clear in what we're delivering here." and, to the change proposed, "Update the specification" | that the kit carries a named story format, and that this folder says so | high |
+| S30 | a second reading of `0966242` here and `efe85b7e` in jgwill/Miadi, by an agent that had written neither text, asked by Guillaume and received on 2026-12-24 as a steering correction in two parts | fifteen points, each checked at its source before anything changed. Its trials in jsdom, with the evaluation of text refused, are reported and were not run again here | high for the points. Medium for the trials |
+| S31 | `format.js` of Chapbook 2.3.1 as `klembot/twinejs` 2.12.1 carries it, its bytes read through GitHub's interface on 2026-12-24, not run and not kept | 158,285 bytes, the git blob and the SHA-256 of the lock. Its `source` is 144,237 bytes, and 164,286 once written in the frame's attribute. It names `logo.svg` as its image. `{{STORY_DATA}}` comes after its module | high |
 
 ## Observations
 
@@ -60,7 +62,7 @@ Upstream repositories were read through GitHub's API. No upstream file was downl
 | OB14 | `@miadi/story-format` is not a Twine story format | used: 01 |
 | OB15 | Chapbook saves its state in the browser unless told otherwise | used: 04 |
 | OB16 | A Chapbook insert's name holds a space, and an insert is defined before the passage that uses it | used: 04 |
-| OB17 | Twine replaces an older minor version of a format by a newer one | used: 04, the version rule |
+| OB17 | The Twine specification says that a newer minor version of a format replaces the older one. The code of 2.12.1 does it only for the formats Twine brings [OB41] | used: 03, 04, the version rule |
 | OB18 | GitHub reports no licence for this repository, while its package folder and one Twine skill declare MIT | used: H9 |
 | OB19 | One published story of the library on gaia already names Chapbook | used: K9 and DR5, a new Chapbook is not placed among the installed formats |
 | OB20 | The package rule says finishing is publishing, and the issue says no release without the owner's approval | used: 08 |
@@ -81,5 +83,14 @@ Upstream repositories were read through GitHub's API. No upstream file was downl
 | OB35 | The text of 2026-12-22 named four inserts and did not say where the story holds them | used: 04, the last line of a passage |
 | OB36 | S26 started the format's script by hand in its simulated page, so the order in which a browser runs it was not shown | used: 04, V18 |
 | OB37 | S25 lets a person begin a book in Twine from the starter. Here a companion starts from a manifest | used: 04, the starter is for learning the format, K7 stands |
+| OB38 | Chapbook evaluates an insert's argument as JavaScript. Where a policy refuses that, the insert stays as typed. An insert without an argument is drawn, and receives its whole text | used: 04, how the inserts are written |
+| OB39 | Chapbook creates `engine` when its module starts, announces the first passage inside that module, and draws it right after. A plain script runs too early, and a second module too late | used: 04, what our script waits for |
+| OB40 | Tweego and Twine always write a script element for the story, empty or not, and Chapbook evaluates it. Under the frame's policy the page then shows an error | used: 04, V18 |
+| OB41 | Twine 2.12.1 removes an older version only among the formats it brings, and changes a story's format only when the version it names is absent. Its help says that both happen for every format | used: 03, 04, 07 |
+| OB42 | In Twine 2.12.1, Add adds a format as soon as its file is read. Its help describes a preview first | used: 03 |
+| OB43 | The page of the example receipt was smaller than the engine alone | used: the example, with an invented size above it |
+| OB44 | The lock and the ERD did not agree on the licence and on `built_from` of our format | used: 03, the ERD |
+| OB45 | Chapbook's file names an image that lies beside it | used: 04, ours names none |
+| OB46 | Nothing in the format was named for the label, the open question and the messages of the other family's 04 | used: 04, the table and the inserts |
 
-Balance: 37 observed, 34 used, 3 parked, 0 dropped.
+Balance: 46 observed, 43 used, 3 parked, 0 dropped.

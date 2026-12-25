@@ -41,14 +41,14 @@ L1, then L2, then L3. L4 and L5 can run side by side after L3. L6 is last. The o
 |---|---|---|
 | **V6** | The `tweego` binary of gaia is the file of the v2.1.1 release: fetch the release file in a container, unpack it, compare its digest with the lock's | L1 ends |
 | **V7** | A binary built from the pinned commit gives the same pages as the release on the fixtures | the choice of file for the package |
-| **V8** | `format.js` of Chapbook 2.3.1 has the git blob of the lock, and its SHA-256 is then written | L1 ends |
+| **V8** | Answered on 2026-12-24: `format.js` of Chapbook 2.3.1, as Twine 2.12.1 carries it, has the git blob of the lock, and its SHA-256 is written there [S31] | L1 ends |
 | **V9** | What `hu` has today, read by the doctor. The survey this family cites is of 2026-12-17 | a plan is shown to its owner |
 | **V10** | The generated Twee opens in Twine 2.12.1, a person changes a passage, and read-back finds that change and no other | ME7 is written |
 | **V11** | In a clean container of each harness, an agent asked for "a companion for this film" finds the skill, and an agent asked for an episode's book does not | L5 ends |
 | **V12** | An agent's sign-in may list films and read the audience of an episode through its door, on the host where `discover` and `check` run | either is relied on |
 | **V16** | Chapbook 2.3.1 shows every character of the encoding table and runs none, and read-back gives the same words | L3 ends |
 | **V17** | In Twine 2.12.1 a person adds Miadi Companion by a file address, opens the generated story and the starter, sees that name, plays them and publishes one. Their other formats and stories are as before | ME7 is written for this format |
-| **V18** | In Chromium, Firefox and WebKit, our block acts before Chapbook draws its first passage | L3 ends |
+| **V18** | In Chromium, Firefox and WebKit, in the frame with the policy of I4, the first passage already shows our inserts, and Chapbook shows no error | L3 ends |
 | **V14** | Which account places files in `/var/lib/miadi-twine` and `/etc/miadi` on that host, and whether the agent has it or the owner runs that step. On gaia `/etc/miadi` belongs to root [S8] | L6 begins |
 
 V11, V12 and V14 depend on how a harness, a door and a host treat a given agent. V13 and V15 are the other family's. Their answers go in [`06-source-ledger.md`](./06-source-ledger.md) with their date and the account used.

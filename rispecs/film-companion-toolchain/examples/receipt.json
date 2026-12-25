@@ -26,7 +26,7 @@
       },
       {
         "pin_id": "chapbook@2.3.1",
-        "sha256": "1cd6adcc35810ebbd01e34de00b616a508d0d7c0f6c0681f98b796f2e18809a9"
+        "sha256": "a3a4d223ba57d7e04f103ff838b44057f7de385f21d8e59f253dc8b2c18523ca"
       },
       {
         "pin_id": "miadi-companion@0.1.0",
@@ -55,7 +55,7 @@
     {
       "path": "reader/companion.html",
       "sha256": "a0c0a39220a56dc987349c945af1dee3fdb0b6e663bde10def038f08c26266c7",
-      "bytes": 58311
+      "bytes": 236000
     },
     {
       "path": "reader/companion.reader.json",

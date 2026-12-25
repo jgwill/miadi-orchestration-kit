@@ -62,7 +62,7 @@
         {
           "name": "licence",
           "type": "string",
-          "description": "SPDX identifier, or none_reported."
+          "description": "SPDX identifier, none_reported, or undecided while H9 is open."
         },
         {
           "name": "artefact",
@@ -73,7 +73,7 @@
           "name": "built_from",
           "type": "string",
           "nullable": true,
-          "description": "The pin a built file was made from: chapbook@2.3.1 for Miadi Companion. Empty for an upstream file."
+          "description": "The one pin a built file was made from: chapbook@2.3.1 for Miadi Companion. Empty for an upstream file."
         },
         {
           "name": "sha256",

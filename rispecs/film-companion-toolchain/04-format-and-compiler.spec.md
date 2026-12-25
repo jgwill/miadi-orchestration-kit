@@ -27,7 +27,7 @@ One run, in this order. The run works in a folder of its own. A step that refuse
 
 1. **Lock.** The lock is complete, and each tool on disk has its digest. Read first, and compared again just before the compiler runs.
 2. **Lint.** LN1 to LN8 below.
-3. **Checks.** C1 to C13 of the Film Companion family. Their meaning is there. Their code is here, one function per code. C11 reads `audience.json`, which must name this manifest and this film by digest and be less than 24 hours old. The build asks nobody.
+3. **Checks.** C1 to C13 of the Film Companion family. Their meaning is there. Their code is here, one function per code. C11 reads `audience.json`, which must name this manifest and this film by digest and be less than 24 hours old. The build asks nobody. Without that file C11 is `not_taken`, and AF1 and AF2 of the other family's part 10 say what the reader's form keeps.
 4. **Reader's form.** AF1 to AF6.
 5. **Twee.** One story passage per passage of the graph.
 6. **HTML.** With a story format, Miadi Companion first: the compiler, with the one format the lock names, writes the story, and the story is put inside the page as the `srcdoc` of its frame. Without one: the page alone.
@@ -107,7 +107,7 @@ Captions are another track: the phrases, made in the page from the reader's form
 | **LN7** | a text that holds the title, the address or the `words` of a source the audience may not open. Such a source is itself left out and counted when it is only in `further`. In a passage's `sources`, C11 refuses it |
 | **LN8** | a passage, a window title or a concept label with no words |
 
-In a story handed back from Twine, the lint also refuses any words in the story's own script or stylesheet, since the build writes none there, a `<script>` element inside a passage, an attribute whose name begins with `on`, and a passage line that Chapbook would run, such as `[JavaScript]` typed as it is. The same words written by the build are encoded, so they are text and pass. A person who wants to add such words writes them in the manifest. The file Twine publishes also holds the format's own code. That part is not the person's, and read-back does not read it. The file is read as text with an HTML parser that runs nothing (K8).
+In a story handed back from Twine, the lint also refuses any words in the story's own script or stylesheet, since the build writes none there, a `<script>` element inside a passage, an attribute whose name begins with `on`, and what Chapbook evaluates in a passage, typed as it is: the lines before a `--`, an insert's argument, a condition such as `[if …]`, and what follows `[JavaScript]` [S27]. The same words written by the build are encoded, so they are text and pass. A person who wants to add such words writes them in the manifest. The file Twine publishes also holds the format's own code. That part is not the person's, and read-back does not read it. The file is read as text with an HTML parser that runs nothing (K8).
 
 ## Parity
 
@@ -135,44 +135,45 @@ Each is built on the fixture, as small as it can be, and each draws the same scr
 
 ### Miadi Companion: our format, with Chapbook's engine inside
 
-One file, `format.js`, with three things in it.
+One file, `format.js`, with four things in it.
 
 | in the file | what it does | who maintains it |
 |---|---|---|
 | the engine | passages, links, the trail | Chapbook 2.3.1, upstream, unchanged and pinned [S5] |
-| our inserts | the two readings, the sources, the flag, the return | the kit |
+| our inserts | the two readings, the open question, the sources, the flag, the return | the kit |
+| our link with the page | sends and receives the messages of the other family's 04 | the kit |
 | our look | the tokens of the mockup. Chapbook's own theme is not used | the kit |
 
 - **Behavior** In Twine, a person finds Miadi Companion in the list of formats, and Chapbook beside it as before. The story they open names Miadi Companion. How they add it, once, is in [`03`](./03-upstream-and-install.spec.md#adding-miadi-companion-to-twine). The Twine application is not changed.
 - **Behavior** An agent needs no Twine window. The compiler uses the same file.
 
-**The inserts.** Four, added through Chapbook's documented `engine.extend`. The name an insert matches contains a space, and an insert is defined before the passage that uses it is shown [S5] [OB16]. The build writes them on one last line of the passage, after the links block. The reading is there when the passage makes a claim. The passage `p-loan` makes none, and ends with:
+**The inserts.** Four, added through Chapbook's documented `engine.extend`. The name an insert matches contains a space, and an insert is defined before the passage that uses it is shown [S5] [OB16]. The build writes them on one last line of the passage, after the links block. `{miadi reading …}` is written when the passage makes a claim or leaves a question, and draws both. The label is drawn from `companion-data`. The passage `p-loan` has neither, and ends with:
 
 ```
-{miadi sources: 'p-loan'} {miadi flag: 'p-loan'} {miadi return}
+{miadi sources p-loan} {miadi flag p-loan} {miadi return}
 ```
 
-A passage that makes one begins this line with `{miadi reading: 'p-label'}`. The inserts take ids only and read the rest in `companion-data`. The words of a passage are those before the links block, for parity and for read-back.
+A passage that has one begins this line with `{miadi reading p-label}`. The id is part of the insert's name, and not an argument after a colon: Chapbook evaluates an argument as JavaScript, which the frame's policy refuses (I4 of the other family's 04) [S27] [OB38]. That policy is not widened for it. The inserts take ids only and read the rest in `companion-data`. The words of a passage are those before the links block, for parity and for read-back.
 
-Played in Twine, a story has no page and no film around it. The reading and the sources are drawn, and the flag and the return say that they work beside the film. No insert draws a player: the film belongs to the page, and nothing in the frame can load it [S2].
+Played in Twine, a story has no page and no film around it. The label, the reading, the question and the sources are drawn, and the flag and the return say that they work beside the film. No insert draws a player: the film belongs to the page, and nothing in the frame can load it [S2].
 
 **What carries over from Chapbook, and what does not.** Chapbook saves its state in the browser's storage unless told otherwise [S5] [OB15]. A frame with an opaque origin has no such storage [S17]. The format turns the saving off, and the page keeps the flags, as the other family's rule I3 says. Chapbook's file also holds an editor part, `hydrate`, which gives Twine a toolbar and colours for its syntax [S27] [OB32]. The first version leaves it out, because that toolbar offers JavaScript, CSS, embeds and bold text, which a companion refuses or shows as typed.
 
 **How `format.js` is made.** A small program of ours, with no bundler and nothing fetched:
 
 1. read Chapbook's `format.js` at the digest of the lock, as JSON
-2. write our name, our version, the authors, the licence, and a description that names the engine, its version and its author
-3. put one marked block right after `{{STORY_DATA}}` in `source`. It holds the licence notices as a comment, our look, our inserts and the saving turned off
+2. write our name, our version, the authors, the licence, and a description that names the engine, its version and its author. Chapbook's file names an image, `logo.svg`, which our folder lacks: ours names none until there is a drawing of ours [OB45]
+3. put one marked block right after `{{STORY_DATA}}` in `source`. It holds the licence notices as a comment, our look, and one plain script. The script runs while the page is read, before the engine exists. It removes the story's own script element when it is empty, because Chapbook evaluates even an empty one [OB40]. Then it waits for the event `state-change` of `trail`, which Chapbook sends before it draws, and there it turns the saving off and adds our inserts through `engine.extend` [S27] [OB39]
 4. leave `hydrate` out, and write the file with its fields in a fixed order
 
-The engine is unchanged when the block, taken out again, leaves Chapbook's `source` byte for byte. The format's own test checks that at each build. HYPOTHESIS: a block at that place acts before Chapbook draws its first passage, because Chapbook's own script starts as a module, after the page is read [S27]. V18 settles it in three browsers.
+The engine is unchanged when the block, taken out again, leaves Chapbook's `source` byte for byte. The format's own test checks that at each build. HYPOTHESIS: in a browser, in the frame and under its policy, this happens before Chapbook draws its first passage. V18 settles it in three browsers.
 
 **The contract**
 
 | | |
 |---|---|
 | name | `Miadi Companion` (working name, H6), used by no other format in the lists read [S8] |
-| version | ours, semantic, and not Chapbook's. A major version changes the grammar. Twine removes an older minor version of a format when a newer one is installed [S6] [OB17], so a minor version always reads the stories of the ones before it. The first version given to a person is 1.0.0: for a story of 0.1.0 Twine accepts 0.1.1 and not 0.2.0 [S4] [OB30] |
+| version | ours, semantic, and not Chapbook's. A major version changes the grammar. Twine gives a story the newer minor version when the earlier one is not in its list [OB27], so a minor version always reads the stories of the ones before it. The first version given to a person is 1.0.0: for a story of 0.1.0 Twine accepts 0.1.1 and not 0.2.0 [S4] [OB30] |
 | engine | a new patch or minor version of Chapbook makes a new minor version of ours. A new major version of Chapbook makes a new major version of ours |
 | grammar | `GRAMMAR.md`, one page that says what a passage may hold, with an example for each insert |
 | starter | the example companion as a story ready to open in Twine, to learn the format. A companion still starts from a manifest (K7): a story begun in Twine is drawn, and has no checks and no receipt |
@@ -181,7 +182,7 @@ The engine is unchanged when the block, taken out again, leaves Chapbook's `sour
 | upgrade | a story of an earlier major version is refused by name, with the command that brings it up |
 | notices | Chapbook's MIT notice stands beside the file and inside it, because each story built or published carries the engine ([`03`](./03-upstream-and-install.spec.md)) |
 
-**What is known of it.** Reported on 2026-12-24 and not verified here: Chapbook 2.3.1, repackaged under another name with one insert that opens a film, walked a two-passage story in jsdom without an error [S26]. Not tried by anyone: Twine, a real browser, a phone, a real film. That insert drew its own player and is not taken here, for the reason given above [OB34].
+**What is known of it.** Reported on 2026-12-24 and not verified here: Chapbook 2.3.1, repackaged under another name with one insert that opens a film, walked a two-passage story in jsdom without an error [S26]. The same day a second reader tried the inserts and the block as they are written above, in jsdom with the evaluation of text refused, and the seven passages of the shared example were drawn [S30]. Neither trial was run again here. Not tried by anyone: Twine, a real browser, a phone, a real film. That insert drew its own player and is not taken here, for the reason given above [OB34].
 
 ### The page without an engine
 

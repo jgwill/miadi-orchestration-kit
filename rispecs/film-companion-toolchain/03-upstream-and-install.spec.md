@@ -44,14 +44,15 @@ Two facts weigh on the compiler. Its last release is of 2020-02-25, the last com
       "artefact": "format.js", "bytes": 158285,
       "git_blob": "8b0e3729a0bbdf2555936cf50ba52199a25021f9",
       "taken_from": "klembot/twinejs 2.12.1, public/story-formats/chapbook-2.3.1/format.js",
-      "sha256": null },
+      "sha256": "a3a4d223ba57d7e04f103ff838b44057f7de385f21d8e59f253dc8b2c18523ca",
+      "measured": "2026-12-24, on the bytes GitHub serves, not kept" },
     { "pin_id": "miadi-companion@0.1.0", "role": "story_format",
       "name_in_twine": "Miadi Companion",
       "upstream": "https://github.com/jgwill/miadi-orchestration-kit",
       "path": "packages/miadi-twine/format/",
       "commit": null,
-      "built_from": ["chapbook@2.3.1"],
-      "licence": "held, H9", "needed_on": "headless",
+      "built_from": "chapbook@2.3.1",
+      "licence": "undecided", "needed_on": "headless",
       "artefact": "format.js",
       "sha256": null }
   ]
@@ -60,9 +61,9 @@ Two facts weigh on the compiler. Its last release is of 2020-02-25, the last com
 
 - `complete` is true when every pin a build uses has a `sha256` measured on the file itself. A build with an incomplete lock stops (guard on `Checked` to `Compiled` in [`companion-build.smdf.json`](./companion-build.smdf.json)).
 - The digest of the gaia binary describes that binary. Whether it is the file of the official release is a check of slice L1: V6 in [`05-export.md`](./05-export.md).
-- The third pin is ours. `commit` is the one of this repository its source was at, `built_from` names the engine's pin, and `sha256` is that of the built `format.js`. Built again from both, the file gives that digest, or no package is made from it. Slice L1 measures the two upstream files, and L3 writes this digest when it builds the format.
+- The third pin is ours. `commit` is the one of this repository its source was at, `built_from` names the engine's pin, and `sha256` is that of the built `format.js`. Its licence is `undecided` while H9 is open. Built again from both, the file gives that digest, or no package is made from it. L3 writes this digest when it builds the format.
 - When the page without an engine is kept, the lock has no third pin, and the story names the engine's own format, Chapbook.
-- `git_blob` lets the first download be compared with what GitHub serves, before our own `sha256` is written.
+- The digest of Chapbook's file was measured on bytes whose git blob is the one written here [S31] (V8). Slice L1 compares the file it fetches with it.
 - A lock version is never edited once a receipt names it. A change is a new version.
 - Two roles are recorded and not pinned: the runtime of the commands, and the probe that measures the film's length. The receipt gives their versions ([`08`](./08-distribution-and-handoff.spec.md)).
 - A licence is copied beside each distributed file, with its notice. The licence audit lists every pin with `needed_on` other than `nobody`.
@@ -89,14 +90,14 @@ Two facts weigh on the compiler. Its last release is of 2020-02-25, the last com
 A person does this once, in the Twine they already have.
 
 1. They receive the format's address. On a host where it is installed, `companion install` prints it: `file:///var/lib/miadi-twine/<lock version>/formats/miadi-companion-<format version>/format.js`. For Twine on another machine, they copy that folder to a place they keep, and the address is the one of their copy.
-2. In Twine they open the list of story formats, choose Add, and paste the address. Twine shows the name and version before it adds them [S28] [OB31].
+2. In Twine they open the list of story formats, choose Add, and paste the address. Twine 2.12.1 loads the file and adds the format at once, with no preview of its name [S28] [OB31] [OB42]. They read the name in the list.
 3. Then they open the story.
 
 - **Twine itself is not changed.** No fork, no patch, no file placed in its folders. Its list of formats gains one line, by the person's own act.
 - Twine keeps the address, and reads the file there again [S28]. So the file stays where it is: the folder of an earlier lock is not removed by an upgrade.
-- A file address works in most desktop versions, by the Twine specification [S6]. Twine's own help speaks of an address that begins like `https://` [S28]. It was not tried: V17. A public address for the format would be a publication, and waits for H6 and H9.
+- A file address serves the desktop application only [S6]. A person who uses Twine in a browser needs a public address, or the desktop application. A public address for the format would be a publication, and waits for H6 and H9. Twine's own help speaks of an address that begins like `https://` [S28], and a file address was not tried: V17.
 - The order matters. A story opened before the format is added receives the person's preferred format, and Twine says so only in its console [S4] [OB27]. No words are lost: the person adds the format, then chooses it in the story's details, or opens the file again.
-- A newer minor version of the format, once added, is given by Twine to the stories that used the earlier one [S28]. The contract of 04 keeps those stories readable.
+- Adding a newer minor version leaves the earlier one in the person's list and their stories on it. They choose the newer one in the story's details, or remove the earlier one, and Twine moves its stories at the next start. Twine's help says that this happens by itself. The code of 2.12.1 does it only for the formats Twine brings [S28] [OB41]. The contract of 04 keeps those stories readable.
 
 ## The editor, for people who want it
 

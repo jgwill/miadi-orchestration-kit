@@ -63,7 +63,7 @@ It does not hold the Twine editor, a book, a film, or a credential.
 |---|---|
 | `manifest_sha256` | the bytes of `companion.json`, as its authors saved it |
 | `reader_form_sha256` | the bytes of `companion.reader.json`. They are its RFC 8785 form, so this is also the digest of its content |
-| `answer_sha256` | the bytes of `audience.json` |
+| `answer_sha256` | the bytes of `audience.json`. `null` when nobody could be asked |
 | every other | the bytes of the file named |
 
 - **Behavior** A receipt says what was not tested as clearly as what was.
