@@ -15,7 +15,7 @@
 | relative | where it lives | what it asks of us |
 |---|---|---|
 | Several universes in the factory | jgwill/Miadi, `rispecs/several-universes/` | The universe, the place and the resolver are defined there. A change to them begins there |
-| The research | jgwill/Miadi, `foundations/several-universes/`, and `@miadi/foundations` from 0.1.35 | The findings each rule names. When one is corrected there, the rule is read again |
+| The research | jgwill/Miadi, `foundations/several-universes/`, and `@miadi/foundations` from 0.1.36 | The findings each rule names. When one is corrected there, the rule is read again |
 | The vocabulary foundation | jgwill/Miadi, `foundations/universe-and-perspective-vocabulary/` | Its words. "Universe" never names a grouping of terminals, which is `domain` (D3) |
 | Server agents and client agents | `../server-and-client-agents/` | The two kinds (S1 to S6 for one, S7 for the other), and its list of the ways a session starts |
 | The binding line | `claude/miadi-session-observability/hooks/claude_hooks/terminal_binding.sh` | One more field, written the way `episode` is |

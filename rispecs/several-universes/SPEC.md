@@ -5,7 +5,7 @@ An agent's session knows which universe it works in from its first line, reads a
 > RISE specification. **Proposed, nothing is built.** Asked by Guillaume on 2026-12-24 (Episode 587, miadi-chronicle://587). Issue: jgwill/Miadi#1264.
 > Second version, the same evening, after the research.
 > What a universe is, who owns it and who reads it: `rise://jgwill/Miadi/rispecs/several-universes/SPEC.md`, whose rules are cited here as V1 to V33.
-> Research: `miadi-foundation://several-universes/README.md`, in jgwill/Miadi and in the package `@miadi/foundations` from 0.1.35. The codes SF, SW, SI, PR, KW, RA and RU after a rule name the findings it rests on.
+> Research: `miadi-foundation://several-universes/README.md`, in jgwill/Miadi and in the package `@miadi/foundations` from 0.1.36. The codes SF, SW, SI, PR, KW, RA and RU after a rule name the findings it rests on.
 > Words: `miadi-foundation://universe-and-perspective-vocabulary/universe-series-season-episode.md`, in the same places.
 > Drawings: [`several-universes.sysdf.json`](./several-universes.sysdf.json) lists the two of them. The diagrams below are rendered from those files.
 > Relatives: [`several-universes.kin.md`](./several-universes.kin.md).
