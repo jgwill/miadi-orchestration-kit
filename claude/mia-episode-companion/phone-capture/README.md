@@ -85,9 +85,20 @@ door, so what a ceremony is for stays out of the list of episodes. Every route t
 conversation's `path` as well, and the page keeps it in its address. A take stored there names its ceremony and
 its conversation in `message.json` (`payload.room`, `payload.companion`). See the plugin's README.
 
+## The phone's layout and the tablet's
+
+On a phone the words have the height, and the controls are under the thumb: what goes with a recording, Record, then the
+companion's voice, whose place Pause takes while recording. On a tablet the controls stand at the left with the episode's other
+conversations. The parts, their sizes, the rules and the two other layouts that were tried are in
+[`rispecs/companion-page/`](../../../rispecs/companion-page/companion-page.spec.md) (jgwill/miadi-orchestration-kit#294).
+
+A drawing or a page that a message names opens in the page, so a recording goes on: over the words on a phone, beside them on
+a tablet. Its bar has a cross to close it and a way to a tab of its own. An address that is neither Miadi's, the loom's nor a page or a
+picture gaia serves opens in a tab.
+
 ## The menu
 
-With an episode or a composition chosen, one line stands above Record: a menu button, the episode, and who is
+With an episode or a composition chosen, one line stands at the top: a menu button, the episode, and who is
 listening. A second line gives the episode's name, after its circle when it has one, or the circle and the title of a further conversation. The menu opens
 over the page, so nothing under it moves. It holds a search field, the conversations, the room and the drawings. With
 nothing chosen, the field and the newest episodes stand in the page. A recording locks the choices until it is sent. The menu
@@ -103,12 +114,12 @@ several. Enter takes the only match, or the episode whose number was typed.
 that the field narrowed: typing a number moved the page, a take would have gone there, the address kept the earlier episode
 and a reload put it back. An address that names an episode gaia does not hold chooses none. It used to open the newest.
 
-Where nobody listens and a companion is there in another conversation of the episode, the page says so above Record, with
+Where nobody listens and a companion is there in another conversation of the episode, the page says so above the words, with
 the way there. The read gate's verdicts are one line that opens.
 
-What the page says stands in one place under the time, two lines high whatever it says, so nothing under it moves. One
+What the page says stands in one place, above Record on a phone and under the time on a tablet, two lines high whatever it says, so nothing moves. One
 text shows at a time: what went wrong, a reply that waits, what the recorder does, what is awaited, then who listens. A
-longer text ends with an ellipsis and a tap lays it whole over what is below. An error is whole at once (take
+longer text ends with an ellipsis and a tap lays it whole over what is beside it, never over Record. An error is whole at once (take
 261223110718).
 
 The line is `<companion-menu>` of `@miadi/companion-message`, which any companion's page can hold. What it contains
@@ -117,11 +128,11 @@ is this page's own markup: a new entry is one more element in `<div class="menu"
 
 ## The talking circle a conversation is held in
 
-A conversation held in a ceremony has two links beside the plus, "Ceremony" and "Circle". One touch opens either on
+A conversation held in a ceremony has two links with the controls, "Ceremony" and "Circle". One touch opens either on
 Miadi, in another tab. They leave while a take is in hand: an iPhone stops the microphone of the page it leaves. A touch
 anywhere on the top, but for the menu's button, says where the conversation is held, over the page: the circle, who is
 seated, how many turns were spoken, and the intention in full (jgwill/Miadi#1197, Episode 587, take 261223173153). The top
-keeps its height. What opens there covers Stop and the time, so while a take is in hand the top says that it is recorded,
+keeps its height. What opens there can cover the time on a small screen, so while a take is in hand the top says that it is recorded,
 paused or not arriving, and for how long.
 
 - **What gaia says here**: the ceremony's id, its circle's name and id, and the first words of its intention, as the
@@ -156,7 +167,7 @@ take for it (`ceremony.mjs`, jgwill/Miadi#1197). This page names none and works 
 
 ## Pictures and typed words
 
-Under Record, a small plus opens a text box and a picture picker (`<companion-extras>` of
+Beside Record, a plus opens a text box and a picture picker (`<companion-extras>` of
 `@miadi/companion-message`). What the person adds is sent as they add it (`/api/messages/<id>`), kept
 on the phone until gaia has it, and goes with the recording on Stop & send. Before a recording it
 waits for the next one. The service writes `message.json`, which names the take's transcription once there is one, and `pictures/` in `captures/<take>/`
@@ -432,8 +443,12 @@ and nothing scrolls sideways at 320, 375, 390, 430 and 440 px.
 that drops the connection, or leaves it silent, for minutes of the page's own time. `SAFE_SHOTS=<folder>` keeps a
 picture of each state.
 
+`test/layouts.test.mjs` runs the page in WebKit at five sizes, two iPhones, one of them on its side too, and an iPad both ways. Record keeps
+its place and its touch through a recording, the menu and a drawing, every control is 44 px or more, and nothing is wider than
+its part. `LAYOUT_SHOTS=<folder>` keeps a picture of each state.
+
 `test/scrolled-stop.test.mjs` runs the page in WebKit at an iPhone's size: scrolled down to the last
-reply while recording, the document itself has not scrolled, the controls stay at the top, and one tap
+reply while recording, the document itself has not scrolled, the controls stay in place, and one tap
 on Stop sends the take (jgwill/miadi-orchestration-kit#208). It needs Playwright and is skipped without
 it. On gaia:
 

@@ -344,6 +344,8 @@ and cards for what the reply names, passed with `mia-listen.mjs reply --related
 conversation's folder opens on the phone page, without the room's sign-in (0.6.45). A page (`.html`) of the episode
 opens there too, since the room gives it as a download only (0.6.67). It runs with the styles, scripts and pictures it
 holds, in a sandbox: it reads nothing of the phone page and loads nothing from the network, so write it as one file.
+Since 0.6.84 the page and a drawing of Miadi open inside the phone page, beside the words on a tablet, and the recording goes on
+(jgwill/miadi-orchestration-kit#294).
 
 While Mia answers a take, the room says so until the reply to that take lands or the listener runs
 again (0.6.35, Episode 587, take 261214144354). A note posted with `reply` and no take id, as

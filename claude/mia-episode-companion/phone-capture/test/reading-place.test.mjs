@@ -63,15 +63,16 @@ async function open(work) {
       }));
       window.atRest = async () => { // the page stands still for ten frames
         for (let still = 0, last = null; still < 10; await painted()) {
-          still = document.body.scrollTop === last ? still + 1 : 0;
-          last = document.body.scrollTop;
+          still = document.getElementById("words").scrollTop === last ? still + 1 : 0;
+          last = document.getElementById("words").scrollTop;
         }
       };
       window.topOf = (key) => document.querySelector(`[data-key="${key}"]`).getBoundingClientRect().top;
       // Their finger comes down, and the page scrolls to where they read reply r6.
       window.theyScroll = () => {
-        document.body.dispatchEvent(new Event("touchstart", { bubbles: true }));
-        document.body.scrollTop = document.querySelector('[data-key="reply:r6"]').offsetTop - 260;
+        const words = document.getElementById("words");
+        words.dispatchEvent(new Event("touchstart", { bubbles: true }));
+        words.scrollTop += document.querySelector('[data-key="reply:r6"]').getBoundingClientRect().top - 320;
       };
       window.linesGrow = () => { // the lines above, when a take is stored
         const line = document.createElement("p");
@@ -96,8 +97,8 @@ async function open(work) {
       window.places = [at()];
       const note = () => window.places.push(at());
       window.watching = new ResizeObserver(note); // made after the page's own, so it is told after it
-      window.watching.observe(document.querySelector("main"));
-      document.body.addEventListener("scroll", note);
+      window.watching.observe(document.querySelector(".column"));
+      document.getElementById("words").addEventListener("scroll", note);
       return at();
     }, key);
     const strayed = () => page.evaluate(async () => { await window.atRest(); return Math.max(...window.places) - Math.min(...window.places); });
@@ -133,8 +134,8 @@ test("a status line that changes and a reply that arrives move nothing of what i
     await page.waitForFunction(() => window.topOf("reply:new1") < 664);
     await page.evaluate(() => window.atRest());
     const top = await page.evaluate(() => ({ entry: document.querySelector('[data-key="reply:new1"]').getBoundingClientRect().top,
-      dock: document.getElementById("record").parentNode.getBoundingClientRect().bottom }));
-    assert.ok(top.entry >= top.dock - 1 && top.entry < 664, "the button brings the new message under the controls");
+      words: document.getElementById("words").getBoundingClientRect() }));
+    assert.ok(top.entry >= top.words.top - 1 && top.entry < top.words.bottom, "the button brings the new message to the top of the words");
     assert.equal(await page.isVisible("#newer"), false);
   });
 });
@@ -145,7 +146,7 @@ test("a change above that comes together with their scroll moves what they read 
       window.theyScroll();
       await window.atRest();
       const from = window.topOf("reply:r6");
-      document.body.scrollTop += 40;
+      document.getElementById("words").scrollTop += 40;
       window.linesGrow();
       return { from, seen: await window.framesOf("reply:r6") };
     });

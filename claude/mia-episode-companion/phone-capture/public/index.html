@@ -10,18 +10,54 @@
 <style>
   :root { --bg:#0b1512; --panel:#12211c; --line:#2a4a3e; --ink:#e8f1ec; --muted:#9fb3a9; --mint:#7fe0b4; --live:#ff8a7a; --gold:#e8c46a; }
   * { box-sizing: border-box; }
-  /* The page scrolls inside body, never the document. When the document scrolled, iPhone Safari shrank its
-     toolbar, and a tap on Stop at the top did nothing until the person scrolled back up (2026-12-07, take
+  /* The page stands still and the words alone scroll, inside their own part. When the document scrolled, iPhone Safari
+     shrank its toolbar, and a tap on Stop did nothing until the person scrolled back up (2026-12-07, take
      261207195859). With the document still, the toolbar stays and Stop takes the first tap (#208). */
-  html { height:100%; overflow:hidden; overscroll-behavior:none; }
+  html { height:100%; overflow:hidden; overscroll-behavior:none; -webkit-text-size-adjust:100%; background:var(--bg); }
+  /* The letters are as large as the person set them on their device: rem follows it, and the layouts are measured in rem. */
+  @supports (-webkit-touch-callout:none) { html { font:-apple-system-body; } }
+  /* While a phone's keyboard is up, the page is what the keyboard leaves to see (--from, --tall). */
+  body { position:relative; top:var(--from, 0px); margin:0; height:var(--tall, 100%); overflow:hidden; container:page / size;
+         background:var(--bg); color:var(--ink); font:1rem/1.45 -apple-system, system-ui, sans-serif; }
+
+  /* ---------- where each part stands (jgwill/miadi-orchestration-kit#294, rispecs/companion-page/) ----------
+     The parts are the head, the controls (.dock), the words, the other conversations and what is shown beside the
+     words. On a phone the words have the height, and the controls are under the thumb. A word longer than the line folds
+     inside its own box: an address of 606 characters typed with a take made the page twice as wide as the phone, and a
+     finger dragged it to the side (Guillaume, take 261224100817). */
+  main { position:relative; height:100%; display:grid; overflow:hidden; overflow-wrap:break-word;
+         grid-template:"head" auto "words" minmax(0, 1fr) "dock" auto / minmax(0, 1fr);
+         padding:env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
+  main > * { min-width:0; min-height:0; }
+  .head { grid-area:head; padding:8px 16px; }
   /* The page keeps the reader's place itself (holdPlace), the same way in every browser: Safari has no scroll anchoring. */
-  body { margin:0; height:100%; overflow:hidden auto; overflow-anchor:none; overscroll-behavior-y:contain; -webkit-overflow-scrolling:touch;
-         background:var(--bg); color:var(--ink); font:16px/1.45 -apple-system, system-ui, sans-serif; }
-  /* The margins sit on main, not on body: the controls stick to the top of body's scroll area. A word longer than the
-     line folds inside its own box. An address of 606 characters typed with a take made the page twice as wide as the
-     phone, and a finger dragged it to the side (Guillaume, take 261224100817). */
-  main { max-width: 552px; overflow-wrap:break-word; margin: 0 auto; display:flex; flex-direction:column; gap:16px;
-         padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+  .words { grid-area:words; overflow:hidden auto; overflow-anchor:none; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; outline:none; border:solid var(--line); border-width:1px 0; }
+  .column { display:flex; flex-direction:column; gap:16px; max-width:42rem; margin:0 auto; padding:14px 16px 24px; }
+  /* Laid over the words' first line, as wide as they are, so it hides no half of a button and moves nothing. */
+  .newer { grid-area:words; align-self:start; z-index:2; min-height:44px; margin-top:1px; padding:8px 18px; border:0; border-bottom:1px solid #477b65; background:#16261f; color:var(--mint); font-size:.95rem; font-weight:700; }
+  .newer[hidden], .shown[hidden] { display:none; }
+  /* A drawing or a page a message names, in a frame: the person stays here, and Record with them. */
+  .shown { grid-area:words; z-index:3; display:flex; flex-direction:column; background:var(--bg); }
+  .shown header { display:flex; align-items:center; gap:4px; padding:4px 8px; border-block:1px solid var(--line); }
+  .shown header strong { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.95rem; }
+  .shown header button, .shown header a { flex:none; display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; border-radius:12px; background:none; color:var(--ink); }
+  .shown header button:active, .shown header a:active { background:#1b3129; }
+  .stage { position:relative; flex:1; min-height:0; }
+  .stage p { position:absolute; inset:0; margin:0; display:grid; place-items:center; color:var(--muted); }
+  /* White, as a browser's own page is: one that gives its ground no colour is read as its writer saw it. */
+  .stage iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#fff; }
+  .stage p + iframe { visibility:hidden; }
+  .talks-here { display:none; grid-area:talks; min-width:0; margin:0; border:0; padding:6px 16px 20px; overflow:hidden auto; overscroll-behavior:contain; }
+  .talks-here h2 { margin:8px 0; color:var(--gold); font-size:.8rem; font-weight:700; }
+  .talks-here[hidden] { display:none !important; }
+  /* Nothing is chosen yet: the choices stand in the page, and all of it scrolls. */
+  main[data-choosing] { display:flex; flex-direction:column; overflow:hidden auto; }
+  main[data-choosing] > * { flex:none; width:100%; max-width:42rem; margin-inline:auto; }
+  main[data-choosing] .words { overflow:visible; border:0; }
+  main[data-choosing] .talks-here { display:none; }
+  main[data-choosing] .dock { order:1; position:sticky; bottom:0; margin-top:auto; }
+  /* The menu could not load: its choices stand in the head, which scrolls. */
+  .no-menu main:not([data-choosing]) .head { max-height:38vh; overflow:hidden auto; border-bottom:1px solid var(--line); }
   h1 { font-size: 1.15rem; margin: 4px 0 0; }
   label { display:block; color:var(--gold); font-size:.8rem; font-weight:700; margin-bottom:6px; }
   /* What the person chooses folds into one line once an episode is chosen (take 261223095248). The menu is the
@@ -77,37 +113,37 @@
   #filter { display:block; width:100%; min-height:48px; padding:8px 12px; border-radius:11px; border:1px solid #477b65; background:var(--panel); color:var(--ink); font-size:1rem; }
   #filter:focus-visible { outline:2px solid var(--mint); outline-offset:1px; }
   select { width:100%; min-height:44px; padding:8px 10px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font-size:1rem; }
-  /* Record and her controls stay at the top while the words scroll under them (the person, 2026-09-29). */
-  /* Stuck, they stay below the status bar, whose strip the shadow fills with the page's colour. */
-  .dock { position:sticky; top:env(safe-area-inset-top, 0px); z-index:5; display:flex; flex-direction:column; gap:10px;
-          margin:0 -16px; padding:10px 16px 12px; background:var(--bg); border-bottom:1px solid var(--line);
-          box-shadow:0 calc(-1 * env(safe-area-inset-top, 0px)) 0 var(--bg); }
+  /* The controls stand still while the words scroll (the person, 2026-09-29). */
+  .dock { grid-area:dock; position:relative; z-index:5; display:flex; flex-direction:column; gap:10px;
+          padding:10px 16px max(12px, env(safe-area-inset-bottom, 0px)); background:var(--bg); }
+  /* While a recording is in hand, what the menu opens never covers Stop. */
+  main[data-hand] .dock { z-index:21; }
   .dock .reply-actions { margin-top:0; }
   .dock audio { margin-top:0; }
   .dock [hidden] { display:none; }
   .dock .timer:empty { display:none; }
-  .record { width:100%; min-height:96px; border:0; border-radius:22px; font-size:1.35rem; font-weight:800; background:var(--mint); color:#062117; }
+  .record { width:100%; min-height:80px; border:0; border-radius:22px; font-size:1.35rem; font-weight:800; background:var(--mint); color:#062117; }
   .record.live { background:var(--live); color:#2b0906; }
   .record:disabled { opacity:.5; }
   .timer { font: 700 2rem ui-monospace, monospace; text-align:center; color:var(--mint); min-height: 2.4rem; }
   .timer.paused { color:var(--muted); }
   /* The plus, the time and the pause share one row under Record, and the plus opens below it. */
-  .beside { display:grid; align-items:start; min-height:2.4rem; }
+  .beside { display:grid; align-items:start; min-height:44px; }
   .beside > * { grid-area:1 / 1; }
   .beside .timer { justify-self:center; pointer-events:none; }
   .beside companion-extras { color:var(--ink); }
   /* The ways to the ceremony and its circle stand where Pause does, and leave it the place while a take is in hand. */
   .ways { justify-self:end; display:flex; gap:2px; margin-right:-8px; }
-  .ways a { display:inline-flex; align-items:center; gap:5px; min-height:44px; margin:-4px 0; padding:0 8px; color:var(--ink); font-size:13px; text-decoration:none; opacity:.72; }
+  .ways a { display:inline-flex; align-items:center; gap:5px; min-height:44px; padding:0 8px; color:var(--ink); font-size:13px; text-decoration:none; opacity:.72; }
   .ways a:active { opacity:1; }
   .ways a span, .where .links-row a span, .where .aside a span { display:grid; }
   .timer:not(:empty) ~ .ways { display:none; }
-  .pause { justify-self:end; display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:4px 10px; border:0; border-radius:18px; background:none; color:var(--ink); font-size:13px; opacity:.72; }
+  .pause { justify-self:end; display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:44px; padding:4px 10px; border:0; border-radius:18px; background:none; color:var(--ink); font-size:13px; opacity:.72; }
   .pause svg { width:14px; height:14px; fill:currentColor; }
   .pause[aria-pressed="true"] { opacity:1; color:var(--mint); }
   /* What the page says, in one place that is two lines high whatever it says, so nothing under it moves (Guillaume,
      take 261223110718). A longer text ends with "…" and a tap lays it whole over what is below; an error is whole at once. */
-  .says { position:relative; height:2.7rem; font-size:.9rem; line-height:1.35; }
+  .says { position:relative; height:max(2.7rem, 44px); font-size:.9rem; line-height:1.35; }
   .says > * { display:none; margin:0; }
   .says > [data-now] { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
   .says.whole > [data-now] { display:block; position:absolute; z-index:1; top:-6px; left:-8px; right:-8px; overflow:visible; padding:6px 8px 10px; border-bottom:1px solid var(--line); border-radius:0 0 12px 12px; background:var(--bg); }
@@ -116,9 +152,6 @@
   /* What gaia has received while recording: red when nothing arrives, green when it arrives again. */
   .link { font-weight:700; color:var(--live); }
   .link.ok { font-weight:600; color:var(--mint); }
-  /* Laid over the words, so its coming and going moves none of them. */
-  .newer { position:fixed; left:50%; bottom:max(18px, env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:6; min-height:44px; padding:8px 18px; border:1px solid #477b65; border-radius:22px; background:#16261f; color:var(--mint); font-size:.95rem; font-weight:700; box-shadow:0 6px 18px rgba(0,0,0,.45); }
-  .newer[hidden] { display:none; }
   /* Where each recording is. Gold: on this phone. Green: whole on gaia. Red: it would be lost with this page, or gaia refused it. */
   /* Where each recording is, in the same two lines (Guillaume, take 261224192906): under Record it opened and closed as
      its state changed, and moved what they were reading. A touch lays the whole of it over what is below. */
@@ -126,7 +159,7 @@
   .recordings .all { display:none; }
   .says.whole .recordings .brief { display:none; }
   .says.whole .recordings .all { display:flex; flex-direction:column; gap:12px; max-height:60vh; overflow:auto; }
-  .brief { display:flex; align-items:center; gap:10px; width:100%; height:2.7rem; padding:0; border:0; background:none; color:var(--gold); font:inherit; text-align:left; }
+  .brief { display:flex; align-items:center; gap:10px; width:100%; height:max(2.7rem, 44px); padding:0; border:0; background:none; color:var(--gold); font:inherit; text-align:left; }
   .brief.good { color:var(--mint); }
   .brief.bad { color:var(--live); }
   .brief svg { flex:none; }
@@ -173,12 +206,13 @@
   .entry.mia { border-color:#477b65; }
   .entry.unheard { border-color:var(--gold); }
   .entry .who { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:.8rem; color:var(--muted); }
+  .entry .who > button { margin-left:auto; }
   .entry.mia .who strong { color:var(--gold); }
   .entry.take .who strong { color:var(--mint); }
   .entry .text { white-space:pre-wrap; margin-top:6px; color:var(--ink); font-size:.92rem; }
-  .entry button { min-height:36px; padding:0 14px; border:0; border-radius:10px; font-weight:800; background:#263c34; color:var(--ink); }
+  .entry button { min-width:44px; min-height:44px; padding:0 14px; border:0; border-radius:10px; font-weight:800; background:#263c34; color:var(--ink); }
   .entry .thumbs { display:flex; gap:6px; }
-  .entry .thumb { display:inline-flex; align-items:center; padding:0 10px; opacity:.55; }
+  .entry .thumb { display:inline-flex; align-items:center; justify-content:center; min-width:44px; padding:0 10px; opacity:.55; }
   .entry .thumb svg { display:block; }
   .entry .steps { margin:8px 0 0; padding:0; list-style:none; display:flex; flex-direction:column; gap:4px; }
   .entry .steps li { display:flex; gap:9px; padding:6px 8px; border-radius:10px; font-size:.92rem; color:var(--ink); }
@@ -201,7 +235,7 @@
   .entry .related { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
   .entry .related .sound { flex:1 1 100%; font-size:.85rem; }
   .entry .related .sound audio { width:100%; margin-top:4px; }
-  .entry .related a { max-width:100%; font-size:.8rem; padding:6px 10px; border:1px solid var(--line); border-radius:10px; color:var(--ink); text-decoration:none; background:#1d2a25; }
+  .entry .related a { display:inline-flex; align-items:center; min-height:44px; max-width:100%; overflow-wrap:anywhere; font-size:.85rem; padding:6px 12px; border:1px solid var(--line); border-radius:10px; color:var(--ink); text-decoration:none; background:#1d2a25; }
   /* The ways out of this page, and the marks on the episode's drawings (lane U, U1 and U14). */
   .ask { display:inline-flex; align-items:center; min-height:44px; color:var(--gold); font-size:.9rem; font-weight:700; text-underline-offset:3px; }
   .ask[hidden], .links-row[hidden] { display:none; }
@@ -268,11 +302,82 @@
   .entry .pictures img { display:block; width:72px; height:72px; object-fit:cover; border-radius:8px; border:1px solid var(--line); }
   .entry .who .to { color:var(--mint); font-weight:700; }
   .entry .note { margin-top:6px; font-size:.8rem; color:var(--gold); }
+
+  /* ---------- a phone: the controls under the thumb ----------
+     One row of three, Add, Record and her voice, each always in its place. While a recording is in hand, Pause stands
+     where her voice was, since she waits then. What the page says is above them, and opens upward. */
+  @container page ((width < 42rem) or (height < 34rem)) {
+    .dock { display:grid; grid-template-columns:64px minmax(0, 1fr) 64px; gap:0 8px; align-items:start; padding:8px 12px max(10px, env(safe-area-inset-bottom, 0px)); background:#0f1d18; }
+    .beside, #replyControls:not([hidden]), .dock .reply-actions { display:contents; }
+    .dock .says { grid-area:2 / 1 / auto / -1; margin-bottom:8px; }
+    .dock .ways { grid-area:2 / 1 / auto / -1; justify-self:end; z-index:1; gap:0; margin:0; }
+    .dock:has(.ways:not([hidden])) .says { padding-right:112px; }
+    .dock:has(.ways:not([hidden])) .brief .open { display:none; }
+    .ways a { flex-direction:column; justify-content:center; gap:3px; min-width:46px; padding:0 3px; font-size:.72rem; line-height:1; opacity:.85; }
+    .dock companion-extras { grid-area:3 / 1 / auto / -1; }
+    companion-extras::part(plus) { flex-direction:column; justify-content:center; gap:4px; width:64px; min-height:64px; padding:0; border:1px solid var(--line); border-radius:18px; background:var(--panel); opacity:1; }
+    .dock .record { grid-area:3 / 2; z-index:1; min-height:64px; padding:6px 8px; border-radius:20px; font-size:1.2rem; line-height:1.15; }
+    .dock .record.live { padding-bottom:26px; }
+    .dock .timer { grid-area:3 / 2; z-index:1; margin-top:36px; min-height:0; font-size:1.05rem; line-height:1.2; }
+    .record.live + .beside .timer { color:#2b0906; }
+    .record.live + .beside .timer.paused { opacity:.75; }
+    #hearReply, #copyReply, .dock .pause { grid-area:3 / 3; flex-direction:column; gap:4px; width:64px; min-height:64px; padding:4px; border:1px solid var(--line); border-radius:18px; background:var(--panel); color:var(--ink); font-size:.8rem; font-weight:700; line-height:1.15; opacity:1; }
+    #hearReply::before { content:""; display:block; width:15px; height:16px; margin:0 auto 5px; background:var(--mint); clip-path:polygon(8% 0, 100% 50%, 8% 100%); }
+    #hearReply:disabled { opacity:.55; }
+    #copyReply, .unvoiced #hearReply { display:none; }
+    .unvoiced #copyReply { display:block; }
+    .record.live ~ #replyControls #hearReply, .record.live ~ #replyControls #copyReply { display:none; }
+    .dock .pause[aria-pressed="true"] { border-color:var(--mint); }
+    .dock audio { grid-area:1 / 1 / auto / -1; margin-bottom:8px; }
+    .says.whole > [data-now] { top:auto; bottom:-6px; padding:10px 8px 6px; border:solid var(--line); border-width:1px 0 0; border-radius:12px 12px 0 0; background:#0f1d18; }
+    main[data-hand] companion-menu:not([pinned])::part(panel) { max-height:calc(var(--between, 60vh) - 14px); }
+  }
+  /* A phone on its side: the same controls at the left, still at the bottom, and the words have the whole height. */
+  @container page ((width >= 40rem) and (height < 34rem)) {
+    main:not([data-choosing]) { grid-template:"head words" auto ". words" minmax(0, 1fr) "dock words" auto / 21rem minmax(0, 1fr); }
+    main:not([data-choosing]) .words { border-width:0 0 0 1px; }
+    .shown { border-left:1px solid var(--line); }
+    .shown header { border-top:0; }
+    .dock { background:none; }
+    .says.whole > [data-now] { background:var(--bg); }
+    main[data-hand] companion-menu:not([pinned])::part(panel) { top:0; left:calc(100% + 24px); right:auto; width:24rem; max-height:calc(100cqh - 32px); }
+  }
+  /* The keyboard is up for the words that go with a recording: they, Record and what is said have the room. */
+  [data-typed] main:has(companion-extras:focus-within) .head { display:none; }
+  [data-typed] .dock { max-height:var(--tall); overflow:hidden auto; }
+
+  /* ---------- a tablet: the controls at the left, and what is spoken of beside the words ---------- */
+  @container page ((width >= 42rem) and (height >= 34rem)) {
+    main { grid-template:"head words" auto "dock words" auto "talks words" minmax(0, 1fr) / 22rem minmax(0, 1fr); }
+    .words { border-width:0 0 0 1px; }
+    .column { padding:18px 20px 28px; }
+    .newer { margin:0 0 0 1px; }
+    .shown { border-left:1px solid var(--line); }
+    .shown header { border-top:0; }
+    .talks-here { display:block; }
+    companion-menu:not([pinned])::part(panel) { right:auto; width:26rem; }
+    /* With a recording in hand it opens beside the controls. */
+    main[data-hand] companion-menu:not([pinned])::part(panel) { top:0; left:calc(100% + 24px); max-height:calc(100cqh - 32px); }
+  }
+  /* Upright: it stands under both, so Record and the words' first line stay where they are. */
+  @container page ((width >= 42rem) and (height >= 56rem) and (orientation:portrait)) {
+    main[data-shown] { grid-template:"head words" auto "dock words" auto "talks words" minmax(0, 1fr) "shown shown" 52% / 22rem minmax(0, 1fr); }
+    main[data-shown] .shown { grid-area:shown; border-left:0; border-top:1px solid var(--line); }
+  }
+  /* On its side: it has the right side, and the words go under Record, which stays where it is. */
+  @container page ((width >= 58rem) and (height >= 34rem) and (orientation:landscape)) {
+    main[data-shown] { grid-template:"head shown" auto "dock shown" auto "words shown" minmax(0, 1fr) / 22rem minmax(0, 1fr); }
+    main[data-shown] .shown { grid-area:shown; }
+    main[data-shown] .words { border-width:1px 0 0; }
+    main[data-shown] .column { padding:12px 16px 24px; }
+    main[data-shown] .newer { margin:1px 0 0; }
+    main[data-shown] .talks-here { display:none; }
+  }
 </style>
 </head>
 <body>
-<main>
-  <div>
+<main id="page" data-choosing>
+  <div class="head">
     <companion-menu id="menu" label="Episode and conversations" pinned>
     <h1 slot="title" id="title">Speak to your companion</h1>
     <span slot="state" id="menuState"></span>
@@ -298,12 +403,6 @@
     </fieldset>
     <label class="autoplay in-menu"><input id="autoplay" type="checkbox"> Play new messages when they arrive</label>
     </companion-menu>
-    <fieldset id="elsewhere" class="elsewhere" hidden>
-      <p id="elsewhereSays"></p>
-      <div id="elsewhereList" class="talks" role="group" aria-labelledby="elsewhereSays"></div>
-    </fieldset>
-    <label id="startSeatRow" class="autoplay start-seat" hidden><input id="startSeat" type="checkbox" checked> Start my companion seat when I finish my recording</label>
-    <a id="ask" class="ask" target="_blank" rel="noopener" hidden>Ask Mia to listen in the room →</a>
   </div>
   <div class="dock">
     <button id="record" class="record" type="button" disabled>Record</button>
@@ -338,11 +437,31 @@
       <audio id="replyAudio" controls preload="none" hidden></audio>
     </div>
   </div>
-  <section id="thread" class="thread" hidden aria-live="polite"></section>
-  <details id="rulings" class="rulings" hidden><summary><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg><span id="rulingsHead"></span></summary><div id="rulingsList"></div></details>
-  <small>Recorded on this phone and stored on gaia with the episode or the composition. Its sound is sent to Groq, a service outside the factory, which writes the words. The session listening there reads them. Your takes, your marks on the episode's drawings and the companion's replies stay here as one conversation, newest first. A reply that arrives while you record waits, silent, until you have sent your take. Keep the screen on while you speak.</small>
+  <fieldset id="talksHere" class="talks-here" aria-labelledby="talksHereHead" hidden>
+    <h2 id="talksHereHead"></h2>
+    <div id="talksHereList" class="talks"></div>
+  </fieldset>
+  <section id="words" class="words" tabindex="-1" aria-label="The conversation"><div class="column">
+    <fieldset id="elsewhere" class="elsewhere" hidden>
+      <p id="elsewhereSays"></p>
+      <div id="elsewhereList" class="talks" role="group" aria-labelledby="elsewhereSays"></div>
+    </fieldset>
+    <label id="startSeatRow" class="autoplay start-seat" hidden><input id="startSeat" type="checkbox" checked> Start my companion seat when I finish my recording</label>
+    <a id="ask" class="ask" target="_blank" rel="noopener" hidden>Ask Mia to listen in the room →</a>
+    <section id="thread" class="thread" hidden aria-live="polite"></section>
+    <details id="rulings" class="rulings" hidden><summary><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg><span id="rulingsHead"></span></summary><div id="rulingsList"></div></details>
+    <small>Recorded on this phone and stored on gaia with the episode or the composition. Its sound is sent to Groq, a service outside the factory, which writes the words. The session listening there reads them. Your takes, your marks on the episode's drawings and the companion's replies stay here as one conversation, newest first. A reply that arrives while you record waits, silent, until you have sent your take. Keep the screen on while you speak.</small>
+  </div></section>
+  <button id="newer" class="newer" type="button" hidden>↑ New message</button>
+  <section id="shown" class="shown" aria-labelledby="shownName" hidden>
+    <header>
+      <button id="shownClose" type="button" aria-label="Back to the words"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <strong id="shownName"></strong>
+      <a id="shownOut" target="_blank" rel="noopener" aria-label="Open in a tab of its own"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>
+    </header>
+    <div id="stage" class="stage"></div>
+  </section>
 </main>
-<button id="newer" class="newer" type="button" hidden>↑ New message</button>
 <script type="module" src="lib/companion-message/extras.js"></script>
 <script type="module" src="lib/companion-message/menu.js" onerror="document.documentElement.classList.add('no-menu')"></script>
 <script>
@@ -364,6 +483,10 @@
   var elsewhereSays = document.getElementById("elsewhereSays");
   var elsewhereList = document.getElementById("elsewhereList");
   var menu = document.getElementById("menu");
+  var page = document.getElementById("page");
+  var talksHere = document.getElementById("talksHere"); // the same conversations, beside the controls of a tablet
+  var talksHereList = document.getElementById("talksHereList");
+  var talksHereHead = document.getElementById("talksHereHead");
   var title = document.getElementById("title");
   var menuState = document.getElementById("menuState");
   var noteText = document.getElementById("noteText");
@@ -965,8 +1088,9 @@
     if (item.open || loom || room) {
       var ways = document.createElement("div");
       ways.className = "mark-links";
-      if (item.open) ways.appendChild(linkOut(item.open, "open the drawing"));
-      if (loom) ways.appendChild(linkOut(loom, "open on the loom"));
+      [[item.open, "open the drawing"], [loom, "open on the loom"]].forEach(function (one) {
+        if (one[0]) ways.appendChild(opensBeside(linkOut(one[0], one[1]), item.title || item.drawing || "The drawing"));
+      });
       if (room) ways.appendChild(linkOut(room, "open in the room"));
       entry.appendChild(ways);
     }
@@ -988,6 +1112,7 @@
     current = reply;
     hearButton.textContent = reply.unvoiced ? "No voice" : "Hear " + companion().name;
     hearButton.disabled = !!reply.unvoiced && !unheardOnes().length;
+    replyControls.classList.toggle("unvoiced", hearButton.disabled); // a phone has one place for the two: Copy takes it
     copyButton.textContent = "Copy";
     replyStatus.textContent = reply.unvoiced ? reply.unvoiced + " Read it here or copy it." : "";
     showReplyBox(true);
@@ -1035,7 +1160,7 @@
     var count = one ? "1 message you have not heard. " : rest.length + " messages you have not heard. ";
     var words = "";
     if (rest.length && busy()) {
-      words = (one ? who.name + " replied" + toWhom(rest[0]) + " at " + when(rest[0].at) + ". Read it just below. " : count + "Read them just below. ")
+      words = (one ? who.name + " replied" + toWhom(rest[0]) + " at " + when(rest[0].at) + ". Read it in the conversation. " : count + "Read them in the conversation. ")
         + who.Her + " voice waits until you have sent your take.";
     } else if (rest.length && inHand() && autoplay.checked) {
       words = count + (one ? "It plays" : "They play") + " when your take is sent.";
@@ -1092,7 +1217,7 @@
     if (started && started.catch) {
       started.then(function () { ready("Hear " + companion().name); }).catch(function (why) {
         var wantsTouch = voicingId === id && !!why && why.name === "NotAllowedError";
-        ready(wantsTouch && byHand ? "Tap ▶ below" : "Hear " + companion().name);
+        ready(wantsTouch && byHand ? "Tap ▶" : "Hear " + companion().name);
         if (!wantsTouch) return;
         voicingId = null;
         refused = true;
@@ -1219,6 +1344,7 @@
     headSignal = now ? now[0] : "";
     sayState();
     if (at) menu.removeAttribute("pinned"); else menu.setAttribute("pinned", "");
+    if (at) page.removeAttribute("data-choosing"); else page.setAttribute("data-choosing", "");
   }
 
   function nameTab(at) {
@@ -1378,32 +1504,32 @@
 
   // While the person reads further down, nothing they read moves: not when a status line changes, not when
   // a reply arrives and the conversation is drawn again (Guillaume, Episode 587, take 261223082828). The
-  // entry at the top of what they read is remembered with how far down the page it stands. When that changes, the
+  // entry at the top of what they read is remembered with how far down the words it stands. When that changes, the
   // page scrolls by as much, before the browser paints. Their own scroll changes no such distance, so the two are
   // told apart even when they come together. Measured on the screen instead, a change that landed between a scroll and its event was
-  // lost, one time in four (jgwill/miadi-orchestration-kit#280). The controls at the top may grow or shrink over it.
+  // lost, one time in four (jgwill/miadi-orchestration-kit#280). The controls may grow or shrink beside it.
   // A browser that is busy tells of their first scroll late, and a change above that landed before was lost too. So the
   // entry is remembered before they scroll, and their scroll is read from where the page stands (theyRead).
+  var words = document.getElementById("words"); // what scrolls: the page stands still
   var newer = document.getElementById("newer");
-  var reading = false; // the person scrolled, and is not at the top of the page
+  var reading = false; // the person scrolled, and is not at the top of the words
   var held = null; // { key, down }: the entry they read, and how far down the page it stands
   var stood = 0; // where the page stood when that entry was remembered
   var bringing = 0; // until when a smooth scroll of this page's own goes on
-  function dockBottom() {
-    return button.parentNode && button.parentNode.getBoundingClientRect ? button.parentNode.getBoundingClientRect().bottom : 0;
-  }
+  // Where the words begin and end on the screen, and how far down in them something stands.
+  function sight() { return words.getBoundingClientRect ? words.getBoundingClientRect() : { top: 0, bottom: 0 }; }
+  function depth(node) { return node.getBoundingClientRect().top - sight().top + words.scrollTop; }
   function theyRead() {
-    var top = document.body.scrollTop;
+    var top = words.scrollTop;
     if (!reading && held && Date.now() >= bringing && top > 0 && Math.abs(top - stood) >= 1) reading = true;
     return reading;
   }
   function rememberPlace() {
     held = null;
-    stood = document.body.scrollTop;
-    var from = dockBottom();
+    stood = words.scrollTop;
+    var from = sight().top;
     for (var i = 0; i < thread.children.length; i += 1) {
-      var box = thread.children[i].getBoundingClientRect();
-      if (box.bottom > from) { held = { key: thread.children[i].getAttribute("data-key"), down: box.top + document.body.scrollTop }; return; }
+      if (thread.children[i].getBoundingClientRect().bottom > from) { held = { key: thread.children[i].getAttribute("data-key"), down: depth(thread.children[i]) }; return; }
     }
   }
   function holdPlace() {
@@ -1411,23 +1537,23 @@
     if (!held) return;
     for (var i = 0; i < thread.children.length; i += 1) {
       if (thread.children[i].getAttribute("data-key") !== held.key) continue;
-      var down = thread.children[i].getBoundingClientRect().top + document.body.scrollTop;
+      var down = depth(thread.children[i]);
       var moved = down - held.down;
       if (Math.abs(moved) < 0.5) return;
       held.down = down;
-      document.body.scrollTop += moved;
+      words.scrollTop += moved;
       return;
     }
     rememberPlace(); // the entry they read is gone: hold the one that stands there now
   }
   function theyScroll() { bringing = 0; }
-  if (document.body.addEventListener) {
-    document.body.addEventListener("touchstart", theyScroll, { passive: true });
-    document.body.addEventListener("wheel", theyScroll, { passive: true });
-    document.body.addEventListener("scroll", function () {
+  if (words.addEventListener) {
+    words.addEventListener("touchstart", theyScroll, { passive: true });
+    words.addEventListener("wheel", theyScroll, { passive: true });
+    words.addEventListener("scroll", function () {
       if (Date.now() < bringing) { rememberPlace(); return; }
       holdPlace(); // a change above that is not put back yet comes first
-      reading = document.body.scrollTop > 0;
+      reading = words.scrollTop > 0;
       if (!reading) newer.hidden = true;
       rememberPlace();
     }, { passive: true });
@@ -1435,8 +1561,8 @@
   if (typeof ResizeObserver === "function") new ResizeObserver(holdPlace).observe(thread.parentNode);
   newer.addEventListener("click", function () { reading = false; held = null; showNewest(); });
 
-  // A new reply is the conversation's first entry. Bring it into view under the sticky
-  // controls, so the person never scrolls to find what just arrived (take 261008075240).
+  // A new reply is the conversation's first entry. Bring it into view at the top of the
+  // words, so the person never scrolls to find what just arrived (take 261008075240).
   // When they are reading further down, it waits under a button instead (take 261223082828).
   function showNewest() {
     if (theyRead()) { newer.hidden = false; return; }
@@ -1444,12 +1570,11 @@
     try {
       var first = thread.firstChild;
       if (!first || !first.getBoundingClientRect) return;
-      var dock = dockBottom();
+      var seen = sight();
       var top = first.getBoundingClientRect().top;
-      // body is what scrolls (see the style): the document stays still.
-      if (top < dock || top > window.innerHeight) {
+      if (top < seen.top || top > seen.bottom) {
         bringing = Date.now() + 900;
-        document.body.scrollBy({ top: top - dock - 8, behavior: "smooth" });
+        words.scrollBy({ top: top - seen.top - 8, behavior: "smooth" });
       }
     } catch (_) {}
   }
@@ -1465,6 +1590,7 @@
   function toWhom(item) { return item && item.to ? " to " + (item.to.you ? "you" : item.to.name) : ""; }
 
   function renderThread(items, several) {
+    var at = words.scrollTop; // emptied, the words go back to their top in WebKit, and stay there when they are full again
     thread.textContent = "";
     var marks = {};
     items.forEach(function (item) { if (item.kind === "mark") marks[item.id] = item; });
@@ -1579,6 +1705,7 @@
           link.setAttribute("target", "_blank");
           link.setAttribute("rel", "noopener");
           link.textContent = ({ diagram: "◇", review: "✎", issue: "#", artifact: "▣", file: "≡" }[card.kind] || "↗") + " " + card.label;
+          opensBeside(link, card.label, card.open ? card.href : "");
           cards.appendChild(link);
         });
         entry.appendChild(cards);
@@ -1590,8 +1717,74 @@
       thread.appendChild(entry);
     });
     thread.hidden = items.length === 0;
+    if (at > 0) words.scrollTop = at;
     holdPlace();
   }
+
+  // ---------- what a message names, beside its words ----------
+  // A drawing or a page opens here, in a frame: over the words on a phone, beside them on a tablet. Record stays, and so
+  // does the microphone, which an iPhone stops when its page is left. It takes what a frame can show: Miadi and the loom,
+  // which are on this page's own site, so the person's sign-in there holds, and the pages and pictures gaia gives with a
+  // reply. Everything else, and a touch with a key held, opens in a tab of its own as before. The page in the frame gets
+  // no microphone, and cannot take this one elsewhere.
+  var shown = document.getElementById("shown"), shownName = document.getElementById("shownName"), shownOut = document.getElementById("shownOut");
+  var shownClose = document.getElementById("shownClose"), stage = document.getElementById("stage");
+  var shownFrom = null; // the card that opened it
+  function originOf(href) { try { return new URL(href, location.href).origin; } catch (_) { return ""; } }
+  // `named` is the address a card had before gaia gave its file: it ends with the file's name.
+  function framed(href, named) {
+    if (originOf(href) !== location.origin) return [bases.room, bases.loom].some(function (base) { return base && originOf(base) === originOf(href); }) ? "site" : "";
+    return named && /\.(html|png|jpe?g|webp|svg|txt|md)$/i.test(named) ? "file" : "";
+  }
+  function opensBeside(link, name, named) {
+    link.addEventListener("click", function (event) {
+      var how = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ? "" : framed(link.getAttribute("href"), named);
+      if (!how) return;
+      event.preventDefault();
+      showBeside(link, name, how);
+    });
+    return link;
+  }
+  // `node` stays as far under the words' first line as it was when the words change place or width. `whole` keeps all of
+  // it in sight where they have less height.
+  function inPlace(node, whole, change) {
+    var from = node ? node.getBoundingClientRect().top - sight().top : 0;
+    change();
+    if (node && whole) from = Math.max(0, Math.min(from, words.clientHeight - node.offsetHeight - 12));
+    if (node) words.scrollTop += node.getBoundingClientRect().top - sight().top - from;
+    rememberPlace();
+    reading = words.scrollTop > 0;
+  }
+  function showBeside(link, name, how) {
+    var href = link.getAttribute("href");
+    if (/[?&]walk=/.test(href)) quiet(null); // her voice walks the drawing there: one voice at a time
+    shownFrom = link;
+    shownName.textContent = name;
+    shownOut.setAttribute("href", href);
+    // A new frame each time: another address in the same one would add a step to the browser's Back.
+    var frame = document.createElement("iframe");
+    frame.setAttribute("title", name);
+    frame.setAttribute("sandbox", how === "file" ? "allow-scripts" : "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads");
+    frame.setAttribute("allow", "autoplay; clipboard-write");
+    frame.setAttribute("src", href);
+    stage.innerHTML = "<p>Opening…</p>";
+    frame.addEventListener("load", function () { if (stage.firstChild !== frame) stage.removeChild(stage.firstChild); });
+    stage.appendChild(frame);
+    inPlace(link, true, function () { shown.hidden = false; page.setAttribute("data-shown", ""); });
+    shownClose.focus({ preventScroll: true });
+  }
+  function closeBeside() {
+    if (page.getAttribute("data-shown") === null) return;
+    var from = shownFrom && shownFrom.isConnected ? shownFrom : null;
+    shownFrom = null;
+    // What they read last stays in sight: the first entry on the screen.
+    var read = held && Array.prototype.filter.call(thread.children, function (one) { return one.getAttribute("data-key") === held.key; })[0];
+    inPlace(words.scrollTop > 0 ? read || from : null, false, function () { shown.hidden = true; page.removeAttribute("data-shown"); });
+    stage.textContent = ""; // and what played in it stops
+    (from || words).focus({ preventScroll: true });
+  }
+  shownClose.addEventListener("click", closeBeside);
+  document.addEventListener("keydown", function (event) { if (event.key === "Escape" && menu.getAttribute("open") === null) closeBeside(); });
 
   // A piece of music or any sound the reply names, played where it was asked for. Each keeps its player, so a
   // conversation drawn again does not cut what is playing.
@@ -1923,9 +2116,10 @@
       if (on && !li.classList.contains("here")) {
         li.classList.add("here");
         var box = li.getBoundingClientRect();
-        if (!theyRead() && (box.top < 0 || box.bottom > window.innerHeight)) {
+        var seen = sight();
+        if (!theyRead() && (box.top < seen.top || box.bottom > seen.bottom)) {
           bringing = Date.now() + 900;
-          li.scrollIntoView({ block: "nearest", behavior: "smooth" });
+          words.scrollBy({ top: box.top < seen.top ? box.top - seen.top - 8 : Math.min(box.bottom - seen.bottom + 8, box.top - seen.top - 8), behavior: "smooth" });
         }
       } else if (!on) li.classList.remove("here");
     });
@@ -2021,7 +2215,7 @@
     if (moved) {
       var one = known(home);
       talks = [];
-      talkRow.hidden = true;
+      talkRow.hidden = talksHere.hidden = true;
       if (one && one.conversations) showTalkers(one.conversations); // read again below
     }
     drawMatches();
@@ -2041,6 +2235,8 @@
     reading = false;
     held = null;
     newer.hidden = true;
+    closeBeside();
+    words.scrollTop = 0;
     result.hidden = true; // what it says of the last take is the conversation left
     drawSafe();
     showReplyBox(false);
@@ -2134,8 +2330,12 @@
       talkHead.textContent = !isComposition(home) ? "Conversations in this episode" : list.length ? "Conversations about this composition" : "No conversation about this composition yet";
       inOrder(list).forEach(function (one) { talkChoice(talk, one, one.path === place() ? HERE : ""); });
       choiceLine(talk, "", "Start another conversation", "", PLUS, function () { talkNew.hidden = false; talkPerson.focus(); }).className = "start-one";
+      talksHereList.textContent = "";
+      talksHereHead.textContent = talkHead.textContent;
+      inOrder(list).forEach(function (one) { talkChoice(talksHereList, one, one.path === place() ? HERE : ""); });
     }
     talkRow.hidden = false;
+    talksHere.hidden = list.length < 2; // alone, it is the one they are in
     showLinks();
     circle.heldNow(heldHere());
     showListening(presence);
@@ -2176,7 +2376,7 @@
 
   async function loadTalkers() {
     var episode = home;
-    if (!episode) { talkRow.hidden = true; showHead(); return; }
+    if (!episode) { talkRow.hidden = talksHere.hidden = true; showHead(); return; }
     try {
       var answer = await (await asking("api/conversations?episode=" + encodeURIComponent(episode))).json();
       if (!answer.success || episode !== home) return;
@@ -2206,10 +2406,20 @@
     if (talkNew.hidden) loadTalkers();
     readEpisodes().then(drawMatches).catch(function () {});
   });
-  // What the keyboard leaves to see (the style's --seen).
-  if (window.visualViewport) window.visualViewport.addEventListener("resize", function () {
-    document.documentElement.style.setProperty("--seen", Math.round(window.visualViewport.height) + "px");
-  });
+  // What the keyboard leaves to see: the menu ends above it (--seen), and so does the page, whose controls are at the
+  // bottom of a phone (--tall, and --from when Safari moved the page to show the field). A page made larger with two
+  // fingers is left as it is.
+  function whatIsSeen() {
+    var view = window.visualViewport, root = document.documentElement;
+    var typed = Math.abs((view.scale || 1) - 1) < 0.01 && window.innerHeight - view.height > 120;
+    root.style.setProperty("--seen", Math.round(view.height) + "px");
+    root.style[typed ? "setProperty" : "removeProperty"]("--tall", Math.round(view.height) + "px");
+    root.style[typed ? "setProperty" : "removeProperty"]("--from", Math.round(view.offsetTop || 0) + "px");
+    if (typed) root.setAttribute("data-typed", ""); else root.removeAttribute("data-typed");
+  }
+  if (window.visualViewport) ["resize", "scroll"].forEach(function (name) { window.visualViewport.addEventListener(name, whatIsSeen); });
+  // How high the words are: what the menu may cover on a phone while a recording is in hand.
+  if (typeof ResizeObserver === "function") new ResizeObserver(function () { page.style.setProperty("--between", words.clientHeight + "px"); }).observe(words);
   talkCancel.addEventListener("click", closeTalkNew);
   talkNew.addEventListener("submit", async function (event) {
     event.preventDefault();
@@ -2472,7 +2682,11 @@
 
   // A recording stays in its conversation: nothing in the menu moves the page elsewhere until it is sent.
   function inHand() { return state === "starting" || state === "recording" || state === "sending"; }
-  function lockChoices() { choices.disabled = elsewhere.disabled = inHand(); showWays(); }
+  function lockChoices() {
+    choices.disabled = elsewhere.disabled = talksHere.disabled = inHand();
+    if (inHand()) page.setAttribute("data-hand", ""); else page.removeAttribute("data-hand");
+    showWays();
+  }
 
   // ---------- pause ----------
   // The clock counts what is recorded, so the time spent paused is taken off it.
@@ -3079,7 +3293,7 @@
       resultHead.appendChild(document.createTextNode(companionLine(answer.companion)));
       startSeat.checked = true;
     }
-    // The words are in the conversation just below, newest first. Printing them here too
+    // The words are in the conversation, newest first. Printing them here too
     // pushed her reply out of sight while it played (the person, 2026-10-08, 08:04).
     transcript.textContent = "";
     // Where the recording is, its words and who listens are said already, each once (Guillaume, take 261224200009). This part
