@@ -74,8 +74,9 @@ async function open(work) {
         document.body.scrollTop = document.querySelector('[data-key="reply:r6"]').offsetTop - 260;
       };
       window.linesGrow = () => { // the lines above, when a take is stored
-        document.getElementById("resultHead").textContent = "Stored. ".repeat(20);
-        document.getElementById("result").hidden = false;
+        const line = document.createElement("p");
+        line.textContent = "Stored. ".repeat(20);
+        document.getElementById("thread").before(line);
       };
       // Where an entry stands in each of the next frames.
       window.framesOf = async (key, count = 10) => {
