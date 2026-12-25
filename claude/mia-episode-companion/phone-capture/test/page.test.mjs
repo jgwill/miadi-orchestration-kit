@@ -1145,3 +1145,11 @@ test("a companion that did not start is said, with the reason, where the page pr
   assert.match(h.elements.listening.textContent, /Mia's seat did not start: tide is in observer mode\. Your take is kept/);
   assert.doesNotMatch(h.elements.listening.textContent, /A take you record starts/);
 });
+
+test("a take from somebody who may not start the companion is promised no start", async () => {
+  const h = harness({ presence: () => ({ state: "away", seat: false, takeStarts: false, start: null }) });
+  await settle(30);
+  assert.match(h.elements.listening.textContent, /A take you record waits here until one starts\.$/);
+  assert.equal(h.elements.startSeatRow.hidden, true);
+  assert.equal(h.elements.record.disabled, false);
+});

@@ -517,9 +517,10 @@
   function isComposition(path) { return /^miadi-studio\//.test(String(path || "")); }
   function place() { return conversation || home; }
   // guests: what gaia says to somebody who reads only the conversations they are invited to ({ yours, closed }), null
-  // for the host's own person. closedHere: why this place is closed to whoever holds this phone.
-  var guests = null, closedHere = "";
-  function canTalk() { return !closedHere && !!place() && (!!conversation || !isComposition(place())); }
+  // for the host's own person. closedHere: why this place is closed to whoever holds this phone. readsHere: why they
+  // read this conversation and may not answer in it, by the permissions Miadi gives (jgwill/Miadi#1427).
+  var guests = null, closedHere = "", readsHere = "";
+  function canTalk() { return !closedHere && !readsHere && !!place() && (!!conversation || !isComposition(place())); }
   // An episode's address brings a guest to the one conversation that is theirs there.
   function mine(path) {
     if (!guests || !guests.yours || guests.yours.indexOf(path) >= 0) return path;
@@ -533,6 +534,14 @@
     sayListening(presence);
     if (words) say(words, true);
   }
+  function readHere(words) {
+    if (readsHere === words) return;
+    readsHere = words;
+    if (extras) extras.hidden = !!words; // nothing to add to a take that cannot be sent
+    if (state === "idle") setState("idle");
+  }
+  // A take, or a touch, starts the companion that is away: not for somebody who may not start it.
+  function mayStart(seen) { return !seen || seen.takeStarts !== false; }
   function here() { return isComposition(place()) ? "in this conversation" : "in this episode"; }
   var button = document.getElementById("record");
   var timer = document.getElementById("timer");
@@ -1394,9 +1403,10 @@
     presence = seen || null;
     showElsewhere();
     showAsk();
-    startSeatRow.hidden = !nobodyThere(seen) || !canTalk();
+    startSeatRow.hidden = !nobodyThere(seen) || !canTalk() || !mayStart(seen);
     if (startSeatRow.hidden) startSeat.checked = true;
     if (closedHere) { listening.className = "listening"; listening.textContent = ""; return; }
+    if (readsHere) { listening.className = "listening none"; listening.textContent = readsHere; return; }
     if (place() && !canTalk()) {
       listening.className = "listening none";
       listening.textContent = "To speak about this composition, start a conversation, or choose one already started.";
@@ -1416,7 +1426,7 @@
       answering: who.name + " is answering" + (takes ? " take " + takes : "") + ".",
       answered: who.name + " has answered. The session is getting ready to listen again.",
     }[seen.state] || "No session is listening " + (conversation ? "in this conversation" : "on this episode") + ". A take you record "
-      + (startSeat.checked ? "starts " + who.name + "'s companion seat." : "waits here until one starts.");
+      + (startSeat.checked && mayStart(seen) ? "starts " + who.name + "'s companion seat." : "waits here until one starts.");
     // Her seat runs in another account of gaia (scripts/companion-account.mjs): none is started or woken here.
     if (seen.account) {
       if (seen.state === "away") listening.textContent = who.name + " answers " + here() + " from the " + seen.account + " account, and is not listening right now. A take you record waits for " + who.whom + ".";
@@ -1430,7 +1440,7 @@
     }
     if (seen.state === "away" && seen.start && seen.start.state === "starting") {
       listening.textContent = who.name + "'s seat is starting " + here() + ". " + who.She + " hears your take when it is ready.";
-    } else if (seen.state === "away" && seen.seat !== true && seen.start && seen.start.state === "failed") {
+    } else if (seen.state === "away" && seen.seat !== true && seen.start && seen.start.state === "failed" && mayStart(seen)) {
       // The promise that a take starts her stood here after a start that failed, and the take waited without a word.
       listening.textContent = who.name + "'s seat did not start: " + String(seen.start.detail || "no reason was given").replace(/\.$/, "") + ". Your take is kept " + here() + ", and Start companion tries again.";
     } else if (companionWakes(seen)) {
@@ -1487,10 +1497,11 @@
       if (asked.status === 403) { thread.hidden = true; threadKey = ""; closeHere(answer.error); return; }
       if (!answer.success) return;
       closeHere("");
+      readHere(answer.talk === false ? answer.why : "");
       if (answer.presence) showListening(answer.presence);
       var items = answer.items || [];
       var there = answer.presence ? answer.presence.state + ":" + answer.presence.seat + ":" + (answer.presence.start ? answer.presence.start.state : "") : "";
-      var key = episode + "|" + there + "|" + !!answer.several + "|" + items.map(function (item) {
+      var key = episode + "|" + there + "|" + !!readsHere + "|" + !!answer.several + "|" + items.map(function (item) {
         return (item.id || item.take) + ":" + toWhom(item) + (item.text || "").length + (item.kind === "reply" && isUnheard(item) ? "u" : "") + (item.feedback || "")
           + (item.transcriptError ? ":e" + item.transcriptError.attempts + (item.transcriptError.nextAt || "") : "")
           + (item.recovered ? ":r" + (item.recovered.supersededBy || "") + (item.recovered.supersedes || "") : "")
@@ -1638,7 +1649,7 @@
         who.appendChild(hear);
       }
       // His judgment of this reply: a thumb up or down, tapped again to take it back.
-      if (mia) {
+      if (mia && !readsHere) {
         var thumbs = document.createElement("span");
         thumbs.className = "thumbs";
         // Drawn, not typed: 👍 and 👎 render as colour emoji on iOS.
@@ -1713,7 +1724,7 @@
       if (!mia && item.message) sentWith(entry, item);
       if (!mia && !item.text) entry.appendChild(transcriptRow(item));
       if (!mia && item.recovered) entry.appendChild(recoveryNote(item.recovered));
-      if (!mia && waitingTakes[item.take] && nobodyThere(presence)) entry.appendChild(startButton(item.take));
+      if (!mia && waitingTakes[item.take] && nobodyThere(presence) && !readsHere && mayStart(presence)) entry.appendChild(startButton(item.take));
       thread.appendChild(entry);
     });
     thread.hidden = items.length === 0;
@@ -2199,7 +2210,7 @@
 
   startSeat.addEventListener("change", function () { showListening(presence); });
 
-  function stand(path) { home = episodeOf(path); conversation = path === home ? "" : path; closedHere = ""; }
+  function stand(path) { home = episodeOf(path); conversation = path === home ? "" : path; closedHere = ""; readHere(""); }
 
   // The page turns to one place: an episode, or a conversation in it. Only a touch or a key brings it here, and never
   // while a recording is in hand. `stay` keeps the menu open, on the conversations of the episode just chosen.
@@ -2311,6 +2322,8 @@
 
   // Drawn again only when something in it changed: a line drawn again under a finger loses the touch.
   var talkKey = "";
+  // Somebody who may start no companion begins no conversation: each one starts its companion.
+  var beginsNone = false;
   function showTalkers(list) {
     talks = list || []; // showHead reads it after a take is stored: a throw there would say the take was not
     talkers = {};
@@ -2323,13 +2336,13 @@
       var circle = circleOf(one);
       abouts[one.path] = one.about ? (circle && !/^root circle$/i.test(circle) ? circle + " · " : "") + one.about : "";
     });
-    var key = place() + JSON.stringify(list);
+    var key = place() + beginsNone + JSON.stringify(list);
     if (key !== talkKey) {
       talkKey = key;
       talk.textContent = "";
       talkHead.textContent = !isComposition(home) ? "Conversations in this episode" : list.length ? "Conversations about this composition" : "No conversation about this composition yet";
       inOrder(list).forEach(function (one) { talkChoice(talk, one, one.path === place() ? HERE : ""); });
-      choiceLine(talk, "", "Start another conversation", "", PLUS, function () { talkNew.hidden = false; talkPerson.focus(); }).className = "start-one";
+      if (!beginsNone) choiceLine(talk, "", "Start another conversation", "", PLUS, function () { talkNew.hidden = false; talkPerson.focus(); }).className = "start-one";
       talksHereList.textContent = "";
       talksHereHead.textContent = talkHead.textContent;
       inOrder(list).forEach(function (one) { talkChoice(talksHereList, one, one.path === place() ? HERE : ""); });
@@ -2387,11 +2400,12 @@
         return;
       }
       if (talkNew.hidden) {
+        beginsNone = !!guests && !!answer.companions && !answer.companions.length;
         showTalkers(answer.conversations);
         showCompanions(answer.companions);
         // Nothing to choose from yet: the form is what there is to do.
-        if (isComposition(episode) && !answer.conversations.length) talkNew.hidden = false;
-        if (!canTalk()) openMenu(true);
+        if (isComposition(episode) && !answer.conversations.length && !beginsNone) talkNew.hidden = false;
+        if (!canTalk() && !readsHere) openMenu(true);
       }
     } catch (_) { /* the page stays in the conversation it is in */ }
   }

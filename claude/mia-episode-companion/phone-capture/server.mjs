@@ -433,15 +433,19 @@ function listTakes(dir) {
 
 // Who spoke, for the page that asks: `by: { name, you? }` on each take whose recorder is known, and `several` when
 // somebody other than the reader speaks there. A login leaves the service only where no name is known for it.
-function saidBy(items, viewer) {
+// `whose`: for a reader who is a guest, the person a take is from when nothing recorded who spoke it, "" when that is
+// not known either. The host's person reads such a take as their own.
+function saidBy(items, viewer, whose = null) {
   const mine = (speaker) => Boolean(viewer.login) && speaker.login.toLowerCase() === viewer.login.toLowerCase();
-  const several = items.some((item) => item.speaker && !mine(item.speaker));
+  const older = (item) => whose !== null && item.kind === "take" && !item.speaker;
+  const several = items.some((item) => (item.speaker ? !mine(item.speaker) : older(item)));
   const named = (speaker) => ({ name: speaker.name, ...(mine(speaker) ? { you: true } : {}) });
   const spoke = new Map(items.filter((item) => item.kind === "take" && item.speaker?.login).map((item) => [item.take, item.speaker]));
   return {
     several,
     // A take says who spoke it, and a reply whom it answers: the person of the take it answers.
     show: ({ speaker, ...item }) => (speaker ? { ...item, by: named(speaker) }
+      : older(item) ? { ...item, ...(whose ? { by: { name: whose } } : {}) }
       : item.kind === "reply" && spoke.has(item.take) ? { ...item, to: named(spoke.get(item.take)) } : item),
   };
 }
@@ -1212,8 +1216,14 @@ export function createApp({
   // Whoever is named in a conversation answers in it. A seat reads, and answers with the permission to talk with its companion.
   const mayTalk = (guest, place, by = opening(guest, place)?.by) => by === "name" || (by === "seat" && permissionsFor(guest.access, companionAt(place).id).use);
   const mayStart = (guest, companion) => permissionsFor(guest.access, companion.id).start;
-  const host = () => String(process.env.MIADI_MIA_COMPANION_PERSON_NAME ?? "").trim() || "the person this page belongs to";
-  const lacks = (act, companion) => new Refusal(403, `${act === "start" ? `You may not start ${companion.name}` : `You read this conversation, and may not answer in it`}. Ask ${host()} for the permission "${act === "start" ? "Start" : "Talk with"} ${companion.name}" in Miadi.`);
+  const host = () => String(process.env.MIADI_MIA_COMPANION_PERSON_NAME ?? "").trim();
+  // The person a conversation was opened for, as the seat's listener names them (../scripts/mia-listen.mjs).
+  function personOf(place) {
+    const own = peopleIn(episodeDir(chronicleRoot, place)).filter((one) => !one.invited);
+    return own.length === 1 ? own[0].name : own.length ? "" : host();
+  }
+  // Two lines on a phone hold it whole. The words in quotes are the permission's name in Miadi.
+  const lacks = (act, { name }) => new Refusal(403, `${act === "start" ? `You may not start ${name}` : "You read this, and may not answer"}. Ask ${host() || "the person this page belongs to"} for "${act === "start" ? "Start" : "Talk with"} ${name}".`);
   // For the page, before anybody records: { talk: false, why } where a guest only reads, nothing elsewhere.
   const hushed = (guest, place) => (!guest || mayTalk(guest, place) ? {} : { talk: false, why: lacks("use", companionAt(place)).message });
   // A take starts the companion that is away, unless its sender may not start it. The page then says that it waits.
@@ -1385,7 +1395,7 @@ export function createApp({
     if (ceremony) return ceremonyThread(url, episode, dir, ceremony, viewer);
     const limit = guest ?? (viewer.relayed ? relayedLimit(viewer.login, episode) : null);
     const all = shownTo(limit, [...listTakes(dir), ...repliesOf(episode)]);
-    const who = saidBy(all, viewer);
+    const who = saidBy(all, viewer, guest ? personOf(episode) : null);
     const said = all.sort(byTime).slice(-THREAD_LIMIT).map(who.show);
     // `include=marks` adds the marks this place's companion answers, capped on their own so they never push a take out.
     const items = wantsMarks(url) ? [...said, ...shownTo(limit, marksOf(episode))].sort(byTime) : said;

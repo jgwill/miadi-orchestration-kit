@@ -116,3 +116,47 @@ test("whether new messages play is chosen in the menu, and kept", { skip }, asyn
     assert.equal(await p.page.locator("#autoplay").isChecked(), false);
   } finally { await p.close(); }
 });
+
+// jgwill/Miadi#1427: a seat in the circle reads, and Miadi's permissions say whether they answer and whom they may start.
+const seated = ({ thread, companions = [] }) => (url) => {
+  if (url.pathname === "/api/episodes") return [{ success: true, defaultEpisode: "", episodes: [{ path: EPISODE, number: 906 }], compositions: [], yours: [EPISODE, PLACE], closed: CLOSED }];
+  if (url.pathname === "/api/thread") return [{ success: true, episode: PLACE, several: true, items: [
+    { kind: "take", take: "261225140100", at: "2026-12-25T19:01:00.000Z", text: "Hello.", by: { name: "Ada" } },
+    { kind: "reply", id: "a", take: "261225140100", at: "2026-12-25T19:01:30.000Z", text: "Hello Ada.", seat: "orpheus", audio: null },
+    { kind: "take", take: "261225140200", at: "2026-12-25T19:02:00.000Z", text: "Are you there?", by: { name: "Ada" } },
+  ], ...thread }];
+  if (url.pathname === "/api/conversations") return [{ success: true, companions, conversations: [{ path: PLACE, companion: orpheus, people: ["Ada"], presence: { state: "away" } }] }];
+  return null;
+};
+const away = { state: "away", seat: false, takeStarts: false, start: null };
+
+test("who only reads finds the words, and why they may not answer, in place of a recording", { skip }, async () => {
+  const why = 'You read this, and may not answer. Ask Ada for "Talk with Orpheus".';
+  const p = await phone(seated({ thread: { presence: away, talk: false, why } }));
+  try {
+    await p.page.goto(`http://phone.test/?episode=${encodeURIComponent(PLACE)}`);
+    await p.page.waitForSelector("#thread .entry.mia");
+    await p.page.waitForFunction((words) => document.getElementById("listening").textContent === words, why);
+    assert.equal(await p.page.locator("#record").isDisabled(), true);
+    assert.equal(await p.page.locator("#thread .thumbs, #thread .start-companion").count(), 0);
+    assert.equal(await p.page.locator("#extras").isVisible(), false);
+    assert.equal(await p.page.locator("#listening").evaluate((line) => line.scrollHeight - line.clientHeight <= 1), true, "the whole reason shows");
+    assert.equal(await p.page.locator("#startSeatRow").isVisible(), false);
+    await p.page.waitForFunction(() => document.querySelectorAll("#talk button, #talk a").length > 0);
+    assert.equal(await p.page.locator("#talk .start-one").count(), 0, "they may start no companion");
+    if (process.env.SAFE_SHOTS) await p.page.screenshot({ path: join(process.env.SAFE_SHOTS, "seat-reads.png") });
+  } finally { await p.close(); }
+});
+
+test("who may answer and not start is told that their take waits", { skip }, async () => {
+  const p = await phone(seated({ thread: { presence: away } }));
+  try {
+    await p.page.goto(`http://phone.test/?episode=${encodeURIComponent(PLACE)}`);
+    await p.page.waitForFunction(() => /A take you record waits here until one starts\.$/.test(document.getElementById("listening").textContent));
+    assert.equal(await p.page.locator("#record").isDisabled(), false);
+    assert.equal(await p.page.locator("#startSeatRow").isVisible(), false);
+    assert.equal(await p.page.locator("#thread .start-companion").count(), 0);
+    assert.equal(await p.page.locator("#thread .thumbs").count(), 1);
+    if (process.env.SAFE_SHOTS) await p.page.screenshot({ path: join(process.env.SAFE_SHOTS, "seat-talks.png") });
+  } finally { await p.close(); }
+});

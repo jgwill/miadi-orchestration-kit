@@ -208,7 +208,7 @@ test("a seat reads. It answers with the permission to talk with that companion",
   await within({ says: { "hedy@github": miadi() } }, async (b) => {
     const thread = (await b.ask(`/api/thread?${at(ORPHEUS)}`, HEDY)).body;
     assert.equal(thread.talk, false);
-    assert.equal(thread.why, 'You read this conversation, and may not answer in it. Ask Ada for the permission "Talk with Orpheus" in Miadi.');
+    assert.equal(thread.why, 'You read this, and may not answer. Ask Ada for "Talk with Orpheus".');
     assert.equal(thread.presence.takeStarts, false);
     const refused = [await b.record(ORPHEUS, HEDY), await b.part(ORPHEUS, HEDY, "rec-hedy-0001"), await b.post("/api/recorder", HEDY, { episode: ORPHEUS, recording: true }), await b.post(`/api/replies/${b.reply.id}/feedback`, HEDY, { value: "up" }), await b.post("/api/takes/261225140100/transcribe", HEDY, { episode: ORPHEUS }), await b.ask("/api/messages/drafts", HEDY)];
     assert.deepEqual(refused.map((one) => one.status), refused.map(() => 403));
@@ -259,7 +259,7 @@ test("starting a companion, or a conversation of one's own, asks for the permiss
   await within({ says: { "hedy@github": miadi(can("use", "start")) } }, async (b) => {
     assert.equal((await b.post("/api/companion/start", HEDY, { episode: ORPHEUS, take: "261225140100" })).body.companion.state, "starting");
     const refused = await b.post("/api/companion/start", HEDY, { episode: EPISODE, take: "261225135800" });
-    assert.deepEqual([refused.status, refused.body.error], [403, 'You may not start Mia. Ask Ada for the permission "Start Mia" in Miadi.']);
+    assert.deepEqual([refused.status, refused.body.error], [403, 'You may not start Mia. Ask Ada for "Start Mia".']);
     assert.deepEqual((await b.ask(`/api/conversations?${at(EPISODE)}`, HEDY)).body.companions, [{ id: "orpheus", name: "Orpheus" }]);
     assert.equal((await b.post("/api/conversations", HEDY, { episode: EPISODE, person: "Hedy" })).status, 403, "Mia is proposed first");
     assert.equal((await b.post("/api/conversations", HEDY, { episode: OTHER, person: "Hedy", companion: "orpheus" })).status, 403);
@@ -292,6 +292,17 @@ test("the guests' door asks Miadi for the named logins alone", async () => {
       assert.deepEqual([...new Set(b.asked)], ["Hedy@github"]);
     });
   } finally { delete process.env.MIADI_PHONE_CAPTURE_GUEST_LOGINS; }
+});
+
+test("a take nobody signed is the conversation's person's, for whoever reads it by a seat", async () => {
+  await within({ says: { "hedy@github": miadi() } }, async (b) => {
+    const read = async (place, who) => { const { body } = await b.ask(`/api/thread?${at(place)}`, who); return [body.several, body.items[0].by]; };
+    assert.deepEqual(await read(EPISODE, HEDY), [true, { name: "Ada" }]);
+    assert.deepEqual(await read(ORPHEUS, HEDY), [true, { name: "Ada" }]);
+    assert.deepEqual(await read(EPISODE, ADA), [undefined, undefined], "alone with the companion, it stays theirs");
+    writeFileSync(join(b.chronicleRoot, ORPHEUS, "conversation.json"), JSON.stringify({ schema: "miadi.companion-conversation.v1", id: "2612251335-orpheus", companion: "orpheus", people: [{ name: "Irene" }], at: "2026-12-24T10:00:00.000Z", host: "gaia" }));
+    assert.deepEqual(await read(ORPHEUS, HEDY), [true, { name: "Irene" }]);
+  });
 });
 
 test("the host's person and this machine are asked nothing, and read everything", async () => {
