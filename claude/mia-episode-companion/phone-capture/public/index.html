@@ -982,11 +982,11 @@
   var agreement = document.getElementById("agreement");
   var agreed = null; // { place, answer, lang, open, called, stopping, sending, said, off }
   var AGREE = {
-    en: { read: "Read the six points", hide: "Hide the six points", other: "Lire en français", tongue: "Français", once: "You accept once, for this ceremony. Nobody asks again.", lawyer: "A lawyer has not read this text.", sending: "Keeping it…",
+    en: { read: "Read the six points", hide: "Hide the six points", other: "Lire en français", tongue: "Français", once: "You accept once, for this ceremony. Nobody asks again.", onceMore: "You accept again, for this ceremony.", onceNew: function (version, before) { return "You accept version " + version + ", for this ceremony. It takes the place of version " + before + "."; }, lawyer: "A lawyer has not read this text.", sending: "Keeping it…",
       accepted: function (at) { return ended("You accepted " + at); }, stopped: function (at) { return ended("You stopped " + at) + " What was made before stays shared."; }, version: function (text, day) { return "Version " + text.version + ", " + day; },
       waits: "A new version of the text waits for you.", holds: function (version) { return "Version " + version + ", which you accepted, holds until then."; }, earlier: function (version) { return "Read version " + version + ", which you accepted"; }, latest: "Back to the new version",
       who: "Accepted by ", stopping: "How to stop", stop: "Stop for what comes after", plan: ["What you add from now on will not be part of the shared creation.", "What we already made stays shared."], cancel: "Cancel", close: "Close", why: {}, lost: "gaia did not answer. Touch it again in a moment." },
-    fr: { read: "Lire les six points", hide: "Cacher les six points", other: "Read in English", tongue: "English", once: "Vous acceptez une fois, pour cette cérémonie. Personne ne redemande.", lawyer: "Aucun avocat n'a lu ce texte.", sending: "On le garde…",
+    fr: { read: "Lire les six points", hide: "Cacher les six points", other: "Read in English", tongue: "English", once: "Vous acceptez une fois, pour cette cérémonie. Personne ne redemande.", onceMore: "Vous acceptez à nouveau, pour cette cérémonie.", onceNew: function (version, before) { return "Vous acceptez la version " + version + ", pour cette cérémonie. Elle prend la place de la version " + before + "."; }, lawyer: "Aucun avocat n'a lu ce texte.", sending: "On le garde…",
       accepted: function (at) { return ended("Vous avez accepté " + at); }, stopped: function (at) { return ended("Vous avez arrêté " + at) + " Ce qui était déjà fait reste partagé."; }, version: function (text, day) { return "Version " + text.version + ", " + day; },
       waits: "Une nouvelle version du texte vous attend.", holds: function (version) { return "La version " + version + ", que vous avez acceptée, tient jusque-là."; }, earlier: function (version) { return "Lire la version " + version + ", que vous avez acceptée"; }, latest: "Revenir à la nouvelle version",
       who: "Accepté par ", stopping: "Comment arrêter", stop: "Arrêter pour la suite", plan: ["Ce que vous ajouterez à partir de maintenant ne fera pas partie de la création partagée.", "Ce que nous avons déjà fait reste partagé."], cancel: "Annuler", close: "Fermer",
@@ -1071,6 +1071,7 @@
     if (waits && mine.holds) { stateLine(agreement, "", said.waits, ""); piece(agreement, "p", said.holds(mine.accepted.version), "aside"); }
     else if (mine.holds) stateLine(agreement, "closed", said.accepted(onDate(mine.accepted.at, lang)), "");
     if (mine.stopped_at) stateLine(agreement, "", said.stopped(onDate(mine.stopped_at, lang)), "");
+    var once = waits && mine.holds ? said.onceNew(text.version, mine.accepted.version) : mine.accepted ? said.onceMore : said.once;
     var others = answer.people.filter(function (one) { return one.holds && one.name !== mine.name; }).map(function (one) { return one.name; });
     if (others.length) piece(agreement, "p", said.who + others.join(", ") + ".", "aside");
     var points = piece(agreement, "ol", "");
@@ -1078,14 +1079,14 @@
     shown.points[lang].forEach(function (one) { piece(points, "li", one); });
     points.hidden = !agreed.open;
     points.id = "agreementPoints";
-    if (agreed.open) piece(agreement, "p", said.version(shown, onlyDay(shown.date, lang)) + ". " + said.lawyer, "aside"); else if (waits) piece(agreement, "p", said.once, "aside");
+    if (agreed.open) piece(agreement, "p", said.version(shown, onlyDay(shown.date, lang)) + ". " + said.lawyer, "aside"); else if (waits) piece(agreement, "p", once, "aside");
     if (agreed.off) stateLine(agreement, "silent", agreed.off, "off").setAttribute("role", "alert");
     // The button stands under the points, and is there once they are open.
     if (waits && agreed.open && shown === text) {
       if (!answer.touch.ok) stateLine(agreement, "outside", said.why[answer.touch.code] || answer.touch.why, "");
       else {
         press(agreement, "hands", agreed.sending ? said.sending : text.button[lang], function () { touchAgreement("accept"); }, "yes").disabled = agreed.sending;
-        piece(agreement, "p", said.once, "aside");
+        piece(agreement, "p", once, "aside");
       }
     }
     var acts = piece(agreement, "div", "", "acts");

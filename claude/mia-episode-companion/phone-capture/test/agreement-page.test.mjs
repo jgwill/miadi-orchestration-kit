@@ -116,6 +116,7 @@ test("a new version waits, and the words accepted before are one touch away", { 
   const p = await open({ earlier: [older], you: { name: "Grace", seat: true, holds: true, accepted: { at: "2026-12-20T00:10:00.000Z", version: 1, sha256: older.sha256, current: false }, stopped_at: null } });
   try {
     await p.card.getByText("A new version of the text waits for you.").waitFor();
+    await p.card.getByText("It takes the place of version 1.").first().waitFor();
     await button(p, "Read the six points").click();
     await button(p, "Read version 1, which you accepted").click();
     assert.deepEqual(await p.card.locator("li").allTextContents(), ["The older words."]);
