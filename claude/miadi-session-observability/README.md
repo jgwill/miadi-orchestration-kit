@@ -387,11 +387,18 @@ order:
 
 1. a declared team: `MIADI_TEAM` in the agent's environment, or the tmux session option
    (`tmux set-option -t <session> @miadi-team T1`)
-2. the session names in `teams/teams.json`, matched against the tmux session name and the agent
+2. the team this session was last declared on, by its own binding lines (`source: "binding"`)
+3. the session names in `teams/teams.json`, matched against the tmux session name and the agent
    session's name
-3. its folders, where the agent's folder or one below it matches and the longest prefix wins
-4. its name patterns
-5. otherwise `unassigned`
+4. its folders, where the agent's folder or one below it matches and the longest prefix wins
+5. its name patterns
+6. otherwise `unassigned`
+
+A restart ends the tmux server and every `@miadi-team` with it. Since 0.1.72 a session that comes
+back keeps the team it was declared on (2), and sets the option again in the tmux session where it
+was declared, when that session has none. To take a session off its team, declare it `unassigned`.
+For the sessions already running, `bash scripts/restore-teams.sh` puts back every team a restart
+took. `--dry-run` says what it would set. It never replaces a team that is set.
 
 The list is `MIADI_TEAMS_FILE`, else `$MIADI_ORCHESTRATION_KIT_ROOT/teams/teams.json`. An
 installed plugin is a copy of this folder, so it cannot reach the kit by a relative path.
@@ -401,13 +408,23 @@ installed plugin is a copy of this folder, so it cannot reach the kit by a relat
 
 A session started with `mct new … --ceremony <id>` takes part in that ceremony, from its start to
 its end. It writes its own participation, through Miadi, with its account's key. Since 0.1.70,
-jgwill/Miadi#1124. A session that names no ceremony is as before.
+jgwill/Miadi#1124. It can take part in several: each has its own participation.
 
-- **Which ceremony.** `MIADI_CEREMONY` in the agent's environment, an id or
-  `miadi-ceremony://<id>`, with `MIADI_CEREMONY_ROLE` (`worker`, `witness`, `coordinator` or
+- **Which ceremonies.** `MIADI_CEREMONY` in the agent's environment, an id or
+  `miadi-ceremony://<id>`, several separated by commas (0.1.72), with `MIADI_CEREMONY_ROLE` (`worker`, `witness`, `coordinator` or
   `companion`; `worker` when it is not said). A launcher that sets no environment sets the tmux
   option instead: `tmux set-option -t <session> @miadi-ceremony <id>`. A session that comes back
-  after a reboot reads it from its own earlier line.
+  after a reboot reads them from its own earlier lines.
+- **A running session takes a place** with `node scripts/session-participation.mjs join --ceremony <id>`.
+- **At a resume, and after a compaction** (0.1.72), the session's places are read from Miadi
+  (`GET /api/participations?session_id=`), also those written by hand. Those its own end suspended
+  come back. A place that a person or another act suspended or ended stays as it is, also when the
+  start names it: the session is told, with the command that takes it again. The doors do not say who
+  suspended a place. The end writes in `left_at` the instant of the session's `session.end` line, and
+  a place comes back when the two agree (within a minute, for the ends 0.1.71 wrote).
+- **Who waits for Miadi at a start.** Only a session that names a ceremony, at this start or in its own
+  lines. Any other that comes back asks detached, so a Miadi that hangs does not hold it, and it reads
+  at a later prompt a place that a person had written for it.
 - **What is written, and when.**
 
   | the session | its participation |
@@ -422,17 +439,23 @@ jgwill/Miadi#1124. A session that names no ceremony is as before.
 - **What the session says itself.** `node scripts/session-participation.mjs state --state Returned
   --reason "<what came back>"`, or `Waiting` when it waits for a person. `show` lists the
   ceremonies it takes part in. The session is told this at its start.
-- **On the binding line.** `ceremony` is `{"id", "role", "source"}` on every line. The line
-  `session.ceremony` is written once the participation exists, and adds `participation`. A line
+- **On the binding line.** `ceremony` is `{"id", "role", "source"}` on every line, the first when a
+  start names several, which `ceremonies` then lists. The line `session.ceremony` is written once for
+  each participation, and adds `participation`; its source is `miadi` for one found there. A line
   with no `participation` says which ceremony was named, not that the session has a place there.
-- **A refusal.** A ceremony the account may not read, a closed one, no key, or no answer from
-  Miadi: the session is told in one sentence, and works without it. What happened is kept in
-  `_session_ceremony.log`.
+- **A refusal.** A ceremony the account may not read, a closed one, or no key: the session is told in
+  one sentence, and works without it. What happened is kept in `_session_ceremony.log`.
+- **No answer** from Miadi, or from the wheel behind it (0.1.72): the log says it in one line for that
+  start, and each prompt asks again until there is an answer. That try is detached, so no prompt waits for it, and what it
+  has to tell is read at the prompt after it. A start cut at its 20 s is tried again too. One start, try
+  or end runs at a time for a session, and a try that comes late changes nothing once the session ended.
 - **What it never does.** A participation says that a session takes part. It carries nothing that
   was said there, and it opens nothing to anyone. The key is written nowhere, and travels to
   `https` or to this machine only.
 - **Not covered.** A session whose machine lost power writes no end. Its participation stays
-  `Working` until the session comes back. Codex, pi and Hermes sessions write none yet.
+  `Working` until the session comes back, and then says the tmux session it is in. A person who says
+  `Suspended` of a place the session's end had already suspended changes nothing in Miadi, so that place
+  comes back with the session. Codex, pi and Hermes sessions write none yet.
 
 ## Which copy is canonical
 
@@ -483,6 +506,7 @@ jgwill/Miadi#1124. A session that names no ceremony is as before.
 
 ```bash
 bash tests/team-resolution.sh
+bash tests/restore-teams.sh
 bash tests/episode-resolution.sh
 bash tests/transcript-archive.sh
 bash tests/files-written.sh
@@ -497,6 +521,7 @@ bash tests/session-end-inventory.sh
 bash tests/session-decisions.sh
 node --test scripts/session-decisions.test.mjs
 node --test tests/session-ceremony.test.mjs
+node --test tests/session-comes-back.test.mjs
 CLAUDE_SESSIONDATA_ROOT=$(mktemp -d) claude --restricted --plugin-dir . --model haiku
 ```
 

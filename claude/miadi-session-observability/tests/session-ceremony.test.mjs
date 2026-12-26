@@ -1,100 +1,18 @@
 // A session takes its place in a ceremony, from its start to its end (jgwill/Miadi#1124).
 // Runs the real hooks against a stub of Miadi's participation doors on a local port.
 //   node --test tests/session-ceremony.test.mjs
-import { after, describe, test } from "node:test";
+import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
-import { createServer } from "node:http";
-import { tmpdir, userInfo } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
+import { userInfo } from "node:os";
+import { join } from "node:path";
 import { accountKey, contextLine, mayCarryKey, resumeCommand, startedAgain } from "../scripts/session-participation.mjs";
+import { CEREMONY, HOOKS, KEY, until, world } from "./fixtures/ceremony-world.mjs";
 
-const PLUGIN = dirname(dirname(fileURLToPath(import.meta.url)));
-const HOOKS = join(PLUGIN, "hooks", "claude_hooks");
-const CEREMONY = "00000000-0000-4000-8000-000000001124";
-const KEY = "mwt_test-account-key-of-session-ceremony";
-const work = mkdtempSync(join(tmpdir(), "session-ceremony-"));
-const servers = [];
-
-/** One test's own world: a home, a capture root and a stub of Miadi, so the tests run side by side. */
-async function world() {
-  const home = mkdtempSync(join(work, "home-"));
-  const root = mkdtempSync(join(work, "root-"));
-  mkdirSync(join(home, ".claude", "sessions"), { recursive: true });
-  const w = { home, root, store: [], asked: [], base: "" };
-  const server = createServer(async (request, response) => {
-    let raw = "";
-    for await (const chunk of request) raw += chunk;
-    const body = raw ? JSON.parse(raw) : undefined;
-    const url = new URL(request.url, "http://stub");
-    w.asked.push({ method: request.method, path: url.pathname, body });
-    const send = (status, value) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
-    if (request.headers.authorization !== `Bearer ${KEY}`) return send(401, { error: "Sign in first" });
-    if (request.method === "GET") return send(200, { participations: w.store.filter((p) => p.session.session_id === url.searchParams.get("session_id")) });
-    const ceremony = /^\/api\/ceremony\/([^/]+)\/participations$/.exec(url.pathname)?.[1];
-    if (ceremony === "private") return send(403, { error: "This ceremony's circle is not open to you" });
-    if (request.method === "POST") {
-      const held = w.store.find((p) => p.ceremony_id === ceremony && p.session.session_id === body.session.session_id);
-      if (held) return send(200, { participation: held, existing: true });
-      const participation = { ...body, id: `${ceremony}/p${w.store.length + 1}`, ceremony_id: ceremony };
-      w.store.push(participation);
-      return send(201, { participation });
-    }
-    const one = w.store.find((p) => p.id === body.participation);
-    if (one.of === "another voice") return send(403, { error: "A participation is changed by the voice it speaks as, or by an admin" });
-    const { participation, reason, session, ...fields } = body;
-    Object.assign(one, fields, { session: { ...one.session, ...session }, reason });
-    for (const key of Object.keys(one)) if (one[key] === null) delete one[key];
-    send(200, { participation: one, changed: true });
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  servers.push(server);
-  w.base = `http://127.0.0.1:${server.address().port}`;
-  /** Runs a hook as Claude Code does, and answers what it printed. The parent is `node`, no claude, so its line has no argv. */
-  function hook(script, input, env = {}, args = []) {
-    return new Promise((resolve) => {
-      const child = spawn("bash", [join(HOOKS, script), ...args], {
-        env: { PATH: process.env.PATH, HOME: home, CLAUDE_SESSIONDATA_ROOT: root, MIADI_API_URL: w.base, MIADI_ACCOUNT_TOKEN: KEY, XDG_STATE_HOME: join(home, "state"), MIADI_STEERING_LEDGER: "off", ...env },
-        stdio: ["pipe", "pipe", "pipe"],
-      });
-      let out = "";
-      child.stdout.on("data", (chunk) => (out += chunk));
-      child.on("close", (code) => resolve({ code, out }));
-      child.stdin.end(JSON.stringify(input));
-    });
-  }
-  const lines = (session) => (existsSync(join(root, session, "_terminal_binding.jsonl")) ? readFileSync(join(root, session, "_terminal_binding.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
-  const start = async (session, env = {}, source = "startup") => {
-    const input = { session_id: session, cwd: "/tmp", source, hook_event_name: "SessionStart" };
-    // Claude Code runs a SessionStart's hooks side by side.
-    const [capture, ceremony] = await Promise.all([hook("session_start_hook.sh", input, env), hook("session_ceremony.sh", input, env, ["start"])]);
-    assert.equal(capture.out, "");
-    assert.equal(ceremony.code, 0);
-    return ceremony.out ? JSON.parse(ceremony.out).hookSpecificOutput.additionalContext : "";
-  };
-  const prompt = (session) => hook("user_prompt_submit_hook.sh", { session_id: session, cwd: "/tmp", hook_event_name: "UserPromptSubmit", prompt: "Read the brief." });
-  const stop = (session, reason = "prompt_input_exit") => hook("session_end_hook.sh", { session_id: session, cwd: "/tmp", hook_event_name: "SessionEnd", reason });
-  return Object.assign(w, { hook, lines, start, prompt, stop });
-}
-
-after(async () => {
-  await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
-  rmSync(work, { recursive: true, force: true });
-});
-
-/** The end and the first prompt are written by a detached copy: wait for what they do, up to a minute on a busy machine. */
-async function until(what, check) {
-  for (let i = 0; i < 600; i++) {
-    if (await check()) return;
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  assert.fail(`never: ${what}`);
-}
 const NAMED = { MIADI_CEREMONY: `miadi-ceremony://${CEREMONY}`, MIADI_CEREMONY_ROLE: "witness" };
 
-describe("a session in a ceremony", { concurrency: 6 }, () => {
+describe("a session in a ceremony", { concurrency: 3 }, () => {
   test("a session that names no ceremony is what it was: no field, no word, nothing asked", async () => {
     const w = await world();
     assert.equal(await w.start("plain"), "");
@@ -141,7 +59,7 @@ describe("a session in a ceremony", { concurrency: 6 }, () => {
     await until("its work begins", () => w.store[0].state === "Working");
     w.asked = [];
     assert.match(await w.start("s2", {}, "resume"), /already written there, once/);
-    assert.deepEqual(w.asked.map((a) => a.method), ["POST"]);
+    assert.deepEqual(w.asked.map((a) => a.method), ["GET"], "its places are read, and none is written again");
     assert.equal(w.store.length, 1);
   });
 
@@ -174,13 +92,7 @@ describe("a session in a ceremony", { concurrency: 6 }, () => {
   test("a session says itself that its work is back", async () => {
     const w = await world();
     await w.start("s5", NAMED);
-    const run = (...args) => new Promise((resolve) => {
-      const child = spawn(process.execPath, [join(PLUGIN, "scripts", "session-participation.mjs"), ...args], { env: { PATH: process.env.PATH, HOME: w.home, MIADI_API_URL: w.base, MIADI_ACCOUNT_TOKEN: KEY, CLAUDE_CODE_SESSION_ID: "s5" } });
-      let out = "";
-      child.stdout.on("data", (c) => (out += c));
-      child.stderr.on("data", (c) => (out += c));
-      child.on("close", (code) => resolve({ code, out }));
-    });
+    const run = (...args) => w.run("s5", ...args);
     assert.deepEqual(await run("state", "--state", "Returned", "--reason", "the three slices are merged"), { code: 0, out: `${CEREMONY}/p1: Returned\n` });
     assert.equal(w.store[0].reason, "the three slices are merged");
     assert.equal((await run("state", "--state", "Returned")).code, 2);
