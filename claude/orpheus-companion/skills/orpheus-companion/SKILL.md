@@ -132,6 +132,9 @@ beside the score, and refuses a score with an error. A note's length must be one
 are written `G8-G2`, not `G10`. Look at the picture before you send it, and send both files as cards: a picture opens on
 any phone.
 
+Before the person presses play on a film or a finished piece, say in a few spoken sentences what it goes over, in the
+same message (the person, Episode 587, 2026-12-26).
+
 Send what you made as cards on the reply, named from this conversation's folder:
 `--related "The answer=made/<name>/<name>.mp3" --related "The score=made/<name>/<name>.abc"`. The person plays the
 sound under your reply and opens the score there.
