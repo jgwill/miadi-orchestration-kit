@@ -1991,6 +1991,7 @@ export function relatedCard(spec, from, env = process.env, { audience = "" } = {
   const target = spec.slice(at + 1).trim();
   let match;
   if (/^https?:\/\//.test(target)) return { label, href: target, kind: linkKind(target) };
+  if ((match = target.match(/^miadi-media:(?:\/\/)?([0-9a-f]{64})$/))) return { label, href: `https://media.sanctuaireagentique.com/o/${match[1]}`, kind: "piece" };
   if ((match = target.match(/^miadi-review:(?:\/\/)?([0-9a-f-]{36})$/))) {
     return { label, href: `https://miadi-review-service.vercel.app/review/${match[1]}`, kind: "review" };
   }
@@ -2077,10 +2078,15 @@ export async function episodeAudience(from, env = process.env, fetchImpl = fetch
 // True when a --related spec names a file of the episode (not a URL, a review or an issue).
 function namesEpisodeFile(spec) {
   const target = spec.slice(spec.indexOf("=") + 1).trim();
-  return !/^https?:\/\//.test(target) && !/^miadi-review:/.test(target) && !/^[\w.-]+\/[\w.-]+#\d+$/.test(target);
+  return !/^https?:\/\//.test(target) && !/^miadi-(?:review|media):/.test(target) && !/^[\w.-]+\/[\w.-]+#\d+$/.test(target);
 }
 
+// The address of a finished film or piece of music, as jgwill/Miadi `lib/piece-address.ts` reads it. A share link (`/m/…`)
+// is given to one person, so it stays a link.
+const FINISHED_PIECE = /^https?:\/\/(?:media\.sanctuaireagentique\.com|miadi\.sanctuaireagentique\.com\/media)\/(?:o\/[0-9a-f]{64}|\d{1,5}\/[a-z0-9][a-z0-9-]{0,79}(?:\/v\d{1,3})?)\/?(?:[?#]\S*)?$/;
+
 function linkKind(url) {
+  if (FINISHED_PIECE.test(url)) return "piece";
   if (url.includes("miadi-review-service")) return "review";
   if (/github\.com\/[^/]+\/[^/]+\/(issues|pull)\//.test(url)) return "issue";
   if (url.includes("claude.ai/")) return "artifact";
