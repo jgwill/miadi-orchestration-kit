@@ -1,0 +1,48 @@
+{
+  "schema": "miadi.companion-toolchain-lock/1",
+  "lock_version": "0.1.0",
+  "complete": true,
+  "pins": [
+    {
+      "pin_id": "tweego@2.1.1",
+      "role": "compiler",
+      "upstream": "https://github.com/tmedwards/tweego",
+      "commit": "81d1d717d195e95ae6b0765e7a47214bb5534ad6",
+      "licence": "BSD-2-Clause",
+      "needed_on": "headless",
+      "artefact": "tweego",
+      "platform": "linux-x64",
+      "taken_from": "https://github.com/tmedwards/tweego/releases/download/v2.1.1/tweego-2.1.1-linux-x64.zip",
+      "archive_sha256": "2ed11c3aa66c88ec5382b51061c7782152632b88916777428ab57a66feb7e5aa",
+      "sha256": "7270b8827c6f079d4429d328af347714bb226dc42a4b7a1f4a3afaf41d833066",
+      "measured": "2026-12-26, on the release's file in a disposable container"
+    },
+    {
+      "pin_id": "chapbook@2.3.1",
+      "role": "story_engine",
+      "upstream": "https://github.com/klembot/chapbook",
+      "commit": "6192d1ce1b2304de6f3fde590fa400c0664b5ea0",
+      "licence": "MIT",
+      "needed_on": "builder",
+      "artefact": "format.js",
+      "bytes": 158285,
+      "git_blob": "8b0e3729a0bbdf2555936cf50ba52199a25021f9",
+      "taken_from": "https://raw.githubusercontent.com/klembot/twinejs/4ebcce6a69c62b1c4b51bb76f2b7ac51dd84d9d2/public/story-formats/chapbook-2.3.1/format.js",
+      "sha256": "a3a4d223ba57d7e04f103ff838b44057f7de385f21d8e59f253dc8b2c18523ca",
+      "measured": "2026-12-26, on the file Twine 2.12.1 carries, in a disposable container"
+    },
+    {
+      "pin_id": "miadi-companion@1.0.0",
+      "role": "story_format",
+      "name_in_twine": "Miadi Companion",
+      "version": "1.0.0",
+      "upstream": "https://github.com/jgwill/miadi-orchestration-kit",
+      "path": "packages/miadi-twine/format/",
+      "built_from": "chapbook@2.3.1",
+      "licence": "MIT",
+      "needed_on": "headless",
+      "artefact": "format.js",
+      "sha256": "bc0d44002b365e8a53d5d6a27ad4d84d482b053416a5bb2eb740f5f7c4b4b3cc"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+Package: miadi-twine
+Version: 0.1.0
+Section: text
+Priority: optional
+Architecture: amd64
+Depends: miadi-node (>= 24.21.0-1), miadi-node (<< 25)
+Suggests: miadi-film
+Maintainer: Miadi <mia@jgwill.com>
+Homepage: https://github.com/jgwill/miadi-orchestration-kit
+Description: Miadi Companion, a story format for Twine, and books that go with a film
+ Installs a story format of our own for Twine 2, "Miadi Companion", and the
+ command that builds the same book without Twine:
+  companion book <companion.json>   one page to read, and its source for Twine
+  companion check, lint             the manifest against its film
+  companion doctor                  what this host has and lacks; changes nothing
+  companion install --plan          what an update or a return would place
+ The format is one file, made of Chapbook 2.3.1, unchanged inside, with our
+ commands and look on top. In Twine: Story Formats, Add, and the address that
+ `companion doctor` prints. A starter book is in
+ /usr/share/miadi-twine/starter/.
+ .
+ Tweego 2.1.1, the compiler, comes from its official release, compared with a
+ digest. It is used by `companion` only and is not on the path. No other story
+ format and no book of the host is touched.

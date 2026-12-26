@@ -1,0 +1,764 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rise://jgwill/Miadi/rispecs/film-companion/companion.schema.json",
+  "title": "Film companion, the authors' manifest and the reader's form",
+  "description": "The exact shape of companion.json and companion.reader.json. Meaning, checks and access are in 03-manifest-and-graph.spec.md and 10-two-copies-and-acceptance.spec.md. It stays beside the specification until H2 gives it a package.",
+  "type": "object",
+  "required": [
+    "schema"
+  ],
+  "oneOf": [
+    {
+      "$ref": "#/$defs/authorsManifest"
+    },
+    {
+      "$ref": "#/$defs/readersForm"
+    }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Lower-case letters, digits and hyphens (LN4)."
+    },
+    "phraseId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$",
+      "description": "The id the cue file gives, in its own form."
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+    },
+    "language": {
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+      "description": "BCP 47 tag."
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "seconds": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Film time. At most three decimals, so nothing is ever rounded."
+    },
+    "words": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "address": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9+.-]*:.+",
+      "description": "An address of the reference grammar, or https (LN2)."
+    },
+    "audience": {
+      "enum": [
+        "named",
+        "community",
+        "public"
+      ],
+      "description": "From narrow to wide."
+    },
+    "innerPath": {
+      "type": "string",
+      "pattern": "^(?!/)(?!(.*/)?\\.\\.(/|$))[^\\\\]+$",
+      "description": "Relative to the film folder (C12)."
+    },
+    "selector": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "FragmentSelector"
+            },
+            "value": {
+              "$ref": "#/$defs/words"
+            },
+            "conformsTo": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "exact"
+          ],
+          "properties": {
+            "type": {
+              "const": "TextQuoteSelector"
+            },
+            "exact": {
+              "$ref": "#/$defs/words"
+            },
+            "prefix": {
+              "type": "string"
+            },
+            "suffix": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "reading": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "source",
+        "read_at"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "proposed",
+            "observed",
+            "verified"
+          ]
+        },
+        "source": {
+          "$ref": "#/$defs/id"
+        },
+        "read_at": {
+          "$ref": "#/$defs/date"
+        }
+      }
+    },
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "said",
+        "now"
+      ],
+      "properties": {
+        "said": {
+          "$ref": "#/$defs/reading"
+        },
+        "now": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/reading"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null when nobody has looked since the film. The passage then leaves a question."
+        }
+      }
+    },
+    "film": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "episode",
+        "film_id",
+        "version",
+        "sha256",
+        "duration_s",
+        "media_ref"
+      ],
+      "properties": {
+        "episode": {
+          "type": "string",
+          "pattern": "^miadi-chronicle://[0-9]+$"
+        },
+        "film_id": {
+          "type": "string",
+          "pattern": "^[^/\\\\]+$"
+        },
+        "version": {
+          "$ref": "#/$defs/words"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "duration_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "media_ref": {
+          "$ref": "#/$defs/address"
+        }
+      }
+    },
+    "attribution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "film",
+        "companion"
+      ],
+      "properties": {
+        "film": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/words"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "companion": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/words"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      }
+    },
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "start_s",
+        "end_s"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "$ref": "#/$defs/words"
+        },
+        "start_s": {
+          "$ref": "#/$defs/seconds"
+        },
+        "end_s": {
+          "$ref": "#/$defs/seconds"
+        }
+      }
+    },
+    "phrase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "start_s",
+        "end_s",
+        "text"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/phraseId"
+        },
+        "start_s": {
+          "$ref": "#/$defs/seconds"
+        },
+        "end_s": {
+          "$ref": "#/$defs/seconds"
+        },
+        "voice": {
+          "$ref": "#/$defs/words"
+        },
+        "text": {
+          "$ref": "#/$defs/words"
+        }
+      }
+    },
+    "concept": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "passage",
+        "cues"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "$ref": "#/$defs/words"
+        },
+        "passage": {
+          "$ref": "#/$defs/id"
+        },
+        "cues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/phraseId"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      }
+    },
+    "link": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "to",
+        "kind"
+      ],
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/id"
+        },
+        "to": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "enum": [
+            "prerequisite",
+            "part_of",
+            "related"
+          ]
+        }
+      }
+    },
+    "passage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "concept",
+        "text",
+        "sources"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "concept": {
+          "$ref": "#/$defs/id"
+        },
+        "text": {
+          "$ref": "#/$defs/words"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "further": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "claim": {
+          "$ref": "#/$defs/claim"
+        },
+        "next_inquiry": {
+          "$ref": "#/$defs/words"
+        }
+      },
+      "if": {
+        "required": [
+          "claim"
+        ],
+        "properties": {
+          "claim": {
+            "properties": {
+              "now": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "next_inquiry"
+        ]
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "kind",
+        "address",
+        "selector",
+        "audience"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "$ref": "#/$defs/words"
+        },
+        "kind": {
+          "enum": [
+            "film",
+            "code",
+            "record",
+            "page",
+            "note"
+          ]
+        },
+        "address": {
+          "$ref": "#/$defs/address"
+        },
+        "revision": {
+          "$ref": "#/$defs/words"
+        },
+        "selector": {
+          "$ref": "#/$defs/selector"
+        },
+        "words": {
+          "$ref": "#/$defs/words"
+        },
+        "audience": {
+          "$ref": "#/$defs/audience"
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "film"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "words"
+        ]
+      }
+    },
+    "readerSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "kind",
+        "address",
+        "selector"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "$ref": "#/$defs/words"
+        },
+        "kind": {
+          "enum": [
+            "film",
+            "code",
+            "record",
+            "page",
+            "note"
+          ]
+        },
+        "address": {
+          "$ref": "#/$defs/address"
+        },
+        "revision": {
+          "$ref": "#/$defs/words"
+        },
+        "selector": {
+          "$ref": "#/$defs/selector"
+        },
+        "words": {
+          "$ref": "#/$defs/words"
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "film"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "words"
+        ]
+      }
+    },
+    "authorsManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "companion_id",
+        "companion_version",
+        "language",
+        "film",
+        "cues",
+        "access",
+        "attribution",
+        "windows",
+        "phrases",
+        "concepts",
+        "links",
+        "passages",
+        "sources"
+      ],
+      "properties": {
+        "schema": {
+          "const": "miadi.film-companion/1"
+        },
+        "companion_id": {
+          "type": "string",
+          "pattern": "^fc-[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "companion_version": {
+          "$ref": "#/$defs/version"
+        },
+        "language": {
+          "$ref": "#/$defs/language"
+        },
+        "film": {
+          "$ref": "#/$defs/film"
+        },
+        "cues": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "format",
+            "sha256",
+            "time_base"
+          ],
+          "properties": {
+            "path": {
+              "$ref": "#/$defs/innerPath"
+            },
+            "format": {
+              "$ref": "#/$defs/words"
+            },
+            "sha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "time_base": {
+              "const": "film"
+            }
+          }
+        },
+        "access": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "audience",
+            "approval",
+            "consent"
+          ],
+          "properties": {
+            "audience": {
+              "$ref": "#/$defs/audience"
+            },
+            "approval": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/address"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "consent": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/address"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "attribution": {
+          "$ref": "#/$defs/attribution"
+        },
+        "windows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/window"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "phrases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/phrase"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "concepts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/concept"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/link"
+          },
+          "uniqueItems": true
+        },
+        "passages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/passage"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/source"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      }
+    },
+    "readersForm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "companion_id",
+        "companion_version",
+        "language",
+        "film",
+        "cues",
+        "access",
+        "attribution",
+        "windows",
+        "phrases",
+        "concepts",
+        "links",
+        "passages",
+        "sources"
+      ],
+      "properties": {
+        "schema": {
+          "const": "miadi.film-companion-reader/1"
+        },
+        "companion_id": {
+          "type": "string",
+          "pattern": "^fc-[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "companion_version": {
+          "$ref": "#/$defs/version"
+        },
+        "language": {
+          "$ref": "#/$defs/language"
+        },
+        "film": {
+          "$ref": "#/$defs/film"
+        },
+        "cues": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sha256",
+            "time_base"
+          ],
+          "properties": {
+            "sha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "time_base": {
+              "const": "film"
+            }
+          }
+        },
+        "access": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "audience"
+          ],
+          "properties": {
+            "audience": {
+              "$ref": "#/$defs/audience"
+            }
+          }
+        },
+        "attribution": {
+          "$ref": "#/$defs/attribution"
+        },
+        "windows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/window"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "phrases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/phrase"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "concepts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/concept"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/link"
+          },
+          "uniqueItems": true
+        },
+        "passages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/passage"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/readerSource"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      }
+    }
+  }
+}

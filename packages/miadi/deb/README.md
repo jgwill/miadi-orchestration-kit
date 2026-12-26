@@ -34,6 +34,7 @@ sudo apt update && sudo apt install miadi
 | `miadi-music-wheels-cp310`, `-cp311`, `-cp312` | the wheels for that venv, one package per Python (Ubuntu 22.04, Debian 12, Ubuntu 24.04); apt installs the one matching `python3` | 0.1.0 |
 | `miadi-music-video` | score videos for an episode: ImageMagick and ffmpeg beside the two above (recommended by `miadi-music`) | 0.1.0 |
 | `miadi-film` | a film made with an episode: Kdenlive (editing), Ardour (sound design), ffmpeg, mediainfo, exiftool, sox, v4l-utils, and the `miadi-film` command; recommends `miadi-music`, OBS Studio, frei0r, mkvtoolnix | 0.1.0 |
+| `miadi-twine` | a story format of our own for Twine, `Miadi Companion`, and the `companion` command that builds a book that goes with a film, with no Twine window. Needs `miadi-node` | 0.1.0 |
 | `miadi-retext` | optional desktop Markdown editor with clean paste for Miadi references, paths and Markdown source | 8.1.0-mia3 |
 | `miadi-feedback` | for a maintainer's host: an issue opened with one of the kit's forms wakes a seat that ships a minor fix, answers a question, or brings the rest to a maintainer | 0.1.0 |
 | `miadi-kit` | `miadi-kit update`: each account updates the kit's plugins in every harness it uses (Claude Code, Codex, Copilot CLI, Gemini CLI, hermes-agent since 0.1.1, Pi) with one command. `miadi-kit install --seat codex-terminal` (0.2.0) adds the plugins a Codex terminal seat needs. Not part of `miadi` | 0.1.0 |
@@ -553,6 +554,21 @@ sudo apt install miadi-film     # Kdenlive, Ardour, media tools; miadi-music, OB
 miadi-film check                # each tool, its version and its package
 ```
 
+## miadi-twine
+
+`miadi-twine` installs the story format `Miadi Companion` and the command `companion`
+(jgwill/miadi-orchestration-kit#257). The source, how to add the format in Twine and how to build a book are in
+[`packages/miadi-twine/README.md`](../../miadi-twine/README.md).
+
+```bash
+sudo apt install miadi-twine
+companion doctor                # what the host has and lacks, and the address to give to Twine
+```
+
+The build fetches two files, Tweego and Chapbook, and keeps them only with the digests of
+`packages/miadi-twine/companion-toolchain.lock.json`. It runs the package's tests before it packs. The install
+test needs the `miadi-node` package beside it.
+
 ## miadi-music
 
 Music on a Miadi host, installed beside the platform. The parts are split by
@@ -774,6 +790,7 @@ bash "$publish" dist/miadi-music-measure_<version>_all.deb   # after the wheels 
 bash "$publish" dist/miadi-music-video_<version>_all.deb   # after the two it depends on
 bash "$publish" dist/miadi-music_<version>_all.deb         # last
 bash "$publish" dist/miadi-film_<version>_all.deb         # after the miadi-music it recommends; nothing depends on it
+bash "$publish" dist/miadi-twine_<version>_amd64.deb      # after the miadi-node it depends on; nothing depends on it
 bash "$publish" dist/miadi-feedback_<version>_all.deb      # after the miadi-config it recommends; nothing depends on it
 bash retext-release.sh --publish                          # index the pinned GitHub Release asset
 ```

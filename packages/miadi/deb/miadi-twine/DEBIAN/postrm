@@ -1,0 +1,8 @@
+#!/bin/sh
+# A removal leaves the format in place, so the books of a person's Twine still open. A purge takes it away.
+set -e
+if [ "$1" = purge ]; then
+	rm -rf /var/lib/miadi-twine
+	rm -f /etc/miadi/companion-toolchain.lock.json
+	rmdir --ignore-fail-on-non-empty /etc/miadi 2>/dev/null || true
+fi

@@ -135,44 +135,46 @@ Each is built on the fixture, as small as it can be, and each draws the same scr
 
 ### Miadi Companion: our format, with Chapbook's engine inside
 
-One file, `format.js`, with four things in it.
+One file, `format.js`, with four things in it. Built in slice L3 on 2026-12-26: `packages/miadi-twine/format/`.
 
 | in the file | what it does | who maintains it |
 |---|---|---|
 | the engine | passages, links, the trail | Chapbook 2.3.1, upstream, unchanged and pinned [S5] |
-| our inserts | the two readings, the open question, the sources, the flag, the return | the kit |
+| our inserts | the label, the button that opens the film, the two readings, the open question, the sources, the flag, the return, the list of scenes | the kit |
 | our link with the page | sends and receives the messages of the other family's 04 | the kit |
 | our look | the tokens of the mockup. Chapbook's own theme is not used | the kit |
 
 - **Behavior** In Twine, a person finds Miadi Companion in the list of formats, and Chapbook beside it as before. The story they open names Miadi Companion. How they add it, once, is in [`03`](./03-upstream-and-install.spec.md#adding-miadi-companion-to-twine). The Twine application is not changed.
 - **Behavior** An agent needs no Twine window. The compiler uses the same file.
 
-**The inserts.** Four, added through Chapbook's documented `engine.extend`. The name an insert matches contains a space, and an insert is defined before the passage that uses it is shown [S5] [OB16]. The build writes them on one last line of the passage, after the links block. `{miadi reading …}` is written when the passage makes a claim or leaves a question, and draws both. The label is drawn from `companion-data`. The passage `p-loan` has neither, and ends with:
+**The inserts.** Seven, added through Chapbook's documented `engine.extend`. The name an insert matches contains a space, and an insert is defined before the passage that uses it is shown [S5] [OB16]. The build writes them on one last line of the passage, after the links block. `{miadi reading …}` is written when the passage makes a claim or leaves a question, and draws both. The label is the header of each page and the list of scenes its footer, both drawn from `companion-data`. The passage `p-loan` has neither, and ends with:
 
 ```
-{miadi sources p-loan} {miadi flag p-loan} {miadi return}
+{miadi film p-loan} {miadi sources p-loan} {miadi flag p-loan} {miadi return}
 ```
 
-A passage that has one begins this line with `{miadi reading p-label}`. The id is part of the insert's name, and not an argument after a colon: Chapbook evaluates an argument as JavaScript, which the frame's policy refuses (I4 of the other family's 04) [S27] [OB38]. That policy is not widened for it. The inserts take ids only and read the rest in `companion-data`. The words of a passage are those before the links block, for parity and for read-back.
+A passage that has one holds `{miadi reading p-label}` after the film. The id is part of the insert's name, and not an argument after a colon: Chapbook evaluates an argument as JavaScript, which the frame's policy refuses (I4 of the other family's 04) [S27] [OB38]. That policy is not widened for it. The inserts take ids only and read the rest in `companion-data`. The words of a passage are those before the links block, for parity and for read-back.
 
-Played in Twine, a story has no page and no film around it. The label, the reading, the question and the sources are drawn, and the flag and the return say that they work beside the film. No insert draws a player: the film belongs to the page, and nothing in the frame can load it [S2].
+**Read alone, and beside the page.** A story opened as a file, at an address or in Twine has no page and no film around it. There, `{miadi film …}` is a button that opens the film at the whole second of the page's first phrase, in another tab, at the https address of `film.media_ref`. Back in the book, a line says when the film was opened. The list of scenes opens the film at each scene. When `media_ref` is not an https address, the page says the time and offers no button. The flag and the return are not shown, because nothing would answer them. Once the page of the Film Companion family has sent its first message, it holds the film: the button and the list go, and the flag and the return come. No insert draws a player: the film stays where it plays, and nothing in the frame can load it [S2].
 
-**What carries over from Chapbook, and what does not.** Chapbook saves its state in the browser's storage unless told otherwise [S5] [OB15]. A frame with an opaque origin has no such storage [S17]. The format turns the saving off, and the page keeps the flags, as the other family's rule I3 says. Chapbook's file also holds an editor part, `hydrate`, which gives Twine a toolbar and colours for its syntax [S27] [OB32]. The first version leaves it out, because that toolbar offers JavaScript, CSS, embeds and bold text, which a companion refuses or shows as typed.
+**What carries over from Chapbook, and what does not.** Chapbook saves its state in the browser's storage unless told otherwise [S5] [OB15]. A frame with an opaque origin has no such storage [S17]. The format turns the saving off where the storage is refused, and the page keeps the flags, as the other family's rule I3 says. Read alone, the saving stays: it is what keeps a reader's place. Our options are given to Chapbook as defaults and never set: a set value is saved at once, and would replace the place before Chapbook reads it back. Chapbook's file also holds an editor part, `hydrate`, which gives Twine a toolbar and colours for its syntax [S27] [OB32]. The first version leaves it out, because that toolbar offers JavaScript, CSS, embeds and bold text, which a companion refuses or shows as typed.
 
 **How `format.js` is made.** A small program of ours, with no bundler and nothing fetched:
 
 1. read Chapbook's `format.js` at the digest of the lock, as JSON
 2. write our name, our version, the authors, the licence, and a description that names the engine, its version and its author. Chapbook's file names an image, `logo.svg`, which our folder lacks: ours names none until there is a drawing of ours [OB45]
-3. put one marked block right after `{{STORY_DATA}}` in `source`. It holds the licence notices as a comment, our look, and one plain script. The script runs while the page is read, before the engine exists. It removes the story's own script element when it is empty, because Chapbook evaluates even an empty one [OB40]. Then it waits for the event `state-change` of `trail`, which Chapbook sends before it draws, and there it turns the saving off and adds our inserts through `engine.extend` [S27] [OB39]
+3. put two marked blocks in `source`. The first is at the end of the head: the licence notices as a comment, and our look, so that nothing is drawn or asked for before it. The second is right after `{{STORY_DATA}}`: one plain script. The script runs while the page is read, before the engine exists. It removes the story's own script element when it is empty, because Chapbook evaluates even an empty one [OB40]. Then it waits for the event `state-change` of a `trail` that is not empty, which Chapbook sends before it draws and after it has read the reader's place, and there it gives our options and adds our inserts through `engine.extend` [S27] [OB39]
 4. leave `hydrate` out, and write the file with its fields in a fixed order
 
-The engine is unchanged when the block, taken out again, leaves Chapbook's `source` byte for byte. The format's own test checks that at each build. HYPOTHESIS: in a browser, in the frame and under its policy, this happens before Chapbook draws its first passage. V18 settles it in three browsers.
+The engine is unchanged when the blocks, taken out again, leave Chapbook's `source` byte for byte. The build itself checks that. In Chromium, Firefox and WebKit, in the frame and under its policy, this happens before Chapbook draws its first passage (V18).
+
+**A link's words.** Chapbook escapes the words of a link itself, so a character the build wrote as a reference would be shown as its number. The format reads it back once the link is drawn. Found on 2026-12-26 with the fixture `words-that-look-like-code`.
 
 **The contract**
 
 | | |
 |---|---|
-| name | `Miadi Companion` (working name, H6), used by no other format in the lists read [S8] |
+| name | `Miadi Companion` (H6), used by no other format in the lists read [S8] |
 | version | ours, semantic, and not Chapbook's. A major version changes the grammar. Twine gives a story the newer minor version when the earlier one is not in its list [OB27], so a minor version always reads the stories of the ones before it. The first version given to a person is 1.0.0: for a story of 0.1.0 Twine accepts 0.1.1 and not 0.2.0 [S4] [OB30] |
 | engine | a new patch or minor version of Chapbook makes a new minor version of ours. A new major version of Chapbook makes a new major version of ours |
 | grammar | `GRAMMAR.md`, one page that says what a passage may hold, with an example for each insert |
@@ -182,7 +184,7 @@ The engine is unchanged when the block, taken out again, leaves Chapbook's `sour
 | upgrade | a story of an earlier major version is refused by name, with the command that brings it up |
 | notices | Chapbook's MIT notice stands beside the file and inside it, because each story built or published carries the engine ([`03`](./03-upstream-and-install.spec.md)) |
 
-**What is known of it.** Reported on 2026-12-24 and not verified here: Chapbook 2.3.1, repackaged under another name with one insert that opens a film, walked a two-passage story in jsdom without an error [S26]. The same day a second reader tried the inserts and the block as they are written above, in jsdom with the evaluation of text refused, and the seven passages of the shared example were drawn [S30]. Neither trial was run again here. Not tried by anyone: Twine, a real browser, a phone, a real film. That insert drew its own player and is not taken here, for the reason given above [OB34].
+**What is known of it.** On 2026-12-26 it was built, added to Twine 2.12.0 and walked in three browsers: [`STATUS.md`](./STATUS.md). Before that, reported on 2026-12-24 and not verified here: Chapbook 2.3.1, repackaged under another name with one insert that opens a film, walked a two-passage story in jsdom without an error [S26]. The same day a second reader tried the inserts and the block as they are written above, in jsdom with the evaluation of text refused, and the seven passages of the shared example were drawn [S30]. Neither trial was run again here. That insert drew its own player and is not taken here, for the reason given above [OB34].
 
 ### The page without an engine
 
@@ -248,7 +250,7 @@ The table was tried on 2026-12-22 with six made-up sets of results, one per rule
 | `c01-render-mismatch/` to `c13-language-missing/` | refused, each by its own check |
 | `script-in-text/`, `handed-back-with-script/` | refused by the lint |
 | `handed-back-in-another-format/` | the words are read, and the change of format is listed and not kept |
-| `format/` | `format.js` built twice gives the digest of the lock. With our block taken out, its `source` is Chapbook's |
+| `format/` | `format.js` built twice gives the digest of the lock. With our blocks taken out, its `source` is Chapbook's |
 | `source-not-open/` | builds with one source fewer. No file of `reader/` holds its id, title, address or words |
 | `source-not-open-in-a-passage/` | refused by C11 |
 | `answer-of-another-manifest/`, `answer-too-old/` | the audience answer is refused, by its digest and by its date |

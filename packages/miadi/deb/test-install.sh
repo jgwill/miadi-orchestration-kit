@@ -382,6 +382,28 @@ PY
     echo "melt renders a clip Kdenlive can use"
   fi
 
+  if dpkg -s miadi-twine >/dev/null 2>&1; then
+    dpkg -s miadi-twine | sed -n "s/^Version: /installed miadi-twine /p"
+    companion doctor | tee /tmp/doctor.txt
+    grep -q "^DR1   has: lock " /tmp/doctor.txt && grep -q "^DR2   has: " /tmp/doctor.txt && grep -q "^DR7   has: the example" /tmp/doctor.txt
+    format=$(ls /var/lib/miadi-twine/*/formats/miadi-companion-*/format.js)
+    grep -q "file://$format" /tmp/doctor.txt
+    head -c 21 "$format" | grep -q "window.storyFormat({\""
+    # An account without rights builds the starter from its manifest: the same bytes as the package carries.
+    starter=/usr/share/miadi-twine/starter
+    su nobody -s /bin/bash -c "HOME=/tmp companion book $starter/companion.json --title \"The seed library\" --out /tmp/starter" >/dev/null
+    cmp /tmp/starter/book.html $starter/seed-library.html && cmp /tmp/starter/book.twee $starter/seed-library.twee
+    echo "miadi-twine builds the starter without Twine, byte for byte"
+    before=$(find /var/lib/miadi-twine -type f -exec sha256sum {} + | sort)
+    su nobody -s /bin/bash -c "HOME=/tmp companion install --plan" | grep -q "^This account cannot write there"
+    companion doctor >/dev/null
+    test "$before" = "$(find /var/lib/miadi-twine -type f -exec sha256sum {} + | sort)" && echo "a plan and a doctor change nothing"
+    apt-get remove -y -qq miadi-twine >/dev/null 2>&1
+    test -f "$format" && test ! -e /usr/bin/companion && echo "remove keeps the format a person added to Twine"
+    apt-get purge -y -qq miadi-twine >/dev/null 2>&1
+    test ! -e /var/lib/miadi-twine && test ! -e /etc/miadi/companion-toolchain.lock.json && echo "purge takes it away"
+  fi
+
   if dpkg -s miadi-music >/dev/null 2>&1; then
     dpkg -s miadi-music | sed -n "s/^Version: /installed miadi-music /p"
     grep "^miadi-music-measure:" /tmp/install.log

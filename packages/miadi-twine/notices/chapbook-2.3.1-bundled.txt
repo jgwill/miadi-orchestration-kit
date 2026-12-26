@@ -1,0 +1,8 @@
+Chapbook's file carries parts of these packages. Each is under the MIT License, whose text is above.
+
+lodash-es: Copyright OpenJS Foundation and other contributors, https://openjsf.org/. Based on Underscore.js, copyright Jeremy Ashkenas, DocumentCloud and Investigative Reporters and Editors.
+marked: Copyright (c) 2018+, MarkedJS, https://github.com/markedjs/. Copyright (c) 2011-2018, Christopher Jeffrey, https://github.com/chjj/.
+open-color: Copyright (c) 2016 heeyeun.
+reasonable-colors: by Matthew Howell, https://www.matthewhowell.net.
+seedrandom: Copyright 2019 David Bau.
+timestring: Copyright (c) Michael David Barrett.
