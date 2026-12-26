@@ -78,7 +78,10 @@ mouth drums` and silence, with their start and end. For each musical part it giv
 - **the tempos it can be read at**, with the bars of four each one fills and the sixteenth each sound falls on. The
   percentage says how often the same sounds, shuffled, keep a beat less well. When it says "unsure", choose by the
   phrase, for example the tempo at which it fills whole bars, and tell the person it is your choice;
-- **the range and the key.**
+- **the range and the key.** The key is named only when two readings agree, yours from the notes and jamai-core's from the
+  chords. When they differ, the command gives both: tell the person that they differ, and name no key;
+- **the chords**, when this host has jamai-core: each with its start and length, its root, its third (major or minor), and
+  its bass when that is another note. A `?` is on the one of the three that is in doubt, and the reason ends the line.
 
 A `?` marks what it doubts: a note between two, a faint pitch, where a part ends, or a stretch of speech that could be
 music. Only for such a doubt, read that stretch alone with `--from <seconds>` and `--to <seconds>`, which reads it as music
@@ -90,9 +93,24 @@ It gets these wrong:
 - words sung low and quickly between two stretches of speech can be read as speech, and numbers counted slowly as music;
 - when the person goes from music to speech without a pause, the cut can be a second off;
 - a phrase whose tempo changes on the way is given one tempo, which it can call sure;
-- it follows one pitch at a time, so chords, or two people singing at once, give notes that mean nothing.
+- the sounds follow one pitch at a time, so under chords, or two people singing at once, the notes listed are not all that
+  was played. Take the harmony from the chords.
 
 Say what you are unsure of, and ask the person to sing the phrase alone when you need to.
+
+### Speak of the chords
+
+- **The root is the strong part, major or minor the weak one.** On two rendered scores the root was right 92 % and 78 % of the
+  time, and the whole chord 61 % and 77 %: the overtones of a low note make a minor chord read as a major one.
+- Say a root, a third or a bass as a fact only when it has no `?`. When the third has one, name the root and say that you
+  cannot tell major from minor there. In a part you write over it, play the open fifth or follow the melody.
+- Of a voice or an instrument playing one line alone, nearly every root has a `?`. Those are chords its notes suggest. Do
+  not say that somebody played them.
+- When somebody plays over a score you wrote, the chords are in the score. The reading says where the player leaves them. It
+  does not replace them.
+- jamai-core is Jerry's work. When your reply uses its chords, say it: they were read with JamAI's tools.
+- A line that starts with "No chords" says why there are none, and everything else is there. Mention it only when the person asked
+  for the chords.
 
 Measure the newest recording, never one you remember.
 

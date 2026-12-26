@@ -10,11 +10,12 @@ import { RATE, readRecording, tempo } from "./recording.mjs";
 import { MEASURE, miadi, pulls } from "./music.mjs";
 
 const TOOL = fileURLToPath(new URL("music.mjs", import.meta.url));
-const run = (...args) => spawnSync(process.execPath, [TOOL, ...args], { encoding: "utf8" });
 const tools = ["ffmpeg", "fluidsynth", "abc2midi"].every((name) => spawnSync("sh", ["-c", `command -v ${name}`]).status === 0);
 const ready = tools && [MEASURE, "songbird", "jeremyai"].every((names) => [names].flat().some((name) => existsSync(join(process.env.MIADI_SRC || "/src/Miadi", "packages", name, "dist"))));
 const skip = ready ? false : "needs ffmpeg, fluidsynth, abc2midi and a built Miadi checkout (MIADI_SRC)";
 const dir = mkdtempSync(join(tmpdir(), "orpheus-music-"));
+// no folder of jamai-core is named here: the chords have their own tests, jamai.test.mjs
+const run = (...args) => spawnSync(process.execPath, [TOOL, ...args], { encoding: "utf8", env: { ...process.env, MIADI_JAMAI_CORE_ROOT: "", MIADI_ETC: dir } });
 
 function phrase(midis, seconds = 0.6, cents = 0) {
   const rate = 44100, gap = 0.12;

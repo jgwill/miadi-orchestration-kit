@@ -14,8 +14,10 @@ folder: Claude Code 2.1.347 loads no agent from a linked file.
 |---|---|
 | [`skills/orpheus-companion`](skills/orpheus-companion/SKILL.md) | who Orpheus is, the turn, hearing a recording as music, making and proving a piece, what stays the person's |
 | [`commands/orpheus-listen.md`](commands/orpheus-listen.md) | `/orpheus-listen`, which starts the listener |
-| [`music/music.mjs`](music/music.mjs) | `hear` reads a whole recording at once: speech, singing, mouth drums and silence, then the sounds, notes, tempos, bars, range and key of each musical part. `render` turns an ABC score into MIDI and MP3, reads the rendered MIDI back, and says which notes of two voices pull against each other. `sheet` engraves an ABC score as a picture and a PDF |
+| [`music/music.mjs`](music/music.mjs) | `hear` reads a whole recording at once: speech, singing, mouth drums and silence, then the sounds, notes, tempos, bars, range, key and chords of each musical part. `render` turns an ABC score into MIDI and MP3, reads the rendered MIDI back, and says which notes of two voices pull against each other. `sheet` engraves an ABC score as a picture and a PDF |
 | [`music/recording.mjs`](music/recording.mjs) | the measuring `hear` uses, as functions over samples. It is meant for `@miadi/orpheus-measure` (jgwill/miadi-orchestration-kit#300) |
+| [`music/jamai.mjs`](music/jamai.mjs) | the door to [jamai-core](https://github.com/gmusic1007/jamai-core), Jerry's music tools: it starts their own server, `jamai-mcp`, on this host and calls the tools of a short list by name. Nothing of jamai-core is copied here. The tools that publish, play on a speaker or a screen, or change an open score are not in the list |
+| [`music/chords.mjs`](music/chords.mjs) | what Orpheus says of the chords jamai-core read: the root, the third and the bass, each with its own doubt, and the key when two readings agree |
 | [`hooks/hooks.json`](hooks/hooks.json) | the seat hooks of Mia's companion, run for Orpheus, and one of its own |
 | [`hooks/shared-creation.mjs`](hooks/shared-creation.mjs) | what people put in a conversation of a ceremony is a shared creation. It tells the seat so at its start, and refuses a reply that asks them for a permission again. It reads who accepted the ceremony's agreement on Miadi, which decides only whether a piece may leave the ceremony. Asked for by Guillaume in Episode 598 (takes 261225185404 and 261225185822) |
 
@@ -41,6 +43,10 @@ Hooks load when a session starts and do not change while it runs.
 
 - ironsilk 0.9.129 (miadi-tide 0.1.81) for the seat, and `@miadi/voice` with the persona `orpheus`.
 - `music.mjs sheet`: abcm2ps, rsvg-convert and ps2pdf.
+- For the chords, jamai-core 0.5.0 or later: its package, or a checkout that the host names, with
+  `sudo miadi-config set MIADI_JAMAI_CORE_ROOT <folder>`. `jamai-mcp` on the PATH comes first. Its tools need numpy, so
+  they run with the system's `python3`, or the one `MIADI_PYTHON` names. Without jamai-core, `hear` says so in one sentence and
+  gives everything else.
 - `music.mjs`: ffmpeg, fluidsynth with a General MIDI SoundFont, abc2midi, and a built jgwill/Miadi checkout
   (`MIADI_SRC`) for `@miadi/orpheus-measure` (`packages/ava8-measure` in a checkout from before its rename),
   `@miadi/songbird` and `@miadi/jeremyai`. It says what is missing and exits 2. Nothing `music.mjs` reads leaves the
@@ -78,15 +84,28 @@ sentences were also sung by a vocoder on a known melody.
 | three mixed recordings with 14 known parts | 92% of the sounding time on the right side of speech and music. One sung part between two speeches was read as speech, with a doubt |
 | time | 3 to 4 s of processor for a minute of sound, on a busy host |
 
-It gets wrong what the [skill](skills/orpheus-companion/SKILL.md#hear-a-recording-as-music) lists. Chords, instruments and
-two people singing at once were not tried. The weights that tell speech from music were fitted on this same material, so
+The chords, tried on 2026-12-26 with jamai-core at `9e319d9`, on two of Orpheus's scores rendered to sound, against the
+chords read in the score. Share of the time that is right:
+
+| piece | root | with major or minor | given with no doubt on the root: how much, and right | with no doubt on the root or the third |
+|---|---|---|---|---|
+| slow, 12/8, rolling chords, 71 s | 92 % | 61 % | 82 %, of which 94 % | 34 %, of which 84 % |
+| long held notes over chords, 32 s | 78 % | 77 % | 49 %, of which 100 % | none |
+
+No key is named on either: Orpheus and jamai-core differ on the second, and jamai-core's two methods differ on the
+first. On a line played alone, nearly every root is in doubt. These are renders. A person playing in a room was not
+tried.
+
+It gets wrong what the [skill](skills/orpheus-companion/SKILL.md#hear-a-recording-as-music) lists. Two people singing at
+once were not tried. The weights that tell speech from music were fitted on this same material, so
 another voice or another room can do worse.
 
 ## Test
 
 ```bash
-node --test claude/orpheus-companion/music/music.test.mjs
+node --test claude/orpheus-companion/music/music.test.mjs claude/orpheus-companion/music/jamai.test.mjs
 ```
 
-It gives `hear` synthetic recordings whose onsets, notes and cuts are known, and renders small scores. The shared code is tested in
+The second asks the real jamai-core when the host has it, and says so when it does not. The first gives `hear` synthetic
+recordings whose onsets, notes and cuts are known, and renders small scores. The shared code is tested in
 `claude/mia-episode-companion`.
