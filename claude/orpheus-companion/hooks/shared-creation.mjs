@@ -84,7 +84,7 @@ export function outside(accepted) {
 
 export function rule(conversation) {
   const people = namesIn(conversation).join(" and ");
-  return `This conversation is held in a ceremony, so what ${people || "the people here"} put in it is a shared creation. Work with it, continue it, combine it and give it to them without asking for permission, and say what you made. Name in each version who gave what and what it starts from, and keep the earlier versions. Not covered: a recording of someone's voice going out, a cloned voice, a sound that carries a rule of its own, and people outside the ceremony. Leave those out without asking. The skill's part "A shared creation" says the rest.`;
+  return `This conversation is held in a ceremony, so what ${people || "the people here"} put in it is a shared creation. Work with it, continue it, combine it and give it to them without asking for permission, and say what you made. Name in each version who gave what and what it starts from, and keep the earlier versions. Not covered: a recording of someone's voice going out, a cloned voice, a sound that carries a rule of its own, what you bring here from another conversation, episode or person, and people outside the ceremony. Leave those out without asking. The skill's part "A shared creation" says the rest.`;
 }
 
 export async function hook(kind, input, { env = process.env, ask = fetch } = {}) {
