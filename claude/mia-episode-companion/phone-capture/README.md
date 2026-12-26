@@ -211,6 +211,7 @@ session start will bring it back unless the plugin is disabled.
 | `MIADI_ACCOUNT_TOKEN` | none | this account's token in Miadi. To ask about another login it needs `manage_people`. Without it a seat opens nothing here |
 | `MIADI_COMPANION_TELL` | none | whom the page offers to tell by mail: its own person, `everybody`, or `0` for nobody ("A person told by mail") |
 | `MIADI_MIA_COMPANION_PERSON_NAME` / `_LOGIN` | none | the host's person, and the Tailscale logins they record with (comma-separated). `ensure.sh --install-unit` writes both into the unit |
+| `MIADI_MIA_COMPANION_PERSON_ID` | none | who the host's person is in Miadi, `node:human:…`, when Miadi does not hold the login they have here. Used for "A person told by mail" |
 | `MIADI_CAPTURE_LANGUAGE` | `en` | the spoken language. `en` files one English transcript. Any other language files the original plus an English translation |
 | `MIADI_CHRONICLE_MW_URL` | `http://127.0.0.1:8040` | registration. A failure queues the take and never loses it |
 | `MIADI_PHONE_CAPTURE_LOOM_URL` | `https://loomino.tail3b11eb.ts.net` (set in `start.sh`) | the stateloom loom a mark opens on (`/?doc=<drawing>`). Empty: no link |
@@ -414,6 +415,8 @@ Miadi sends the mail and holds the address. This service names the person, with 
 | none | the host's own person |
 | `everybody` | whoever reads a conversation here |
 | `0` | nobody, and no mail leaves |
+
+When Miadi does not hold the login the host's person has here, `MIADI_MIA_COMPANION_PERSON_ID` says who they are in Miadi.
 
 To offer it to everybody, once the host's person has seen it:
 

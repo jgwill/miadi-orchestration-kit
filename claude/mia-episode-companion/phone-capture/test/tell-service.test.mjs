@@ -23,7 +23,7 @@ const phone = (login, more = {}) => ({ "tailscale-user-login": login, "x-forward
 const PEOPLE = { [ADA]: { id: "node:ada", name: "Ada" }, [GRACE.toLowerCase()]: { id: "node:grace", name: "Grace" }, [MARY]: { id: "node:mary", name: "Mary" } };
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
-async function trial({ tellTo = "everybody", since = "", os = "iOS", tellAfterMs = 150, mail = () => true } = {}) {
+async function trial({ tellTo = "everybody", ownPerson = "", unknown = [], since = "", os = "iOS", tellAfterMs = 150, mail = () => true } = {}) {
   const base = mkdtempSync(join(tmpdir(), "tell-"));
   bases.push(base);
   const chronicleRoot = join(base, "chronicle"), repliesDir = join(base, "replies");
@@ -36,10 +36,10 @@ async function trial({ tellTo = "everybody", since = "", os = "iOS", tellAfterMs
   const service = new CaptureService({ config, driver: new FileImportDriver(), joiner: new ConcatSegmentJoiner(), transcriber: { name: "stub", transcribe: async () => ({}) }, registryClient: { register: async () => ({ ok: true }) } });
   const app = createApp({
     service, chronicleRoot, repliesDir, uploadsDir: join(base, "uploads"), listenerDir: stateDir, recoverEveryMs: 0, partStaleMs: 0, defaultEpisode: EPISODE, transcriptRetryMs: [1],
-    askAccess: async (login) => ({ person: PEOPLE[login.toLowerCase()] ?? null, administrator: false, companions: [], episodes: {}, seat_from: "" }),
+    askAccess: async (login) => ({ person: unknown.includes(login) ? null : PEOPLE[login.toLowerCase()] ?? null, administrator: false, companions: [], episodes: {}, seat_from: "" }),
     touchOf: (req) => personAt(req, { carrier: async () => "tailscale", device: async () => ({ login: req.headers["tailscale-user-login"], os, device: "a-phone", tagged: false }) }),
     log: (line) => logs.push(line),
-    tellTo, tellAfterMs, tellEveryMs: 40, hasAddress: async (person) => person !== "node:mary",
+    tellTo, ownPerson, tellAfterMs, tellEveryMs: 40, hasAddress: async (person) => person !== "node:mary",
     sendMail: async (one) => { mails.push(one); return mail(mails.length); },
   });
   const server = createServer(app);
@@ -159,6 +159,18 @@ test("only their own touch on this page chooses it, where this host offers it", 
     assert.equal((await own.choose(ADA, true)).status, 200);
     assert.equal((await none.read(ADA)).body.tell, undefined);
   } finally { await Promise.all([page, linux, own, none].map((one) => one.close())); }
+});
+
+test("the host's person may have a login here that Miadi does not hold, and the host then says who they are", async () => {
+  const said = await trial({ tellTo: "", unknown: [ADA], ownPerson: "node:ada-in-miadi" }), unsaid = await trial({ unknown: [ADA, GRACE], ownPerson: "" });
+  try {
+    assert.equal((await said.choose(ADA, true)).status, 200);
+    await said.says("Something for Ada.");
+    assert.ok(await until(() => said.mails.length === 1));
+    assert.equal(said.mails[0].person, "node:ada-in-miadi");
+    assert.deepEqual((await unsaid.choose(ADA, true)).body.error, "Miadi does not know you by the login you have here, so it has no address for you.");
+    assert.match((await unsaid.choose(GRACE, true)).body.error, /has no address for you\. Ask Ada to add it\.$/);
+  } finally { await Promise.all([said.close(), unsaid.close()]); }
 });
 
 test("a mail that did not leave is not counted as told, and is not asked for again at once", async () => {

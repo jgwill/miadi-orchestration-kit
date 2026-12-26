@@ -1000,7 +1000,7 @@ export function createApp({
   // (./shared-creation.mjs, ./touch.mjs). `sites`: the addresses of Miadi whose own button may post here.
   askAgreement = miadiAgreement(), touchOf = personAt, agreementsDir = "", sites = [],
   // The person of a login: by their address, else by the sign-in Miadi knows (a GitHub login is no address).
-  tellTo = "", tellAfterMs = 120_000, tellEveryMs = 0, sendMail = async () => false, hasAddress = async () => false,
+  tellTo = "", ownPerson = "", tellAfterMs = 120_000, tellEveryMs = 0, sendMail = async () => false, hasAddress = async () => false,
   askMiadi = ((people) => async (login) => (await people(login)) ?? (await askAccess(login))?.person ?? null)(miadiPeople()),
   cancelWake = (job) => execFileAsync("tide", ["schedule", "cancel", job], { timeout: 20_000 }),
   openCompanion = startCompanion, newConversation = startConversation, messagesDir = join(uploadsDir, "messages"), eventsFile = "", pausedStaleMs = PAUSED_STALE_MS,
@@ -1619,8 +1619,9 @@ export function createApp({
     if (on) {
       const touch = await touchOf(req);
       if (touch.why) throw new Refusal(403, `${touch.why} Nothing changed.`);
-      const person = await known(viewer.login);
-      if (!person || !(await hasAddress(person))) throw new Refusal(409, `Miadi holds no mail address for you. Ask ${host() || "the person this page belongs to"} to add it.`);
+      // The host's person may come by a login that Miadi does not hold. The host then says who they are there.
+      const person = (await known(viewer.login)) || (isOwn(viewer.login) ? ownPerson : "");
+      if (!person || !(await hasAddress(person))) throw new Refusal(409, `${person ? "Miadi holds no mail address for you." : "Miadi does not know you by the login you have here, so it has no address for you."}${isOwn(viewer.login) ? "" : ` Ask ${host() || "the person this page belongs to"} to add it.`}`);
       tells.write("on", { place: episode, login: viewer.login }, { person, page: req.headers.origin, ...(asker.seat ? { seat: true } : {}) });
     } else tells.write("off", now);
     log(`tell: ${on ? "chosen" : "stopped"} by a person of ${episode}`);
@@ -2814,7 +2815,7 @@ async function main() {
     // Only the service names the host's own records. An app opened without a folder, as a test does, keeps nothing.
     agreementsDir: identityDir(),
     // Whom this page offers to tell by mail: its own person, or everybody who reads here (rispecs/pin-and-tell/, T7).
-    tellTo: String(process.env.MIADI_COMPANION_TELL ?? "").trim(),
+    tellTo: String(process.env.MIADI_COMPANION_TELL ?? "").trim(), ownPerson: String(process.env.MIADI_MIA_COMPANION_PERSON_ID ?? "").trim(),
     tellEveryMs: 30_000, sendMail: miadiMail(), hasAddress: miadiHasAddress(),
   });
   try { announceService(chronicleRoot); } catch (error) { console.error(`[phone-capture] this service's account is not announced to the other accounts: ${error.message}`); }
