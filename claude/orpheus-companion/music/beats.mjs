@@ -23,15 +23,17 @@ function said(warning, from) {
  * jamai-core read the part cut out of the recording, so the start of the part is added to every time.
  *
  * `between` is the slowest and the fastest whole bar, for a person who does not keep one tempo. Null under two bars.
- * `bars` counts the first beats found, and the beats before the first one are not in it. `unsure` says each doubt.
+ * `bars` counts the first beats found, and the beats before the first one are not in it. `beatsPerBar` is null when no bar
+ * has the usual number. `unsure` says each doubt.
  */
 export function beatOf(read, from = 0) {
   const beats = read.beats.map((at) => near(at + from)), downbeats = read.downbeats.map((at) => near(at + from));
   const starts = downbeats.map((at) => beats.indexOf(at)), counts = starts.slice(1).map((start, i) => start - starts[i]);
-  const beatsPerBar = read.beats_per_bar_median ?? null, whole = counts.map((count, i) => [count, i]).filter(([count]) => count === beatsPerBar);
+  const usual = read.beats_per_bar_median ?? null, beatsPerBar = counts.includes(usual) ? usual : null; // a median between two numbers is no bar's
+  const whole = counts.map((count, i) => [count, i]).filter(([count]) => count === beatsPerBar);
   const tempos = whole.map(([count, i]) => (60 * count) / (downbeats[i + 1] - downbeats[i]));
   const unsure = (read.warnings ?? []).map((warning) => said(warning, from)), odd = counts.length - whole.length;
-  if (odd) unsure.push(`${odd} of ${counts.length} bars do not have ${beatsPerBar} beats`);
+  if (odd) unsure.push(beatsPerBar ? `${odd} of ${counts.length} bars do not have ${beatsPerBar} beats` : "the bars it found do not have the same number of beats");
   return {
     bpm: read.bpm === null ? null : Math.round(read.bpm * 10) / 10,
     between: tempos.length > 1 ? [Math.round(Math.min(...tempos)), Math.round(Math.max(...tempos))] : null,

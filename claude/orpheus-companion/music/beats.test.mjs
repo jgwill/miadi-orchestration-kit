@@ -50,6 +50,11 @@ test("a wrong first bar does not give the count, and with no usual bar four equa
   for (let i = 0; i < 16; i += 1) slowing.push(slowing[i] + 0.4 + 0.02 * i);
   const late = clicksOf({ from: 5, beats: slowing, downbeats: [slowing[8], slowing[12], slowing[16]], beatsPerBar: 4 });
   assert.deepEqual([late.lead, late.clicks.slice(0, 5)], [1.72, [0, 0.43, 0.86, 1.29, 1.72].map((at, i) => ({ at, first: i === 0 }))]);
+  for (const [downbeats, median] of [[[5, 5.5, 7.5], 2.5], [[5, 9, 11], 6]]) { // bars of 1 and 4 beats, then of 8 and 4
+    const found = beatOf(read(every(0.5, 13, 5), downbeats, { beats_per_bar_median: median })), { lead, clicks } = clicksOf({ from: 5, ...found });
+    assert.deepEqual([found.beatsPerBar, found.between, found.unsure], [null, null, ["the bars it found do not have the same number of beats"]]);
+    assert.deepEqual([lead, clicks.slice(0, 4)], [2, [0, 0.5, 1, 1.5].map((at) => ({ at, first: false }))]);
+  }
   assert.deepEqual(count(1, every(0.5, 3, 1), [], null), [2, "0 0.5 1 1.5 2 2.5 3"], "no bar was found");
 });
 
