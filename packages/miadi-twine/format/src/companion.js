@@ -6,6 +6,11 @@
   const storyData = document.querySelector("tw-storydata");
   if (!storyData) return;
 
+  // A browser drops the fade between two pages when it is late, or when another page is asked for meanwhile. The next page
+  // is there, so that is no error. A fault in the page itself still refuses the fade's other promises, and is shown.
+  const fade = Document.prototype.startViewTransition;
+  if (fade) Document.prototype.startViewTransition = function (...a) { const one = fade.apply(this, a); one.ready.catch(() => {}); return one; };
+
   // Chapbook evaluates the story's own script even when it is empty, which the policy of a companion's frame refuses.
   for (const own of storyData.querySelectorAll('[role="script"], [role="stylesheet"]')) if (!own.textContent.trim()) own.remove();
 

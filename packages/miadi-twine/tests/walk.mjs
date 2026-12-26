@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Walks a built book in one browser, without the network: the film opened at a scene, the way back, the kept place, and
-// the same story in the frame of a companion's page, under that frame's policy (I2 to I6 of the Film Companion family).
+// Walks a built book in one browser, without the network: the film opened at a scene, the way back, the kept place, each
+// scene pressed once by mouse and by finger, a fade the browser drops, and the same story in the frame of a
+// companion's page, under that frame's policy (I2 to I6 of the Film Companion family).
 //   node tests/walk.mjs <book.html> [--browser chromium|firefox|webkit] [--shots <folder>] [--width 400]
 // Playwright is a tool of the test and not of the package: PLAYWRIGHT_CORE names its folder when Node does not find it.
 import assert from "node:assert/strict";
@@ -32,8 +33,10 @@ const step = async (name, run) => { try { const more = await run(); did.push(`ok
 try {
   const context = await browser.newContext({ viewport: { width: Number(o.width), height: 780 } }), asked = [], wrong = [];
   // Nothing reaches the network. The film's host is answered here by a page that says it is the film.
-  await context.route((url) => url.origin !== origin, (route) => { asked.push(route.request().url()); return film && route.request().url().startsWith(film) ? route.fulfill({ contentType: "text/html", body: "<title>film</title>film" }) : route.abort(); });
-  context.setDefaultTimeout(Number(process.env.PATIENCE ?? 9000)); // a loaded host needs more
+  const answered = (context) => context.route((url) => url.origin !== origin, (route) => { asked.push(route.request().url()); return film && route.request().url().startsWith(film) ? route.fulfill({ contentType: "text/html", body: "<title>film</title>film" }) : route.abort(); });
+  await answered(context);
+  const patience = Number(process.env.PATIENCE ?? 9000); // a loaded host needs more
+  context.setDefaultTimeout(patience);
   const watch = (page) => { page.on("pageerror", (e) => wrong.push(e.message)); page.on("console", (m) => m.type() === "error" && wrong.push(m.text())); return page; };
   const shot = async (page, name) => { if (o.shots) { mkdirSync(o.shots, { recursive: true }); await page.screenshot({ path: join(o.shots, `${o.browser}-${o.width}-${name}.png`), fullPage: true }); } };
   const label = (id) => data.concepts.find((c) => c.passage === id).label, start = story.passages.find((p) => p.pid === story.startnode).name;
@@ -78,9 +81,8 @@ try {
   const table = data.passages.find((p) => p.decision);
   if (table) {
     await step("a decision: another fact gives another answer, the rule that answers is marked, and the day comes back", async () => {
-      const still = () => page.waitForFunction(() => !document.getAnimations().length); // a page turned while the last one still turns is an error of the browser's
-      const turn = async (id) => { if ((await heading.innerText()) === label(id)) return; await still(); await page.evaluate((to) => window.go(to), id); await heading.filter({ hasText: label(id) }).waitFor(); await still(); };
-      await heading.filter({ hasText: label(second) }).waitFor(); await still(); // the page asked for just above
+      const turn = async (id) => { if ((await heading.innerText()) !== label(id)) await page.evaluate((to) => window.go(to), id); await heading.filter({ hasText: label(id) }).waitFor(); };
+      await heading.filter({ hasText: label(second) }).waitFor(); // the page asked for just above
       await turn(table.id);
       const answer = page.locator(".miadi-answer b"), { decision } = table, day = decision.facts.map((f) => f.on_the_day), seen = new Set();
       const words = (choices) => decision.outcomes.find((x) => x.name === decide(decision, choices).then).label;
@@ -106,6 +108,47 @@ try {
     await again.locator(".miadi-scenes > summary").click(); await again.locator("restart-link").click();
     await again.waitForFunction((want) => document.querySelector("#page .miadi-label")?.textContent === want, label(start)); await again.close();
     return "and Start again goes to the first page";
+  });
+  // A press goes to a point, as a hand does it: Playwright's own click looks for the link again and would hide a miss.
+  for (const [how, width] of [["mouse", 400], ["mouse", 1280], ["finger", 400]]) await step(`"All the scenes" at ${width} px, with a ${how}: every link opens its page at the first press`, async () => {
+    const hand = await browser.newContext({ viewport: { width, height: 780 }, hasTouch: how === "finger" }), list = watch(await hand.newPage()), missed = [];
+    const faded = () => list.waitForFunction(() => !document.getAnimations().length); // the fade covers the page, and a press on it is not a press on a link
+    const drawn = () => list.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await answered(hand); hand.setDefaultTimeout(patience);
+    try {
+      await list.goto(`${origin}/book.html`); await list.locator("#page .miadi-label").waitFor();
+      const links = list.locator(".miadi-scenes passage-link"), count = await links.count();
+      await list.evaluate((id) => window.go(id), data.passages.at(-1).id); await list.locator("#page .miadi-label", { hasText: label(data.passages.at(-1).id) }).waitFor();
+      for (let i = 0; i < count; i++) {
+        if (!(await list.locator(".miadi-scenes").evaluate((box) => box.open))) await list.locator(".miadi-scenes > summary").click();
+        await list.mouse.move(0, 0); await faded();
+        const link = links.nth(i), to = await link.getAttribute("to"), from = await list.locator("#page .miadi-label").innerText();
+        await link.evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" })); await drawn();
+        const box = await link.boundingBox(), at = [box.x + box.width * .8, box.y + box.height / 2];
+        if (how === "mouse") { await list.mouse.move(box.x + 6, at[1]); await drawn(); const under = await link.boundingBox(); if (Math.abs(under.width - box.width) > .5) missed.push(`${to} is ${box.width.toFixed(1)} px wide, and ${under.width.toFixed(1)} under the pointer`); await list.mouse.move(...at); await list.mouse.down(); await list.mouse.up(); }
+        else await list.touchscreen.tap(...at);
+        if (label(to) === from) continue; // the page we are on
+        await list.waitForFunction((was) => document.querySelector("#page .miadi-label")?.textContent !== was, from, { timeout: patience / 3 }).catch(() => {});
+        const got = await list.locator("#page .miadi-label").innerText();
+        if (got !== label(to)) { missed.push(`${to} opened ${got === from ? "nothing" : got}`); await list.evaluate((id) => window.go(id), to); await list.locator("#page .miadi-label", { hasText: label(to) }).waitFor(); }
+      }
+      assert.deepEqual(missed, []);
+      return `${count} links`;
+    } finally { await hand.close(); }
+  });
+  await step("a browser that drops every fade: the next page is there, with no word about an error", async () => {
+    const quick = watch(await context.newPage()), next = data.passages.find((p) => p.id !== start).id;
+    await quick.addInitScript(() => { const fade = Document.prototype.startViewTransition; window.dropped = 0; if (fade) Document.prototype.startViewTransition = function (...a) { const one = fade.apply(this, a); one.skipTransition(); window.dropped += 1; return one; }; });
+    await quick.goto(`${origin}/book.html`); await quick.locator("#page .miadi-label").waitFor(); await quick.evaluate((id) => window.go(id), next);
+    await quick.locator("#page .miadi-label", { hasText: label(next) }).waitFor(); await quick.waitForTimeout(600);
+    const dropped = await quick.evaluate(() => window.dropped), said = await quick.getByText("An unexpected error has occurred").count(); await quick.close();
+    assert.equal(said, 0); return dropped ? `${dropped} dropped` : "this browser has no fade";
+  });
+  await step("a true error is still shown", async () => {
+    const broken = await context.newPage(); // not watched: its error is made on purpose
+    await broken.goto(`${origin}/book.html`); await broken.locator("#page .miadi-label").waitFor();
+    await broken.evaluate(() => { setTimeout(() => Promise.reject(new Error("made by the test"))); });
+    await broken.getByText("An unexpected error has occurred").waitFor(); await broken.close();
   });
   await step("by keyboard alone: a link is reached and followed", async () => {
     const keys = watch(await context.newPage()); await keys.goto(`${origin}/book.html`); await keys.locator("#page .miadi-label").waitFor();
