@@ -69,7 +69,7 @@ const oneThing = (a, b) => a.act === b.act && sameWho(a.to, b.to) && ["file", "p
 
 /** What the persons of this host said, and the trace. A line about the same thing, person and act replaces the one before. */
 export function sharingRecords({ dir, now = () => new Date() }) {
-  let read = { stamp: "", rules: [] }, traced = null;
+  let read = { stamp: "", rules: [] }, traced = null, came = new Set();
   const linesOf = (name) => {
     let text = "";
     try { text = readFileSync(join(dir, name), "utf8"); } catch { return []; }
@@ -92,12 +92,21 @@ export function sharingRecords({ dir, now = () => new Date() }) {
   }
   // The page asks every few seconds, and a sound is read in pieces: the same thing, for the same person, with the same
   // answer, is written the first time.
+  const key = ({ event, what, to, answer, rule }) => JSON.stringify([event, what, to.person || to.login, answer, rule ?? ""]);
   function trace(line) {
-    const key = ({ event, what, to, answer, rule }) => JSON.stringify([event, what, to.person || to.login, answer, rule ?? ""]);
-    traced ??= new Set(linesOf(TRACE_FILE).filter((one) => one.to).map(key));
+    remember();
     if (traced.has(key(line))) return;
     try { appendFileSync(join(dir, TRACE_FILE), `${JSON.stringify({ schema: "miadi.sharing-trace.v1", at: now().toISOString(), act: "read", ...line })}\n`, { mode: 0o600 }); } catch { return; }
     traced.add(key(line));
+    if (line.to.person && line.event !== "answered") came.add(line.to.person);
   }
-  return { rules, say, trace };
+  function remember() {
+    if (traced) return;
+    const lines = linesOf(TRACE_FILE).filter((one) => one.to);
+    traced = new Set(lines.map(key));
+    came = new Set(lines.filter((one) => one.to.person && one.event !== "answered").map((one) => one.to.person));
+  }
+  /** Whether this person has ever come to a card here. A seat alone does not say that they read this page. */
+  const met = ({ person }) => { remember(); return came.has(person); };
+  return { rules, say, trace, met };
 }

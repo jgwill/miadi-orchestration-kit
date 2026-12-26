@@ -128,6 +128,16 @@ test("C7 in a ceremony with an agreement: the maker and the seated guest accepte
   } finally { await t.close(); }
 });
 
+test("somebody with a seat is named to the person of a file once they have come to a card, and not before", async () => {
+  const t = await trial();
+  try {
+    assert.deepEqual((await t.thread(phone(ADA))).related.map((one) => names(one.readers)), [["Hedy asks, piece"], ["Hedy asks"]]);
+    assert.equal((await t.say(phone(ADA), 0, { to: GRACES, say: "this" })).status, 404);
+    await t.thread(phone(GRACE));
+    assert.deepEqual((await t.thread(phone(ADA))).related.map((one) => names(one.readers)), [["Hedy asks, piece", "Grace asks, piece"], ["Hedy asks", "Grace asks"]]);
+  } finally { await t.close(); }
+});
+
 test("a sound that carries no rule goes inside the agreement", async () => {
   const t = await trial();
   try {

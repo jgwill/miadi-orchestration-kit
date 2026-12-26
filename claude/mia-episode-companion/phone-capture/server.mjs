@@ -1321,13 +1321,14 @@ export function createApp({
     if (!logins || logins.some(isOwn)) return null;
     return { login: logins[0] ?? "", person: guest?.access?.person?.id ?? await known(logins[0]) };
   }
-  // The other people who read a place, each from an hour: those it names, and those with a seat in its ceremony.
+  // The other people who read a place, each from an hour: those it names, and those with a seat in its ceremony who
+  // accepted its agreement or have come to a card here. Nobody is asked about somebody who never opened the page.
   async function readersOf(place) {
     const people = peopleIn(folderOf(chronicleRoot, place)), mine = await hostPerson(), ceremony = ceremonyOf(place);
     const named = await Promise.all(people.filter((one) => one.login && !isOwn(one.login)).map(async ({ name, login, since = "" }) => ({ name, login, person: await known(login), since })));
     const from = mine.login ? (await askAccess(mine.login))?.seat_from ?? "" : "";
     const seated = ceremony && !Number.isNaN(Date.parse(from)) ? (await askAgreement(ceremony))?.people ?? [] : [];
-    return [...named, ...seated.filter((one) => one.seat && !sameWho(one, mine) && !named.some((other) => sameWho(one, other))).map(({ name, person }) => ({ name, person, login: "", since: sinceOf(people, from) }))];
+    return [...named, ...seated.filter((one) => one.seat && (one.accepted || sharing.met(one)) && !sameWho(one, mine) && !named.some((other) => sameWho(one, other))).map(({ name, person }) => ({ name, person, login: "", since: sinceOf(people, from) }))];
   }
   // What a reader is shown of a card with a file. A guest is shown those that go to them, and nothing of the others. The
   // host's person is shown them all, and who does not have one.
