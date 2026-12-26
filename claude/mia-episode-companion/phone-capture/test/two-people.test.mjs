@@ -239,9 +239,9 @@ test("on two phones, each take has its person's name, and each phone plays each 
     };
     const first = await b.record(ADA_PHONE);
     const [ada, grace] = await Promise.all([phone(ADA_PHONE), phone(GRACE_PHONE)]);
-    const names = (page) => page.evaluate(() => Object.fromEntries([...document.querySelectorAll("#thread .entry.take")].map((entry) => [entry.dataset.key.split(":")[1], entry.querySelector(".who").firstChild.textContent.trim()])));
+    const names = (page) => page.evaluate(() => Object.fromEntries([...document.querySelectorAll("#thread .entry.take")].map((entry) => [entry.dataset.key.split(":")[1], entry.querySelector(".who strong").textContent.trim()])));
     const reads = (page, wanted) => page.waitForFunction((n) => document.querySelectorAll("#thread .entry.take").length >= n, Object.keys(wanted).length)
-      .then(() => page.waitForFunction((name) => [...document.querySelectorAll("#thread .entry.take .who")].some((who) => who.firstChild.textContent.trim() === name), Object.values(wanted).at(-1)))
+      .then(() => page.waitForFunction((name) => [...document.querySelectorAll("#thread .entry.take .who strong")].some((who) => who.textContent.trim() === name), Object.values(wanted).at(-1)))
       .catch(() => {}).then(async () => assert.deepEqual(await names(page), wanted));
     await reads(ada, { [first.take]: "You" });
     await reads(grace, { [first.take]: "Ada" });
@@ -262,7 +262,7 @@ test("on two phones, each take has its person's name, and each phone plays each 
       await page.waitForTimeout(1500); // six more looks at gaia
       assert.deepEqual(await page.evaluate(() => window.played), [one.id, two.id]);
       const mine = page === ada;
-      assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#thread .entry.mia .who")].map((who) => [who.firstChild.textContent, who.querySelector(".to")?.textContent])),
+      assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#thread .entry.mia .who")].map((who) => [who.querySelector("strong").textContent, who.querySelector(".to")?.textContent])),
         [["Mia", mine ? "to Grace" : "to you"], ["Mia", mine ? "to you" : "to Ada"]], "each reply says whom it answers");
     }
   } finally {

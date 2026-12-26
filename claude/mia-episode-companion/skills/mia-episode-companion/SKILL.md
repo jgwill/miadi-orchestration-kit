@@ -110,6 +110,9 @@ request failed: an answer to one request is not a fact about the platform.
   person signed in to Miadi who may open its episode, and is a link for anyone else. Never name a take or
   a share link (`/m/…`) this way.
   A few cards, never a list of everything touched (the person, Episode 120, 2026-10-12).
+- A result somebody will look for later (a finished piece, a page, a decision) is kept at the top of
+  the conversation with `reply --pin`, or `pin <reply-id>` for one already given. One or two stand there,
+  not every reply. `unpin <reply-id>` when a newer one replaces it. You unpin only what you pinned.
 - His 👍 and 👎 on a reply are kept with it (`replies/feedback/<episode>.jsonl`, with the
   text's sha256). They are his rulings on what worked.
 

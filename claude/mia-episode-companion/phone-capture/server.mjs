@@ -41,6 +41,7 @@ import { askerOf, inviteOf, shownTo, sinceOf } from "./readers.mjs";
 import { agreements, identityDir, miadiAgreement, wayBack } from "./shared-creation.mjs";
 import { cardKey, fileAnswer, isSound, pieceOf, sameWho, sharingRecords } from "./card-files.mjs";
 import { personAt, sentFrom } from "./touch.mjs";
+import { mayUnpin, MESSAGE, messageOf, pinRecords } from "./pins.mjs";
 import {
   CaptureService,
   ConcatSegmentJoiner,
@@ -1013,6 +1014,7 @@ export function createApp({
   const linkBases = { loom: linkBase(links.loom), room: linkBase(links.room), ...(own ? { page: own } : {}) };
   const agreement = agreements({ askAccess, askAgreement, dir: agreementsDir, log });
   const sharing = sharingRecords({ dir: agreementsDir });
+  const pins = pinRecords(join(repliesDir, "pins"));
   const siteOrigins = [linkBases.room, ...sites].flatMap((site) => { try { return [new URL(site).origin]; } catch { return []; } });
   const serial = serializer();
   let storedIn = 0; // the second the last take's id was made in
@@ -1434,6 +1436,12 @@ export function createApp({
       return seat;
     }
     if (sends && pathname === "/api/recorder") return talks(at((await readJson(req)).episode));
+    // Whoever may talk there pins. Whoever pinned takes it down, and reading is enough for that.
+    if (sends && pathname === "/api/pins") {
+      const body = await readJson(req), seat = at(body.episode);
+      if (body.pinned !== false && !mayTalk(guest, seat.place, seat.by)) throw lacks("use", companionAt(seat.place));
+      return seat;
+    }
     if (sends && pathname === "/api/companion/start") {
       const body = await readJson(req);
       const seat = at(body.episode), companion = companionAt(seat.place);
@@ -1540,12 +1548,49 @@ export function createApp({
     const dir = episodeDir(chronicleRoot, episode);
     if (ceremony) return ceremonyThread(url, episode, dir, ceremony, viewer, asker);
     const limit = guest ?? relayedLimit(viewer, episode);
-    const all = cut(limit, episode, [...listTakes(dir), ...await repliesOf(episode, { guest, viewer, asker })]);
+    const all = withPins(episode, cut(limit, episode, [...listTakes(dir), ...await repliesOf(episode, { guest, viewer, asker })]), { viewer, asker });
     const who = saidBy(all, viewer, guest ? personOf(episode) : null);
     const said = all.sort(byTime).slice(-THREAD_LIMIT).map(who.show);
+    // Among what this reader is shown, so a pin on something from before their hour is not there, and nothing says so.
+    const pinned = [...pins.standing(episode).keys()].reverse().flatMap((message) => all.filter((item) => messageOf(item) === message)).map(who.show);
     // `include=marks` adds the marks this place's companion answers, capped on their own so they never push a take out.
     const items = wantsMarks(url) ? [...said, ...shownTo(limit, marksOf(episode))].sort(byTime) : said;
-    return { success: true, episode, presence: presenceFor(guest, viewer, episode), recorder: recorderState(episode), ...(who.several ? { several: true } : {}), ...(limit?.since ? { since: limit.since } : {}), ...hushed(guest, episode), items };
+    return { success: true, episode, presence: presenceFor(guest, viewer, episode), recorder: recorderState(episode), ...(who.several ? { several: true } : {}), ...(limit?.since ? { since: limit.since } : {}), ...hushed(guest, episode), ...(pinned.length ? { pinned } : {}), items };
+  }
+
+  // ---------- pinned messages (./pins.mjs) ----------
+  // What the one who asks is to a pin: the host's person, the place's companion (a process of this machine), or their logins.
+  const pinner = (asker, viewer) => {
+    const logins = viewer.logins ?? [viewer.login].filter(Boolean);
+    return { own: asker?.kind === "person" || logins.some(isOwn), logins, companion: asker?.kind === "host" };
+  };
+  const pinnedBy = ({ by }, place) => by?.name || (by?.companion ? companionById(by.companion)?.name ?? companionAt(place).name : "Somebody");
+  /** Each pinned item with who pinned it, when, and whether whoever asks may take it down. */
+  function withPins(place, items, { viewer, asker }) {
+    const standing = pins.standing(place), who = pinner(asker, viewer);
+    if (!standing.size) return items;
+    return items.map((item) => {
+      const pin = standing.get(messageOf(item));
+      return pin ? { ...item, pinned: { by: pinnedBy(pin, place), ...(who.logins.some((login) => sameWho({ login }, { login: pin.by?.login })) ? { you: true } : {}), at: pin.at, ...(mayUnpin(pin, who) ? { unpin: true } : {}) } } : item;
+    });
+  }
+
+  // POST /api/pins {episode, message: "reply:<id>" | "take:<id>", pinned: true | false}
+  async function postPin(req, guest, asker) {
+    const { episode, message = "", pinned = true } = await readJson(req);
+    const dir = talkDir(chronicleRoot, episode), viewer = requester(req.headers), who = pinner(asker, viewer);
+    if (!MESSAGE.test(message) || typeof pinned !== "boolean") throw new Refusal(400, 'name the message, "reply:<id>" or "take:<id>", and pinned as true or false');
+    if (!who.companion && !viewer.login) throw new Refusal(403, "The network did not say who you are, so nothing was pinned.");
+    // Answered alike for a message that is not there and for one they are not shown.
+    const said = [...listTakes(dir), ...readReplies(repliesDir, episode).map((reply) => ({ ...reply, kind: "reply" }))];
+    if (!cut(guest ?? relayedLimit(viewer, episode), episode, said).some((item) => messageOf(item) === message)) throw new Refusal(404, "There is no such message in this conversation.");
+    const by = who.companion ? { companion: companionAt(episode).id } : { login: viewer.login, name: (await nameActor(viewer, episode))?.name ?? viewer.login };
+    const standing = pins.standing(episode).get(message);
+    if (pinned === Boolean(standing)) return { success: true, message, pinned };
+    if (!pinned && !mayUnpin(standing, who)) throw new Refusal(403, `${pinnedBy(standing, episode)} pinned this, and takes it down${host() ? `, or ${host()} does` : ""}.`);
+    const line = pins[pinned ? "pin" : "unpin"](episode, message, by);
+    log(`${message} ${pinned ? "pinned" : "unpinned"} in ${episode}`);
+    return { success: true, message, pinned, pin: line.id, at: line.at };
   }
 
   // GET /api/thread?episode=&ceremony= — the same items, for one ceremony of the episode. Its companion is the
@@ -1650,6 +1695,7 @@ export function createApp({
     if (nextAct) reply.next_act = nextAct;
     mkdirSync(repliesDir, { recursive: true });
     appendFileSync(join(repliesDir, `${placeKey(reply.episode)}.jsonl`), `${JSON.stringify(reply)}\n`, { mode: 0o600 });
+    const pin = body.pin === true ? pins.pin(reply.episode, messageOf({ kind: "reply", id: reply.id }), { companion: companionAt(reply.episode).id }) : null;
     if (reply.take || reply.mark) await settleWake(reply.episode);
     // Told to the seat that posts: while the person records, the reply shows on his page and
     // waits in silence until he has sent his take.
@@ -1658,7 +1704,7 @@ export function createApp({
     const recording = now.length ? { recording: true, ...(names.length ? { recording_by: names } : {}) } : {};
     // The text is kept either way: the person can still read and copy it.
     const problem = originProblem(reply.origin);
-    const counted = { ...(steps.length ? { steps: steps.length } : {}), ...(mark ? { mark } : {}) };
+    const counted = { ...(steps.length ? { steps: steps.length } : {}), ...(mark ? { mark } : {}), ...(pin ? { pinned: true, pin: pin.id, pinned_at: pin.at } : {}) };
     // `voiced` says whether her voice for it exists when this answers; false with no
     // `unvoiced` reason means it is still rendering and the page plays it once it is ready.
     if (problem) return { success: true, id: reply.id, ...recording, ...counted, voiced: false, unvoiced: `${problem}. ${POST_WITH_MIA_LISTEN}` };
@@ -2525,6 +2571,7 @@ export function createApp({
         if (req.method === "POST") { sendJson(res, 200, await postReply(req)); return; }
         if (req.method === "GET") { sendJson(res, 200, await listReplies(url, requester(req.headers), guest, asker)); return; }
       }
+      if (req.method === "POST" && url.pathname === "/api/pins") { sendJson(res, 200, await postPin(req, guest, asker)); return; }
       if (req.method === "GET" && url.pathname === "/api/rulings") { sendJson(res, 200, listRulings(url)); return; }
       const rulingRoute = url.pathname.match(/^\/api\/rulings\/(rg-\d{17}-\d+)$/);
       if (rulingRoute && req.method === "POST") { sendJson(res, 200, await postRuling(req, rulingRoute[1])); return; }

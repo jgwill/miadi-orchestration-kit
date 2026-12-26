@@ -381,6 +381,24 @@ account's `MIADI_ACCOUNT_TOKEN` (jgwill/Miadi#1427, `rispecs/companion-access/SP
   there is a guest's, whatever it says of itself. A name in a conversation counts there. A seat counts only for the logins
   in `MIADI_PHONE_CAPTURE_GUEST_LOGINS`, the people of that network, separated by commas. None is named unless you name one.
 
+## A message pinned at the top
+
+A person pins a message with the tack beside it, their own words or a companion's. It stands in one bar at the top of the
+words, for everybody who may read it, until it is unpinned. A touch on the bar lays the message under it with its cards. A
+companion pins with its reply, or a message it gave before:
+
+```bash
+mia-listen.mjs reply <take-id> --pin
+mia-listen.mjs pin <reply-id>
+mia-listen.mjs unpin <reply-id>
+```
+
+Another program on this machine sends `pin: true` with its reply to `POST /api/replies`, or
+`POST /api/pins {"episode": "<place>", "message": "reply:<id>", "pinned": true}`. Whoever may talk there pins. Whoever
+pinned takes it down, and the host's person takes down any. For a person who came later, a pin on a message from before
+their hour is not shown, and nothing says that one exists. The rules are in
+[`rispecs/pin-and-tell/`](../../../rispecs/pin-and-tell/pin-and-tell.spec.md) (jgwill/miadi-orchestration-kit#337).
+
 ## The agreement of a ceremony
 
 Since 0.6.89 (`shared-creation.mjs`, `touch.mjs`, jgwill/Miadi#1440). What a person puts in a ceremony becomes part of a

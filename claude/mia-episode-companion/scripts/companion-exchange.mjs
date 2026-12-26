@@ -280,6 +280,20 @@ export function markRecord(episodeRoot, mark, answeredBy, participation, { via, 
   };
 }
 
+/**
+ * A message this seat pinned at the top of the conversation, or took down (jgwill/miadi-orchestration-kit#337). Each is a
+ * line of its own, with the id phone-capture gave it. What a person pins is in phone-capture's record, not here.
+ */
+export function pinRecord(pin, participation, { via, now = new Date() } = {}) {
+  return {
+    ...head(participation, pin.pinned === false ? "unpin" : "pin", pin.id, str(pin.at) || now.toISOString()),
+    item_id: pin.id,
+    message: pin.message,
+    written_at: now.toISOString(),
+    via,
+  };
+}
+
 /** A line the person asked to withdraw (spec D3). The line stays in the file; readers leave it out. */
 export function retractRecord(target, participation, { reason, askedBy, via, now = new Date() } = {}) {
   return {
