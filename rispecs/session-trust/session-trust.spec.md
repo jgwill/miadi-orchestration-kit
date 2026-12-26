@@ -51,6 +51,8 @@ Iris works for a ceremony of Episode 583. Her session writes its place there. Mi
 
 ## First slice
 
+Before it, Iris is offered a turn in the circle: how she wants to be recorded, and who may read her. Nobody asked her when the plugin was installed.
+
 1. `miadi-perms` skips a session folder whose mode closes it to the group.
 2. A Hermes session named for a ceremony writes its place, and one that is not named writes nothing.
 3. The interpreter answers T6 in place of `EACCES`.
