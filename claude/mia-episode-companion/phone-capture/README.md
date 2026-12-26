@@ -402,6 +402,30 @@ and the answer "who accepted" are Miadi's: `GET /api/ceremony/<id>/agreement`, s
 - An act is one line added to `agreements.jsonl`: the person, their login, the ceremony, the version of the text and its
   checksum, the language they read, the time. It is never written in an episode, and nothing is kept when Miadi does not answer.
 
+## The files of a card, and who is given them
+
+Since 0.6.91 (`card-files.mjs`, jgwill/Miadi#1440; the first phase of `rispecs/sharing-rules/` in jgwill/Miadi). A card may
+name a file of the episode. The host's person reads every one. A guest, whether named in the conversation or there by a seat,
+is given a file by one of these, read in this order:
+
+1. What its person said about this very file, for this guest.
+2. The agreement of the ceremony, when both accepted it and the file was put or made in that ceremony. What was brought from
+   elsewhere is not covered, and neither is a take's own recording. Somebody who stopped keeps what was given before.
+3. What its person said about a piece (`made/<piece>`) or a conversation. The stricter answer holds. It reaches a sound only
+   when the line says so (`"sounds": true`), because no fact says whether a sound holds somebody's voice.
+
+Otherwise the file does not go. The reply comes without its card, its address answers as one that names no file, and the guest
+is told nothing of it. The person of a file is whoever recorded the take that holds it, else whoever the conversation was
+opened for. When Miadi does not answer, no agreement is known, and the lines of this host still hold.
+
+- Under a card, the host's person reads who does not have it: "Give this one", "Give every written file of this piece" or
+  "Keep it", for the files they answer for. Somebody there by a seat is named once they accepted the agreement or came to a
+  card. The answer is their own touch, by the rules of the agreement's button: no token, no program and no Linux computer.
+- `POST /api/replies/<id>/files/<n>/sharing` with `{ "to", "say": "this" | "piece" | "keep" }` is that touch. A later answer
+  about the same thing replaces the earlier one.
+- What was said is one line of `sharing-rules.jsonl`, and what was shown, opened or held one line of `sharing-trace.jsonl`,
+  both beside `agreements.jsonl`. Neither holds a word of a file, and neither is ever in an episode.
+
 ## A recording without sound
 
 While somebody records, the page sends what it has after five seconds and then every ten. gaia measures the loudest point
