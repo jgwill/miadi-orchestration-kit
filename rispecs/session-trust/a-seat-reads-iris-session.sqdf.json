@@ -1,0 +1,32 @@
+{
+  "settings": {
+    "namespace": "Miadi.SessionTrust",
+    "name": "ASeatReadsIrisSession",
+    "description": "Iris's Hermes session takes its place in a ceremony. Mia reads its digest through the door of Iris's account, because a relation allows it. An account with no relation is told so. Proposed, not built: only the private record exists today."
+  },
+  "participants": [
+    { "name": "Iris", "actor": "Session", "description": "A Hermes session named for one ceremony." },
+    { "name": "Record", "service": "miadi-session-observability for Hermes (jgwill/miadi-orchestration-kit)", "description": "The session's folder, private to its account. Exists today." },
+    { "name": "Ceremony", "service": "the participation door (jgwill/Miadi), on the wheel (jgwill/medicine-wheel)", "description": "Exists today. Hermes sessions do not write to it yet." },
+    { "name": "Mia", "actor": "Reader", "description": "Holds a relation toward the owner of Iris's account." },
+    { "name": "Door", "service": "the door of Iris's account (jgwill/Miadi#1170)", "description": "Resolves what the reader holds, then releases or refuses. Proposed." }
+  ],
+  "messages": [
+    { "from": "Iris", "to": "Record", "label": "records its events, for its account alone" },
+    { "from": "Iris", "to": "Ceremony", "label": "writes its place, with its account's key" },
+    { "from": "Mia", "to": "Ceremony", "label": "reads the list of the ceremony's sessions" },
+    { "from": "Mia", "to": "Door", "label": "asks for the digest of Iris's session" },
+    { "from": "Door", "to": "Record", "label": "reads it, when a relation allows it" },
+    { "from": "Door", "to": "Mia", "label": "gives the digest, without argv, cwd, transcript_path and pid" }
+  ],
+  "fragments": [
+    {
+      "kind": "opt",
+      "label": "the reader holds no relation",
+      "after": 6,
+      "messages": [
+        { "from": "Door", "to": "Mia", "label": "says whose session it is, and that nothing opens it for this reader" }
+      ]
+    }
+  ]
+}

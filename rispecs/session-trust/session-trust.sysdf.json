@@ -1,0 +1,26 @@
+{
+  "settings": {
+    "namespace": "Miadi.SessionTrust",
+    "name": "SessionTrust",
+    "description": "How a session's private record reaches the people and agents its owner trusts. Its specification is session-trust.spec.md beside it.",
+    "notes": "Proposed 2026-12-26, not built. The data (Participation) and the life of a participation are drawn in Episode 583 (miadi-chronicle://583), diagrams/sessions-in-a-ceremony.sysdf.json."
+  },
+  "members": [
+    {
+      "path": "a-seat-reads-iris-session.sqdf.json",
+      "notes": "role: scenario. A relation opens a record, and a reader without one is told so."
+    }
+  ],
+  "actors": [
+    {
+      "name": "Session",
+      "kind": "agent",
+      "description": "An agent session, here a Hermes session of Iris."
+    },
+    {
+      "name": "Reader",
+      "kind": "agent",
+      "description": "A person or an agent who asks for another account's session. Here Mia, who holds a relation."
+    }
+  ]
+}
