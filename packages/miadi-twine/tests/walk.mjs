@@ -32,7 +32,7 @@ try {
   const context = await browser.newContext({ viewport: { width: Number(o.width), height: 780 } }), asked = [], wrong = [];
   // Nothing reaches the network. The film's host is answered here by a page that says it is the film.
   await context.route((url) => url.origin !== origin, (route) => { asked.push(route.request().url()); return film && route.request().url().startsWith(film) ? route.fulfill({ contentType: "text/html", body: "<title>film</title>film" }) : route.abort(); });
-  context.setDefaultTimeout(9000);
+  context.setDefaultTimeout(Number(process.env.PATIENCE ?? 9000)); // a loaded host needs more
   const watch = (page) => { page.on("pageerror", (e) => wrong.push(e.message)); page.on("console", (m) => m.type() === "error" && wrong.push(m.text())); return page; };
   const shot = async (page, name) => { if (o.shots) { mkdirSync(o.shots, { recursive: true }); await page.screenshot({ path: join(o.shots, `${o.browser}-${o.width}-${name}.png`), fullPage: true }); } };
   const label = (id) => data.concepts.find((c) => c.passage === id).label, start = story.passages.find((p) => p.pid === story.startnode).name;
@@ -48,7 +48,7 @@ try {
       for (let left = await page.locator("#page details:not([open]) > summary").count(); left > 0; left--) await page.locator("#page details:not([open]) > summary").first().click();
       const flat = (t) => t.replace(/\s+/g, " ").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').trim(); // Chapbook curves quotes
       // The label is drawn before the text, which comes with the transition.
-      await page.waitForFunction((want) => document.querySelector("#page").innerText.replace(/\s+/g, " ").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').includes(want), flat(p.text), { timeout: 4000 }).catch(() => assert.fail(`${p.id}: its words`));
+      await page.waitForFunction((want) => document.querySelector("#page").innerText.replace(/\s+/g, " ").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').includes(want), flat(p.text), { timeout: Number(process.env.PATIENCE ?? 9000) }).catch(() => assert.fail(`${p.id}: its words`));
       // What the manifest says may look like code, and is drawn as text. Nothing else may.
       const own = [p.text, ...data.concepts.map((c) => c.label), ...data.phrases.map((x) => x.text)].map(flat).sort((a, b) => b.length - a.length);
       assert.doesNotMatch(own.reduce((t, words) => t.replaceAll(words, ""), flat(await page.locator("#page").innerText())), /\{miadi|\[\[|&#\d/, p.id);

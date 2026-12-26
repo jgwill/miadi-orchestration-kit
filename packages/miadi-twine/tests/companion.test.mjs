@@ -100,6 +100,7 @@ const expected = JSON.parse(readFileSync(here("fixtures/companion/example/expect
 test("the example builds to the digests of the repository, and a built version is never changed in place", async () => {
   const out = join(work, "book"), made = await book(EXAMPLE, { film: FILM, title: expected.title, out });
   for (const [name, digest] of Object.entries(expected.sha256)) assert.equal(sha256(readFileSync(join(out, name))), digest, name);
+  assert.equal(statSync(out).mode & 0o777, 0o777 & ~process.umask(), "others may open the folder as the umask says");
   assert.deepEqual(JSON.parse(readFileSync(join(out, "book.json"), "utf8")).outputs.map((o) => o.path), ["book.twee", "book.html"]);
   await book(EXAMPLE, { film: FILM, title: expected.title, out });
   await assert.rejects(book(EXAMPLE, { film: FILM, title: "Another title", out }), /already holds another build/);

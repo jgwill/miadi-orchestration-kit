@@ -2,18 +2,18 @@
 
 > The tools that turn a film companion's manifest into a story a person can open in Twine and a page a reader can open beside the film. The compiler and the story engine are named in one lock file with their digests. An agent on a machine without a screen builds and checks a companion with them, and a machine receives them only when the person who answers for it agrees.
 
-**The kit carries a Twine story format of its own: `Miadi Companion`** (working name, H6). It is Chapbook's engine, unchanged, with our inserts and our look, in one file that a person adds to Twine once.
+**The kit carries a Twine story format of its own: `Miadi Companion`** (H6). It is Chapbook's engine, unchanged, with our inserts and our look, in one file that a person adds to Twine once.
 
 | what ships for the format | where |
 |---|---|
 | the source of our inserts and look, its name and version | `packages/miadi-twine/format/` |
 | `format.js`, built from it at a recorded digest | in the package `miadi-twine` |
-| the grammar page and a starter story | `packages/miadi-twine/format/GRAMMAR.md`, `packages/miadi-twine/format/starter/` |
+| the grammar page and a starter story | `packages/miadi-twine/format/GRAMMAR.md`, and `/usr/share/miadi-twine/starter/` once installed |
 
-None of it is built yet. It ships when Miadi Companion is the renderer kept, once the measures are in (H7). If the page without an engine is kept, the story names Chapbook and no Miadi format ships.
+Built on 2026-12-26, with the command `companion` ([`packages/miadi-twine/README.md`](../../packages/miadi-twine/README.md)). The page that holds the film and the book side by side is not built, and the measures that choose its renderer are not taken (H7).
 
 **Issue**: jgwill/miadi-orchestration-kit#257. What a companion is, what its manifest means and what a reader sees are specified in jgwill/Miadi, `rispecs/film-companion/` (jgwill/Miadi#1309).
-**Status**: specified on 2026-12-22, the story format named on 2026-12-24, not built ([`STATUS.md`](./STATUS.md)).
+**Status**: specified on 2026-12-22, the story format named on 2026-12-24 and built on 2026-12-26, slices L1 and most of L2 ([`STATUS.md`](./STATUS.md)).
 **Framework**: RISE 2.5.1 [S3].
 **Interface**: commands and files. It designs no screen of its own, so it has no HTML mockup. The reader's screen is designed and exported in `rise://jgwill/Miadi/rispecs/film-companion/09-film-companion-mockup.html`.
 

@@ -8,7 +8,7 @@
 > Kin: [`film-companion-toolchain.kin.md`](./film-companion-toolchain.kin.md) · Status: [`STATUS.md`](./STATUS.md) · Issue: jgwill/miadi-orchestration-kit#257
 > RISE 2.5.1 [S3]. Specified 2026-12-22 at `6395078`, the story format named 2026-12-24. Not built.
 
-**The kit carries a Twine story format of its own, `Miadi Companion`** (working name, H6). It is one file: Chapbook's engine inside, unchanged and pinned, with our inserts and our look. A person adds it to Twine once and sees that name. An agent builds with the same file. What ships for it is in [Where each piece lands](./05-export.md#where-each-piece-lands), and what it is in [`04`](./04-format-and-compiler.spec.md#miadi-companion-our-format-with-chapbooks-engine-inside). It is the first of three renderers to be measured, and it ships when it is the one kept (H7).
+**The kit carries a Twine story format of its own, `Miadi Companion`** (H6). It is one file: Chapbook's engine inside, unchanged and pinned, with our inserts and our look. A person adds it to Twine once and sees that name. An agent builds with the same file. What ships for it is in [Where each piece lands](./05-export.md#where-each-piece-lands), and what it is in [`04`](./04-format-and-compiler.spec.md#miadi-companion-our-format-with-chapbooks-engine-inside). It is the first of three renderers to be measured, and it ships when it is the one kept (H7).
 
 A film companion is written as one manifest. This toolchain checks it, writes it as a Twee story and an HTML page in one run, and proves with a receipt that both say what the manifest says. The tools it uses are named by digest in one lock file, so a companion built on one host can be built again on another. `[S…]` and `[OB…]` point into [`06-source-ledger.md`](./06-source-ledger.md) of this folder. A sentence marked HYPOTHESIS says what would settle it.
 
@@ -113,10 +113,10 @@ An agent on a host that never had Twine asks what the host has, shows its owner 
 | | decision | who decides | what stands meanwhile |
 |---|---|---|---|
 | **H5** | The path of the optional editor source in jgwill/Miadi, and whether it is taken at all | the maintainers of jgwill/Miadi | `runtime/twinejs` is proposed. Nothing is added there |
-| **H6** | The name of the package, of the command, and of the story format a person sees in Twine, and whether the first two join `miadi-chronicle-client`. The issue's comment proposes `miadi-twine` | Guillaume | `miadi-twine`, `companion` and `Miadi Companion` are working names |
+| **H6** | The name of the package, of the command, and of the story format a person sees in Twine, and whether the first two join `miadi-chronicle-client`. The issue's comment proposes `miadi-twine` | Guillaume | the brief of 2026-12-25 takes the three names. Another name from Guillaume changes them |
 | **H7** | The renderer kept, when the measures are in. If the page without an engine is kept, the story still names Chapbook and no Miadi format ships | Guillaume, by the model's last decision | none is kept |
 | **H8** | One story library per host. The issue's comment proposes that a host's shell reads `MIADI_STORIES_ROOT` first | Guillaume, because the file concerned serves every host | a companion is never written to the story library |
-| **H9** | Whether `miadi-twine` keeps the MIT licence that `packages/miadi/deb/LICENSE` gives to this kit's packages, and `skills/miadi-chronicle-to-twine` to itself. GitHub reports no licence for the repository as a whole [S12] [S22] [OB18] | Guillaume | upstream notices travel with upstream files, and ours are not distributed |
+| **H9** | Whether `miadi-twine` keeps the MIT licence that `packages/miadi/deb/LICENSE` gives to this kit's packages, and `skills/miadi-chronicle-to-twine` to itself. GitHub reports no licence for the repository as a whole [S12] [S22] [OB18] | Guillaume | the brief of 2026-12-25 takes MIT for our part, with the notices of Chapbook and Tweego beside it |
 | **H10** | The first real host | the person who answers for that host | clean containers only |
 
 RISE's own open decisions (D1 to D4 of jgwill/Miadi `rispecs/spec-system-binding/`) are not used here as settled.

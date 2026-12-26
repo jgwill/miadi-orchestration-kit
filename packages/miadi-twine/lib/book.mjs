@@ -1,5 +1,5 @@
 // One run from a manifest to a book: the lock, the lint, the checks, the reader's form, the story, the page, parity.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { checks, lint } from "./checks.mjs";
 import { sha256 } from "./lock.mjs";
@@ -58,6 +58,7 @@ export async function book(path, { out, ...options } = {}) {
     const work = mkdtempSync(join(dirname(folder), ".book-"));
     try {
       for (const [name, body] of Object.entries(files)) writeFileSync(join(work, name), body);
+      chmodSync(work, 0o777 & ~process.umask()); // a temporary folder is its owner's only, and a book is for others
       renameSync(work, folder);
     } catch (e) { rmSync(work, { recursive: true, force: true }); throw e; }
   }

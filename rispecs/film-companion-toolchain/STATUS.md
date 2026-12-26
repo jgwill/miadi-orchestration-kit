@@ -1,6 +1,6 @@
 # Status
 
-As of 2026-12-24. This repository was read at `6395078` on 2026-12-22, and Chapbook and Twine again on 2026-12-24. **Specified. Nothing is built, installed or downloaded.**
+As of 2026-12-26. **The story format, the command `companion` and the package are built and tested. The page that holds the film beside the book, the other two renderers, the measures and the skill are not.** This repository was read at `6395078` on 2026-12-22, and Chapbook and Twine again on 2026-12-24.
 
 ## By phase
 
@@ -16,14 +16,16 @@ As of 2026-12-24. This repository was read at `6395078` on 2026-12-22, and Chapb
 
 | | state |
 |---|---|
-| the lock | specified, with three pins. Two digests are measured, the compiler installed on gaia and Chapbook's file [S31]. The one of our `format.js` is written when L3 builds it |
+| the lock | complete, three pins with their digests |
 | the shapes of the receipt and of the audience answer, one example of each | written, and valid. The example's Twee, page, track, lock and tests do not exist |
-| commands, checks, fixtures | not written |
-| the story format Miadi Companion: `format.js`, `GRAMMAR.md`, the starter | specified, not written. Its name is a working name, H6 |
-| the three renderers | not written, not measured |
+| `companion book`, `lint`, `check`, `install`, `doctor` | written, with LN1 to LN8, C1 to C13 and PA1, PA2, PA3, PA5 |
+| `discover`, `scaffold`, `build` with its receipt, `preview`, `read-back`, `packet` | not written |
+| fixtures | the example with a film drawn by a script, the words that look like code, and the other family's example. The refused cases are made in the tests from the example, one per check |
+| the story format Miadi Companion 1.0.0: `format.js`, `GRAMMAR.md`, the starter | built |
+| the three renderers | the first draws a book alone, and answers the page's messages in its frame. The page itself and the two others are not written. Nothing is measured |
 | the decision on the renderer | the model is valid and its table was tried on made-up inputs. No real run |
 | the skill and its links | not written |
-| the package | not made |
+| the package `miadi-twine` 0.1.0 | built, installed in a clean Ubuntu 22.04, not published |
 | the editor's pin in jgwill/Miadi | not proposed there yet, H5 |
 
 ## Tried
@@ -37,6 +39,27 @@ In a scratch folder on gaia, with the compiler already installed there [S9]. Not
 | the same story twice | the same digest [OB5] |
 | the page turned back into Twee | the same words [OB6] |
 | the decision table on six made-up sets of results | the six outcomes of 04 [S18]. The same six again on 2026-12-24, with version 0.1.3 |
+
+## Built, 2026-12-26
+
+Asked by Guillaume on 2026-12-25: a story format of our own for Twine, installed with the kit, and a book that an agent builds from the same source.
+
+| tried | result |
+|---|---|
+| the two files of the lock, fetched in a disposable container | the digests of the lock, Tweego's from its release archive (V6), Chapbook's from the commit of Twine 2.12.1 (V8) |
+| `format.js` built in that container and on the host | the same bytes. Chapbook's source is unchanged without our two blocks |
+| Twine 2.12.0 with a home folder of its own (V17) | the format is added by a `file:` address, its ten other formats stay, the book is imported and its details name Miadi Companion 1.0.0. The page it plays and the page it publishes are the same file, and that file passes the walk |
+| the walk, in Chromium 159, Firefox 161 and WebKit 26 (V18) | twelve steps, all passed: each page is drawn and no wider than the window, the film opens in another tab at the scene, the way back, the place kept after a reload and in a new tab, the keyboard alone, no request but the film's. Then the same story in a frame with `sandbox="allow-scripts"` and the policy of I4: our inserts are on the first passage, the four messages answer, and nothing is refused |
+| words that look like code, in French (V16, first half) | drawn as written in the three browsers |
+| the package in a clean Ubuntu 22.04 | an account without rights builds the starter, byte for byte. A plan and a doctor change nothing. A removal keeps the format, a purge takes it away |
+
+**Found by these walks, and repaired:** our options, set too early, replaced the reader's kept place. A state that held a null stopped Chapbook when a reader started again. Chapbook's sign for a delayed text asked for an image that the frame refuses. Special characters in a link's words were shown as their numbers.
+
+**Not tried:** Twine 2.12.1 and Twine in a browser, a real phone, a screen reader, the film signed in from a book, C11 with an answer of the platform.
+
+**For a phone.** The book is one page and needs nothing installed. It was walked at 390 and 400 px, and its controls are 34 px high or more. A phone needs an address or a way to open the file in its browser: a mail or a message may show it in a preview without scripts or storage. The film asks the phone to be signed in, once.
+
+**For the other family.** The manifest has no field for a title a reader sees: `--title` gives it, and it is not in the reader's form. The messages have none by which a page of the book asks the film to play from a moment.
 
 ## Checks on this folder
 
@@ -148,5 +171,5 @@ The cause is an empty field read as a fact. So `companion discover` answers "no 
 ## Open
 
 - H5 to H10, in [`SPEC.md`](./SPEC.md).
-- V6 to V12, V14 and V16 to V18, in [`05-export.md`](./05-export.md).
+- V7, V9 to V12, V14 and the second half of V16, in [`05-export.md`](./05-export.md).
 - The host `hu` was not visited. What is said of it is the survey of 2026-12-17.

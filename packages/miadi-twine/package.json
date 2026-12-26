@@ -5,6 +5,7 @@
   "description": "Miadi Companion, a story format for Twine, and the companion command that builds a book for a film",
   "license": "MIT",
   "type": "module",
+  "bin": { "companion": "bin/companion.mjs" },
   "engines": { "node": ">=22" },
   "scripts": {
     "fetch": "node scripts/fetch-upstream.mjs .upstream",
