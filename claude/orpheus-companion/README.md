@@ -14,9 +14,10 @@ folder: Claude Code 2.1.347 loads no agent from a linked file.
 |---|---|
 | [`skills/orpheus-companion`](skills/orpheus-companion/SKILL.md) | who Orpheus is, the turn, hearing a recording as music, making and proving a piece, what stays the person's |
 | [`commands/orpheus-listen.md`](commands/orpheus-listen.md) | `/orpheus-listen`, which starts the listener |
-| [`music/music.mjs`](music/music.mjs) | `hear` reads a whole recording at once: speech, singing, mouth drums and silence, then the sounds, notes, tempos, bars, range, key and chords of each musical part. `render` turns an ABC score into MIDI and MP3, reads the rendered MIDI back, and says which notes of two voices pull against each other. `sheet` engraves an ABC score as a picture and a PDF |
+| [`music/music.mjs`](music/music.mjs) | `hear` reads a whole recording at once: speech, singing, mouth drums and silence, then the sounds, notes, tempos, bars, range, key and chords of each musical part. `beat` asks jamai-core for each beat and each first beat of a bar, and writes them with a click over the recording. `render` turns an ABC score into MIDI and MP3, reads the rendered MIDI back, and says which notes of two voices pull against each other. `sheet` engraves an ABC score as a picture and a PDF |
 | [`music/recording.mjs`](music/recording.mjs) | the measuring `hear` uses, as functions over samples. It is meant for `@miadi/orpheus-measure` (jgwill/miadi-orchestration-kit#300) |
 | [`music/jamai.mjs`](music/jamai.mjs) | the door to [jamai-core](https://github.com/gmusic1007/jamai-core), Jerry's music tools: it starts their own server, `jamai-mcp`, on this host and calls the tools of a short list by name. Nothing of jamai-core is copied here. The tools that publish, play on a speaker or a screen, or change an open score are not in the list |
+| [`music/beats.mjs`](music/beats.mjs) | what Orpheus says of the beat jamai-core found, and the clicks a person hears over their recording |
 | [`music/chords.mjs`](music/chords.mjs) | what Orpheus says of the chords jamai-core read: the root and the third, each with its own doubt, and the key when two readings agree |
 | [`hooks/hooks.json`](hooks/hooks.json) | the seat hooks of Mia's companion, run for Orpheus, and one of its own |
 | [`hooks/shared-creation.mjs`](hooks/shared-creation.mjs) | what people put in a conversation of a ceremony is a shared creation. It tells the seat so at its start, and refuses a reply that asks them for a permission again. It reads who accepted the ceremony's agreement on Miadi, which decides only whether a piece may leave the ceremony. Asked for by Guillaume in Episode 598 (takes 261225185404 and 261225185822) |
@@ -48,6 +49,11 @@ Hooks load when a session starts and do not change while it runs.
   they run with the system's `python3`, or the one `MIADI_PYTHON` names. They get the PATH, the home
   and the language of the host, and no token. Without jamai-core, `hear` says so in one sentence and
   gives everything else.
+- For the beat, a jamai-core that has the tool `jamai_beats` ([gmusic1007/jamai-core#10](https://github.com/gmusic1007/jamai-core/pull/10),
+  in no release yet), with its listening libraries and its model. `beat` says in one sentence what is missing. It was tried
+  with a stand-in server only, so how right it is on a real recording is not known. Until it is, Orpheus takes the tempo
+  from `hear`. It writes `<name>.beat.json` and `<name>.beat.m4a` beside the recording. The second holds the recording
+  itself, so it stays where the recording stays.
 - `music.mjs`: ffmpeg, fluidsynth with a General MIDI SoundFont, abc2midi, and a built jgwill/Miadi checkout
   (`MIADI_SRC`) for `@miadi/orpheus-measure` (`packages/ava8-measure` in a checkout from before its rename),
   `@miadi/songbird` and `@miadi/jeremyai`. It says what is missing and exits 2. Nothing `music.mjs` reads leaves the
@@ -108,9 +114,10 @@ another voice or another room can do worse.
 ## Test
 
 ```bash
-node --test claude/orpheus-companion/music/music.test.mjs claude/orpheus-companion/music/jamai.test.mjs
+node --test claude/orpheus-companion/music/music.test.mjs claude/orpheus-companion/music/jamai.test.mjs claude/orpheus-companion/music/beats.test.mjs
 ```
 
-The second asks the real jamai-core when the host has it, and says so when it does not. The first gives `hear` synthetic
+The second asks the real jamai-core when the host has it, and says so when it does not. The third uses a stand-in
+server. The first gives `hear` synthetic
 recordings whose onsets, notes and cuts are known, and renders small scores. The shared code is tested in
 `claude/mia-episode-companion`.
