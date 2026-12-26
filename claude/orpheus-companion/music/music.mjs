@@ -2,24 +2,27 @@
 // What Orpheus needs to hear a recording as music and to prove a render. recording.mjs beside this file reads the
 // recording. The rest is in the packages of jgwill/Miadi: @miadi/orpheus-measure (the FFT, reading of a MIDI file),
 // @miadi/songbird (the key of what was sung) and @miadi/jeremyai (score to MIDI to sound). They are imported from the host's Miadi checkout (MIADI_SRC),
-// as jev-check reads its decider by path, so nothing is installed here and nothing is sent out.
+// as jev-check reads its decider by path, so nothing is installed here and nothing is sent out. The chords are read by
+// jamai-core, Jerry's tools, when this host has them: jamai.mjs is the door to them, and chords.mjs says what is in doubt.
 //
 //   music.mjs hear <audio> [--words <transcript.json>] [--from <seconds>] [--to <seconds>] [--json]
 //   music.mjs render <score.abc> [--leave-empty <low>-<high>] [--json]
 //   music.mjs sheet <score.abc> [--json]
 //
-// `hear` reads the whole recording: its parts, and in each musical part the sounds, the notes, the beat and the bars.
+// `hear` reads the whole recording: its parts, and in each musical part the sounds, the notes, the beat, the bars and the chords.
 // With --from or --to it reads that stretch as music, whatever it sounds like.
 // `sheet` engraves the score as a picture and as pages to print, beside the score.
 //
 // Exit: 0 done; 1 it ran and the answer is no (nothing musical heard, or notes in the band that was to stay empty);
 // 2 usage, a missing file, or a step that failed.
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { RATE, noteName, readRecording } from "./recording.mjs";
+import { chordsOf, keyOfBoth } from "./chords.mjs";
+import { openJamai } from "./jamai.mjs";
+import { RATE, beatsOf, noteName, readRecording } from "./recording.mjs";
 
 const round = (value) => Math.round(value * 100) / 100;
 
@@ -48,8 +51,32 @@ function timed(path) {
 }
 
 /**
- * A whole recording: { seconds, readIn, parts }, as recording.mjs describes them, each musical part with its range and key.
- * The transcript beside the recording is used when it has times.
+ * The chords of every part that has notes, read by jamai-core on Orpheus's beat, or on its own when the part has no tempo.
+ * Each part gets `chords` and the key both agree on, or `noChords`, one sentence. Returns who read them,
+ * { chordsBy: { name, version, commit } }, or { noChords } when jamai-core cannot be started. It never throws.
+ */
+async function addChords(path, parts) {
+  let jamai;
+  try { jamai = await openJamai(); } catch (error) { return { noChords: String(error.message) }; }
+  const work = mkdtempSync(join(tmpdir(), "orpheus-chords-"));
+  try {
+    for (const part of parts) {
+      const beat = beatsOf(part), out = join(work, "chords.json"), beats = join(work, "beats.json");
+      try {
+        rmSync(out, { force: true });
+        if (beat) writeFileSync(beats, JSON.stringify(beat));
+        await jamai.call("jamai_chords_audio", { path, json_out: out, ...(beat ? { beats_path: beats } : { start: part.from, end: part.to }) });
+        const read = JSON.parse(readFileSync(out, "utf8"));
+        Object.assign(part, { chordBeat: { bpm: read.tempo_bpm, by: beat ? "Orpheus" : "jamai-core" }, chords: chordsOf(read, part.sounds), key: keyOfBoth(part.key, read) });
+      } catch (error) { part.noChords = String(error.message); }
+    }
+  } finally { jamai.end(); rmSync(work, { recursive: true, force: true }); }
+  return { chordsBy: { name: "jamai-core", version: jamai.version, ...(jamai.commit ? { commit: jamai.commit } : {}) } };
+}
+
+/**
+ * A whole recording: { seconds, readIn, parts }, as recording.mjs describes them, each musical part with its range, its key
+ * and its chords, and who read the chords. The transcript beside the recording is used when it has times.
  */
 export async function hear(path, { from = 0, to = null, words = join(dirname(path), "transcription.json") } = {}) {
   const started = Date.now();
@@ -65,7 +92,8 @@ export async function hear(path, { from = 0, to = null, words = join(dirname(pat
     part.range = { low: noteName(Math.min(...pitches)), high: noteName(Math.max(...pitches)), midi: [Math.min(...pitches), Math.max(...pitches)] };
     part.key = key ? { key: key.key, confidence: round(key.confidence) } : null;
   }
-  return { seconds: heard.seconds, readIn: round((Date.now() - started) / 1000), parts: heard.parts };
+  const pitched = heard.parts.filter((part) => part.range), chords = pitched.length ? await addChords(resolve(path), pitched) : {};
+  return { seconds: heard.seconds, readIn: round((Date.now() - started) / 1000), ...chords, parts: heard.parts };
 }
 
 const PULLS = { 1: "a semitone", 2: "a tone", 6: "a tritone", 10: "a minor seventh", 11: "a major seventh" };
@@ -153,17 +181,41 @@ export function sheet(score, { width = 1600 } = {}) {
 
 const USAGE = "usage: music.mjs hear <audio> [--words <transcript.json>] [--from <seconds>] [--to <seconds>] [--json] | render <score.abc> [--leave-empty <low>-<high> (MIDI numbers)] [--json] | sheet <score.abc> [--json]";
 
-/** The reading as text: a line for each part, then its tempos, its range and its sounds. */
-function told({ seconds, readIn, parts }) {
+/** The key in words. With two readings, it is named only when they agree. */
+function saidKey(key) {
+  if (!key) return "not enough notes to say";
+  const one = ({ key: name, confidence, between }) => (name ? `${name}${confidence === undefined ? "" : ` (confidence ${confidence})`}` : between?.length ? `hesitates between ${between.join(" and ")}` : "gives none");
+  if (!key.readings) return one(key);
+  return key.key ? `${one(key)}, and jamai-core says the same` : `not named, the two readings differ: ${key.readings.map((read) => `${read.by} ${read.key ? "says " : ""}${one(read)}`).join(", ")}`;
+}
+
+/** The chords of a part as lines. A "?" is on what is in doubt, and the reason is at the end. */
+function saidChords(chords, beat, by) {
+  const marked = (value, doubt) => `${value}${doubt ? "?" : ""}`;
+  return [
+    `  Chords, read by ${by.name} ${by.version}${by.commit ? ` (${by.commit})` : ""} on ${beat.by === "Orpheus" ? "Orpheus's" : "its own"} beat${beat.bpm ? ` of ${round(beat.bpm)}` : ""}:`,
+    "   start  length  root  third   bass",
+    ...chords.map(({ at, seconds, chord, root, third, bass, perhaps, unsure = {} }) => {
+      const kind = /(7|dim)$/.exec(chord)?.[1], notes = [kind, perhaps && `perhaps ${perhaps}`].filter(Boolean).join(", "), doubts = Object.entries(unsure).map(([what, why]) => `${what}: ${why}`).join(", ");
+      return `${at.toFixed(2).padStart(8)}  ${seconds.toFixed(2).padStart(6)}  ${marked(root, unsure.root).padEnd(4)}  ${marked(third ?? "none", unsure.third).padEnd(6)}  ${marked(bass ?? "", unsure.bass).padEnd(4)}${notes ? `  ${notes}` : ""}${doubts ? `  ? ${doubts}` : ""}`.trimEnd();
+    }),
+  ];
+}
+
+/** The reading as text: a line for each part, then its tempos, its range, its key, its chords and its sounds. */
+function told({ seconds, readIn, chordsBy, noChords: none, parts }) {
   const lines = [`${seconds} s, read in ${readIn} s. Times are in seconds from the start of the recording. "?" marks a doubt.`];
-  for (const { kind, from, to, unsure, tempo, sounds, range, key } of parts) {
+  if (none) lines.push(`No chords: ${none}.`);
+  for (const { kind, from, to, unsure, tempo, sounds, range, key, chords, chordBeat, noChords } of parts) {
     lines.push("", `${from} to ${to}  ${kind}${unsure ? `  ? ${unsure}` : ""}`);
     if (!sounds) continue;
     // the same beat counted twice as fast has the same places, so it gets no column
     const readings = tempo?.readings ?? [], columns = readings.filter((one) => !one.counted);
     lines.push(tempo ? `  Tempo, ${tempo.said}:` : "  Too few attacks for a tempo.");
     for (const one of readings) lines.push(`    ${one.bpm}  ${Math.round(one.sure * 100)}%  ${one.barsOfFour} bars of four (${one.beats} beats)${one.counted ? `, the same beat counted ${one.counted}` : `, attacks ${one.offBeatMs} ms from a sixteenth (${one.chanceMs} is chance${one.offBeatMs > 0.6 * one.chanceMs ? ", so its sixteenths are a guess" : ""})`}`);
-    if (range) lines.push(`  ${range.low} to ${range.high} (MIDI ${range.midi.join("-")}). Key: ${key ? `${key.key} (confidence ${key.confidence})` : "not enough notes to say"}.`);
+    if (range) lines.push(`  ${range.low} to ${range.high} (MIDI ${range.midi.join("-")}). Key: ${saidKey(key)}.`);
+    if (chords) lines.push(...saidChords(chords, chordBeat, chordsBy));
+    if (noChords) lines.push(`  No chords: ${noChords}.`);
     lines.push(`   start  length  sound         ${columns.length ? `sixteenth at ${columns.map((one) => one.bpm).join(" / ")}` : ""}`.trimEnd());
     sounds.forEach((one, i) => lines.push(`${one.at.toFixed(2).padStart(8)}  ${one.seconds.toFixed(2).padStart(6)}  ${(one.note ? `${one.note.padEnd(4)}${one.cents >= 0 ? "+" : ""}${one.cents}` : `(${one.hit})`).padEnd(14)}${columns.map((column) => String(column.sixteenths[i]).padStart(3)).join(" / ")}${one.from ? `  slides from ${one.from}` : ""}${one.unsure ? `  ? ${one.unsure}` : ""}`.trimEnd()));
   }
