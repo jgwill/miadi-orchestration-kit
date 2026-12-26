@@ -1,0 +1,29 @@
+{
+  "settings": {
+    "namespace": "MiadiKit.Universes",
+    "name": "SessionsInSeveralUniverses",
+    "description": "The system of rispecs/several-universes in the kit. Its specification is SPEC.md beside it."
+  },
+  "members": [
+    {
+      "path": "session-in-a-universe.erdf.json",
+      "notes": "role: data"
+    },
+    {
+      "path": "a-session-knows-its-universe.sqdf.json",
+      "notes": "role: usage"
+    }
+  ],
+  "actors": [
+    {
+      "name": "Person",
+      "kind": "person",
+      "description": "Opens a session in a universe"
+    },
+    {
+      "name": "AgentSeat",
+      "kind": "agent",
+      "description": "Works in one universe"
+    }
+  ]
+}
