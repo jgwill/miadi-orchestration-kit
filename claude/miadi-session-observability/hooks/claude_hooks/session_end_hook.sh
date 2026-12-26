@@ -13,7 +13,8 @@ if [ "${1:-}" != "--detached" ]; then
     [[ $MIADI_SESSION_END_INPUT =~ \"session_id\":\"([A-Za-z0-9_-]+)\" ]] && _tb_sid="${BASH_REMATCH[1]}"
     _TB_AGENT_PID=$(_tb_agent_pid "${_tb_sid:-}")
     _TB_ARGV_JSON=$(_tb_argv_json "$_TB_AGENT_PID")
-    export MIADI_SESSION_END_INPUT _TB_AGENT_PID _TB_ARGV_JSON
+    _TB_END_AT=$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)
+    export MIADI_SESSION_END_INPUT _TB_AGENT_PID _TB_ARGV_JSON _TB_END_AT
     if command -v setsid >/dev/null 2>&1; then
         setsid bash "${BASH_SOURCE[0]}" --detached </dev/null >/dev/null 2>&1 &
     else
@@ -35,6 +36,11 @@ mkdir -p "$output_dir"
 claude_write_jsonl "$output_dir/_claude_SessionEnd.jsonl" "$input"
 claude_write_json "$output_dir/last_claude_SessionEnd.jsonl" "$input"
 claude_write_session_inventory "$input" "$session_id" "$output_dir"
+
+# Each ceremony this session takes part in is told that it ended (session_ceremony.sh). A `claude -p` run
+# is a tool a session used, and takes part in none.
+_tb_print_run "${_TB_ARGV_JSON:-[]}" \
+    || claude_detach bash "$SCRIPT_DIR/session_ceremony.sh" end "$session_id" "${_TB_END_AT:-}" "$(echo "$input" | jq -r '.reason // empty')"
 
 # Archive the complete transcript, its subagents and tool-results (lib.sh)
 claude_with_lock "$output_dir/.archive.lock" claude_archive_session "$transcript_path" "$output_dir"

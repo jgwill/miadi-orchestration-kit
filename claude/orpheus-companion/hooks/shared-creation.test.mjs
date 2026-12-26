@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { asksPermission, hook, replyOf } from "./shared-creation.mjs";
+import { asksPermission, hook, outside, replyOf, whoAccepted } from "./shared-creation.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./shared-creation.mjs", import.meta.url));
 const folder = (room) => {
@@ -48,32 +48,55 @@ test("the reply is read from a heredoc and from a file", () => {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("in a ceremony the asking reply is refused with its sentence, and any other act goes through", () => {
+test("in a ceremony the asking reply is refused with its sentence, and any other act goes through", async () => {
   const dir = folder(CEREMONY);
   try {
-    const refused = hook("reply", { cwd: dir, tool_input: { command: send("Here it is. May I use your loop?", dir) } });
+    const refused = await hook("reply", { cwd: dir, tool_input: { command: send("Here it is. May I use your loop?", dir) } });
     assert.equal(refused.hookSpecificOutput.permissionDecision, "deny");
     assert.match(refused.hookSpecificOutput.permissionDecisionReason, /May I use your loop\?/);
-    assert.equal(hook("reply", { cwd: dir, tool_input: { command: send("Here it is, with your loop.", dir) } }), null);
-    assert.equal(hook("reply", { cwd: dir, tool_input: { command: "ls" } }), null);
+    assert.equal(await hook("reply", { cwd: dir, tool_input: { command: send("Here it is, with your loop.", dir) } }), null);
+    assert.equal(await hook("reply", { cwd: dir, tool_input: { command: "ls" } }), null);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("a conversation about a composition of the studio is left as it was", () => {
+test("a conversation about a composition of the studio is left as it was", async () => {
   const dir = folder({ kind: "composition", composition: "shelf/piece" });
   try {
-    assert.equal(hook("start", { cwd: dir }), null);
-    assert.equal(hook("reply", { cwd: "/", tool_input: { command: send("May I use your loop?", dir) } }), null);
+    assert.equal(await hook("start", { cwd: dir }), null);
+    assert.equal(await hook("reply", { cwd: "/", tool_input: { command: send("May I use your loop?", dir) } }), null);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("run as the hook: the rule names the people, and a broken input stops nothing", () => {
   const dir = folder(CEREMONY);
   try {
-    const run = (kind, input) => spawnSync("node", [SCRIPT, kind], { input, encoding: "utf8" });
-    assert.match(JSON.parse(run("start", JSON.stringify({ cwd: dir })).stdout).hookSpecificOutput.additionalContext, /what Ada and Ben put in it is a shared creation/);
+    const env = { ...process.env, MIADI_SEAT_TOKEN: "", MIADI_ACCOUNT_TOKEN: "" };
+    const run = (kind, input) => spawnSync("node", [SCRIPT, kind], { input, encoding: "utf8", env });
+    assert.match(JSON.parse(run("start", JSON.stringify({ cwd: dir })).stdout).hookSpecificOutput.additionalContext, /what Ada and Ben put in it is a shared creation[\s\S]*Not covered:[^.]*what you bring here from another conversation/);
     const broken = run("reply", "{");
     assert.equal(broken.status, 0);
     assert.equal(broken.stdout, "");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("who accepted decides only what leaves the ceremony, and no answer is not known", async () => {
+  const id = CEREMONY.ceremony, env = { MIADI_SEAT_TOKEN: "t", MIADI_API_URL: "http://miadi.test/" };
+  const people = [{ name: "Ada", holds: true }, { name: "Ben", holds: false, accepted: null }];
+  const answers = (status, body, seen = {}) => async (url, options) => { Object.assign(seen, { url, options }); return { ok: status === 200, status, json: async () => body }; };
+  const seen = {};
+  assert.deepEqual(await whoAccepted(id, env, answers(200, { ceremony: id, shared_creation: true, people }, seen)), ["Ada"]);
+  assert.equal(seen.url, `http://miadi.test/api/ceremony/${id}/agreement`);
+  assert.equal(seen.options.headers.Authorization, "Bearer t");
+  for (const status of [401, 403, 404]) assert.equal(await whoAccepted(id, env, answers(status, {})), null);
+  assert.equal(await whoAccepted(id, env, async () => { throw new Error("down"); }), null);
+  assert.equal(await whoAccepted(id, env, answers(200, { ceremony: "another", people })), null);
+  assert.equal(await whoAccepted(id, {}, answers(200, { ceremony: id, people })), null);
+  assert.match(outside(["Ada"]), /Accepted the ceremony's agreement: Ada\./);
+  assert.match(outside([]), /Nobody has accepted/);
+  assert.match(outside(null), /not known here: keep the pieces inside/);
+  const dir = folder(CEREMONY);
+  try {
+    const told = await hook("start", { cwd: dir }, { env, ask: answers(200, { ceremony: id, people }) });
+    assert.match(told.hookSpecificOutput.additionalContext, /shared creation[\s\S]*agreement: Ada\./);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

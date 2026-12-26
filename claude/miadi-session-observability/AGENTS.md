@@ -54,6 +54,12 @@ jgwill/miadi-orchestration-kit#56. The README says how to install it and how tea
   checks.
 - `tests/binding-mission.sh`: the binding line names the miadi-run mission that started a
   session, 19 checks.
+- `hooks/claude_hooks/session_ceremony.sh`, `scripts/session-participation.mjs` and
+  `tests/session-ceremony.test.mjs`: a session's place in a ceremony (0.1.70, jgwill/Miadi#1124),
+  11 checks that run the real hooks against a stub of Miadi's doors. Its own SessionStart entry in
+  `hooks.json`, because it prints what the session reads and the capture scripts print nothing. The
+  first prompt and SessionEnd call it detached. The rules of who may join and who may change a
+  participation are Miadi's (`lib/session-participations.ts` in jgwill/Miadi), never copied here.
 - `hooks/secret_print_guard.sh`, `hooks/secret_print_guard.py` and `tests/secret-print-guard.sh`:
   refuses a call that would print a credential, by running its own filters over fake values
   (0.1.32). Since 0.1.68 it also reads the script a shell runs with `-c` or `eval` runs, and
