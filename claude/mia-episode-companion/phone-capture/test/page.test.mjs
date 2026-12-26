@@ -97,7 +97,7 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
     "replyControls", "replyNotice", "thread", "replyAudio", "hearReply", "copyReply", "replyStatus", "autoplay", "ask", "links",
     "startSeatRow", "startSeat", "link", "pause", "extras", "talkRow", "talk", "talkNew", "talkPerson", "talkWith", "talkStart", "talkCancel", "newer",
     "menu", "title", "menuState", "menuNote", "noteText", "whereOpen", "whereWords", "where", "ways", "episodeLabel", "talkHead", "says", "recordings", "brief",
-    "page", "words", "talksHere", "talksHereList", "talksHereHead", "shown", "shownName", "shownOut", "shownClose", "stage", "agreement", "pins", "pinsBar", "pinsList"];
+    "page", "words", "talksHere", "talksHereList", "talksHereHead", "shown", "shownName", "shownOut", "shownClose", "stage", "agreement", "pins", "pinsBar", "pinsList", "tell", "tellRow", "tellSays"];
   const elements = Object.fromEntries(ids.map((id) => [id, element(id)]));
   elements.startSeat.checked = /<input id="startSeat"[^>]* checked>/.test(HTML);
   const made = [];
@@ -300,7 +300,7 @@ test("typing 044 shows the episode, and a touch chooses it; what is typed alone 
   await h.elements.matches.appended[0].appended[0].fire("click");
   await settle(30);
   assert.equal(h.elements.title.textContent, "Episode 44");
-  assert.equal(h.calls.filter((c) => c.url.startsWith("api/thread")).at(-1).url, "api/thread?episode=2026-06-10-episode-044-teaching-academic-foundations-of-miaco&include=marks");
+  assert.equal(h.calls.filter((c) => c.url.startsWith("api/thread")).at(-1).url, "api/thread?episode=2026-06-10-episode-044-teaching-academic-foundations-of-miaco&include=marks&here=1");
   assert.equal(h.elements.filter.value, "", "the field clears once an episode is chosen");
   assert.equal(h.elements.matches.hidden, true);
   assert.equal(h.elements.record.disabled, false, "Record is ready");
@@ -314,7 +314,7 @@ test("with an episode chosen, typing another number leaves the page and its take
   assert.deepEqual(found(h), ["Episode 44Teaching academic foundations of miaco"]);
   await settle(60);
   assert.equal(h.elements.title.textContent, "Episode 900");
-  assert.deepEqual([...new Set(h.calls.filter((c) => c.url.startsWith("api/thread")).map((c) => c.url))], ["api/thread?episode=" + EPISODE + "&include=marks"]);
+  assert.deepEqual([...new Set(h.calls.filter((c) => c.url.startsWith("api/thread")).map((c) => c.url))], ["api/thread?episode=" + EPISODE + "&include=marks&here=1"]);
 });
 
 test("a link with no episode chooses none: Ada picks before anything records", async () => {
@@ -702,7 +702,7 @@ test("a mark on the drawings reads as his words, with Mia's thread under it and 
     "https://miadi.example/chronicle/" + EPISODE + "#diagrams",
   ]);
   const thread = h.calls.find((c) => c.url.startsWith("api/thread"));
-  assert.match(thread.url, /&include=marks$/, "the page asks for the marks");
+  assert.match(thread.url, /&include=marks&here=1$/, "the page asks for the marks");
 });
 
 test("without link bases a mark is still shown, with no link", async () => {

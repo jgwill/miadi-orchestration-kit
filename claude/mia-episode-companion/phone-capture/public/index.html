@@ -210,6 +210,9 @@
   .autoplay { display:flex; align-items:center; gap:9px; margin:2px 0 0; color:var(--muted); font-size:.9rem; font-weight:400; }
   .autoplay input { flex:none; width:22px; height:22px; accent-color:var(--mint); }
   .autoplay.in-menu { min-height:44px; margin-top:14px; color:var(--ink); }
+  .autoplay.in-menu + .autoplay.in-menu { margin-top:4px; }
+  .autoplay[hidden] { display:none; }
+  .tell-says { margin:0 0 0 35px; color:var(--muted); font-size:.85rem; line-height:1.4; }
   .notice { color:var(--gold); }
   .start-seat { margin-top:8px; }
   .start-seat[hidden] { display:none; }
@@ -224,6 +227,7 @@
   .entry .who { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:.8rem; color:var(--muted); }
   .entry .who > button { margin-left:auto; }
   /* Who, to whom and when fold as whole words beside the touches, in the narrow column of a tablet too. */
+  .entry.linked { outline:2px solid var(--mint); outline-offset:-2px; }
   .entry .who .from { flex:1; min-width:0; display:flex; flex-wrap:wrap; gap:0 8px; }
   .entry.mia .who strong { color:var(--gold); }
   .entry.take .who strong { color:var(--mint); }
@@ -455,6 +459,8 @@
     <section id="where" class="where" aria-label="Where this conversation is held"></section>
     </fieldset>
     <label class="autoplay in-menu"><input id="autoplay" type="checkbox"> Play new messages when they arrive</label>
+    <label id="tellRow" class="autoplay in-menu" hidden><input id="tell" type="checkbox" aria-describedby="tellSays"> <span id="tellLabel">Tell me by mail</span></label>
+    <p id="tellSays" class="tell-says" role="status" hidden></p>
     </companion-menu>
   </div>
   <div class="dock">
@@ -620,6 +626,7 @@
   var copyButton = document.getElementById("copyReply");
   var replyStatus = document.getElementById("replyStatus");
   var autoplay = document.getElementById("autoplay");
+  var tell = document.getElementById("tell"), tellRow = document.getElementById("tellRow"), tellSays = document.getElementById("tellSays");
   var filter = document.getElementById("filter");
   var matches = document.getElementById("matches");
   var listening = document.getElementById("listening");
@@ -1691,16 +1698,17 @@
     var episode = place();
     if (!episode) { thread.hidden = true; return; }
     try {
-      var asked = await asking("api/thread?episode=" + encodeURIComponent(episode) + "&include=marks").catch(function () { return null; });
+      var asked = await asking("api/thread?episode=" + encodeURIComponent(episode) + "&include=marks" + (document.visibilityState === "visible" ? "&here=1" : "")).catch(function () { return null; });
       if (episode !== place()) return;
       reached(!!asked);
       if (!asked) return;
       var answer = await asked.json();
       if (episode !== place()) return;
-      if (asked.status === 403) { thread.hidden = true; threadKey = ""; renderPins([]); closeHere(answer.error); return; }
+      if (asked.status === 403) { thread.hidden = true; threadKey = ""; renderPins([]); showTell(null); closeHere(answer.error); return; }
       if (!answer.success) return;
       closeHere("");
       readHere(answer.talk === false ? answer.why : "");
+      showTell(answer.tell);
       if (answer.presence) showListening(answer.presence);
       var items = answer.items || [];
       var there = answer.presence ? answer.presence.state + ":" + answer.presence.seat + ":" + (answer.presence.start ? answer.presence.start.state : "") : "";
@@ -1716,7 +1724,62 @@
       if (key === threadKey) return;
       threadKey = key;
       renderThread(items, answer.several, pinned);
+      openLinked();
     } catch (_) {}
+  }
+
+  // Told by mail when something is there and they are not. They choose it here, for this conversation, and stop it here.
+  var telling = false; // their touch is on its way: what the service said before it is not shown over it
+  var TELL_OFF = "A mail comes when something is there for you and you are not on this page. It says from whom, and has a link here.";
+  var TELL_ON = "A mail comes when something is there for you and you are not on this page. Then no other, until you come back.";
+  function sayTell(words) { if (tellSays.textContent !== words) tellSays.textContent = words; }
+  function showTell(choice) {
+    if (telling) return;
+    tellRow.hidden = tellSays.hidden = !choice;
+    if (!choice) { tellRow.removeAttribute("data-place"); return; }
+    var anew = tellRow.getAttribute("data-place") !== place();
+    if (!anew && tell.checked === choice.on) return; // a refusal stays to be read
+    tellRow.setAttribute("data-place", place());
+    tell.checked = choice.on;
+    sayTell(choice.on ? TELL_ON : TELL_OFF);
+  }
+  tell.addEventListener("change", async function () {
+    var on = tell.checked, episode = place(), words = on ? TELL_ON : TELL_OFF;
+    telling = true;
+    try {
+      var asked = await asking("api/tell", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ episode: episode, on: on }) });
+      var answer = await asked.json();
+      if (!answer.success) { on = !on; words = answer.error; }
+    } catch (_) { on = !on; words = "gaia did not answer, so nothing changed. Try again in a moment."; }
+    telling = false;
+    if (episode !== place()) { loadThread(); return; }
+    tell.checked = on;
+    sayTell(words);
+  });
+
+  // The link of a mail names one message. It is brought into sight once, when the conversation is first drawn, and stays
+  // there when something newer comes. One that is further back than the conversation shows is among the pinned ones.
+  var linked = new URLSearchParams(location.search).get("message") || "", linkedIn = new URLSearchParams(location.search).get("episode") || "";
+  var broughtBy = ""; // the message they came for, which keeps its outline while they are here
+  function openLinked() {
+    if (!linked) return;
+    var key = linked;
+    linked = "";
+    if (place() !== linkedIn) return;
+    broughtBy = key;
+    var find = function (list, name) { return [].filter.call(list.children || [], function (one) { return one.getAttribute("data-key") === name; })[0]; };
+    var entry = find(thread, key);
+    if (entry) {
+      // With something newer above it, the button that says so has its room, and does not stand over it.
+      words.scrollTop += entry.getBoundingClientRect().top - sight().top - underPins() - (entry === thread.firstChild ? 8 : 52);
+      reading = words.scrollTop > 0;
+      rememberPlace();
+    } else if (pinsNow) {
+      unfoldPins(true);
+      entry = find(pinsList, "pin:" + key);
+      if (entry) entry.scrollIntoView({ block: "nearest" }); else unfoldPins(false);
+    }
+    if (entry) entry.classList.add("linked");
   }
 
   // While the person reads further down, nothing they read moves: not when a status line changes, not when
@@ -1892,8 +1955,9 @@
   function messageEntry(item, several, marks, waitingTakes, top) {
     var mia = item.kind === "reply";
     var entry = document.createElement("div");
-    entry.className = "entry " + (mia ? "mia" : "take") + (mia && isUnheard(item) ? " unheard" : "");
-    entry.setAttribute("data-key", (top ? "pin:" : "") + (mia ? "reply:" + item.id : "take:" + item.take));
+    var key = mia ? "reply:" + item.id : "take:" + item.take;
+    entry.className = "entry " + (mia ? "mia" : "take") + (mia && isUnheard(item) ? " unheard" : "") + (key === broughtBy ? " linked" : "");
+    entry.setAttribute("data-key", (top ? "pin:" : "") + key);
     var who = document.createElement("div");
     who.className = "who";
     var from = piece(who, "div", "", "from");

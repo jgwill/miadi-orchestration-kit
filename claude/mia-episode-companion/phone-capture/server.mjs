@@ -42,6 +42,7 @@ import { agreements, identityDir, miadiAgreement, wayBack } from "./shared-creat
 import { cardKey, fileAnswer, isSound, pieceOf, sameWho, sharingRecords } from "./card-files.mjs";
 import { personAt, sentFrom } from "./touch.mjs";
 import { mayUnpin, MESSAGE, messageOf, pinRecords } from "./pins.mjs";
+import { miadiHasAddress, miadiMail, nextFor, notice, tellRecords } from "./tell.mjs";
 import {
   CaptureService,
   ConcatSegmentJoiner,
@@ -999,6 +1000,7 @@ export function createApp({
   // (./shared-creation.mjs, ./touch.mjs). `sites`: the addresses of Miadi whose own button may post here.
   askAgreement = miadiAgreement(), touchOf = personAt, agreementsDir = "", sites = [],
   // The person of a login: by their address, else by the sign-in Miadi knows (a GitHub login is no address).
+  tellTo = "", ownPerson = "", tellAfterMs = 120_000, tellEveryMs = 0, sendMail = async () => false, hasAddress = async () => false,
   askMiadi = ((people) => async (login) => (await people(login)) ?? (await askAccess(login))?.person ?? null)(miadiPeople()),
   cancelWake = (job) => execFileAsync("tide", ["schedule", "cancel", job], { timeout: 20_000 }),
   openCompanion = startCompanion, newConversation = startConversation, messagesDir = join(uploadsDir, "messages"), eventsFile = "", pausedStaleMs = PAUSED_STALE_MS,
@@ -1015,6 +1017,7 @@ export function createApp({
   const agreement = agreements({ askAccess, askAgreement, dir: agreementsDir, log });
   const sharing = sharingRecords({ dir: agreementsDir });
   const pins = pinRecords(join(repliesDir, "pins"));
+  const tells = tellRecords(join(repliesDir, "tell"));
   const siteOrigins = [linkBases.room, ...sites].flatMap((site) => { try { return [new URL(site).origin]; } catch { return []; } });
   const serial = serializer();
   let storedIn = 0; // the second the last take's id was made in
@@ -1422,7 +1425,7 @@ export function createApp({
     };
     if (reads && (pathname === "/" || pathname === "/index.html" || pathname.startsWith("/lib/") || pathname === "/api/health" || pathname === "/api/links")) return guest;
     if (reads && ["/api/episodes", "/api/conversations/open"].includes(pathname)) return guest;
-    if (!guest.login) throw closed();
+    if (!guest.login && !pathname.startsWith("/t/")) throw closed();
     if (reads && pathname === "/api/conversations") return guest;
     if (pathname.startsWith("/api/messages/")) {
       if (!placesOf(guest).some((place) => mayTalk(guest, place))) throw closed();
@@ -1444,6 +1447,9 @@ export function createApp({
       if (body.pinned !== false && !mayTalk(guest, seat.place, seat.by)) throw lacks("use", companionAt(seat.place));
       return seat;
     }
+    // The link of a mail opens a conversation only to whoever reads it (./tell.mjs). The choice to be told is a reader's.
+    if (reads && pathname.startsWith("/t/")) return guest;
+    if (sends && pathname === "/api/tell") return at((await readJson(req)).episode);
     if (sends && pathname === "/api/companion/start") {
       const body = await readJson(req);
       const seat = at(body.episode), companion = companionAt(seat.place);
@@ -1550,6 +1556,7 @@ export function createApp({
     const dir = episodeDir(chronicleRoot, episode);
     if (ceremony) return ceremonyThread(url, episode, dir, ceremony, viewer, asker);
     const limit = guest ?? relayedLimit(viewer, episode);
+    if (viewer.login && url.searchParams.get("here") === "1") looked.set(looking(episode, viewer.login), Date.now());
     const all = withPins(episode, cut(limit, episode, [...listTakes(dir), ...await repliesOf(episode, { guest, viewer, asker })]), { viewer, asker });
     const who = saidBy(all, viewer, guest ? personOf(episode) : null);
     const said = all.sort(byTime).slice(-THREAD_LIMIT).map(who.show);
@@ -1557,7 +1564,7 @@ export function createApp({
     const pinned = [...pins.standing(episode).keys()].reverse().flatMap((message) => all.filter((item) => messageOf(item) === message)).map(who.show);
     // `include=marks` adds the marks this place's companion answers, capped on their own so they never push a take out.
     const items = wantsMarks(url) ? [...said, ...shownTo(limit, marksOf(episode))].sort(byTime) : said;
-    return { success: true, episode, presence: presenceFor(guest, viewer, episode), recorder: recorderState(episode), ...(who.several ? { several: true } : {}), ...(limit?.since ? { since: limit.since } : {}), ...hushed(guest, episode), ...(pinned.length ? { pinned } : {}), items };
+    return { success: true, episode, presence: presenceFor(guest, viewer, episode), recorder: recorderState(episode), ...(who.several ? { several: true } : {}), ...(limit?.since ? { since: limit.since } : {}), ...hushed(guest, episode), ...(pinned.length ? { pinned } : {}), ...(offered(viewer) ? { tell: { on: Boolean(tells.of(episode, viewer.login)) } } : {}), items };
   }
 
   // ---------- pinned messages (./pins.mjs) ----------
@@ -1593,6 +1600,88 @@ export function createApp({
     const line = pins[pinned ? "pin" : "unpin"](episode, message, by);
     log(`${message} ${pinned ? "pinned" : "unpinned"} in ${episode}`);
     return { success: true, message, pinned, pin: line.id, at: line.at };
+  }
+
+  // ---------- a person is told that something is there for them (./tell.mjs) ----------
+  // `tellTo` says whom this host offers it to: its own person, "everybody", or "0" for nobody. A choice made while it was
+  // offered sends nothing once it is not.
+  const offered = ({ login, relayed }) => Boolean(login) && !relayed && tellTo !== "0" && (tellTo === "everybody" || isOwn(login));
+  const looked = new Map(); // a place and a login → when that person last had the page in front of them
+  const looking = (place, login) => `${placeKey(place)} ${login.toLowerCase()}`;
+
+  // POST /api/tell {episode, on}. A person's own touch, as on an agreement: no program chooses it for them.
+  async function postTell(req, asker) {
+    const viewer = requester(req.headers), { episode, on } = await readJson(req);
+    talkDir(chronicleRoot, episode);
+    if (typeof on !== "boolean") throw new Refusal(400, "say on as true or false");
+    if (sentFrom(req.headers, []) !== "page") throw new Refusal(403, "This was not sent by this page, so nothing changed.");
+    if (!offered(viewer)) throw new Refusal(403, "This page does not send mail to you yet. Nothing changed.");
+    const now = tells.of(episode, viewer.login);
+    if (on === Boolean(now)) return { success: true, on };
+    if (on) {
+      const touch = await touchOf(req);
+      if (touch.why) throw new Refusal(403, `${touch.why} Nothing changed.`);
+      // The host's person may come by a login that Miadi does not hold. The host then says who they are there.
+      const person = (await known(viewer.login)) || (isOwn(viewer.login) ? ownPerson : "");
+      if (!person || !(await hasAddress(person))) throw new Refusal(409, `${person ? "Miadi holds no mail address for you." : "Miadi does not know you by the login you have here, so it has no address for you."}${isOwn(viewer.login) ? "" : ` Ask ${host() || "the person this page belongs to"} to add it.`}`);
+      tells.write("on", { place: episode, login: viewer.login }, { person, page: req.headers.origin, ...(asker.seat ? { seat: true } : {}) });
+    } else tells.write("off", now);
+    log(`tell: ${on ? "chosen" : "stopped"} by a person of ${episode}`);
+    return { success: true, on };
+  }
+
+  // What is there for one person: the answers to what they said, what the companion says to nobody by name, and what
+  // somebody else pinned. Read as they would read it now, so a conversation closed to them holds nothing for them.
+  async function thingsFor({ place, login, seat }) {
+    const dir = folderOf(chronicleRoot, place), own = isOwn(login) || !ownLogins().length;
+    let limit = null;
+    if (!own) {
+      const guest = { login, access: seat ? await askAccess(login) : null };
+      const open = opening(guest, place);
+      if (!open) return [];
+      limit = { ...guest, ...open, place };
+    }
+    const said = cut(limit, place, [...listTakes(dir), ...readReplies(repliesDir, place).map((reply) => ({ ...reply, kind: "reply" }))]);
+    const theirs = new Set(said.filter((item) => item.kind === "take" && (item.speaker?.login ? sameWho({ login }, { login: item.speaker.login }) : own && !item.speaker)).map((item) => item.take));
+    const from = companionAt(place).name;
+    const answers = said.filter((item) => item.kind === "reply" && (item.take ? theirs.has(item.take) : own || !item.mark)).map((item) => ({ message: messageOf(item), from, at: item.at }));
+    const shown = new Set(said.map(messageOf));
+    const pinned = [...pins.standing(place)].filter(([message, { by }]) => shown.has(message) && !sameWho({ login }, { login: by?.login }) && !theirs.has(message.replace(/^take:/, "")))
+      .map(([message, pin]) => ({ message, from: pinnedBy(pin, place), at: pin.at }));
+    return [...answers, ...pinned];
+  }
+
+  const waits = new Map(); // a mail Miadi did not send is asked for again ten minutes later, six times at most
+  async function tellDue(now = Date.now()) {
+    for (const choice of tells.everyone().filter(offered)) {
+      try {
+        const key = looking(choice.place, choice.login);
+        const { act, thing } = nextFor(choice, await thingsFor(choice), { looked: looked.get(key), now, graceMs: tellAfterMs });
+        if (act === "seen") { tells.write("seen", choice); waits.delete(key); }
+        if (act !== "tell") continue;
+        const { times = 0, until = 0 } = waits.get(key) ?? {};
+        if (times >= 6 || now < until) continue;
+        const id = randomUUID();
+        if (await sendMail({ person: choice.person, ...notice({ from: thing.from, link: `${choice.page}/t/${id}` }) })) {
+          tells.write("told", choice, { id, message: thing.message });
+          waits.delete(key);
+          log(`tell: a mail left for a person of ${choice.place}`);
+        } else {
+          waits.set(key, { times: times + 1, until: now + 10 * 60_000 });
+          log(`tell: a mail for a person of ${choice.place} did not leave (${times + 1} of 6)`);
+        }
+      } catch (error) { log(`tell: ${choice.place} was not looked at: ${error?.code ?? error?.name ?? "error"}`); }
+    }
+  }
+  if (tellEveryMs > 0) {
+    let telling = null;
+    setInterval(() => { telling ??= tellDue().finally(() => { telling = null; }); }, tellEveryMs).unref?.();
+  }
+
+  // GET /t/<id>, the link of a mail: the conversation at that message, or this page alone, which then says what is closed.
+  function followTold(id, guest) {
+    const sent = tells.sent(id);
+    return sent && (!guest || mayRead(guest, sent.place)) ? `/?${new URLSearchParams({ episode: sent.place, message: sent.message })}` : "/";
   }
 
   // GET /api/thread?episode=&ceremony= — the same items, for one ceremony of the episode. Its companion is the
@@ -2577,6 +2666,9 @@ export function createApp({
         if (req.method === "POST") { sendJson(res, 200, await postReply(req)); return; }
         if (req.method === "GET") { sendJson(res, 200, await listReplies(url, requester(req.headers), guest, asker)); return; }
       }
+      const mailed = url.pathname.match(/^\/t\/([0-9a-f-]{36})$/);
+      if (req.method === "GET" && mailed) { res.writeHead(302, { location: followTold(mailed[1], guest), "cache-control": "no-store" }).end(); return; }
+      if (req.method === "POST" && url.pathname === "/api/tell") { sendJson(res, 200, await postTell(req, asker)); return; }
       if (req.method === "POST" && url.pathname === "/api/pins") { sendJson(res, 200, await postPin(req, guest, asker)); return; }
       if (req.method === "GET" && url.pathname === "/api/rulings") { sendJson(res, 200, listRulings(url)); return; }
       const rulingRoute = url.pathname.match(/^\/api\/rulings\/(rg-\d{17}-\d+)$/);
@@ -2728,6 +2820,9 @@ async function main() {
     land: landFiles,
     // Only the service names the host's own records. An app opened without a folder, as a test does, keeps nothing.
     agreementsDir: identityDir(),
+    // Whom this page offers to tell by mail: its own person, or everybody who reads here (rispecs/pin-and-tell/, T7).
+    tellTo: String(process.env.MIADI_COMPANION_TELL ?? "").trim(), ownPerson: String(process.env.MIADI_MIA_COMPANION_PERSON_ID ?? "").trim(),
+    tellEveryMs: 30_000, sendMail: miadiMail(), hasAddress: miadiHasAddress(),
   });
   try { announceService(chronicleRoot); } catch (error) { console.error(`[phone-capture] this service's account is not announced to the other accounts: ${error.message}`); }
   createServer(handle).listen(port, host, () => {
