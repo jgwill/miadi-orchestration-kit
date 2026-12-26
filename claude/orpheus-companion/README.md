@@ -17,7 +17,7 @@ folder: Claude Code 2.1.347 loads no agent from a linked file.
 | [`music/music.mjs`](music/music.mjs) | `hear` reads a whole recording at once: speech, singing, mouth drums and silence, then the sounds, notes, tempos, bars, range and key of each musical part. `render` turns an ABC score into MIDI and MP3, reads the rendered MIDI back, and says which notes of two voices pull against each other. `sheet` engraves an ABC score as a picture and a PDF |
 | [`music/recording.mjs`](music/recording.mjs) | the measuring `hear` uses, as functions over samples. It is meant for `@miadi/orpheus-measure` (jgwill/miadi-orchestration-kit#300) |
 | [`hooks/hooks.json`](hooks/hooks.json) | the seat hooks of Mia's companion, run for Orpheus, and one of its own |
-| [`hooks/shared-creation.mjs`](hooks/shared-creation.mjs) | what people put in a conversation of a ceremony is a shared creation. It tells the seat so at its start, and refuses a reply that asks them for a permission again. Asked for by Guillaume in Episode 598 (takes 261225185404 and 261225185822) |
+| [`hooks/shared-creation.mjs`](hooks/shared-creation.mjs) | what people put in a conversation of a ceremony is a shared creation. It tells the seat so at its start, and refuses a reply that asks them for a permission again. It reads who accepted the ceremony's agreement on Miadi, which decides only whether a piece may leave the ceremony. Asked for by Guillaume in Episode 598 (takes 261225185404 and 261225185822) |
 
 ## Use it
 
