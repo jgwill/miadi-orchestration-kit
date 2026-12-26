@@ -16,6 +16,10 @@ jgwill/miadi-orchestration-kit#56. The README says how to install it and how tea
 - `scripts/miadi-fork.mjs` and `skills/session-fork/`: branch a session from its binding line
   (`ask`, `open`, `list`), with `scripts/miadi-fork.test.mjs`, 8 checks (jgwill/miadi-orchestration-kit#61).
 - `tests/team-resolution.sh`: the team rules, 13 checks.
+- `scripts/restore-teams.sh` and `tests/restore-teams.sh`: the team a restart took comes back, at a start
+  and for the sessions already running (0.1.72, jgwill/Miadi#1124), 22 checks. Both use `_tb_held_team` and
+  `_tb_team_again` of `terminal_binding.sh`. The codex copy of that script and `/opt/binscripts` do not
+  have this rule yet.
 - `tests/episode-resolution.sh`: the episode rules, 13 checks.
 - `tests/transcript-archive.sh`: the transcript archive rules, 25 checks.
 - `hooks/claude_hooks/files_written.sh` and `tests/files-written.sh`: the files-written capture
@@ -57,9 +61,12 @@ jgwill/miadi-orchestration-kit#56. The README says how to install it and how tea
   session, 19 checks.
 - `hooks/claude_hooks/session_ceremony.sh`, `scripts/session-participation.mjs` and
   `tests/session-ceremony.test.mjs`: a session's place in a ceremony (0.1.70, jgwill/Miadi#1124),
-  11 checks that run the real hooks against a stub of Miadi's doors. Its own SessionStart entry in
+  11 checks that run the real hooks against a stub of Miadi's doors. `tests/session-comes-back.test.mjs`
+  holds what a resume brings back and a door that does not answer (0.1.72), 9 checks, in a tmux server of
+  its own (`tests/fixtures/ceremony-world.mjs`). `left_at` and the `at` of the `session.end` line are one
+  instant, `_TB_END_AT`: a start reads from it that the session's own end suspended a place. Its own SessionStart entry in
   `hooks.json`, because it prints what the session reads and the capture scripts print nothing. The
-  first prompt and SessionEnd call it detached. The rules of who may join and who may change a
+  first prompt, a prompt after a door that did not answer, and SessionEnd call it detached. The rules of who may join and who may change a
   participation are Miadi's (`lib/session-participations.ts` in jgwill/Miadi), never copied here.
 - `hooks/secret_print_guard.sh`, `hooks/secret_print_guard.py` and `tests/secret-print-guard.sh`:
   refuses a call that would print a credential, by running its own filters over fake values

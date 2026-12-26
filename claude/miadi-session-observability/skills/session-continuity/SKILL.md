@@ -8,13 +8,15 @@ description: >
   Use when a machine rebooted or crashed, when tmux came back with empty shells, to find which
   agent session ran in a tmux session or pane, to resume or relaunch agents, to read
   terminal_bindings.jsonl, to run `tide agents list` or `tide agents restore`, to set a
-  session's team, or to check that save and restore work. Triggers on "rebooted", "crashed",
+  session's team or put back the teams a restart took, to take a place in a ceremony while a session
+  runs, or to check that save and restore work. Triggers on "rebooted", "crashed",
   "restore the sessions", "which agent was in", "resume the agents", "binding line",
-  "tide agents", "tmux-resurrect", "session continuity", or a parked tmux draft, `mctdraft`,
+  "tide agents", "tmux-resurrect", "session continuity", "lost its team", "take part in the
+  ceremony", "join the ceremony", or a parked tmux draft, `mctdraft`,
   or a `miadi-tmux://` URI naming a draft.
 metadata:
   type: skill
-  version: 1.2.0
+  version: 1.3.0
   team: T1 session continuity
 ---
 
@@ -195,7 +197,8 @@ hour, because something keeps ending the server and each start resumes whatever 
   in their folders with their screens, a pane with an empty title included.
 - tide: an agent launched with an alias that adds tools, then a snapshot, a save, a kill and a
   restart. The pane resumes the same session with the same MCP configs.
-- Team: `bash tests/team-resolution.sh` in this plugin.
+- Team: `bash tests/team-resolution.sh` and `bash tests/restore-teams.sh` in this plugin.
+- Ceremonies: `node --test tests/session-comes-back.test.mjs` in this plugin.
 - Episode: `bash tests/episode-resolution.sh` in this plugin.
 
 Never test against the live tmux server. Starting a private server loads the same plugins, and
@@ -277,10 +280,34 @@ Earned 2026-10-03 (jgwill/gaia#90):
 
 Every session belongs to one team, and the binding line says which one and how it was found:
 `{"id": "T1", "source": "session"}`. The order is a declared team (`MIADI_TEAM`, or
-`tmux set-option -t <session> @miadi-team T1`), then the session names in `teams/teams.json`,
-then its folders (the longest prefix wins), then its name patterns, else `unassigned`. The list
+`tmux set-option -t <session> @miadi-team T1`), then the team the session was last declared on, by its
+own lines (`binding`), then the session names in `teams/teams.json`, then its folders (the longest prefix wins), then its name patterns, else `unassigned`. The list
 is `MIADI_TEAMS_FILE`, else `$MIADI_ORCHESTRATION_KIT_ROOT/teams/teams.json`. Keep it in step
 with `teams/README.md`. Naming a new team is William's.
+
+A restart takes every `@miadi-team`. A session that comes back keeps its team and sets the option again.
+For the sessions already running, from this account:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/restore-teams.sh" --dry-run   # then without --dry-run
+```
+
+## Ceremonies
+
+A session can find its ceremony after it began, and there can be several. Take a place as soon as the
+person or the work names one. It says that the session takes part, never what is said in it:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/session-participation.mjs" join --ceremony <id> [--role worker|witness|coordinator|companion]
+node "${CLAUDE_PLUGIN_ROOT}/scripts/session-participation.mjs" show    # every place this session holds
+node "${CLAUDE_PLUGIN_ROOT}/scripts/session-participation.mjs" state --ceremony <id> --state Returned --reason "<what came back, in one line>"
+```
+
+`join` finds the place when the session already holds it, and also takes again one that a person had
+suspended: run it then only when a person asks. The session's end suspends each place, and its next
+resume brings back those that its own end suspended. When Miadi does not answer, the hook asks again at
+the next prompt: read `_session_ceremony.log` in the session's folder. The README of this plugin has the
+rules ("A session's place in a ceremony").
 
 ## Episodes
 

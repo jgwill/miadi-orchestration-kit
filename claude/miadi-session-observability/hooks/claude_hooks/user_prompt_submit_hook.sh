@@ -26,6 +26,14 @@ if [ -f "$output_dir/.ceremony-joined" ]; then
     rm -f "$output_dir/.ceremony-joined"
     claude_detach bash "$SCRIPT_DIR/session_ceremony.sh" begin "$session_id"
 fi
+# Its ceremonies' door did not answer: asked again now, detached. What an earlier try had to tell is read here.
+if [ -f "$output_dir/.ceremony-pending" ]; then
+    claude_detach env _TB_FROM_PID="$PPID" bash "$SCRIPT_DIR/session_ceremony.sh" retry "$session_id"
+fi
+if [ -f "$output_dir/.ceremony-said" ]; then
+    cat "$output_dir/.ceremony-said"
+    rm -f "$output_dir/.ceremony-said"
+fi
 # A comment sent to Claude from an Artifact thread, or the notice of an auto-reply
 # (lib.sh, claude_artifact_comments_prompt_queue).
 claude_artifact_comments_prompt_queue "$output_dir" "$input"
