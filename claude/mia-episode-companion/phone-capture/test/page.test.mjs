@@ -97,7 +97,7 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
     "replyControls", "replyNotice", "thread", "replyAudio", "hearReply", "copyReply", "replyStatus", "autoplay", "ask", "links",
     "startSeatRow", "startSeat", "link", "pause", "extras", "talkRow", "talk", "talkNew", "talkPerson", "talkWith", "talkStart", "talkCancel", "newer",
     "menu", "title", "menuState", "menuNote", "noteText", "whereOpen", "whereWords", "where", "ways", "episodeLabel", "talkHead", "says", "recordings", "brief",
-    "page", "words", "talksHere", "talksHereList", "talksHereHead", "shown", "shownName", "shownOut", "shownClose", "stage", "agreement"];
+    "page", "words", "talksHere", "talksHereList", "talksHereHead", "shown", "shownName", "shownOut", "shownClose", "stage", "agreement", "pins", "pinsBar", "pinsList"];
   const elements = Object.fromEntries(ids.map((id) => [id, element(id)]));
   elements.startSeat.checked = /<input id="startSeat"[^>]* checked>/.test(HTML);
   const made = [];
@@ -420,7 +420,7 @@ test("after the take is sent with ?play=0, the reply that waited is offered, not
   assert.equal(h.elements.thread.hidden, false, "the conversation is on the page after the take is sent");
   assert.equal(h.elements.thread.appended.length, 3, "every take and reply is in it");
   const first = h.elements.thread.appended[0].appended[0];
-  assert.equal(first.appended[0].textContent, "Mia", "newest first: the reply that waited sits right under the controls");
+  assert.equal(first.appended[0].appended[0].textContent, "Mia", "newest first: the reply that waited sits right under the controls");
   assert.equal(h.elements.thread.appended[0].appended[1].textContent, "Arrived mid-take.");
   assert.equal(h.elements.transcript.textContent, "", "the take's words are in the conversation, not printed again above it");
 });

@@ -1936,7 +1936,7 @@
       });
       who.appendChild(thumbs);
     }
-    if (!readsHere || (item.pinned && item.pinned.unpin)) (who.querySelector(".thumbs") || who).appendChild(pinTouch(item));
+    if (!readsHere || (item.pinned && item.pinned.unpin)) (thumbs || who).appendChild(pinTouch(item));
     entry.appendChild(who);
     if (top) {
       var by = piece(entry, "div", "", "answers");
