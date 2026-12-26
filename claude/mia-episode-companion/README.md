@@ -63,6 +63,12 @@ ceremony named in `MIADI_MIA_COMPANION_CEREMONY`) writes its participation, role
 episode's root ceremony, signed with `$MIADI_ACCOUNT_TOKEN`, once per Claude session, and is told its id.
 Other seats write nothing. Spec: `rispecs/companion-in-circle/` (jgwill/miadi-orchestration-kit#54).
 
+Two hooks follow the agreement of a ceremony (`hooks/shared-creation.sh`, jgwill/Miadi#1440), which its people accept with
+one button. At its start, a seat in such a ceremony is told who accepted and that it does not ask them again. Before it
+sends a reply in a conversation where everybody has accepted, a sentence that asks for a permission they gave already is
+refused, with the sentence. Miadi says who accepted. When it does not answer, nothing is refused. The rule is the skill's
+part "A shared creation", and `scripts/shared-creation.mjs` is what another companion's plugin can use for the same.
+
 The companion's exchange is kept in that ceremony (`scripts/companion-exchange.mjs`). `mia-listen heard`, the
 listener's wake and `reply` write one line per take heard, reply, walk and mark answered in
 `ceremonies/<id>/companion/p<n>.jsonl`, under the ids phone-capture already gives, once per id. The seat finds
