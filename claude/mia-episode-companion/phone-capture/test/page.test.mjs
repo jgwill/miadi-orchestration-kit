@@ -97,7 +97,7 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
     "replyControls", "replyNotice", "thread", "replyAudio", "hearReply", "copyReply", "replyStatus", "autoplay", "ask", "links",
     "startSeatRow", "startSeat", "link", "pause", "extras", "talkRow", "talk", "talkNew", "talkPerson", "talkWith", "talkStart", "talkCancel", "newer",
     "menu", "title", "menuState", "menuNote", "noteText", "whereOpen", "whereWords", "where", "ways", "episodeLabel", "talkHead", "says", "recordings", "brief",
-    "page", "words", "talksHere", "talksHereList", "talksHereHead", "shown", "shownName", "shownOut", "shownClose", "stage"];
+    "page", "words", "talksHere", "talksHereList", "talksHereHead", "shown", "shownName", "shownOut", "shownClose", "stage", "agreement"];
   const elements = Object.fromEntries(ids.map((id) => [id, element(id)]));
   elements.startSeat.checked = /<input id="startSeat"[^>]* checked>/.test(HTML);
   const made = [];
@@ -144,6 +144,7 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
     if (url.startsWith("api/conversations")) {
       return { json: async () => ({ success: true, episode: EPISODE, companions: [{ id: "mia", name: "Mia" }], conversations: [{ path: EPISODE, people: [], companion: { id: "mia", name: "Mia" } }] }) };
     }
+    if (url.startsWith("api/agreement")) return { ok: true, json: async () => ({ success: true, ceremony: null }) }; // held in no ceremony
     if (url.startsWith("api/links")) {
       return { json: async () => links };
     }

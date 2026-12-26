@@ -200,6 +200,9 @@ session start will bring it back unless the plugin is disabled.
 | `MIADI_PHONE_CAPTURE_PORT` / `_HOST` | `8771` / `127.0.0.1` | loopback only. `tailscale serve` is the way in |
 | `MIADI_PHONE_CAPTURE_GUEST_PORT` | none | a second port on `127.0.0.1`, for the guests of another network ("Who reads a conversation") |
 | `MIADI_PHONE_CAPTURE_GUEST_LOGINS` | none | the logins of that network for which a seat in Miadi counts at that port |
+| `MIADI_PHONE_CAPTURE_SITE_ORIGINS` | none | the other addresses of the Miadi site, separated by commas, whose ceremony page may send the agreement's button here. The one of `MIADI_PHONE_CAPTURE_ROOM_URL` always may ("The agreement of a ceremony") |
+| `MIADI_TAILSCALE_BIN` | `tailscale` | the command that says which device a touch came from |
+| `MIADI_IDENTITY_DIR` | `/srv/miadi/identity` | Miadi's identity records, where `agreements.jsonl` is kept. The folder has to exist |
 | `MIADI_PHONE_CAPTURE_HTTPS_PORT` | `8443` | the `tailscale serve` port `ensure.sh` maps |
 | `MIADI_PHONE_CAPTURE_PUBLIC_URL` | `http://<host>:<port>` | base of the audio `uri` each registration carries |
 | `MIADI_PHONE_CAPTURE_STATE_DIR` | `$XDG_STATE_HOME/miadi-phone-capture` | the take library (`takes/`) and in-flight uploads |
@@ -378,6 +381,27 @@ account's `MIADI_ACCOUNT_TOKEN` (jgwill/Miadi#1427, `rispecs/companion-access/SP
   there is a guest's, whatever it says of itself. A name in a conversation counts there. A seat counts only for the logins
   in `MIADI_PHONE_CAPTURE_GUEST_LOGINS`, the people of that network, separated by commas. None is named unless you name one.
 
+## The agreement of a ceremony
+
+Since 0.6.89 (`shared-creation.mjs`, `touch.mjs`, jgwill/Miadi#1440). What a person puts in a ceremony becomes part of a
+creation made together. They accept it once, in words they read, and no companion asks afterwards. The words, their versions
+and the answer "who accepted" are Miadi's: `GET /api/ceremony/<id>/agreement`, specified there in
+`rispecs/shared-creation/SPEC.md`. The touch is this page's.
+
+- Whoever has a seat in the ceremony of the open conversation, and has not accepted its present text, meets the card at the
+  top of the words: the six points in English or in French, then one button. It blocks nothing. Once accepted it leaves, and
+  "Where this conversation is held" keeps the way back to it, to read it again or to stop for what comes after.
+- `GET /api/agreement?episode=<the conversation's folder>` is what the card reads. `POST /api/agreement` is the touch.
+- Only a person's own touch accepts. The login is the one their network gives to their device, and the device is a phone, a
+  tablet or a computer of theirs. A token accepts nothing, whoever it answers as, and neither does a program of this machine,
+  a relay, a server or a Linux computer. The refusal says where to touch instead.
+- A new version of the text is met again. The one a person accepted holds until then, and they can still read it.
+- The button of the ceremony's page on the site posts a form here, from the addresses listed above, and is sent back there
+  with `agreement=accepted` or with the code of a refusal, which the site says in its own words. The form names the person the
+  page was shown to, and a device that is signed in to its network as somebody else is refused. No other site can send it.
+- An act is one line added to `agreements.jsonl`: the person, their login, the ceremony, the version of the text and its
+  checksum, the language they read, the time. It is never written in an episode, and nothing is kept when Miadi does not answer.
+
 ## A recording without sound
 
 While somebody records, the page sends what it has after five seconds and then every ten. gaia measures the loudest point
@@ -464,6 +488,10 @@ the same reason.
 `test/unheard.test.mjs` runs the page in WebKit with a player the test moves: what was missed plays oldest first, and
 what was heard, or was there before, stays silent. `test/widths.test.mjs` gives every place that shows words a long one,
 and nothing scrolls sideways at 320, 375, 390, 430 and 440 px.
+
+`test/shared-creation.test.mjs` touches the agreement by every way in: the person's own phone, a tunnel's guest, a token, a
+relay, a program of this machine, a server, another site. `test/agreement-page.test.mjs` runs its card in WebKit, and
+`AGREEMENT_SHOTS=<folder>` keeps a picture of each state.
 
 `test/safe-recording.test.mjs` runs the page in WebKit against the real service on an invented chronicle, through a proxy
 that drops the connection, or leaves it silent, for minutes of the page's own time. `SAFE_SHOTS=<folder>` keeps a

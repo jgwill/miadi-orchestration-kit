@@ -259,6 +259,26 @@
   .menu[data-where] > .where { display:flex; }
   /* The part itself, wherever a layout places it. */
   .where { display:flex; flex-direction:column; gap:16px; }
+  /* What the people of a ceremony make together, met once (jgwill/Miadi#1440). */
+  .agreement { border:1px solid #477b65; border-radius:14px; background:var(--panel); padding:4px 14px 14px; }
+  .agreement[hidden], .agreement [hidden] { display:none; }
+  .agreement header { display:flex; align-items:center; gap:8px; }
+  .agreement h2 { flex:1; min-width:0; margin:0; font-size:1.05rem; }
+  .agreement p { margin:10px 0 0; }
+  .agreement ol { margin:10px 0 0; padding-left:1.4em; display:flex; flex-direction:column; gap:10px; }
+  .agreement ol li::marker { color:var(--muted); }
+  .agreement .aside { color:var(--muted); font-size:.92rem; }
+  .agreement .state-line { display:flex; align-items:flex-start; gap:8px; }
+  .agreement .state-line svg { flex:none; margin-top:.22em; }
+  .agreement .state-line.off { color:var(--live); }
+  .agreement button { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:8px 12px; border:1px solid var(--line); border-radius:11px; background:none; color:var(--ink); font:inherit; font-size:.95rem; text-align:left; }
+  .agreement button:active { background:#1b3129; }
+  .agreement button:disabled { color:var(--muted); }
+  .agreement button svg { flex:none; }
+  .agreement button.yes { width:100%; min-height:52px; margin-top:14px; border-color:var(--mint); background:var(--mint); color:#062117; font-size:1.05rem; font-weight:700; }
+  .agreement button.yes:active { background:#a5edcd; }
+  .agreement button.yes:disabled { background:#2a4a3e; border-color:#2a4a3e; color:#b9cbc2; }
+  .agreement .acts { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
   .where p { margin:0; overflow-wrap:anywhere; }
   .where .circle { font-size:1.05rem; font-weight:700; }
   .where > div > .links-row { margin-top:12px; }
@@ -447,6 +467,7 @@
     <div id="talksHereList" class="talks"></div>
   </fieldset>
   <section id="words" class="words" tabindex="-1" aria-label="The conversation"><div class="column">
+    <section id="agreement" class="agreement" aria-labelledby="agreementHead" hidden></section>
     <fieldset id="elsewhere" class="elsewhere" hidden>
       <p id="elsewhereSays"></p>
       <div id="elsewhereList" class="talks" role="group" aria-labelledby="elsewhereSays"></div>
@@ -897,6 +918,16 @@
       });
       row.hidden = !row.lastChild;
     }
+    var mine = agreed && agreed.answer.ceremony === held.ceremony ? agreed.answer.you : null;
+    if (mine) {
+      var together = piece(where, "div");
+      piece(together, "h2", agreed.answer.text.title.en);
+      if (mine.holds) stateLine(together, "closed", ended("You accepted " + onDay(mine.accepted.at)), "");
+      else piece(together, "p", mine.stopped_at ? ended("You stopped " + onDay(mine.stopped_at)) : "You have not accepted it yet.");
+      var toIt = piece(piece(together, "div", "", "links-row"), "button", "Read the six points");
+      toIt.type = "button";
+      toIt.addEventListener("click", callAgreement);
+    }
     // Who is seated stands before the intention, which can fill the screen.
     if (read) {
       var seated = piece(where, "div");
@@ -942,6 +973,136 @@
       again.type = "button";
       again.addEventListener("click", function () { again.disabled = true; again.textContent = "Asking…"; ask(); });
     }
+  }
+
+  // ---------- a ceremony is a shared creation (../shared-creation.mjs, jgwill/Miadi#1440) ----------
+  // The six points and one button, at the top of the words until the person has accepted. Then it leaves, and "Where
+  // this conversation is held" keeps the way back to it. gaia knows them by the login of their own device: this page
+  // sends no name. Nothing here asks again, and nothing waits for it.
+  var agreement = document.getElementById("agreement");
+  var agreed = null; // { place, answer, lang, open, called, stopping, sending, said, off }
+  var AGREE = {
+    en: { read: "Read the six points", hide: "Hide the six points", other: "Lire en français", tongue: "Français", once: "You accept once, for this ceremony. Nobody asks again.", onceMore: "You accept again, for this ceremony.", onceNew: function (version, before) { return "You accept version " + version + ", for this ceremony. It takes the place of version " + before + "."; }, lawyer: "A lawyer has not read this text.", sending: "Keeping it…",
+      accepted: function (at) { return ended("You accepted " + at); }, stopped: function (at) { return ended("You stopped " + at) + " What was made before stays shared."; }, version: function (text, day) { return "Version " + text.version + ", " + day; },
+      waits: "A new version of the text waits for you.", holds: function (version) { return "Version " + version + ", which you accepted, holds until then."; }, earlier: function (version) { return "Read version " + version + ", which you accepted"; }, latest: "Back to the new version",
+      who: "Accepted by ", stopping: "How to stop", stop: "Stop for what comes after", plan: ["What you add from now on will not be part of the shared creation.", "What we already made stays shared."], cancel: "Cancel", close: "Close", why: {}, lost: "gaia did not answer. Touch it again in a moment." },
+    fr: { read: "Lire les six points", hide: "Cacher les six points", other: "Read in English", tongue: "English", once: "Vous acceptez une fois, pour cette cérémonie. Personne ne redemande.", onceMore: "Vous acceptez à nouveau, pour cette cérémonie.", onceNew: function (version, before) { return "Vous acceptez la version " + version + ", pour cette cérémonie. Elle prend la place de la version " + before + "."; }, lawyer: "Aucun avocat n'a lu ce texte.", sending: "On le garde…",
+      accepted: function (at) { return ended("Vous avez accepté " + at); }, stopped: function (at) { return ended("Vous avez arrêté " + at) + " Ce qui était déjà fait reste partagé."; }, version: function (text, day) { return "Version " + text.version + ", " + day; },
+      waits: "Une nouvelle version du texte vous attend.", holds: function (version) { return "La version " + version + ", que vous avez acceptée, tient jusque-là."; }, earlier: function (version) { return "Lire la version " + version + ", que vous avez acceptée"; }, latest: "Revenir à la nouvelle version",
+      who: "Accepté par ", stopping: "Comment arrêter", stop: "Arrêter pour la suite", plan: ["Ce que vous ajouterez à partir de maintenant ne fera pas partie de la création partagée.", "Ce que nous avons déjà fait reste partagé."], cancel: "Annuler", close: "Fermer",
+      why: { login: "Seul votre propre compte, sur le réseau de cette page, peut accepter. Touchez le bouton sur votre téléphone ou votre tablette.", device: "Des agents travaillent sur ce genre d'ordinateur, il ne peut donc pas dire que c'est vous. Touchez le bouton sur votre téléphone ou votre tablette.", network: "Le réseau n'a pas dit de quel appareil il s'agit. Essayez encore dans un moment.", guest: "Cet hôte ne demande pas encore à Miadi qui sont les personnes de votre réseau.", away: "Miadi n'a pas répondu, rien n'a été gardé. Touchez encore dans un moment.", nobody: "Miadi ne connaît personne par votre compte, rien n'a été gardé.", seat: "Vous n'avez pas de place dans cette cérémonie, rien n'a été gardé. La personne qui l'anime peut vous en donner une.", changed: "Le texte a changé depuis que vous l'avez lu. Relisez-le, puis touchez le bouton." }, lost: "gaia n'a pas répondu. Touchez encore dans un moment." },
+  };
+  var SIGNS = {
+    hands: '<path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/>',
+    tongue: '<path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/>',
+    pause: '<circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/>',
+    down: '<path d="M5 9l7 7 7-7"/>', up: '<path d="M5 15l7-7 7 7"/>', close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  };
+  function sign(name, size) { return '<svg width="' + (size || 18) + '" height="' + (size || 18) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + SIGNS[name] + "</svg>"; }
+  // A time may end in "p.m.", which is a full stop already.
+  function ended(words) { return /\.$/.test(words) ? words : words + "."; }
+  function onDate(iso, lang) {
+    var d = new Date(iso);
+    if (isNaN(d)) return "";
+    return lang === "fr" ? "le " + d.toLocaleDateString("fr-CA", { day: "numeric", month: "long" }) + " à " + d.toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" }) : onDay(iso);
+  }
+  function onlyDay(date, lang) { return new Date(date + "T12:00:00").toLocaleDateString(lang === "fr" ? "fr-CA" : "en-CA", { day: "numeric", month: "long", year: "numeric" }); }
+  async function loadAgreement() {
+    var at = place(), before = agreed && agreed.place === at ? agreed : null;
+    if (!before) { agreed = null; drawAgreement(); }
+    if (!at || isComposition(at)) return;
+    try {
+      var response = await asking("api/agreement?episode=" + encodeURIComponent(at));
+      var answer = await response.json();
+      if (at !== place() || !response.ok || !answer.text) return;
+      agreed = Object.assign({ lang: recall("agreementLang") || (/^fr/i.test(navigator.language || "") ? "fr" : "en"), open: false, called: false, stopping: false, sending: false, said: "", off: "" }, before, { place: at, answer: answer });
+      drawAgreement();
+    } catch (_) {}
+  }
+  async function touchAgreement(act) {
+    var mine = agreed, text = mine.answer.text;
+    mine.sending = true; mine.off = "";
+    drawAgreement();
+    try {
+      var response = await asking("api/agreement", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ act: act, ceremony: mine.answer.ceremony, version: text.version, sha256: text.sha256, lang: mine.lang }) });
+      var said = await response.json();
+      if (!response.ok) mine.off = AGREE[mine.lang].why[said.code] || said.error || AGREE[mine.lang].lost;
+      else { mine.called = true; mine.open = mine.stopping = mine.older = false; }
+    } catch (_) { mine.off = AGREE[mine.lang].lost; }
+    mine.sending = false;
+    if (agreed !== mine) return;
+    drawAgreement();
+    if (!mine.off) { await loadAgreement(); agreement.focus({ preventScroll: true }); }
+  }
+  // Called from "Where this conversation is held": it stands at the top of the words, open.
+  function callAgreement() {
+    if (!agreed) return;
+    agreed.called = agreed.open = true;
+    closeWhere(); openMenu(false);
+    drawAgreement();
+    words.scrollTop = 0;
+    agreement.focus({ preventScroll: true });
+  }
+  function drawAgreement() {
+    var mine = agreed && agreed.answer.you, answer = agreed && agreed.answer;
+    var waits = !!mine && mine.seat && !(mine.holds && mine.accepted && mine.accepted.current);
+    var shows = !!mine && (waits || agreed.called);
+    agreement.hidden = !shows;
+    agreement.textContent = "";
+    if (shows) drawMeeting(mine, answer, waits);
+    circle.heldNow(heldHere());
+  }
+  function drawMeeting(mine, answer, waits) {
+    var lang = agreed.lang, said = AGREE[lang], text = answer.text;
+    agreement.setAttribute("lang", lang);
+    agreement.setAttribute("tabindex", "-1");
+    var press = function (into, icon, label, act, className) {
+      var button = piece(into, "button", "", className);
+      button.type = "button";
+      button.innerHTML = sign(icon);
+      piece(button, "span", label);
+      button.addEventListener("click", act);
+      return button;
+    };
+    var top = piece(agreement, "header");
+    piece(top, "h2", text.title[lang]).id = "agreementHead";
+    press(top, "tongue", said.tongue, function () { agreed.lang = lang === "en" ? "fr" : "en"; remember("agreementLang", agreed.lang); drawAgreement(); }).setAttribute("aria-label", said.other);
+    var older = waits && mine.holds ? (answer.earlier || []).find(function (one) { return one.sha256 === mine.accepted.sha256; }) : null;
+    if (waits && mine.holds) { stateLine(agreement, "", said.waits, ""); piece(agreement, "p", said.holds(mine.accepted.version), "aside"); }
+    else if (mine.holds) stateLine(agreement, "closed", said.accepted(onDate(mine.accepted.at, lang)), "");
+    if (mine.stopped_at) stateLine(agreement, "", said.stopped(onDate(mine.stopped_at, lang)), "");
+    var once = waits && mine.holds ? said.onceNew(text.version, mine.accepted.version) : mine.accepted ? said.onceMore : said.once;
+    var others = answer.people.filter(function (one) { return one.holds && one.name !== mine.name; }).map(function (one) { return one.name; });
+    if (others.length) piece(agreement, "p", said.who + others.join(", ") + ".", "aside");
+    var points = piece(agreement, "ol", "");
+    var shown = agreed.older && older ? older : text;
+    shown.points[lang].forEach(function (one) { piece(points, "li", one); });
+    points.hidden = !agreed.open;
+    points.id = "agreementPoints";
+    if (agreed.open) piece(agreement, "p", said.version(shown, onlyDay(shown.date, lang)) + ". " + said.lawyer, "aside"); else if (waits) piece(agreement, "p", once, "aside");
+    if (agreed.off) stateLine(agreement, "silent", agreed.off, "off").setAttribute("role", "alert");
+    // The button stands under the points, and is there once they are open.
+    if (waits && agreed.open && shown === text) {
+      if (!answer.touch.ok) stateLine(agreement, "outside", said.why[answer.touch.code] || answer.touch.why, "");
+      else {
+        press(agreement, "hands", agreed.sending ? said.sending : text.button[lang], function () { touchAgreement("accept"); }, "yes").disabled = agreed.sending;
+        piece(agreement, "p", once, "aside");
+      }
+    }
+    var acts = piece(agreement, "div", "", "acts");
+    if (agreed.stopping) {
+      said.plan.forEach(function (one, index) { agreement.insertBefore(stateLine(agreement, index ? "closed" : "", one, ""), acts); });
+      press(acts, "pause", said.stop, function () { touchAgreement("stop"); }).disabled = agreed.sending;
+      press(acts, "close", said.cancel, function () { agreed.stopping = false; drawAgreement(); });
+      return;
+    }
+    var reads = press(acts, agreed.open ? "up" : "down", agreed.open ? said.hide : said.read, function () { agreed.open = !agreed.open; drawAgreement(); });
+    reads.setAttribute("aria-expanded", String(agreed.open));
+    reads.setAttribute("aria-controls", "agreementPoints");
+    if (mine.holds && agreed.open && answer.touch.ok) press(acts, "pause", said.stopping, function () { agreed.stopping = true; drawAgreement(); }).setAttribute("aria-expanded", "false");
+    if (mine.holds && agreed.open && !waits && !answer.touch.ok) stateLine(agreement, "outside", said.why[answer.touch.code] || answer.touch.why, "aside");
+    if (older && agreed.open) press(acts, agreed.older ? "up" : "down", agreed.older ? said.latest : said.earlier(older.version), function () { agreed.older = !agreed.older; drawAgreement(); });
+    if (!waits) press(acts, "close", said.close, function () { agreed.called = agreed.open = false; drawAgreement(); });
   }
 
   // Its place today: the second line of the top opens it in the menu's panel, over the page.
@@ -2318,6 +2479,7 @@
     showLinks();
     loadLatestReply();
     loadThread();
+    loadAgreement();
     loadTalkers();
   }
 
@@ -2519,7 +2681,7 @@
   // Keep looking while the page is open, and the moment it comes back to the front:
   // iOS stops timers in a backgrounded tab, which is how a reply was missed.
   setInterval(function () { if (document.visibilityState !== "visible") return; loadLatestReply(); loadThread(); if (nobodyListens()) loadTalkers(); }, 10000);
-  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { back(); loadThread(); loadTalkers(); circle.again(); } });
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { back(); loadThread(); loadTalkers(); loadAgreement(); circle.again(); } });
   if (window.addEventListener) ["online", "offline"].forEach(function (name) { window.addEventListener(name, function () { loadThread(); }); });
 
   // One of these texts shows at a time, the first that has words: what went wrong, a reply that waits, what the
@@ -2724,6 +2886,7 @@
       if (!resumeWait()) loadLatestReply();
       loadThread();
       loadTalkers();
+      loadAgreement();
       loadLinks();
       if (chosen) readOpen().then(function (homes) { hold(episodes, homes); drawMatches(); });
       try { JSON.parse(recall("following") || "[]").forEach(function (one) { if (Date.now() - new Date(one.at) < FOLLOW_MS && !waysOff[one.rec]) waysOff[one.rec] = Object.assign(one, { follow: true }); }); } catch (_) {}
