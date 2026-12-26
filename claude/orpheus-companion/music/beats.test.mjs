@@ -92,6 +92,17 @@ test("beat cuts the musical part out, adds its start to every beat, and writes t
   assert.match(text, /^ {2}100 beats a minute\. 5 beats, 2 bars of 3, the first one at 1\.\d+\.\n {2}\? it found too few beats to be sure\n {2}To hear it: .*take\.beat\.m4a, with 1\.80 s of clicks before the recording\.$/m);
 });
 
+test("each musical part of a recording is read alone, and has its own beats and its own clicks", { skip }, () => {
+  const { folder, file } = taken("two-parts"), both = join(folder, "both.wav");
+  assert.equal(spawnSync("ffmpeg", ["-v", "error", "-stream_loop", "1", "-i", file, both]).status, 0);
+  const answer = beat(standIn("finds-two", threes), both, "--json");
+  assert.equal(answer.status, 0, answer.stderr);
+  const { parts } = JSON.parse(answer.stdout);
+  assert.deepEqual(parts.map(({ click }) => click), [{ file: "both.beat.m4a", lead: 1.8 }, { file: "both.beat-2.m4a", lead: 1.8 }]);
+  near(parts[1].beats[0] - parts[0].beats[0], 6, 0.05, "the same tune, six seconds later");
+  assert.deepEqual(readdirSync(folder).filter((name) => name.includes(".beat")).sort(), ["both.beat-2.m4a", "both.beat.json", "both.beat.m4a"]);
+});
+
 test("without the tool, without jamai-core or without a beat, it says why in one sentence and writes nothing", { skip }, () => {
   const { folder, file } = taken("no-beats"), files = readdirSync(folder);
   const older = beat(standIn("no-tool", says("never"), { tools: ["jamai_chords_audio"] }), file);
