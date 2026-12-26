@@ -1,0 +1,43 @@
+{
+  "schema_version": 10,
+  "root_pde_id": "a458bd77-2d01-450e-8d11-abe637d430a4",
+  "parent_pde_id": "a458bd77-2d01-450e-8d11-abe637d430a4",
+  "child_kind": "follow-up",
+  "provenance": {
+    "kind": "follow-up"
+  },
+  "origin": {
+    "user": "jgi",
+    "host": "gaia",
+    "platform": "linux",
+    "miaco_version": "0.23.0",
+    "git": {
+      "commit": "de24a432b247c40b359818e012c0c3f1f80b142d",
+      "branch": "main",
+      "dirty": true
+    },
+    "invoked_by": {
+      "kind": "agent",
+      "evidence": [
+        "env:CLAUDECODE",
+        "env:CLAUDE_CODE_ENTRYPOINT",
+        "no-tty:stdin"
+      ]
+    }
+  },
+  "engine": "claude",
+  "model": "opus",
+  "session_id": "49c48414-3cee-4117-aaae-65db0e7f68b7",
+  "session_id_source": "engine",
+  "session_not_inherited": {
+    "reason": "resume-failed",
+    "parent_session_id": "b55135f6-252e-469b-b8c2-e7337e69b784",
+    "parent_engine": "claude",
+    "engine": "claude",
+    "error": "claude exited with code 1: No conversation found with session ID: b55135f6-252e-469b-b8c2-e7337e69b784"
+  },
+  "strategy": "standard",
+  "strategy_pass_count": 1,
+  "created_at": "2026-12-26T13:47:47.182Z",
+  "updated_at": "2026-12-26T13:50:50.929Z"
+}

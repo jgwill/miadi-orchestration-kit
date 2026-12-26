@@ -1,0 +1,229 @@
+{
+  "schema": "miaco.decompose-settlement/1",
+  "pde": "5c71a12f-c81e-4f92-a1e7-2e76dbf55271",
+  "engine": "claude",
+  "model": "opus",
+  "yolo": true,
+  "resumed_session": "49c48414-3cee-4117-aaae-65db0e7f68b7",
+  "generated_at": "2026-12-26T13:50:50.943Z",
+  "prompt": "## Settle what you can, now\n\nYou just decomposed the request of this session. Before a person reads the decomposition, settle what is already answered, so they meet only what is truly theirs.\n\nThe primary intent: document → how sessions of different accounts can establish trust and reach each other's session records, starting from Iris's private session folders, in jgwill/miadi-orchestration-kit and as part of miadi-chronicle://583.\n\nRead the working directory: code, READMEs, package manifests, specifications, and the git history (`git log`). Read only; change nothing.\n\nFor each item, choose one status:\n- `settled`: the request's own words, a file or a commit answers it. Give the answer in one or two sentences and the evidence: a path (with `:line` when it helps), a commit hash, or `prompt: \"<the request's words>\"`. An ambiguity the request already answers was not ambiguous: settle it.\n- For an action, `settled` means it is already done, and the evidence shows it done (a commit, a file). Never settle an action because it looks easy.\n- `author`: only the person can answer it: what they want or decided, a name, publishing, deleting, spending money, another person's repository, a relationship between people. Write the one plain question to ask them, answerable in a sentence.\n- `open`: no evidence answers it and it is not the author's either.\n\n### Items\n\n- `ambiguities[0]` (ambiguity): \"plugin needing a group-access setting\" against the settled Shape B (suggested: A group-access setting opens folders by file permission, while jgwill/Miadi#1169 keeps session homes private and sends cross-account reads through a checked door. Write the specification around the checked door, and record the group setting as an option to discuss in the issue and the circle.)\n- `ambiguities[1]` (ambiguity): \"that issue\" when no issue is named (suggested: Run the issue decision model against jgwill/miadi-orchestration-kit#170 and jgwill/miadi-orchestration-kit#56 to learn whether to open a new issue or update one of them, then relate the result to miadi-chronicle://583.)\n- `ambiguities[2]` (ambiguity): \"find that issue as part of the miadi-chronicle://583\" (suggested: Read it as being able to find the issue from the episode. The dictated word may also be \"file\" or \"bind\". Relating the issue in the episode record satisfies each reading.)\n- `ambiguities[3]` (ambiguity): \"<something relevant to a plugin that would enable supporting the desires of miadi-chronicle://583 ...>\" leaves the folder name open (suggested: Name the folder after the capability and not after Hermes or the group setting, for example rispecs/session-trust-and-access/, since the request says it could be more than the setting.)\n- `ambiguities[4]` (ambiguity): Which plugin is meant: the Hermes capture plugin, all the capture plugins, or a new one (suggested: Specify the capability once for every capture plugin in the kit, and name the Hermes plugin as the first case because Iris raised it.)\n- `ambiguities[5]` (ambiguity): \"its implementation in all related repositories such as jgwill/medicine-wheel jgwill/Miadi\" (suggested: Keep the specifications in the kit for now and state in them what each repository would carry. Open issues in the other repositories only if the decision model answers so.)\n- `ambiguities[6]` (ambiguity): \"short and sweat\" (suggested: Likely \"short and sweet\": a brief chapter that points to the other records and does not repeat them.)\n- `ambiguities[7]` (ambiguity): \"the diary entry into the talking circle/ceremony of that episode\" does not say which record holds it (suggested: Write one diary entry in the episode's main ceremony, attached to its main talking circle, and name both addresses in the chapter.)\n- `ambiguities[8]` (ambiguity): Who consents to opening Iris's session folders (suggested: The request does not say whether Iris, the account jgi, Guillaume or the ceremony grants access. State it as an open question in the specification and ask it in the circle turn.)\n- `actionStack[0]` (action): Read miadi-chronicle://583, its talking circle, its ceremony and jgwill/miadi-orchestration-kit#170 to see whether trust between sessions is already covered\n- `actionStack[1]` (action): Read jgwill/Miadi#1169, jgwill/Miadi#1170, jgwill/Miadi#1164, jgwill/Miadi#1172 and rispecs/session-in-ceremony/ for what is already settled on cross-account access\n- `actionStack[2]` (action): State the desired outcome for trust and access between sessions, with the group-access setting as one possible application\n- `actionStack[3]` (action): Run the issue decision model and open or update the issue in jgwill/miadi-orchestration-kit\n- `actionStack[4]` (action): Relate the issue to miadi-chronicle://583 and add the topic to the episode if it is absent\n- `actionStack[5]` (action): Choose the rispecs folder name and write the minimal RISE specifications in it\n- `actionStack[6]` (action): Check the specifications against Shape B and the miadi-perms timer\n- `actionStack[7]` (action): Commit only the specification files with the issue reference and push\n- `actionStack[8]` (action): Add a turn in the talking circle of miadi-chronicle://583 on what was done for Iris and the opportunity it opens\n- `actionStack[9]` (action): Write the short chapter of miadi-chronicle://583 on what was done and where the work is going\n- `actionStack[10]` (action): Write the diary entry in the talking circle and ceremony of miadi-chronicle://583\n- `actionStack[11]` (action): Check that the chapter points to the intent, the issue, the talking circle and the diary entry, and that each address opens the right record\n\n### Answer format\n\nReply with one JSON object and nothing else:\n{\"items\":[{\"ref\":\"<ref>\",\"status\":\"settled\"|\"author\"|\"open\",\"answer\":\"<when settled>\",\"question\":\"<when author>\",\"evidence\":[\"<path[:line]>\",\"<commit>\",\"prompt: \\\"<words>\\\"\"]}]}\nInclude every ref listed above.",
+  "items": [
+    {
+      "ref": "ambiguities[0]",
+      "section": "ambiguity",
+      "text": "\"plugin needing a group-access setting\" against the settled Shape B (suggested: A group-access setting opens folders by file permission, while jgwill/Miadi#1169 keeps session homes private and sends cross-account reads through a checked door. Write the specification around the checked door, and record the group setting as an option to discuss in the issue and the circle.)",
+      "status": "settled",
+      "answer": "The checked door is the direction, and the group-access setting is not. Guillaume settled Shape B on 2026-12-01: each account's session home is private, and other accounts read through a checked door. The draft specification says this and explains why a group setting does not fit: it also gives write access, and it cannot name a person, a session or an end.",
+      "evidence": [
+        "prompt: \"jgwill/Miadi#1169 settled Shape B on 2026-12-01: session homes private to each account, cross-account reads through a checked door.\"",
+        "prompt: \"but that could be more than just that\"",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/rispecs/session-trust/session-trust.spec.md:26"
+      ]
+    },
+    {
+      "ref": "ambiguities[1]",
+      "section": "ambiguity",
+      "text": "\"that issue\" when no issue is named (suggested: Run the issue decision model against jgwill/miadi-orchestration-kit#170 and jgwill/miadi-orchestration-kit#56 to learn whether to open a new issue or update one of them, then relate the result to miadi-chronicle://583.)",
+      "status": "settled",
+      "answer": "It is a new issue in jgwill/miadi-orchestration-kit. The issue decision model ran on 2026-12-26 and answered open_new. It found that neither jgwill/miadi-orchestration-kit#170 nor jgwill/miadi-orchestration-kit#56 covers this work.",
+      "evidence": [
+        "/home/jgi/.miadi/decisions/issue-decision.jsonl:119 (isd-20261226134548647)",
+        "prompt: \"we shall have these commited with related issue\""
+      ]
+    },
+    {
+      "ref": "ambiguities[2]",
+      "section": "ambiguity",
+      "text": "\"find that issue as part of the miadi-chronicle://583\" (suggested: Read it as being able to find the issue from the episode. The dictated word may also be \"file\" or \"bind\". Relating the issue in the episode record satisfies each reading.)",
+      "status": "settled",
+      "answer": "The issue has to be reachable from the episode so it can be discussed there. The episode's record has a references list for this, and it already holds jgwill/miadi-orchestration-kit#170. The episode room shows that list as its source issues.",
+      "evidence": [
+        "prompt: \"find that issue as part of the miadi-chronicle://583 so we can talk about it\"",
+        "/srv/miadi/episodes/miadi-chronicle/2026-11-28-episode-583-sessions-take-their-place-in-a-ceremony/episode.yaml",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/skills/chronicle-episode/SKILL.md:204"
+      ]
+    },
+    {
+      "ref": "ambiguities[3]",
+      "section": "ambiguity",
+      "text": "\"<something relevant to a plugin that would enable supporting the desires of miadi-chronicle://583 ...>\" leaves the folder name open (suggested: Name the folder after the capability and not after Hermes or the group setting, for example rispecs/session-trust-and-access/, since the request says it could be more than the setting.)",
+      "status": "settled",
+      "answer": "The folder is rispecs/session-trust/. The request left the name to the agent, and the draft is already written under that name, after the capability and not after Hermes or the group setting.",
+      "evidence": [
+        "prompt: \"<something relevant to a plugin that would enable supporting the desires of miadi-chronicle://583\"",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/rispecs/session-trust/session-trust.spec.md"
+      ]
+    },
+    {
+      "ref": "ambiguities[4]",
+      "section": "ambiguity",
+      "text": "Which plugin is meant: the Hermes capture plugin, all the capture plugins, or a new one (suggested: Specify the capability once for every capture plugin in the kit, and name the Hermes plugin as the first case because Iris raised it.)",
+      "status": "settled",
+      "answer": "It is the existing Hermes capture plugin, the one installed for Iris, and no new plugin is needed. The draft also gives the kit's miadi-perms package a part, and its private-first rule applies to any recorder.",
+      "evidence": [
+        "prompt: \"The plugin hermes-agent/miadi-session-observability 0.1.3 was installed there\"",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/rispecs/session-trust/session-trust.spec.md:32",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/rispecs/session-trust/session-trust.spec.md:44"
+      ]
+    },
+    {
+      "ref": "ambiguities[5]",
+      "section": "ambiguity",
+      "text": "\"its implementation in all related repositories such as jgwill/medicine-wheel jgwill/Miadi\" (suggested: Keep the specifications in the kit for now and state in them what each repository would carry. Open issues in the other repositories only if the decision model answers so.)",
+      "status": "settled",
+      "answer": "The specifications are stored in the kit only, and they say what each repository carries. jgwill/Miadi has the door and the sentence a refused reader gets, and jgwill/medicine-wheel has nothing to build in the first slice.",
+      "evidence": [
+        "prompt: \"store a minimal amount of RISE framework specss into /workspace/repos/jgwill/miadi-orchestration-kit/rispecs/\"",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/rispecs/session-trust/session-trust.spec.md:44",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/rispecs/session-trust/session-trust.spec.md:50"
+      ]
+    },
+    {
+      "ref": "ambiguities[6]",
+      "section": "ambiguity",
+      "text": "\"short and sweat\" (suggested: Likely \"short and sweet\": a brief chapter that points to the other records and does not repeat them.)",
+      "status": "settled",
+      "answer": "It means \"short and sweet\": a brief chapter that points to the intent, the issue, the talking circle and the diary entry.",
+      "evidence": [
+        "prompt: \"should be short and sweat and direct us to what we intent doing , the issue, the talking circle and finally the diary entry\""
+      ]
+    },
+    {
+      "ref": "ambiguities[7]",
+      "section": "ambiguity",
+      "text": "\"the diary entry into the talking circle/ceremony of that episode\" does not say which record holds it (suggested: Write one diary entry in the episode's main ceremony, attached to its main talking circle, and name both addresses in the chapter.)",
+      "status": "settled",
+      "answer": "The episode has one circle, miadi-circle://circle:1795908446329:jzzduv, with two open ceremonies. The main one is miadi-ceremony://ae20712b-0f2b-48be-a7b4-2143f672aa95: the episode's script calls it the episode's talking circle, and it holds the circle's turns. The diary entry goes there, since a diary entry is written on a ceremony.",
+      "evidence": [
+        "/srv/miadi/episodes/miadi-chronicle/2026-11-28-episode-583-sessions-take-their-place-in-a-ceremony/script.md:5",
+        "/srv/miadi/episodes/miadi-chronicle/2026-11-28-episode-583-sessions-take-their-place-in-a-ceremony/ceremonies/ae20712b-0f2b-48be-a7b4-2143f672aa95/notes.md",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/skills/chronicle-episode/SKILL.md:289"
+      ]
+    },
+    {
+      "ref": "ambiguities[8]",
+      "section": "ambiguity",
+      "text": "Who consents to opening Iris's session folders (suggested: The request does not say whether Iris, the account jgi, Guillaume or the ceremony grants access. State it as an open question in the specification and ask it in the circle turn.)",
+      "status": "settled",
+      "answer": "The owner of the account consents: the decision recorded on 2026-12-03 is that only the owner grants access. Iris runs in jgi@gaia, which the wheel records as Guillaume's, and the trust design already gives Mia full trust toward that account. Whether a relation can name Iris apart from the person is Q8 of the draft, a question for the circle.",
+      "evidence": [
+        "/srv/miadi/episodes/miadi-chronicle/ (Episode 585) held.md:40",
+        "/a/src/Miadi/rispecs/community/10-trust-between-accounts.spec.md:16",
+        "/a/src/Miadi/rispecs/community/10-trust-between-accounts.spec.md:70",
+        "/a/src/Miadi/rispecs/community/10-trust-between-accounts.spec.md:181",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/rispecs/session-trust/session-trust.spec.md:66"
+      ]
+    },
+    {
+      "ref": "actionStack[0]",
+      "section": "action",
+      "text": "Read miadi-chronicle://583, its talking circle, its ceremony and jgwill/miadi-orchestration-kit#170 to see whether trust between sessions is already covered",
+      "status": "settled",
+      "answer": "Done. Access to another account's session records is not covered in Episode 583's script, drawings or questions Q1 to Q5, nor in jgwill/miadi-orchestration-kit#170. The episode holds two neighbours of the topic: an open question on trust between the hosts gaia and eury, and Iggy's turn of 2026-12-18, which names trust between accounts as a foundation. The topic therefore has to be added.",
+      "evidence": [
+        "/srv/miadi/episodes/miadi-chronicle/2026-11-28-episode-583-sessions-take-their-place-in-a-ceremony/script.md",
+        "/srv/miadi/episodes/miadi-chronicle/2026-11-28-episode-583-sessions-take-their-place-in-a-ceremony/attention.json",
+        "/srv/miadi/episodes/miadi-chronicle/2026-11-28-episode-583-sessions-take-their-place-in-a-ceremony/ceremonies/f584400b-71d8-415f-a3ea-61064bdee6d4/intention-host-trust-and-chat-memory.md",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/rispecs/session-trust/session-trust.kin.md"
+      ]
+    },
+    {
+      "ref": "actionStack[1]",
+      "section": "action",
+      "text": "Read jgwill/Miadi#1169, jgwill/Miadi#1170, jgwill/Miadi#1164, jgwill/Miadi#1172 and rispecs/session-in-ceremony/ for what is already settled on cross-account access",
+      "status": "settled",
+      "answer": "Done, and the draft cites each of them. Private homes and one checked door are settled, and the relations have accepted names. One conflict remains: jgwill/Miadi#1172 lets a ceremony seat witness its sessions, while the later session-in-ceremony specification says a place opens nothing. The draft asks the circle about it as Q6.",
+      "evidence": [
+        "/workspace/repos/jgwill/miadi-orchestration-kit/rispecs/session-trust/session-trust.kin.md",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/rispecs/session-trust/session-trust.spec.md:64",
+        "/a/src/Miadi/rispecs/session-in-ceremony/SPEC.md:18",
+        "/a/src/Miadi/rispecs/session-in-ceremony/STATUS.md:13"
+      ]
+    },
+    {
+      "ref": "actionStack[2]",
+      "section": "action",
+      "text": "State the desired outcome for trust and access between sessions, with the group-access setting as one possible application",
+      "status": "settled",
+      "answer": "Done in the draft. A Hermes session takes its place in a ceremony, its record stays private to its account, and whoever holds a relation toward that account reads what the relation allows through one door. The group setting is considered there and set aside.",
+      "evidence": [
+        "/workspace/repos/jgwill/miadi-orchestration-kit/rispecs/session-trust/session-trust.spec.md:7",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/rispecs/session-trust/session-trust.spec.md:26"
+      ]
+    },
+    {
+      "ref": "actionStack[3]",
+      "section": "action",
+      "text": "Run the issue decision model and open or update the issue in jgwill/miadi-orchestration-kit",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "ref": "actionStack[4]",
+      "section": "action",
+      "text": "Relate the issue to miadi-chronicle://583 and add the topic to the episode if it is absent",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "ref": "actionStack[5]",
+      "section": "action",
+      "text": "Choose the rispecs folder name and write the minimal RISE specifications in it",
+      "status": "settled",
+      "answer": "Done as a draft that is not committed. rispecs/session-trust/ holds the specification, its kin file, a system file and one scenario. The issue reference in it is still a placeholder.",
+      "evidence": [
+        "/workspace/repos/jgwill/miadi-orchestration-kit/rispecs/session-trust/session-trust.spec.md",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/rispecs/session-trust/session-trust.kin.md",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/rispecs/session-trust/session-trust.sysdf.json",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/rispecs/session-trust/a-seat-reads-iris-session.sqdf.json"
+      ]
+    },
+    {
+      "ref": "actionStack[6]",
+      "section": "action",
+      "text": "Check the specifications against Shape B and the miadi-perms timer",
+      "status": "settled",
+      "answer": "Done. The draft follows Shape B, and what it says of the timer matches the script, which adds group read and write to every entry that lacks them. Its first slice makes miadi-perms skip a folder its owner closed. That is a step inside today's shared root, because jgwill/Miadi#1169 later moves records to each account's home and retires the timer for them.",
+      "evidence": [
+        "/workspace/repos/jgwill/miadi-orchestration-kit/rispecs/session-trust/session-trust.spec.md:26",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/rispecs/session-trust/session-trust.spec.md:32",
+        "/workspace/repos/jgwill/miadi-orchestration-kit/packages/miadi/deb/miadi-perms/usr/bin/miadi-perms:15"
+      ]
+    },
+    {
+      "ref": "actionStack[7]",
+      "section": "action",
+      "text": "Commit only the specification files with the issue reference and push",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "ref": "actionStack[8]",
+      "section": "action",
+      "text": "Add a turn in the talking circle of miadi-chronicle://583 on what was done for Iris and the opportunity it opens",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "ref": "actionStack[9]",
+      "section": "action",
+      "text": "Write the short chapter of miadi-chronicle://583 on what was done and where the work is going",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "ref": "actionStack[10]",
+      "section": "action",
+      "text": "Write the diary entry in the talking circle and ceremony of miadi-chronicle://583",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "ref": "actionStack[11]",
+      "section": "action",
+      "text": "Check that the chapter points to the intent, the issue, the talking circle and the diary entry, and that each address opens the right record",
+      "status": "open",
+      "evidence": []
+    }
+  ]
+}
