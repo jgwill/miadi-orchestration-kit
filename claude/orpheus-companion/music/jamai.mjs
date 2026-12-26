@@ -13,6 +13,9 @@ import { hostValue } from "../scripts/companions.mjs";
 /** The tools Orpheus calls. Those that publish, play on a speaker or a screen, or change an open score are never here. */
 export const TOOLS = Object.freeze(["jamai_chords_audio"]);
 
+/** What jamai-mcp gets of this process's environment, beside its PATH. Nothing else, so no token of the host reaches it. */
+const PASSED = ["HOME", "LANG", "LC_ALL", "LC_CTYPE"];
+
 const runs = (file) => { try { accessSync(file, constants.X_OK); return statSync(file).isFile(); } catch { return false; } };
 
 /** Where jamai-mcp is on this host: { command, root }, with root null for the one on the PATH. Null when there is none. */
@@ -38,7 +41,7 @@ export async function openJamai({ env = process.env, seconds = 120 } = {}) {
   if (!found) throw new Error("jamai-core is not on this host: jamai-mcp is not on the PATH, and MIADI_JAMAI_CORE_ROOT names no folder that holds it");
   // Its tools need numpy, which the system's Python has and another one first on the PATH may not. No .pyc is written beside them.
   const python = env.MIADI_PYTHON ? dirname(env.MIADI_PYTHON) : "/usr/bin";
-  const server = spawn(found.command, [], { stdio: ["pipe", "pipe", "ignore"], env: { ...env, PATH: [python, env.PATH].filter(Boolean).join(delimiter), PYTHONDONTWRITEBYTECODE: "1" } });
+  const server = spawn(found.command, [], { stdio: ["pipe", "pipe", "ignore"], env: { ...Object.fromEntries(PASSED.filter((name) => env[name]).map((name) => [name, env[name]])), PATH: [python, env.PATH].filter(Boolean).join(delimiter), PYTHONDONTWRITEBYTECODE: "1" } });
   const waiting = new Map();
   let last = 0, ended = null;
   const stop = (why) => { ended ??= why; for (const { no } of waiting.values()) no(new Error(ended)); waiting.clear(); };

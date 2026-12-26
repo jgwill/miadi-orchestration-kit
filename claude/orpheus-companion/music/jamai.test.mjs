@@ -20,10 +20,10 @@ const dir = mkdtempSync(join(tmpdir(), "orpheus-jamai-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 // ── a host with nothing of jamai-core: ffmpeg and node on the PATH, no folder named, no miadi.env ──
-const bare = join(dir, "bare"), etc = join(dir, "etc");
-mkdirSync(bare); mkdirSync(etc);
+const bare = join(dir, "bare"), etc = join(dir, "etc"), own = join(dir, "tmp"); // a temporary folder no other process writes in
+mkdirSync(bare); mkdirSync(etc); mkdirSync(own);
 for (const [name, path] of [["ffmpeg", which("ffmpeg")], ["node", process.execPath]]) if (path) symlinkSync(path, join(bare, name));
-const none = { ...process.env, PATH: bare, MIADI_JAMAI_CORE_ROOT: "", MIADI_ETC: etc, MIADI_PYTHON: join(bare, "python3") };
+const none = { ...process.env, TMPDIR: own, PATH: bare, MIADI_JAMAI_CORE_ROOT: "", MIADI_ETC: etc, MIADI_PYTHON: join(bare, "python3") };
 
 /** A folder that holds a jamai-mcp which answers with `answer(tool, arguments)`, a function given as text, and writes down what it is asked. */
 function standIn(name, answer, folder = "") {
@@ -31,6 +31,7 @@ function standIn(name, answer, folder = "") {
   mkdirSync(join(root, folder), { recursive: true });
   writeFileSync(file, `#!/usr/bin/env node
 const { appendFileSync, readFileSync, writeFileSync } = require("node:fs");
+writeFileSync(${JSON.stringify(join(root, "env.json"))}, JSON.stringify(process.env));
 const answer = ${answer};
 console.log("a line that is not an answer");
 require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
@@ -42,7 +43,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
 });
 `);
   chmodSync(file, 0o755);
-  return { root, file, asked: () => readFileSync(asked, "utf8").trim().split("\n").map((line) => JSON.parse(line)) };
+  return { root, file, env: () => JSON.parse(readFileSync(join(root, "env.json"), "utf8")), asked: () => readFileSync(asked, "utf8").trim().split("\n").map((line) => JSON.parse(line)) };
 }
 const says = (text, isError = false) => `() => (${JSON.stringify({ content: [{ type: "text", text }], isError })})`;
 
@@ -65,6 +66,15 @@ test("the door gives a tool's text and the version, and refuses a tool that is n
   } finally { jamai.end(); }
   assert.deepEqual(server.asked().map(({ method, params }) => params?.name ?? method), ["initialize", "notifications/initialized", "jamai_chords_audio"]);
   assert.deepEqual([...TOOLS], ["jamai_chords_audio"]);
+});
+
+test("no token of the host reaches jamai-mcp: it gets its PATH, the home, the language and nothing else", async () => {
+  const server = standIn("env", says("")), PATH = `${bare}:${server.root}`;
+  const jamai = await openJamai({ env: { ...none, PATH, HOME: "/home/somebody", LANG: "C.UTF-8", LC_ALL: "", LC_CTYPE: "C.UTF-8", MIADI_API_TOKEN: "secret", GITHUB_TOKEN: "secret", ANTHROPIC_API_KEY: "secret" } });
+  jamai.end();
+  const { PATH: path, ...rest } = server.env();
+  assert.ok(path.endsWith(PATH));
+  assert.deepEqual(rest, { HOME: "/home/somebody", LANG: "C.UTF-8", LC_CTYPE: "C.UTF-8", PYTHONDONTWRITEBYTECODE: "1" });
 });
 
 test("each way the door can fail is one sentence, and none of them waits for ever", async () => {
@@ -172,12 +182,13 @@ test("hear hands Orpheus's beat to jamai-core, gives the chords and says who rea
     writeFileSync(json_out, JSON.stringify({ tempo_bpm: 100, chords: [chord(1.5, "Am", 0.2), chord(2.7, "E", 0.01)], per_unit: [], key: "A minor", key_krumhansl: [["A minor", 0.8]], key_from_chords: [["A minor", 0.7, 1]] }));
     return { content: [{ type: "text", text: "read" }] };
   }`;
-  const file = tune(join(dir, "with.wav")), good = standIn("reads", reads), before = readdirSync(tmpdir()).filter((name) => name.startsWith("orpheus-chords-"));
+  const file = tune(join(dir, "with.wav")), good = standIn("reads", reads);
   const env = { ...none, PATH: `${bare}:${good.root}` }, answer = hear(env, file, "--json");
   assert.equal(answer.status, 0, answer.stderr);
   const heard = JSON.parse(answer.stdout), sung = heard.parts.find((part) => part.sounds), asked = good.asked().at(-1).params.arguments;
   assert.deepEqual(heard.chordsBy, { name: "jamai-core", version: "9.8.7" });
   assert.equal(asked.path, file);
+  assert.ok(asked.beats_path.startsWith(own), asked.beats_path);
   const given = JSON.parse(readFileSync(kept, "utf8"));
   assert.equal(given.bpm, 100);
   assert.equal(given.beats[0], sung.from, "the first beat is the start of the part");
@@ -195,7 +206,7 @@ test("hear hands Orpheus's beat to jamai-core, gives the chords and says who rea
   const part = JSON.parse(bad.stdout).parts.find((one) => one.sounds);
   assert.equal(part.noChords, "jamai_chords_audio: no beat between 1.5 and 4.4 s, exit code 1");
   assert.deepEqual([part.sounds.length, part.key.key, "chords" in part], [5, "A minor", false]);
-  assert.deepEqual(readdirSync(tmpdir()).filter((name) => name.startsWith("orpheus-chords-") && !before.includes(name)), [], "nothing is left behind");
+  assert.deepEqual(readdirSync(own), [], "nothing is left behind");
 });
 
 const real = findJamai() ? (skip || (["fluidsynth", "abc2midi"].every(which) ? false : "needs fluidsynth and abc2midi")) : "jamai-core is not on this host (jamai-mcp on the PATH, or MIADI_JAMAI_CORE_ROOT)";
