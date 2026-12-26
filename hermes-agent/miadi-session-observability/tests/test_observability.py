@@ -348,6 +348,14 @@ other: unchanged # keep inline
         self.assertFalse(INSTALL.legacy_command({"command": "/opt/binscripts/hooks/hermes_hooks/pre_tool_use_hook.sh && /custom/a"}))
         self.assertTrue(INSTALL.legacy_command({"command": 'bash "${MIADI_HOOKS_SCRIPT_DIR}/hermes_hooks/session_end_hook.sh"'}))
 
+    def test_older_src_scripts_copy_is_recognized_as_legacy_capture(self):
+        for root in ("/a/src/scripts/hermes_hooks/", "/src/scripts/hermes_hooks/"):
+            for name in INSTALL.LEGACY_SCRIPTS:
+                with self.subTest(command=root + name):
+                    self.assertTrue(INSTALL.legacy_command({"command": root + name}))
+            self.assertFalse(INSTALL.legacy_command({"command": root + "unknown.sh"}))
+        self.assertFalse(INSTALL.legacy_command({"command": "/custom/hermes_hooks/session_end_hook.sh"}))
+
     def test_cutover_is_semantically_and_textually_idempotent(self):
         updated, _ = INSTALL.transform(self.CONFIG)
         again, count = INSTALL.transform(updated)

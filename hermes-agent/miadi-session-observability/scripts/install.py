@@ -24,7 +24,9 @@ LEGACY_SCRIPTS = {
     "user_prompt_submit_hook.sh", "corrective_feedback_hook.sh", "notification_hook.sh",
 }
 LEGACY_ROOTS = ("/opt/binscripts/hooks/hermes_hooks/", "$MIADI_HOOKS_SCRIPT_DIR/hermes_hooks/",
-                "${MIADI_HOOKS_SCRIPT_DIR}/hermes_hooks/")
+                "${MIADI_HOOKS_SCRIPT_DIR}/hermes_hooks/",
+                # The older copy, before binscripts. /src links to /a/src on gaia.
+                "/a/src/scripts/hermes_hooks/", "/src/scripts/hermes_hooks/")
 
 
 def legacy_command(entry):
