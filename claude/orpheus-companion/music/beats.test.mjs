@@ -32,15 +32,25 @@ test("a person who slows down is given between two tempos, and a bar of another 
 
 const shape = ({ lead, clicks }) => [lead, clicks.map(({ at, first }) => `${at}${first ? "!" : ""}`).join(" ")];
 
-test("one bar of clicks comes before the recording, at the tempo of its first bar, and arrives on the one", () => {
-  // three in a bar, the recording starts on the one
-  assert.deepEqual(shape(clicksOf({ from: 5, beats: every(0.5, 6, 5), downbeats: [5, 6.5] })), [1.5, "0! 0.5 1 1.5! 2 2.5 3! 3.5 4"]);
-  // four in a bar, and the phrase begins one beat before the one: the clicks of the bar lie on the same beat
-  assert.deepEqual(shape(clicksOf({ from: 5, beats: every(0.5, 9, 5), downbeats: [5.5, 7.5] })), [2, "0 0.5! 1 1.5 2 2.5! 3 3.5 4 4.5! 5 5.5 6"]);
-  // the first beat that was found comes late: the clicks go on until it
-  assert.deepEqual(shape(clicksOf({ from: 4, beats: every(0.5, 5, 5), downbeats: [5, 7] })), [2, "0 0.5 1! 1.5 2 2.5 3! 3.5 4 4.5 5!"]);
-  // no bar was found: four clicks, and none is said to be a first
-  assert.deepEqual(shape(clicksOf({ from: 1, beats: every(0.5, 3, 1), downbeats: [] })), [2, "0 0.5 1 1.5 2 2.5 3"]);
+const count = (from, beats, downbeats, beatsPerBar = 4) => shape(clicksOf({ from, beats, downbeats, beatsPerBar }));
+
+test("the clicks before the recording start on the one, last a whole bar at least, and arrive on the first beat", () => {
+  assert.deepEqual(count(5, every(0.5, 6, 5), [5, 6.5], 3), [1.5, "0! 0.5 1 1.5! 2 2.5 3! 3.5 4"], "the phrase begins on the one: one bar");
+  assert.deepEqual(count(5, every(0.5, 9, 5), [5.5, 7.5]), [3.5, "0! 0.5 1 1.5 2! 2.5 3 3.5 4! 4.5 5 5.5 6! 6.5 7 7.5"], "it begins on the four: one, two, three, four, one, two, three");
+  assert.deepEqual(count(4.9, every(0.5, 5, 5), [5, 7]), [1.9, "0! 0.5 1 1.5 2! 2.5 3 3.5 4!"], "a part cut a little before its one gets no second bar");
+  assert.equal(count(4.75, every(0.5, 5, 5), [5, 7])[0], 1.75, "nor one that begins half a beat before");
+  assert.deepEqual(count(4, every(0.5, 5, 5), [5, 7]), [3, "0! 0.5 1 1.5 2! 2.5 3 3.5 4! 4.5 5 5.5 6!"], "the first beat was found late: the clicks go on until it");
+});
+
+test("a wrong first bar does not give the count, and with no usual bar four equal clicks come before", () => {
+  assert.deepEqual(count(5, every(0.5, 10, 5), [5, 5.5, 7.5, 9.5]).map((one, i) => (i ? one.slice(0, 26) : one)), [3.5, "0! 0.5 1 1.5 2! 2.5 3 3.5!"], "a false one on the second beat");
+  assert.deepEqual(count(5, every(0.5, 17, 5), [5, 9, 11, 13]).map((one, i) => (i ? one.slice(0, 19) : one)), [2, "0! 0.5 1 1.5 2! 2.5"], "a first beat that was missed");
+  // the person slows down, and the first "one" is found at the ninth beat: the clicks have the tempo of the beginning
+  const slowing = [5];
+  for (let i = 0; i < 16; i += 1) slowing.push(slowing[i] + 0.4 + 0.02 * i);
+  const late = clicksOf({ from: 5, beats: slowing, downbeats: [slowing[8], slowing[12], slowing[16]], beatsPerBar: 4 });
+  assert.deepEqual([late.lead, late.clicks.slice(0, 5)], [1.72, [0, 0.43, 0.86, 1.29, 1.72].map((at, i) => ({ at, first: i === 0 }))]);
+  assert.deepEqual(count(1, every(0.5, 3, 1), [], null), [2, "0 0.5 1 1.5 2 2.5 3"], "no bar was found");
 });
 
 test("the recording is left as it is under its clicks, which are softer than it, and nothing clips", () => {

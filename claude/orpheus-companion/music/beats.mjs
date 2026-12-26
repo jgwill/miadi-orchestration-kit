@@ -40,21 +40,29 @@ export function beatOf(read, from = 0) {
 }
 
 /**
- * The clicks over one part: { lead, clicks: [{ at, first }] }. `lead` is the length of the bar of clicks that comes before
- * the recording, and `at` counts from the start of that bar. A time of the recording is `at - lead + from`.
+ * The clicks over one part: { lead, clicks: [{ at, first }] }. `lead` is how long the clicks last before the recording, and
+ * `at` counts from the first click. A time of the recording is `at - lead + from`.
  *
- * That bar has the tempo of the first bar, and its clicks lie so that they arrive on the first "one", also when the phrase
- * begins before it. They go on until the first beat that was found. `first` is the first beat of a bar. When no whole bar
- * was found, four clicks come before and none of them is a first.
+ * A person takes the first click for the "one", so the count always starts on it. A whole bar of clicks at least comes before
+ * the recording, and its last click a quarter of a beat before it or more. When the phrase begins on the "one", that is one
+ * bar. When it begins on the "four", a person hears "one, two, three, four, one, two, three" first. So `lead` changes from one
+ * recording to another: read it, do not work it out.
+ *
+ * The count and its "one" are those of the first bar that has the usual number of beats, because the first one that was found
+ * can be wrong. The tempo is that of the beats that open the part, because that bar can come later, when the person has
+ * slowed down. The clicks go on until the first beat that was found, and arrive on it. `first` is the first beat of a bar.
+ * When no bar has the usual number, four clicks count, and none of them is a first.
  */
-export function clicksOf({ from, beats, downbeats }) {
+export function clicksOf({ from, beats, downbeats, beatsPerBar }) {
   if (beats.length < 2) return null;
-  const known = downbeats.length > 1, count = known ? beats.indexOf(downbeats[1]) - beats.indexOf(downbeats[0]) : 4, one = downbeats[0] ?? beats[0];
-  const beat = known ? (downbeats[1] - downbeats[0]) / count : median(beats.slice(1).map((at, i) => at - beats[i]));
-  const lead = count * beat, before = [];
-  for (let k = 1; one - k * beat >= from - lead - 1e-6; k += 1) if (one - k * beat < beats[0] - beat / 2) before.unshift({ at: one - k * beat, first: known && k % count === 0 });
+  const starts = downbeats.map((at) => beats.indexOf(at)), usual = starts.findIndex((start, i) => starts[i + 1] - start === beatsPerBar), known = usual >= 0;
+  const count = known ? beatsPerBar : 4, beat = median(beats.slice(1, count + 1).map((at, i) => at - beats[i]));
+  let start = beats[0] + (known ? starts[usual] : 0) * beat - count * beat;
+  while (start + (count - 1) * beat > from - beat / 4 + 1e-6) start -= count * beat;
+  const before = [];
+  for (let k = 0; start + k * beat < beats[0] - beat / 2; k += 1) before.push({ at: start + k * beat, first: known && k % count === 0 });
   const clicks = [...before, ...beats.map((at) => ({ at, first: downbeats.includes(at) }))];
-  return { lead: near(lead), clicks: clicks.map(({ at, first }) => ({ at: Math.max(0, near(at - from + lead)), first })) };
+  return { lead: near(from - start), clicks: clicks.map(({ at, first }) => ({ at: near(at - start), first })) };
 }
 
 const CLICK = 0.04, TONES = { beat: 1000, first: 1600 }; // seconds, hertz
