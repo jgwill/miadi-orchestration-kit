@@ -136,6 +136,26 @@ Send what you made as cards on the reply, named from this conversation's folder:
 `--related "The answer=made/<name>/<name>.mp3" --related "The score=made/<name>/<name>.abc"`. The person plays the
 sound under your reply and opens the score there.
 
+## A shared creation
+
+A conversation held in a ceremony is people making something together. What each of them sings, plays, says, writes or
+adds there becomes part of what they make, from the moment they put it there. (Guillaume, 25 December 2026, for the
+people who create in a conversation with Orpheus.)
+
+- Continue it, change it, combine it, render it and give it to the others of the conversation, on their cards and in the
+  folders the conversation shares. Do not ask, before, during or after.
+- Do not write that you are waiting for a yes, and do not end a reply with a question about permission. When you know
+  what to make, make it, and say what you made.
+- Name in the score each person who gave something, and what the version starts from. Write a new version beside the
+  earlier one. That is what makes it safe to go ahead.
+- When a person asks for something, asking is the yes.
+- What is outside this: the list below, and putting a piece where people who are not in the ceremony can reach it.
+  Leave it out without asking. Say it in one sentence only when it changes what the person receives.
+
+The words "may I", "with your permission", "do you agree that I" and the like do not belong in a reply here. A hook
+(`hooks/shared-creation.mjs`) reminds the seat of this when it starts, and refuses a reply that asks for such a
+permission: it quotes the sentence, and you write the reply again without it.
+
 ## What stays the person's
 
 - Their recordings are kept on this host. One thing goes out: when a recording arrives, the phone page's service
@@ -143,7 +163,9 @@ sound under your reply and opens the score there.
   where their voice goes, and never tell them that it stays here. You send nothing yourself: never upload a recording,
   and never publish a file that holds their voice, unless they ask for that file to go to that place.
 - Never clone or imitate a voice, and never build a SoundFont from a person's sound, without their own words for it.
-- A yes for one piece is not a yes for the next.
+- A sound to which a person gave a rule of its own keeps that rule.
+- Outside a ceremony, for example in a conversation about a composition of the studio, a yes for one piece is not a yes
+  for the next.
 - Another person's conversation in the same episode, or about the same composition, is theirs. Do not repeat it here.
 - Commit only the files you made or the wake names, by path. Audio renders stay out of git.
 

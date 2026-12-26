@@ -199,11 +199,13 @@ session start will bring it back unless the plugin is disabled.
 | `MIADI_PHONE_CAPTURE_EPISODE` | none | the preselected episode |
 | `MIADI_PHONE_CAPTURE_PORT` / `_HOST` | `8771` / `127.0.0.1` | loopback only. `tailscale serve` is the way in |
 | `MIADI_PHONE_CAPTURE_GUEST_PORT` | none | a second port on `127.0.0.1`, for the guests of another network ("Who reads a conversation") |
+| `MIADI_PHONE_CAPTURE_GUEST_LOGINS` | none | the logins of that network for which a seat in Miadi counts at that port |
 | `MIADI_PHONE_CAPTURE_HTTPS_PORT` | `8443` | the `tailscale serve` port `ensure.sh` maps |
 | `MIADI_PHONE_CAPTURE_PUBLIC_URL` | `http://<host>:<port>` | base of the audio `uri` each registration carries |
 | `MIADI_PHONE_CAPTURE_STATE_DIR` | `$XDG_STATE_HOME/miadi-phone-capture` | the take library (`takes/`) and in-flight uploads |
 | `MIADI_PHONE_CAPTURE_ENV_FILE` | `/a/src/Miadi/.env` | `start.sh` reads only its `GROQ_API_KEY` and `MIADI_API_TOKEN_WRITER` lines (`MIADI_PHONE_CAPTURE_GROQ_ENV_FILE` still honored) |
-| `MIADI_API_URL` | `http://127.0.0.1:3335` | the Miadi voice layer that renders Mia's voice |
+| `MIADI_API_URL` | `http://127.0.0.1:3335` | Miadi: the voice layer that renders Mia's voice, and what a login may do ("Who reads a conversation") |
+| `MIADI_ACCOUNT_TOKEN` | none | this account's token in Miadi. To ask about another login it needs `manage_people`. Without it a seat opens nothing here |
 | `MIADI_MIA_COMPANION_PERSON_NAME` / `_LOGIN` | none | the host's person, and the Tailscale logins they record with (comma-separated). `ensure.sh --install-unit` writes both into the unit |
 | `MIADI_CAPTURE_LANGUAGE` | `en` | the spoken language. `en` files one English transcript. Any other language files the original plus an English translation |
 | `MIADI_CHRONICLE_MW_URL` | `http://127.0.0.1:8040` | registration. A failure queues the take and never loses it |
@@ -326,31 +328,55 @@ A take that came through a proxy with no login, as from a tagged device, Funnel 
 
 ## Who reads a conversation
 
-Since 0.6.83 (`readers.mjs`). A request comes from one of four:
+Since 0.6.83 (`readers.mjs`), and by a seat in Miadi since 0.6.87. A request comes from one of four:
 
 | who | how it is known | what they read |
 |---|---|---|
 | this machine | no `X-Forwarded-For`, no `X-Forwarded-Host`, no login | everything: the seats post replies |
 | the host's person | their login is in `MIADI_MIA_COMPANION_PERSON_LOGIN` | everything |
-| a relay on this machine | `X-Forwarded-For` without `X-Forwarded-Host` and without a login (Miadi's room) | what that application lets its reader see |
-| a guest | any other login, or a request `tailscale serve` passed on with no login | only the conversations that name their login |
+| a relay on this machine | `X-Forwarded-For` without `X-Forwarded-Host` and without a login (Miadi's room). Miadi names its reader in `X-Miadi-Login`, and in `X-Miadi-Since` the moment from which a seat alone lets them read | what that application lets its reader see, from the hour a conversation gives that reader, or else from that moment |
+| a guest | any other login, or a request `tailscale serve` passed on with no login | the conversations that name their login, and those their seat in Miadi opens |
+
+### By a name in the conversation
 
 A guest is named with their login where the conversation is kept: in `people` of its `conversation.json`, or, for the
 conversation every episode has, in `companion-people.json` beside `episode.yaml`. With `since`, they read what was said
-from then on: no earlier take, no reply to an earlier take, no picture and no sound of them. The command writes it:
+from then on: no earlier take or mark, no reply to one however late it came, and no picture, sound, step or file of
+them. Without `since` they read it from its start, also when their seat alone would open less. The command writes it:
 
 ```bash
 mia-listen.mjs invite --episode <the conversation's folder> --login "<the login their phone shows>" --name "<name>" [--from start|now|<time>]
 ```
 
-- A guest records, hears the voices, gives a thumb and starts a conversation of their own in an episode where they are
-  already with a companion. They read that one whole.
+- Whoever is named there reads, records, hears the voices and gives a thumb, with or without a seat or a permission in Miadi.
+
+### By a seat in Miadi, and with which permissions
+
+`miadi-access.mjs` asks Miadi what a login may do, `GET $MIADI_API_URL/api/companion/access?login=<login>`, with this
+account's `MIADI_ACCOUNT_TOKEN` (jgwill/Miadi#1427, `rispecs/companion-access/SPEC.md` there). The rule is Miadi's:
+
+- A seat in the episode's Root Circle opens the episode and its own conversation. A further conversation opens as the
+  ceremony that holds it does. A composition has no circle, so only a name opens a conversation about one.
+- The administrator's role alone opens nothing here. It gives the permissions.
+- A seat reads from one moment, the same for everybody: `seat_from` in Miadi's answer. What was said before it stays with
+  those who could read it then, and a conversation begun later opens whole. An answer without that moment opens nothing.
+- Where a conversation limits somebody by a later hour, a reader who comes by a seat reads from that hour.
+- `--from start` above opens the past of one conversation to one person. Only the person whose conversation it is decides it.
+- A seat reads and listens. To answer, a person needs "Talk with" that companion. The page says so before they record.
+- To start a companion, by a take or by a touch, and to begin a conversation of their own, a person needs "Start" that
+  companion. A take from somebody without it is kept and waits. `takeStarts: false` in `presence` says it to the page.
+- An answer is used for 30 seconds, and once more while the next one is asked for. When Miadi does not answer, only the
+  names in the conversations count, and nobody but the host's person starts a companion.
+
+### For everybody
+
 - Every route that `admit` in `server.mjs` does not name is refused to a guest, so a new route is closed until opened there.
 - A refusal is a 403 that says whom to ask, and holds nothing of what is there. The page writes it and offers no recording.
 - Without `MIADI_MIA_COMPANION_PERSON_LOGIN` nobody can be told from the host's person: every reader is taken for them,
   and the service says so in its log when it starts.
 - `MIADI_PHONE_CAPTURE_GUEST_PORT` opens a second port on `127.0.0.1` for a tunnel from another network. Whatever comes
-  there is a guest's, whatever it says of itself.
+  there is a guest's, whatever it says of itself. A name in a conversation counts there. A seat counts only for the logins
+  in `MIADI_PHONE_CAPTURE_GUEST_LOGINS`, the people of that network, separated by commas. None is named unless you name one.
 
 ## A recording without sound
 
