@@ -73,7 +73,7 @@ test("each way the door can fail is one sentence, and none of them waits for eve
   for (const [name, answer, expected, more] of [
     ["fails", says("Traceback\n  File x\nModuleNotFoundError: No module named 'numpy'\nexit code 1", true), /^Error: jamai_chords_audio: ModuleNotFoundError: No module named 'numpy', exit code 1$/],
     ["dies", "() => process.exit(3)", /ended before it answered \(exit 3\)/],
-    ["hangs", "() => null", /did not answer in 1 s/, { seconds: 1 }],
+    ["hangs", "() => null", /did not answer in 5 s/, { seconds: 5 }],
   ]) {
     const jamai = await open(name, answer, more);
     try { await assert.rejects(jamai.call("jamai_chords_audio", {}), expected); } finally { jamai.end(); }
@@ -83,29 +83,47 @@ test("each way the door can fail is one sentence, and none of them waits for eve
   await assert.rejects(openJamai({ env: { ...none, PATH: broken } }), /did not start|ended before it answered/);
 });
 
-const beat = (t, chord, bass) => ({ t, d: 1, chord, bass });
+const read = (t, d, chord, more = {}) => ({ t, d, n: d, chord, force: 0.2, bass: "E", extension: null, ...more });
 const G2 = 43, note = (midi, at, seconds) => ({ note: "x", midi, at, seconds });
 
-test("a chord keeps its root, its third and its bass apart, each with its own doubt", () => {
-  const read = {
-    chords: [
-      { t: 0, d: 2, chord: "Gm", force: 0.2, bass: "G", extension: null }, // Orpheus hears the A#: certain
-      { t: 2, d: 2, chord: "G", force: 0.2, bass: "G", extension: null }, // the B can be an overtone: only jamai-core has it
-      { t: 4, d: 2, chord: "G", force: 0.029, bass: "D", extension: null }, // Orpheus hears the A#
-      { t: 6, d: 1, chord: null, force: null, bass: null, extension: null },
-      { t: 7, d: 3, chord: "A", force: 0.2, bass: "F#", extension: "Asus4" },
-      { t: 10, d: 3, chord: "D7", force: 0.03, bass: "C", extension: "D7" },
-    ],
-    per_unit: [beat(4, "G", "D"), beat(5, "G", "D"), beat(10, "D7", "C"), beat(11, "D7", "D"), beat(12, "D7", "F#")],
-  };
-  const sounds = [note(G2, 0, 1), note(G2 + 3, 1, 0.5), note(G2 + 4, 1.5, 0.2), { hit: "click", at: 2, seconds: 2 }, note(G2 + 15, 4.5, 0.5), note(42, 10, 1)];
-  assert.deepEqual(chordsOf(read, sounds), [
+test("a chord keeps its root and its third apart, each with its own doubt, and no bass is given", () => {
+  const chords = [
+    read(0, 2, "Gm"), // Orpheus hears the B flat: certain
+    read(2, 2, "G"), // the B can be an overtone: only jamai-core has it
+    read(4, 2, "G", { force: 0.029 }), // Orpheus hears the B flat
+    read(6, 1, null, { force: null }),
+    read(7, 3, "A", { extension: "Asus4" }),
+    read(10, 3, "D7", { force: 0.03, extension: "D7" }),
+  ];
+  const sounds = [note(G2, 0, 1), note(G2 + 3, 1, 0.5), note(G2 + 4, 1.5, 0.2), note(G2, 2, 2), note(G2 + 15, 4.5, 0.5), note(45, 7, 3), note(42, 10, 1)];
+  assert.deepEqual(chordsOf({ chords }, sounds), [
     { at: 0, seconds: 2, chord: "Gm", root: "G", third: "minor" },
     { at: 2, seconds: 2, chord: "G", root: "G", third: "major", unsure: { third: "only jamai-core hears it" } },
-    { at: 4, seconds: 2, chord: "G", root: "G", third: "major", bass: "D", unsure: { root: "another root is nearly as strong", third: "Orpheus hears the minor one" } },
-    { at: 7, seconds: 3, chord: "A", root: "A", third: null, bass: "F#", perhaps: "Asus4", unsure: { third: "none was heard", bass: "it is not a note of the chord" } },
-    { at: 10, seconds: 3, chord: "D7", root: "D", third: "major", bass: "C", perhaps: "D7", unsure: { bass: "on 1 of 3 beats" } },
+    { at: 4, seconds: 2, chord: "G", root: "G", third: "major", unsure: { root: "another root is nearly as strong", third: "Orpheus hears the minor one" } },
+    { at: 7, seconds: 3, chord: "A", root: "A", third: null, perhaps: "Asus4", unsure: { third: "none was heard" } },
+    { at: 10, seconds: 3, chord: "D7", root: "D", third: "major", perhaps: "D7" },
   ]);
+});
+
+test("a root is in doubt over one beat or where Orpheus hears no note, and a third is never surer than its root", () => {
+  const sounds = [note(G2 + 3, 0, 1), note(G2 + 3, 1, 2), { hit: "low", at: 3, seconds: 2 }];
+  assert.deepEqual(chordsOf({ chords: [read(0, 1, "Gm"), read(1, 2, "Gm", { force: 0 }), read(3, 2, "Gm")] }, sounds).map((one) => one.unsure), [
+    { root: "it lasts one beat", third: "it depends on the root" },
+    { root: "another root is nearly as strong", third: "it depends on the root" },
+    { root: "Orpheus hears no note there", third: "only jamai-core hears it" },
+  ]);
+});
+
+test("no chord is named where Orpheus hears silence around a hit, and one is where it hears no pitch in a full sound", () => {
+  const chords = [read(0, 2, "Em"), read(2, 2, "Em"), read(4, 2, "Em")];
+  const sounds = [{ hit: "low", at: 0, seconds: 0.7 }, { hit: "low", at: 2, seconds: 1.9 }, note(40, 4, 0.3)];
+  assert.deepEqual(chordsOf({ chords }, sounds).map((one) => one.at), [2, 4]);
+});
+
+test("E flat and B flat are written as flats, in a chord and a key", () => {
+  assert.deepEqual(chordsOf({ chords: [read(0, 2, "D#", { extension: "D#maj7" })] }, [note(G2, 0, 2)]), [{ at: 0, seconds: 2, chord: "Eb", root: "Eb", third: "major", perhaps: "Ebmaj7" }]);
+  const { key, readings } = keyOfBoth({ key: "A# major", confidence: 80 }, { key: "A# major", key_krumhansl: [], key_from_chords: [] });
+  assert.deepEqual([key, readings.map((by) => by.key)], ["Bb major", ["Bb major", "Bb major"]]);
 });
 
 test("a key is named only when the two readings agree, and both readings are kept", () => {
@@ -165,12 +183,12 @@ test("hear hands Orpheus's beat to jamai-core, gives the chords and says who rea
   assert.equal(given.beats[0], sung.from, "the first beat is the start of the part");
   assert.ok(given.beats.length === 5 && given.beats.at(-1) < sung.to, `one beat for each note: ${given.beats}`);
   assert.deepEqual(sung.chordBeat, { bpm: 100, by: "Orpheus" });
-  assert.deepEqual(sung.chords.map(({ chord, unsure }) => [chord, unsure ?? null]), [["Am", null], ["E", { root: "another root is nearly as strong", third: "only jamai-core hears it", bass: "it is not a note of the chord" }]]);
+  assert.deepEqual(sung.chords.map(({ chord, unsure }) => [chord, unsure ?? null]), [["Am", null], ["E", { root: "another root is nearly as strong", third: "only jamai-core hears it" }]]);
   assert.equal(sung.key.key, "A minor");
   const text = hear(env, file).stdout;
   assert.match(text, /Key: A minor \(confidence \d+\), and jamai-core says the same\.\n {2}Chords, read by jamai-core 9\.8\.7 on Orpheus's beat of 100:/);
   assert.match(text, /^ +1\.50 +1\.20 {2}A +minor$/m);
-  assert.match(text, /^ +2\.70 +1\.20 {2}E\? +major\? +A\? +\? root: another root is nearly as strong, third: /m);
+  assert.match(text, /^ +2\.70 +1\.20 {2}E\? +major\? +\? root: another root is nearly as strong, third: only jamai-core hears it$/m);
 
   const bad = hear({ ...none, PATH: `${bare}:${standIn("refuses", says("no beat between 1.5 and 4.4 s\nexit code 1", true)).root}` }, file, "--json");
   assert.equal(bad.status, 0, bad.stderr);

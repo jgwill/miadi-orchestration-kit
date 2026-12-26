@@ -17,7 +17,7 @@ folder: Claude Code 2.1.347 loads no agent from a linked file.
 | [`music/music.mjs`](music/music.mjs) | `hear` reads a whole recording at once: speech, singing, mouth drums and silence, then the sounds, notes, tempos, bars, range, key and chords of each musical part. `render` turns an ABC score into MIDI and MP3, reads the rendered MIDI back, and says which notes of two voices pull against each other. `sheet` engraves an ABC score as a picture and a PDF |
 | [`music/recording.mjs`](music/recording.mjs) | the measuring `hear` uses, as functions over samples. It is meant for `@miadi/orpheus-measure` (jgwill/miadi-orchestration-kit#300) |
 | [`music/jamai.mjs`](music/jamai.mjs) | the door to [jamai-core](https://github.com/gmusic1007/jamai-core), Jerry's music tools: it starts their own server, `jamai-mcp`, on this host and calls the tools of a short list by name. Nothing of jamai-core is copied here. The tools that publish, play on a speaker or a screen, or change an open score are not in the list |
-| [`music/chords.mjs`](music/chords.mjs) | what Orpheus says of the chords jamai-core read: the root, the third and the bass, each with its own doubt, and the key when two readings agree |
+| [`music/chords.mjs`](music/chords.mjs) | what Orpheus says of the chords jamai-core read: the root and the third, each with its own doubt, and the key when two readings agree |
 | [`hooks/hooks.json`](hooks/hooks.json) | the seat hooks of Mia's companion, run for Orpheus, and one of its own |
 | [`hooks/shared-creation.mjs`](hooks/shared-creation.mjs) | what people put in a conversation of a ceremony is a shared creation. It tells the seat so at its start, and refuses a reply that asks them for a permission again. It reads who accepted the ceremony's agreement on Miadi, which decides only whether a piece may leave the ceremony. Asked for by Guillaume in Episode 598 (takes 261225185404 and 261225185822) |
 
@@ -89,10 +89,14 @@ chords read in the score. Share of the time that is right:
 
 | piece | root | with major or minor | given with no doubt on the root: how much, and right | with no doubt on the root or the third |
 |---|---|---|---|---|
-| slow, 12/8, rolling chords, 71 s | 92 % | 61 % | 82 %, of which 94 % | 34 %, of which 84 % |
-| long held notes over chords, 32 s | 78 % | 77 % | 49 %, of which 100 % | none |
+| slow, 12/8, rolling chords, 71 s | 92 % | 61 % | 81 %, of which 94 % | 34 %, of which 84 % |
+| long held notes over chords, 32 s | 78 % | 77 % | 36 %, of which 100 % | none |
 
-No key is named on either: Orpheus and jamai-core differ on the second, and jamai-core's two methods differ on the
+On four of its scores, against the notes of their MIDI files, a root given with no doubt is the written one 42 times out
+of 45, and a root in doubt 57 out of 80. The written root is taken as the lowest note that lasts a fifth of the chord.
+jamai-core also names a bass. When it was not the root, it was the written one 4 times out of 29, so `hear` leaves it out.
+
+No key is named on the first two: Orpheus and jamai-core differ on the second, and jamai-core's two methods differ on the
 first. On a line played alone, nearly every root is in doubt. These are renders. A person playing in a room was not
 tried.
 

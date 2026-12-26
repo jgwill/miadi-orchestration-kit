@@ -194,10 +194,10 @@ function saidChords(chords, beat, by) {
   const marked = (value, doubt) => `${value}${doubt ? "?" : ""}`;
   return [
     `  Chords, read by ${by.name} ${by.version}${by.commit ? ` (${by.commit})` : ""} on ${beat.by === "Orpheus" ? "Orpheus's" : "its own"} beat${beat.bpm ? ` of ${round(beat.bpm)}` : ""}:`,
-    "   start  length  root  third   bass",
-    ...chords.map(({ at, seconds, chord, root, third, bass, perhaps, unsure = {} }) => {
+    "   start  length  root  third",
+    ...chords.map(({ at, seconds, chord, root, third, perhaps, unsure = {} }) => {
       const kind = /(7|dim)$/.exec(chord)?.[1], notes = [kind, perhaps && `perhaps ${perhaps}`].filter(Boolean).join(", "), doubts = Object.entries(unsure).map(([what, why]) => `${what}: ${why}`).join(", ");
-      return `${at.toFixed(2).padStart(8)}  ${seconds.toFixed(2).padStart(6)}  ${marked(root, unsure.root).padEnd(4)}  ${marked(third ?? "none", unsure.third).padEnd(6)}  ${marked(bass ?? "", unsure.bass).padEnd(4)}${notes ? `  ${notes}` : ""}${doubts ? `  ? ${doubts}` : ""}`.trimEnd();
+      return `${at.toFixed(2).padStart(8)}  ${seconds.toFixed(2).padStart(6)}  ${marked(root, unsure.root).padEnd(4)}  ${marked(third ?? "none", unsure.third).padEnd(6)}${notes ? `  ${notes}` : ""}${doubts ? `  ? ${doubts}` : ""}`.trimEnd();
     }),
   ];
 }
