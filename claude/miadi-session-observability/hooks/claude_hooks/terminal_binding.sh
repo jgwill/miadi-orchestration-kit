@@ -260,8 +260,33 @@ claude_check_terminal_binding_mission() {
     done
 }
 
+# {id, role, source} for the ceremony this session takes part in, or null (jgwill/Miadi#1124, A5).
+# Order: MIADI_CEREMONY in the agent's environment (`mct new --ceremony` sets it, with
+# MIADI_CEREMONY_ROLE), the tmux session option @miadi-ceremony for a launcher that sets no
+# environment, then what this session's own line said before: tide brings an agent back after a
+# reboot with its command line and without its environment. An id, or miadi-ceremony://<id>.
+_tb_ceremony_json() {  # <session id>
+    local given="${MIADI_CEREMONY:-}" role="${MIADI_CEREMONY_ROLE:-}" source="env"
+    if [ -z "$given" ] && [ -n "${TMUX_PANE:-}" ] && [ -n "${TMUX:-}" ] && command -v tmux >/dev/null 2>&1; then
+        given=$(tmux -S "${TMUX%%,*}" show-options -qv -t "$TMUX_PANE" @miadi-ceremony 2>/dev/null)
+        source="tmux"
+    fi
+    given="${given#miadi-ceremony:}"
+    given="${given#//}"
+    if [ -z "$given" ]; then
+        local held
+        held=$(grep -F '"ceremony":{' "$CLAUDE_SESSIONDATA_ROOT/$1/_terminal_binding.jsonl" 2>/dev/null | tail -n 1 \
+            | jq -c 'if (.ceremony.id? // "") == "" then null else .ceremony + {source: "binding"} end' 2>/dev/null)
+        printf '%s' "${held:-null}"
+        return 0
+    fi
+    [[ "$given" =~ ^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$ ]] || { printf 'null'; return 0; }
+    case "$role" in worker|witness|coordinator|companion) ;; *) role="worker" ;; esac
+    jq -cn --arg id "$given" --arg role "$role" --arg source "$source" '{id: $id, role: $role, source: $source}' 2>/dev/null || printf 'null'
+}
+
 # claude_write_terminal_binding <event> <hook input json>
-# event: session.start | session.end | session.rename | session.observed | session.mission
+# event: session.start | session.end | session.rename | session.observed | session.mission | session.ceremony
 claude_write_terminal_binding() {
     local event="$1" input="$2" session_id
     session_id=$(printf '%s' "$input" | jq -r '.session_id // empty' 2>/dev/null)
@@ -294,6 +319,8 @@ claude_write_terminal_binding() {
     episode_json=$(_tb_episode_json "$cwd" "${argv_json:-[]}")
     local mission_json="${_TB_MISSION_JSON:-}"
     [ -n "$mission_json" ] || mission_json=$(_tb_env_mission_json)
+    local ceremony_json="${_TB_CEREMONY_JSON:-}"
+    [ -n "$ceremony_json" ] || ceremony_json=$(_tb_ceremony_json "$session_id")
 
     line=$(printf '%s' "$input" | jq -c \
         --arg at "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" \
@@ -309,12 +336,14 @@ claude_write_terminal_binding() {
         --argjson episode "${episode_json:-null}" \
         --arg account_person "$(_tb_account_person)" \
         --argjson mission "${mission_json:-null}" \
+        --argjson ceremony "${ceremony_json:-null}" \
         '{at: $at, event: $event, source: (.source // .reason // ""), agent: "claude",
           session_id: .session_id, cwd: (.cwd // ""), transcript_path: (.transcript_path // ""),
           host: $host, user: (if $user == "" then null else $user end),
           pid: ($pid | tonumber? // null), argv: $argv,
           launch_alias: $launch_alias, name: $name, tmux: $tmux, team: $team,
           episode: $episode} + (if $mission then {mission: $mission} else {} end)
+          + (if $ceremony then {ceremony: $ceremony} else {} end)
           + (if $account_person != "" then {account_person: $account_person} else {} end)' 2>/dev/null) || return 0
     [ -n "$line" ] || return 0
 
