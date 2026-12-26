@@ -1,7 +1,7 @@
 {
   "name": "orpheus-companion",
   "description": "Orpheus, a companion for music, in a Claude Code seat bound to one conversation, in a Chronicle episode or about a composition of the studio. A person records, types or adds a picture on the phone page; the seat's listener wakes it, and Orpheus answers with its own name and voice. It reads a whole recording at once, speech, singing and mouth drums, and can render a score to sound on the host, and it says what was measured, what the person gave and what it chose. It runs on the code of Mia's companion (claude/mia-episode-companion): the same listener, editor, page and records.",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "author": {
     "name": "jgwill"
   },

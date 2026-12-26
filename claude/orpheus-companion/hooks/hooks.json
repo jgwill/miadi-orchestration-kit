@@ -1,5 +1,5 @@
 {
-  "description": "The seat hooks of Mia's companion, run for Orpheus: who the person is, the seat's participation in its ceremony, a listener that ended with an earlier process, the note given back after a compaction, the measure inside a long turn, and the end of a turn. scripts/, decisions/ and the .sh files are links to claude/mia-episode-companion. The phone page is started by Mia's plugin.",
+  "description": "The seat hooks of Mia's companion, run for Orpheus: who the person is, the seat's participation in its ceremony, a listener that ended with an earlier process, the note given back after a compaction, the measure inside a long turn, and the end of a turn. Orpheus adds its own (shared-creation.mjs): what people put in a conversation of a ceremony is a shared creation, and a reply that asks for a permission again is refused. scripts/, decisions/ and the .sh files are links to claude/mia-episode-companion. The phone page is started by Mia's plugin.",
   "hooks": {
     "SessionStart": [
       {
@@ -13,6 +13,11 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/companion-participation.mjs\" join --hook",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/shared-creation.mjs\" start",
+            "timeout": 10
           }
         ]
       },
@@ -55,6 +60,18 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/turn-end.mjs\" stop",
             "timeout": 200
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/shared-creation.mjs\" reply",
+            "timeout": 10
           }
         ]
       }

@@ -138,11 +138,11 @@ export function sheet(score, { width = 1600 } = {}) {
   const out = score.replace(/\.abc$/i, "");
   const work = mkdtempSync(join(tmpdir(), "orpheus-sheet-"));
   try {
-    const words = step("abcm2ps", [score, "-g", "-O", "page.svg"], work);
+    const words = step("abcm2ps", [score, "-k", "4096", "-g", "-O", "page.svg"], work);
     const pages = readdirSync(work).filter((name) => /^page\d+\.svg$/.test(name)).sort();
     if (!pages.length) throw new Error("abcm2ps wrote no page: the score holds no tune");
     pages.forEach((name) => step("rsvg-convert", ["-b", "white", "-w", String(width), name, "-o", name.replace("svg", "png")], work));
-    step("abcm2ps", [score, "-O", "sheet.ps"], work);
+    step("abcm2ps", [score, "-k", "4096", "-O", "sheet.ps"], work);
     step("ps2pdf", ["sheet.ps", "sheet.pdf"], work);
     const pictures = pages.map((name, i) => ({ from: name.replace("svg", "png"), to: `${out}${i ? `-${i + 1}` : ""}.png` }));
     pictures.forEach(({ from, to }) => copyFileSync(join(work, from), to));
