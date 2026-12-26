@@ -1,0 +1,131 @@
+// A finished film or piece of music that a reply names plays in its card (jgwill/Miadi#1430). The person's own browser
+// asks Miadi which file it is, with their sign-in there, so one person plays it and another keeps a link. The real page
+// runs in WebKit at an iPhone's size, a stub stands for Miadi at another address of the same site, and gaia is played by
+// a second one. Skipped without Playwright (PHONE_CAPTURE_PLAYWRIGHT, as in circle.test.mjs).
+import { after, before, beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+
+const HERE = join(import.meta.dirname, "..");
+const pw = (() => {
+  for (const from of [process.env.PHONE_CAPTURE_PLAYWRIGHT, HERE].filter(Boolean)) {
+    try { return createRequire(join(from, "package.json"))("@playwright/test"); } catch { /* next */ }
+  }
+  return null;
+})();
+const skip = pw ? false : "no Playwright: set PHONE_CAPTURE_PLAYWRIGHT";
+
+const EPISODE = "2026-12-25-episode-906-pieces-fixture";
+const DOOR = "https://media.sanctuaireagentique.com";
+const FILM = `${DOOR}/906/a-day`, MUSIC = `${DOOR}/906/a-song`, BROKEN = `${DOOR}/906/broken`, SHARED = `${DOOR}/m/abcdef`;
+const digest = { [FILM]: "f".repeat(64), [MUSIC]: "a".repeat(64), [BROKEN]: "b".repeat(64) };
+
+/** Two seconds of silence every browser plays, for the film as for the music. */
+const SOUND = (() => {
+  const data = 2 * 8000, wav = Buffer.alloc(44 + data, 128);
+  wav.write("RIFF", 0); wav.writeUInt32LE(36 + data, 4); wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(8000, 28);
+  wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write("data", 36); wav.writeUInt32LE(data, 40);
+  return wav;
+})();
+
+let gaia = null, miadi = null, url = "", room = "", browser = null, asked = [], thread = [];
+const reply = (id, related) => ({ kind: "reply", id, take: null, text: `Reply ${id}.`, at: new Date().toISOString(), audio: null, related });
+const card = (label, href) => ({ label, href, kind: href === SHARED ? "link" : "piece" });
+
+before(async () => {
+  const listen = async (handle) => {
+    const server = createServer(handle);
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    return [server, `http://localhost:${server.address().port}`];
+  };
+  // Miadi, as its two doors answer (app/api/chronicle/pieces, app/media/o): by who is signed in, and readable by this page.
+  [miadi, room] = await listen((req, res) => {
+    const at = new URL(req.url, "http://miadi"), who = /miadi_identity=(\w+)/.exec(req.headers.cookie ?? "")?.[1] ?? "";
+    asked.push({ path: at.pathname, address: at.searchParams.get("address"), who });
+    if (at.pathname === "/api/chronicle/pieces") {
+      const address = at.searchParams.get("address");
+      const say = (status, body) => res.writeHead(status, { "content-type": "application/json", ...(req.headers.origin === url ? { "access-control-allow-origin": url, "access-control-allow-credentials": "true" } : {}) }).end(JSON.stringify(body));
+      if (!who) return say(401, { error: "sign_in" });
+      if (who !== "ada") return say(200, { pieces: [] });
+      return say(200, { pieces: [{ address, piece: { kind: address === MUSIC ? "music" : "film", title: "A piece", instruments: [], startsFrom: [], versions: [{ inForce: true, src: `/media/o/${digest[address]}?raw=1` }] } }] });
+    }
+    if (who !== "ada") return res.writeHead(401).end();
+    if (at.pathname.endsWith(digest[BROKEN])) return res.writeHead(404).end();
+    const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? "");
+    const from = range ? Number(range[1]) : 0, to = range?.[2] ? Math.min(Number(range[2]), SOUND.length - 1) : SOUND.length - 1;
+    res.writeHead(range ? 206 : 200, { "content-type": "audio/wav", "accept-ranges": "bytes", "content-length": to - from + 1, ...(range ? { "content-range": `bytes ${from}-${to}/${SOUND.length}` } : {}) }).end(SOUND.subarray(from, to + 1));
+  });
+  const lib = createRequire(join(HERE, "package.json")).resolve("@miadi/companion-message/package.json").replace("package.json", "dist/");
+  [gaia, url] = await listen((req, res) => {
+    const at = new URL(req.url, "http://gaia"), say = (body) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
+    if (at.pathname === "/") return res.writeHead(200, { "content-type": "text/html" }).end(readFileSync(join(HERE, "public/index.html")));
+    if (at.pathname.startsWith("/lib/")) try { return res.writeHead(200, { "content-type": "text/javascript" }).end(readFileSync(join(lib, at.pathname.split("/").pop()))); } catch { return res.writeHead(404).end(); }
+    if (at.pathname === "/api/links") return say({ success: true, loom: "", room });
+    if (at.pathname === "/api/episodes") return say({ success: true, defaultEpisode: EPISODE, episodes: [{ path: EPISODE, number: 906 }], compositions: [] });
+    if (at.pathname === "/api/thread") return say({ success: true, episode: EPISODE, presence: { state: "listening" }, items: thread });
+    return say({ success: true });
+  });
+  if (pw) browser = await pw.webkit.launch();
+});
+beforeEach(() => { asked = []; });
+after(async () => { await browser?.close(); for (const one of [gaia, miadi]) { one.close(); one.closeAllConnections(); } });
+
+async function phone(who, work) {
+  const context = await browser.newContext({ ...pw.devices["iPhone 13"] });
+  try {
+    if (who) await context.addCookies([{ name: "miadi_identity", value: who, url: room, sameSite: "Lax", httpOnly: true }]);
+    const page = await context.newPage();
+    page.setDefaultTimeout(20_000);
+    await page.goto(`${url}/?episode=${EPISODE}&play=0`);
+    await page.locator("#thread .entry.mia").first().waitFor();
+    await work(page);
+  } finally { await context.close(); }
+}
+const until = async (what, limit = 10_000) => { for (const end = Date.now() + limit; !what(); ) { if (Date.now() > end) throw new Error("it did not happen"); await new Promise((next) => setTimeout(next, 50)); } };
+const pieces = () => asked.filter((one) => one.path === "/api/chronicle/pieces");
+
+test("a film and a piece of music play in their cards, one at a time, and a share link stays a link", { skip }, async () => {
+  thread = [reply("one", [card("The day", FILM), card("The song", MUSIC), card("For you", SHARED)])];
+  await phone("ada", async (page) => {
+    const film = page.locator("#thread video"), song = page.locator("#thread audio");
+    await film.waitFor();
+    await song.waitFor();
+    assert.equal(await film.getAttribute("src"), `${room}/media/o/${digest[FILM]}?raw=1#t=2`);
+    assert.equal(await film.evaluate((v) => v.controls && v.hasAttribute("playsinline")), true);
+    assert.deepEqual(pieces().map(({ address, who }) => [address, who]).sort(), [[FILM, "ada"], [MUSIC, "ada"]], "each is asked once, with the person's sign-in, and a share link is not");
+    assert.deepEqual(await page.locator("#thread .related a").evaluateAll((links) => links.map((a) => a.href)), [FILM, MUSIC, SHARED], "each keeps its link");
+    const across = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    assert.equal(across, 0);
+    await film.evaluate((v) => { v.muted = true; return v.play(); });
+    await song.evaluate((a) => { a.muted = true; return a.play(); });
+    assert.equal(await film.evaluate((v) => v.paused), true, "the film stops when the song starts");
+    if (process.env.SAFE_SHOTS) await page.screenshot({ path: join(process.env.SAFE_SHOTS, "finished-piece.png") });
+  });
+});
+
+test("a person who may not open it, or whom Miadi does not know, keeps the link", { skip }, async () => {
+  thread = [reply("two", [card("The day", FILM)])];
+  for (const who of ["cleo", ""]) {
+    asked = [];
+    await phone(who, async (page) => {
+      await until(() => pieces().length === 1);
+      await page.waitForTimeout(300);
+      assert.equal(await page.locator("#thread video, #thread .related audio").count(), 0, who || "nobody");
+      assert.equal(await page.locator("#thread .related a").getAttribute("href"), FILM);
+      assert.equal(asked.some((one) => one.path.startsWith("/media/")), false, "no file is asked for");
+    });
+  }
+});
+
+test("a file that does not play gives its place back to the link", { skip }, async () => {
+  thread = [reply("three", [card("Broken", BROKEN)])];
+  await phone("ada", async (page) => {
+    await until(() => asked.some((one) => one.path.endsWith(digest[BROKEN])));
+    await page.waitForFunction(() => !document.querySelector("#thread video"));
+    assert.equal(await page.locator("#thread .related a").isVisible(), true);
+  });
+});

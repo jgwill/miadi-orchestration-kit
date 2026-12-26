@@ -344,6 +344,8 @@ and cards for what the reply names, passed with `mia-listen.mjs reply --related
 conversation's folder opens on the phone page, without the room's sign-in (0.6.45). A page (`.html`) of the episode
 opens there too, since the room gives it as a download only (0.6.67). It runs with the styles, scripts and pictures it
 holds, in a sandbox: it reads nothing of the phone page and loads nothing from the network, so write it as one file.
+A finished film or piece of music, named by its address, plays in its card (0.6.88, jgwill/Miadi#1430). The person's browser
+asks Miadi which file it is, with their own sign-in there, so each person plays only what they may open.
 Since 0.6.84 the page and a drawing of Miadi open inside the phone page, beside the words on a tablet, and the recording goes on
 (jgwill/miadi-orchestration-kit#294).
 
