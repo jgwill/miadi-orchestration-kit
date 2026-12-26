@@ -45,7 +45,8 @@ Hooks load when a session starts and do not change while it runs.
 - `music.mjs sheet`: abcm2ps, rsvg-convert and ps2pdf.
 - For the chords, jamai-core 0.5.0 or later: its package, or a checkout that the host names, with
   `sudo miadi-config set MIADI_JAMAI_CORE_ROOT <folder>`. `jamai-mcp` on the PATH comes first. Its tools need numpy, so
-  they run with the system's `python3`, or the one `MIADI_PYTHON` names. Without jamai-core, `hear` says so in one sentence and
+  they run with the system's `python3`, or the one `MIADI_PYTHON` names. They get the PATH, the home
+  and the language of the host, and no token. Without jamai-core, `hear` says so in one sentence and
   gives everything else.
 - `music.mjs`: ffmpeg, fluidsynth with a General MIDI SoundFont, abc2midi, and a built jgwill/Miadi checkout
   (`MIADI_SRC`) for `@miadi/orpheus-measure` (`packages/ava8-measure` in a checkout from before its rename),
