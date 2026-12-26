@@ -38,7 +38,8 @@ import { companionSeen, seatSeen, wakeAnswered } from "../scripts/companion-wake
 import { actorOf, miadiPeople, requester, speakerOf } from "../scripts/who-spoke.mjs";
 import { miadiAccess, permissionsFor, seatOpens } from "./miadi-access.mjs";
 import { askerOf, inviteOf, shownTo, sinceOf } from "./readers.mjs";
-import { agreements, miadiAgreement, wayBack } from "./shared-creation.mjs";
+import { agreements, identityDir, miadiAgreement, wayBack } from "./shared-creation.mjs";
+import { cardKey, fileAnswer, isSound, pieceOf, sameWho, sharingRecords } from "./card-files.mjs";
 import { personAt, sentFrom } from "./touch.mjs";
 import {
   CaptureService,
@@ -899,7 +900,10 @@ function readFeedback(repliesDir, episode) {
   return latest;
 }
 
-function publicReply(reply, repliesDir, feedback = null) {
+const withCards = (related) => (related.length ? { related } : {});
+
+// `cards` says what one reader is shown of a card that names a file: { open, … }, or null when they are told nothing of it.
+function publicReply(reply, repliesDir, feedback = null, cards = null) {
   const voiced = existsSync(join(repliesDir, "audio", `${reply.id}.mp3`));
   const problem = voiced ? null : originProblem(reply.origin);
   return {
@@ -910,7 +914,10 @@ function publicReply(reply, repliesDir, feedback = null) {
     ...(problem ? { unvoiced: `This reply cannot be voiced: ${problem}.` } : {}),
     ...(feedback?.get(reply.id) ? { feedback: feedback.get(reply.id) } : {}),
     ...(reply.related?.length
-      ? { related: reply.related.map(({ file, ...card }, index) => (file ? { ...card, open: `api/replies/${reply.id}/files/${index}` } : card)) }
+      ? withCards(reply.related.flatMap(({ file, ...card }, index) => {
+        const shown = !file ? {} : cards ? cards(reply, index) : { open: `api/replies/${reply.id}/files/${index}` };
+        return shown ? [{ ...card, ...shown }] : [];
+      }))
       : {}),
     ...(reply.mark ? { mark: reply.mark } : {}),
     ...(reply.steps?.length
@@ -1005,6 +1012,7 @@ export function createApp({
   const own = publicPage(service.config.publicBaseUrl)?.origin;
   const linkBases = { loom: linkBase(links.loom), room: linkBase(links.room), ...(own ? { page: own } : {}) };
   const agreement = agreements({ askAccess, askAgreement, dir: agreementsDir, log });
+  const sharing = sharingRecords({ dir: agreementsDir ?? identityDir() });
   const siteOrigins = [linkBases.room, ...sites].flatMap((site) => { try { return [new URL(site).origin]; } catch { return []; } });
   const serial = serializer();
   let storedIn = 0; // the second the last take's id was made in
@@ -1271,6 +1279,98 @@ export function createApp({
     return logins.map((login) => inviteOf(people, login)).find(Boolean) ?? (since ? { since: sinceOf(people, since) } : null);
   }
   const presenceFor = (guest, viewer, place, presence = presenceOf(place)) => (guest ? seenBy(guest, place, presence) : presenceWithin(relayedLimit(viewer, place), place, presence));
+  // ---------- the files of a reply's cards (./card-files.mjs) ----------
+  const ownLogins = () => String(process.env.MIADI_MIA_COMPANION_PERSON_LOGIN ?? "").split(",").map((one) => one.trim()).filter(Boolean);
+  const isOwn = (login) => ownLogins().some((one) => sameWho({ login: one }, { login }));
+  const known = async (login) => (login ? (await askAccess(login))?.person?.id ?? "" : "");
+  const hostPerson = async () => ({ login: ownLogins()[0] ?? "", person: await known(ownLogins()[0]), name: host() });
+  const ceremonyOf = (place) => parsePlace(place)?.ceremony || (parseComposition(homeId(place)) ? "" : rootCeremony(folderOf(chronicleRoot, place))) || "";
+  // Who answers for a file: the person whose take holds it, else the person the conversation was opened for.
+  async function makerOf(place, file) {
+    const take = /^(.*?)captures\/(\d{12})\//.exec(file);
+    const spoke = take && listTakes(join(folderOf(chronicleRoot, homeId(place)), take[1])).find((one) => one.take === take[2])?.speaker;
+    const opened = peopleIn(folderOf(chronicleRoot, place)).find((one) => !one.invited);
+    const login = take ? spoke?.login : opened?.login;
+    return !login || isOwn(login) ? hostPerson() : { login, person: await known(login), name: (take ? spoke : opened).name };
+  }
+  // The answers for one reader, by reply and card, of the replies given.
+  async function answersFor(place, replies, to) {
+    const ceremony = ceremonyOf(place), own = !parsePlace(place);
+    const agreement = ceremony ? await askAgreement(ceremony) : null, rules = sharing.rules();
+    const answers = new Map();
+    for (const reply of replies) for (const [index, { file }] of (reply.related ?? []).entries()) {
+      if (!file) continue;
+      const thing = { place, ceremony, own, file, address: `${homeId(place)}/${file}`, at: reply.at, maker: await makerOf(place, file) };
+      answers.set(`${reply.id}/${index}`, { ...thing, ...fileAnswer(thing, to, { agreement, rules }) });
+    }
+    return answers;
+  }
+  const seenOf = (place, replies, limit) => new Set(cut(limit, place, [...listTakes(folderOf(chronicleRoot, place)), ...replies.map((reply) => ({ ...reply, kind: "reply" }))]).filter((item) => item.kind === "reply").map((reply) => reply.id));
+  const traceOf = (event, reply, answer, to) => sharing.trace({ event, what: answer.address, reply: reply.id, to: { person: to.person, login: to.login }, answer: answer.answer, by: answer.by, ...(answer.rule ? { rule: answer.rule } : {}), ...(reply.seat ? { seat: reply.seat } : {}) });
+  // The guest a request reads for, or null: the host's person and this machine read every file.
+  async function readerOf(guest, viewer) {
+    const logins = guest ? [guest.login] : viewer.relayed ? viewer.logins : null;
+    if (!logins || logins.some(isOwn)) return null;
+    return { login: logins[0] ?? "", person: guest?.access?.person?.id ?? await known(logins[0]) };
+  }
+  // The other people who read a place, each from an hour: those it names, and those with a seat in its ceremony.
+  async function readersOf(place) {
+    const people = peopleIn(folderOf(chronicleRoot, place)), mine = await hostPerson(), ceremony = ceremonyOf(place);
+    const named = await Promise.all(people.filter((one) => one.login && !isOwn(one.login)).map(async ({ name, login, since = "" }) => ({ name, login, person: await known(login), since })));
+    const from = mine.login ? (await askAccess(mine.login))?.seat_from ?? "" : "";
+    const seated = ceremony && !Number.isNaN(Date.parse(from)) ? (await askAgreement(ceremony))?.people ?? [] : [];
+    return [...named, ...seated.filter((one) => one.seat && !sameWho(one, mine) && !named.some((other) => sameWho(one, other))).map(({ name, person }) => ({ name, person, login: "", since: sinceOf(people, from) }))];
+  }
+  // What a reader is shown of a card with a file. A guest is shown those that go to them, and nothing of the others. The
+  // host's person is shown them all, and who does not have one.
+  async function cardsFor(place, replies, { guest = null, viewer = {}, asker = null }) {
+    const kept = replies.filter((reply) => reply.related?.some((card) => card.file));
+    if (!kept.length) return null;
+    const reader = await readerOf(guest, viewer);
+    if (reader) {
+      const answers = await answersFor(place, kept, reader), seen = seenOf(place, kept, guest ?? relayedLimit(viewer, place));
+      return (reply, index) => {
+        const answer = answers.get(`${reply.id}/${index}`);
+        if (seen.has(reply.id)) traceOf(answer.answer === "share" ? "shown" : "held", reply, answer, reader);
+        return answer.answer === "share" ? { open: `api/replies/${reply.id}/files/${cardKey(reply, index)}` } : null;
+      };
+    }
+    if (asker?.kind !== "person" || !ownLogins().length) return null;
+    const mine = await hostPerson();
+    const others = await Promise.all((await readersOf(place)).map(async (one) => ({ ...one, answers: await answersFor(place, kept, one), seen: seenOf(place, kept, one.since ? one : null) })));
+    return (reply, index) => {
+      const readers = others.flatMap(({ name, person, login, answers, seen }) => {
+        const { answer, by, maker, file } = answers.get(`${reply.id}/${index}`);
+        if (!seen.has(reply.id) || !sameWho(maker, mine) || (answer === "share" && by !== "file" && by !== "piece")) return [];
+        return [{ to: person || login, name, has: answer === "share", kept: answer === "keep", piece: answer === "ask" && Boolean(pieceOf(file)) && !isSound(file) }];
+      });
+      return { open: `api/replies/${reply.id}/files/${index}`, ...(readers.length ? { readers } : {}) };
+    };
+  }
+  // One touch of the host's person on a card: this file goes to somebody, every written file of its piece does, or it stays.
+  async function postSharing(req, asker, id, at) {
+    if (sentFrom(req.headers, []) !== "page") throw new Refusal(403, "This was not sent by this page, so nothing changed.");
+    const touch = await touching(req, asker);
+    if (touch.why) throw new Refusal(403, `${touch.why} Nothing changed.`);
+    if (asker.kind !== "person" || !isOwn(touch.login)) throw closed();
+    const { to, say } = await readJson(req);
+    const reply = findReply(repliesDir, id), index = cardAt(reply, at);
+    if (!reply?.related?.[index]?.file) throw new Refusal(404, "this reply names no such file");
+    const reader = (await readersOf(reply.episode)).find((one) => to && (one.person || one.login) === to);
+    if (!reader) throw new Refusal(404, "Nobody of that name reads this conversation. Nothing changed.");
+    const mine = await hostPerson();
+    const thing = (await answersFor(reply.episode, [reply], reader)).get(`${reply.id}/${index}`);
+    if (!sameWho(thing.maker, mine)) throw new Refusal(403, `${thing.maker.name || "Another person"} answers for this file. Nothing changed.`);
+    const piece = say === "piece" && !isSound(thing.file) ? pieceOf(thing.address) : "";
+    if (!["this", "keep"].includes(say) && !piece) throw new Refusal(400, "say whether this file goes, every file of its piece, or that it stays");
+    const rule = sharing.say({ by: mine, to: { person: reader.person, login: reader.login, name: reader.name }, about: piece ? { piece } : { file: thing.address }, answer: say === "keep" ? "keep" : "share", touch: touch.by });
+    sharing.trace({ event: "answered", what: piece || thing.address, reply: reply.id, to: { person: reader.person, login: reader.login }, answer: rule.answer, by: piece ? "piece" : "file", rule: rule.id });
+    log(`sharing: ${piece ? "the written files of a piece" : "a file"} on a card ${rule.answer === "share" ? "goes to" : "stays from"} ${reader.name}`);
+    return { success: true, has: rule.answer === "share", name: reader.name };
+  }
+  // A card of a reply by its place in the list, or by the address a guest is given.
+  const cardAt = (reply, at) => (/^\d$/.test(at) ? Number(at) : (reply?.related ?? []).findIndex((card, index) => card.file && cardKey(reply, index) === at));
+
   // Such a reader reaches the routes that cut what they show, and no other.
   const CUT_ROUTES = new Set(["/api/thread", "/api/replies", "/api/recorder", "/api/takes", "/api/takes/part", "/api/takes/diagnostic"]);
   function admitRelayed({ pathname }, viewer) {
@@ -1344,7 +1444,7 @@ export function createApp({
       if (companion && !mayStart(guest, companion)) throw lacks("start", companion);
       return guest;
     }
-    const said = pathname.match(/^\/api\/replies\/([0-9a-f-]{36})\/(voice|audio|feedback|steps\/\d{1,2}\/audio|files\/\d)$/);
+    const said = pathname.match(/^\/api\/replies\/([0-9a-f-]{36})\/(voice|audio|feedback|steps\/\d{1,2}\/audio|files\/(?:\d|[0-9a-f]{12}))$/);
     if (said) {
       const reply = findReply(repliesDir, said[1]);
       if (!reply) throw new Refusal(404, `no such reply: ${said[1]}`);
@@ -1410,9 +1510,9 @@ export function createApp({
 
   const byTime = (a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0);
   const wantsMarks = (url) => url.searchParams.getAll("include").flatMap((value) => value.split(",")).some((value) => value.trim() === "marks");
-  const repliesOf = (place) => {
-    const feedback = readFeedback(repliesDir, place);
-    return readReplies(repliesDir, place).map((reply) => ({ kind: "reply", ...publicReply(reply, repliesDir, feedback) }));
+  const repliesOf = async (place, who) => {
+    const feedback = readFeedback(repliesDir, place), replies = readReplies(repliesDir, place), cards = await cardsFor(place, replies, who);
+    return replies.map((reply) => ({ kind: "reply", ...publicReply(reply, repliesDir, feedback, cards) }));
   };
 
   // The marks the companion of this place answers: the episode's own seat, or a conversation's (one seat a mark).
@@ -1425,13 +1525,13 @@ export function createApp({
     return readMarksIn(every ? homes.map((one) => ({ ...one, mine: null })) : homes, { room: linkBases.room });
   }
 
-  function listThread(url, viewer = { login: "" }, guest = null) {
+  async function listThread(url, viewer = { login: "" }, guest = null, asker = null) {
     const episode = url.searchParams.get("episode") || defaultEpisode;
     const ceremony = url.searchParams.get("ceremony") || "";
     const dir = episodeDir(chronicleRoot, episode);
-    if (ceremony) return ceremonyThread(url, episode, dir, ceremony, viewer);
+    if (ceremony) return ceremonyThread(url, episode, dir, ceremony, viewer, asker);
     const limit = guest ?? relayedLimit(viewer, episode);
-    const all = cut(limit, episode, [...listTakes(dir), ...repliesOf(episode)]);
+    const all = cut(limit, episode, [...listTakes(dir), ...await repliesOf(episode, { guest, viewer, asker })]);
     const who = saidBy(all, viewer, guest ? personOf(episode) : null);
     const said = all.sort(byTime).slice(-THREAD_LIMIT).map(who.show);
     // `include=marks` adds the marks this place's companion answers, capped on their own so they never push a take out.
@@ -1442,16 +1542,16 @@ export function createApp({
   // GET /api/thread?episode=&ceremony= — the same items, for one ceremony of the episode. Its companion is the
   // seat a take recorded for it wakes, so the presence is that seat's. An item of a further conversation names
   // its place, where its pictures and files are read.
-  function ceremonyThread(url, episode, dir, named, viewer) {
+  async function ceremonyThread(url, episode, dir, named, viewer, asker) {
     const room = roomOf(episode, named);
     let said, marks = [];
     const from = (place, items) => cut(relayedLimit(viewer, place), place, items);
     if (room.root) {
-      const kept = inRootCeremony({ episode, episodeRoot: dir, ceremony: room.id, takes: listTakes(dir), replies: repliesOf(episode), marks: wantsMarks(url) ? marksOf(episode) : [] });
+      const kept = inRootCeremony({ episode, episodeRoot: dir, ceremony: room.id, takes: listTakes(dir), replies: await repliesOf(episode, { viewer, asker }), marks: wantsMarks(url) ? marksOf(episode) : [] });
       said = from(episode, [...kept.takes, ...kept.replies]);
       marks = from(episode, kept.marks);
     } else {
-      said = room.conversations.flatMap(({ path }) => from(path, [...listTakes(folderOf(chronicleRoot, path)).map((take) => ({ ...take, episode: path })), ...repliesOf(path)]));
+      said = (await Promise.all(room.conversations.map(async ({ path }) => from(path, [...listTakes(folderOf(chronicleRoot, path)).map((take) => ({ ...take, episode: path })), ...await repliesOf(path, { viewer, asker })])))).flat();
       // Everyone here reads the ceremony, so its page shows every mark on its drawings, whichever companion answers it.
       if (wantsMarks(url)) marks = shownTo(viewer.since ? { since: viewer.since } : null, readMarksIn([{ root: dir, rel: ceremonyDrawings(room.id) }], { room: linkBases.room }));
     }
@@ -1572,7 +1672,7 @@ export function createApp({
     };
   }
 
-  function listReplies(url, viewer = {}, guest = null) {
+  async function listReplies(url, viewer = {}, guest = null, asker = null) {
     const episode = url.searchParams.get("episode") || defaultEpisode;
     episodeDir(chronicleRoot, episode);
     const take = url.searchParams.get("take");
@@ -1582,10 +1682,10 @@ export function createApp({
     const replies = (limit?.since ? cut(limit, episode, [...listTakes(episodeDir(chronicleRoot, episode)), ...kept]).filter((item) => item.kind === "reply") : kept)
       .filter((reply) => (!take || reply.take === take) && (!mark || reply.mark?.id === mark))
       .reverse()
-      .slice(0, 10)
-      .map((reply) => publicReply(reply, repliesDir, readFeedback(repliesDir, episode)));
+      .slice(0, 10);
+    const cards = await cardsFor(episode, replies, { guest, viewer, asker });
     const presence = presenceFor(guest, viewer, episode);
-    return { success: true, episode, listening: presence.state !== "away", presence, recorder: recorderState(episode), replies };
+    return { success: true, episode, listening: presence.state !== "away", presence, recorder: recorderState(episode), replies: replies.map((reply) => publicReply(reply, repliesDir, readFeedback(repliesDir, episode), cards)) };
   }
 
   // POST /api/replies/<id>/feedback {value: "up" | "down" | ""} — the person's judgment of one reply.
@@ -2409,12 +2509,12 @@ export function createApp({
       }
       if (req.method === "GET" && url.pathname === "/api/agreement") { sendJson(res, 200, await readAgreement(req, url, asker)); return; }
       if (req.method === "GET" && url.pathname === "/api/thread") {
-        sendJson(res, 200, listThread(url, requester(req.headers), guest));
+        sendJson(res, 200, await listThread(url, requester(req.headers), guest, asker));
         return;
       }
       if (url.pathname === "/api/replies") {
         if (req.method === "POST") { sendJson(res, 200, await postReply(req)); return; }
-        if (req.method === "GET") { sendJson(res, 200, listReplies(url, requester(req.headers), guest)); return; }
+        if (req.method === "GET") { sendJson(res, 200, await listReplies(url, requester(req.headers), guest, asker)); return; }
       }
       if (req.method === "GET" && url.pathname === "/api/rulings") { sendJson(res, 200, listRulings(url)); return; }
       const rulingRoute = url.pathname.match(/^\/api\/rulings\/(rg-\d{17}-\d+)$/);
@@ -2430,10 +2530,16 @@ export function createApp({
         await serveFileRanged(req, res, file, "audio/mpeg");
         return;
       }
-      const fileRoute = url.pathname.match(/^\/api\/replies\/([0-9a-f-]{36})\/files\/(\d)$/);
+      const sharingRoute = url.pathname.match(/^\/api\/replies\/([0-9a-f-]{36})\/files\/(\d)\/sharing$/);
+      if (sharingRoute && req.method === "POST") { sendJson(res, 200, await postSharing(req, asker, sharingRoute[1], sharingRoute[2])); return; }
+      const fileRoute = url.pathname.match(/^\/api\/replies\/([0-9a-f-]{36})\/files\/(\d|[0-9a-f]{12})$/);
       if (fileRoute && (req.method === "GET" || req.method === "HEAD")) {
-        const found = cardFile(chronicleRoot, findReply(repliesDir, fileRoute[1]), Number(fileRoute[2]));
-        if (!found) throw new Refusal(404, "this reply names no such file");
+        const reply = findReply(repliesDir, fileRoute[1]), index = cardAt(reply, fileRoute[2]), reader = await readerOf(guest, requester(req.headers));
+        const found = cardFile(chronicleRoot, reply, index);
+        const answer = found && reader ? (await answersFor(reply.episode, [reply], reader)).get(`${reply.id}/${index}`) : null;
+        if (answer) traceOf(answer.answer === "share" ? "opened" : "held", reply, answer, reader);
+        // A file that does not go answers as one that is not there.
+        if (!found || (answer && answer.answer !== "share")) throw new Refusal(404, "this reply names no such file");
         res.setHeader("x-content-type-options", "nosniff");
         if (SERVED_POLICY[found.type]) res.setHeader("content-security-policy", SERVED_POLICY[found.type]);
         await serveFileRanged(req, res, found.path, found.type);
