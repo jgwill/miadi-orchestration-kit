@@ -25,7 +25,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   cachedParticipation, exchangeIn, importExchange, keepRecords, lineToRetract, markRecord, participationById, participationLine, phoneCaptureReplies,
-  readExchange, readReplies, rememberSeat, replyRecord, retractRecord, seatParticipation, takeRecord,
+  pinRecord, readExchange, readReplies, rememberSeat, replyRecord, retractRecord, seatParticipation, takeRecord,
 } from "./companion-exchange.mjs";
 import { contextLine, join as takePlace, tmuxSeat } from "./companion-participation.mjs";
 import { accountPlace, answeredBy, dropBeat, isAccountName, myAccount, readMove, runs, shareBeat, writeMove } from "./companion-account.mjs";
@@ -1881,6 +1881,7 @@ function parseArgs(argv) {
     else if (arg === "--dry-run") args.dryRun = true;
     else if (arg === "--command") args.command = true;
     else if (arg === "--now") args.now = true;
+    else if (arg === "--pin") args.pin = true;
     else if (arg === "--login") args.login = argv[++i] ?? "";
     else if (arg === "--name") args.name = argv[++i] ?? "";
     else if (arg === "--from") args.from = argv[++i] ?? "";
@@ -1919,6 +1920,11 @@ const USAGE = `usage: mia-listen.mjs <command> [--episode <dir>] [--no-fetch]
                       act: the reply carries the mark, the same words go into its thread (through
                       smcx, which tells the hub, else written in the sidecar), and without --steps
                       one step lights what was marked
+                      [--pin] keep it at the top of the conversation, with its cards, for everybody who may
+                      read it, until it is unpinned. For a result somebody will look for, not for every reply
+  pin <reply-id>      keep a message already given at the top; a person's own take by its take id
+  unpin <reply-id>    take it down: what this companion pinned itself. A person takes down what they pinned,
+                      and the person of this host any
   move <account>      have another account of this host answer this conversation, from now on (mia, jgi). Run in
                       the account that answers it now, whose listener then stops by itself. What was heard goes
                       with it: no take is lost and none is answered twice. Refused while a take is being answered:
@@ -2261,7 +2267,7 @@ export function stepProblems(steps) {
   return problems;
 }
 
-async function postReply(episode, takeId, text, related = [], steps = [], mark = null) {
+async function postReply(episode, takeId, text, related = [], steps = [], mark = null, pin = false) {
   const port = process.env.MIADI_PHONE_CAPTURE_PORT || "8771";
   const origin = currentOrigin();
   const posted = { origin, related, steps };
@@ -2273,6 +2279,7 @@ async function postReply(episode, takeId, text, related = [], steps = [], mark =
       ...(related.length ? { related } : {}),
       ...(steps.length ? { steps } : {}),
       ...(mark ? { mark } : {}),
+      ...(pin ? { pin: true } : {}),
       ...(loopOf(takeId, text) ? { loop: loopOf(takeId, text) } : {}),
       ...(nextActOf(takeId) ? { next_act: nextActOf(takeId) } : {}),
     }),
@@ -2280,6 +2287,40 @@ async function postReply(episode, takeId, text, related = [], steps = [], mark =
   const answer = await response.json().catch(() => ({}));
   if (!response.ok || !answer.success) throw new Error(answer.error || `HTTP ${response.status}`);
   return { ...answer, posted };
+}
+
+// ---------- pinned messages (jgwill/miadi-orchestration-kit#337) ----------
+
+// What the phone service answered of a pin asked with a reply: { said, record } for the terminal and the exchange. A service started
+// before pins existed takes the reply and says nothing of the pin, which is then said here.
+function pinOf(answer, asked) {
+  if (!asked || !answer) return { said: "", record: () => [] };
+  if (!answer.pinned) return { said: "mia-listen: not pinned: the phone service that runs does not know pins yet. The reply is there.", record: () => [] };
+  return { said: "mia-listen: pinned at the top of the conversation", record: (participation) => [pinRecord({ id: answer.pin, at: answer.pinned_at, message: `reply:${answer.id}` }, participation, { via: "reply" })] };
+}
+
+// pin and unpin: a message already given, by its reply id or its take id.
+async function pinMessage(episode, named, pinned) {
+  const word = pinned ? "pin" : "unpin";
+  const about = /^\d{12}$/.test(named) ? `take:${named}` : /^[0-9a-f-]{36}$/.test(named) ? `reply:${named}` : "";
+  if (!about) {
+    console.error(`mia-listen: ${word} takes the id of a reply, or a 12-digit take id`);
+    return EXIT_NO_EPISODE;
+  }
+  try {
+    const response = await fetch(`http://127.0.0.1:${process.env.MIADI_PHONE_CAPTURE_PORT || "8771"}/api/pins`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ episode: episode.folder, message: about, pinned }),
+    });
+    const answer = await response.json().catch(() => ({}));
+    if (!response.ok || !answer.success) throw new Error(answer.error || `HTTP ${response.status}`);
+    console.log(answer.pin ? `mia-listen: ${about} ${pinned ? "pinned at the top of the conversation" : "taken down"}` : `mia-listen: ${about} ${pinned ? "was pinned already" : "was not pinned"}`);
+    const keptLine = answer.pin ? await keepInExchange(episode, (participation) => [pinRecord({ id: answer.pin, at: answer.at, message: about, pinned }, participation, { via: word })]) : "";
+    if (keptLine) console.log(keptLine);
+    return 0;
+  } catch (error) {
+    console.error(`mia-listen: ${about} not ${pinned ? "pinned" : "taken down"}: ${message(error)}`);
+    return EXIT_UNDELIVERED;
+  }
 }
 
 // ---------- the exchange (spec D3, part 2) ----------
@@ -2324,17 +2365,18 @@ export async function joinWhenKnown(episode, { env = process.env, fetchImpl = fe
 // reply --mark: the voiced reply carrying the mark, then the same words in its thread. The
 // thread is written even when phone-capture refuses, since that is where he looks; the
 // line printed says which half landed, and the exit is 3 unless both did.
-async function answerMark(episode, takeId, mark, text, related, given) {
+async function answerMark(episode, takeId, mark, text, related, given, pin = false) {
   const steps = given.length ? given : markSteps(mark, text, systemOf(homeOf(episode).root, mark.doc));
   const words = text || given.map((step) => step.say).join("\n\n");
   let answer = null;
   let undelivered = "";
   try {
-    answer = await postReply(episode, takeId, text, related, steps, { id: mark.id, doc: mark.doc });
+    answer = await postReply(episode, takeId, text, related, steps, { id: mark.id, doc: mark.doc }, pin);
   } catch (error) {
     undelivered = message(error);
   }
   if (answer && takeId) settleOwed(episode, [takeId]);
+  const pinned = pinOf(answer, pin);
   const thread = answerInThread(mark, words, process.env, companionOf(episode));
   if (thread.ok) landMarks(episode, mark.doc);
   const keptLine = await keepInExchange(episode, (participation) => {
@@ -2343,6 +2385,7 @@ async function answerMark(episode, takeId, mark, text, related, given) {
       ...(takeId ? takeLines(episode, [takeId], participation, "reply") : []),
       ...(answer || thread.ok ? [markRecord(episode.root, mark, reply?.id ?? null, participation, { via: "reply" })] : []),
       ...(reply ? [reply] : []),
+      ...pinned.record(participation),
     ];
   });
   // While the seat answers several marks, or a take beside them, the page keeps saying what is left.
@@ -2359,6 +2402,7 @@ async function answerMark(episode, takeId, mark, text, related, given) {
     `${count} step${count === 1 ? "" : "s"} for the canvas`,
     ...(answer?.recording ? [`${namesOf(answer.recording_by ?? []) || Person()} is recording: it waits silent on their page until they send their take`] : []),
   ].join(" · "));
+  if (pinned.said) console.log(pinned.said);
   if (keptLine) console.log(keptLine);
   return answer && thread.ok ? 0 : EXIT_UNDELIVERED;
 }
@@ -2464,7 +2508,7 @@ function moveTo(episode, args) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const command = args._[0] ?? "status";
-  if (args.help || !["status", "await", "show", "heard", "reply", "wake", "exchange", "send", "move", "invite"].includes(command)) {
+  if (args.help || !["status", "await", "show", "heard", "reply", "wake", "exchange", "send", "move", "invite", "pin", "unpin"].includes(command)) {
     console.log(USAGE);
     return args.help ? 0 : EXIT_NO_EPISODE;
   }
@@ -2512,6 +2556,8 @@ async function main() {
     printStatus(episode, state, scan, created, scanMarks(episode), await seatParticipation(episode));
     return 0;
   }
+
+  if (command === "pin" || command === "unpin") return pinMessage(episode, args._[1] ?? "", command === "pin");
 
   if (command === "exchange") {
     if (args._[1] === "retract") return retractLine(episode, args);
@@ -2622,9 +2668,10 @@ async function main() {
     if (takeId) {
       try { markTakesHeard(episode, [takeId]); } catch { /* a reply never waits on the seen-state */ }
     }
-    if (mark) return answerMark(episode, takeId, mark, text, related, steps);
+    if (mark) return answerMark(episode, takeId, mark, text, related, steps, Boolean(args.pin));
     try {
-      const answer = await postReply(episode, takeId, text, related, steps);
+      const answer = await postReply(episode, takeId, text, related, steps, null, Boolean(args.pin));
+      const pin = pinOf(answer, args.pin);
       const present = listenerOf(episode);
       const next = present?.state === "answering" ? beatAfterReply(present, { take: takeId, reply: answer.id, answers: takeId ? withTake(episode, takeId, present.takes ?? []) : null }) : null;
       if (next) writeBeat(episode, next);
@@ -2635,7 +2682,9 @@ async function main() {
       const keptLine = await keepInExchange(episode, (participation) => [
         ...(takeId ? takeLines(episode, [takeId], participation, "reply") : []),
         replyRecord(episode.root, { id: answer.id, take: takeId ?? null, text, related, steps, origin: answer.posted.origin }, participation, { via: "reply" }),
+        ...pin.record(participation),
       ]);
+      if (pin.said) console.log(pin.said);
       if (keptLine) console.log(keptLine);
       return 0;
     } catch (error) {

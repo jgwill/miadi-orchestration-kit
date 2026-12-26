@@ -11,7 +11,7 @@ import { CaptureService, ConcatSegmentJoiner, FileImportDriver, resolveConfig } 
 import { createApp } from "../server.mjs";
 import { askerOf, shownTo } from "../readers.mjs";
 import { startConversation } from "../conversations.mjs";
-import { invitePerson, peopleIn } from "../../scripts/companion-place.mjs";
+import { invitePerson, peopleIn, placeKey } from "../../scripts/companion-place.mjs";
 
 const stateDir = mkdtempSync(join(tmpdir(), "readers-state-"));
 Object.assign(process.env, { MIADI_MIA_COMPANION_STATE_DIR: stateDir, MIADI_MIA_COMPANION_PERSON_NAME: "Ada", MIADI_MIA_COMPANION_PERSON_LOGIN: "ada@tail.example" });
@@ -49,7 +49,6 @@ async function trial({ guestsOnly = false } = {}) {
     reply(2, "2026-12-25T19:00:30.000Z", "261225135900", "A late answer to the early take"),
     reply(3, "2026-12-25T19:01:30.000Z", "261225140100", "Good afternoon to you both"),
   ];
-  const { placeKey } = await import("../../scripts/companion-place.mjs");
   writeFileSync(join(repliesDir, `${placeKey(PLACE)}.jsonl`), replies.map((one) => JSON.stringify(one)).join("\n") + "\n");
   const config = resolveConfig({}, { port: 8799, host: "127.0.0.1", takesDir: join(base, "takes"), driver: "file-import", publicBaseUrl: "http://gaia.invalid", chronicleRoot, mwApiUrl: "http://wheel.invalid", language: "en" });
   const service = new CaptureService({
@@ -194,4 +193,69 @@ test("an invitation is written once, in the place it is for", () => {
   assert.equal(JSON.parse(readFileSync(join(dir, "companion-people.json"), "utf8")).people.length, 1);
   assert.throws(() => invitePerson(dir, { name: "Grace" }), /login/);
   assert.throws(() => invitePerson(dir, { ...grace, since: "yesterday" }), /no time/);
+});
+
+// jgwill/miadi-orchestration-kit#337, ../rispecs/pin-and-tell/: a pinned message is shown to who may read it already.
+test("a message pinned stands for everybody who reads it, and one from before a guest came is not there for them", async () => {
+  const b = await trial();
+  const pin = async (headers, message, pinned = true, episode = PLACE) => { const { status, body } = await b.post("/api/pins", headers, { episode, message, pinned }); return { status, ...JSON.parse(body) }; };
+  const [early, , theirs] = b.replies.map((one) => `reply:${one.id}`);
+  const seen = async (headers) => (await b.json(`/api/thread?${at(PLACE)}`, headers)).pinned;
+  try {
+    assert.equal(await seen(ADA), undefined, "nothing is pinned");
+    assert.equal((await pin(ADA, early)).status, 200);
+    const grace = await b.ask(`/api/thread?${at(PLACE)}`, GRACE);
+    assert.equal("pinned" in JSON.parse(grace.body), false, "nothing says that one exists");
+    assert.doesNotMatch(grace.body, /An early answer/);
+    const [hidden, absent] = [await pin(GRACE, early, false), await pin(GRACE, "reply:00000000-0000-4000-8000-0000000000ff", false)];
+    assert.deepEqual([hidden.status, hidden.error], [absent.status, absent.error], "a hidden message is answered as one that is not there");
+    assert.equal(hidden.status, 404);
+
+    // Grace pins, and each is told who did and whether they may take it down.
+    assert.equal((await pin(GRACE, theirs)).status, 200);
+    const [mine] = await seen(GRACE);
+    assert.deepEqual([mine.id, mine.text, mine.pinned.by, mine.pinned.you, mine.pinned.unpin], [b.replies[2].id, "Good afternoon to you both", "Grace", true, true]);
+    const ada = await seen(ADA);
+    assert.deepEqual(ada.map((one) => [one.text, one.pinned.by, one.pinned.unpin]), [["Good afternoon to you both", "Grace", true], ["An early answer", "Ada", true]], "the one pinned last is first");
+    assert.doesNotMatch(JSON.stringify(ada.map((one) => one.pinned)), /@/, "no address");
+    const inThread = (await b.json(`/api/thread?${at(PLACE)}`, GRACE)).items.filter((one) => one.pinned);
+    assert.deepEqual(inThread.map((one) => one.id), [b.replies[2].id]);
+  } finally { await b.close(); }
+});
+
+test("who pinned takes it down, and the host's person, and nobody else", async () => {
+  const b = await trial();
+  const pin = async (headers, message, pinned = true) => (await b.post("/api/pins", headers, { episode: PLACE, message, pinned })).status;
+  const theirs = `reply:${b.replies[2].id}`, take = "take:261225140100";
+  const file = join(b.chronicleRoot, "..", "replies", "pins");
+  const lines = () => readFileSync(join(file, `${placeKey(PLACE)}.jsonl`), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  try {
+    assert.equal(await pin(ADA, theirs), 200);
+    assert.equal(await pin(GRACE, theirs, false), 403);
+    assert.equal(await pin({}, theirs, false), 403, "the companion takes down only its own");
+    assert.equal(await pin(ADA, theirs), 200);
+    assert.equal(lines().length, 1, "pinned twice is pinned once");
+    assert.equal(await pin(GRACE, take), 200, "a person's own words are pinned too");
+    assert.equal(await pin(ADA, take, false), 200, "the host's person takes down any");
+    assert.equal(await pin({}, take), 200);
+    assert.equal((await b.json(`/api/thread?${at(PLACE)}`, ADA)).pinned[0].pinned.by, "Orpheus");
+    assert.equal(await pin({}, take, false), 200);
+    assert.deepEqual(lines().map((one) => [one.kind, one.by.login ?? one.by.companion]), [["pin", "ada@tail.example"], ["pin", "grace@tail.example"], ["unpin", "ada@tail.example"], ["pin", "orpheus"], ["unpin", "orpheus"]], "each a line of its own");
+    for (const who of [MARY, NOBODY]) assert.equal(await pin(who, theirs, false), 403);
+    assert.equal(await pin(RELAY, theirs, false), 403, "nobody said who they are");
+    assert.equal(await pin(ADA, "reply:../../etc"), 400);
+    assert.deepEqual((await b.json(`/api/thread?${at(PLACE)}`, GRACE)).pinned.map((one) => [one.id, one.pinned.unpin]), [[b.replies[2].id, undefined]]);
+  } finally { await b.close(); }
+});
+
+test("a companion pins the reply it posts", async () => {
+  const b = await trial();
+  try {
+    const { status, body } = await b.post("/api/replies", {}, { episode: PLACE, take: "261225140100", text: "It is ready.", pin: true });
+    const made = JSON.parse(body);
+    assert.deepEqual([status, made.pinned], [200, true], body);
+    const [first] = (await b.json(`/api/thread?${at(PLACE)}`, GRACE)).pinned;
+    assert.deepEqual([first.id, first.pinned.by, first.pinned.unpin], [made.id, "Orpheus", undefined]);
+    assert.equal(JSON.parse((await b.post("/api/replies", {}, { episode: PLACE, take: "261225140100", text: "Another." })).body).pinned, undefined);
+  } finally { await b.close(); }
 });

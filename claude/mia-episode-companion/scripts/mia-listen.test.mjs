@@ -1240,6 +1240,50 @@ function seatInCeremony(fx, session = "sid-companion") {
 }
 const exchangeLines = (file) => (existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : []);
 
+// jgwill/miadi-orchestration-kit#337: a companion pins with its reply, or a message it gave before, each in one act.
+test("reply --pin, pin and unpin ask the phone service, and each is a line of this seat's exchange", async () => {
+  const fx = fixture();
+  const file = seatInCeremony(fx);
+  const REPLY = "00000000-0000-4000-8000-000000000001";
+  const { createServer } = await import("node:http");
+  const asked = [];
+  let knows = true;
+  const server = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    asked.push([req.url, JSON.parse(body)]);
+    const answer = req.url === "/api/replies" ? { id: REPLY, ...(knows ? { pinned: true, pin: "pin-1", pinned_at: "2026-01-01T10:00:00.000Z" } : {}) } : { pin: `pin-${asked.length}`, at: "2026-01-01T11:00:00.000Z" };
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ success: true, ...answer }));
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const listen = (args, input = "") => new Promise((done) => {
+    const child = spawn("node", [SCRIPT, ...args, "--episode", fx.episodeRoot], { env: { ...process.env, MIADI_MIA_COMPANION_STATE_DIR: fx.state, CLAUDE_CODE_SESSION_ID: "sid-companion", MIADI_PHONE_CAPTURE_PORT: String(server.address().port) } });
+    let out = "";
+    for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => { out += chunk; });
+    child.on("exit", (status) => done({ status, out }));
+    child.stdin.end(input);
+  });
+  try {
+    const given = await listen(["reply", "--pin"], "The three parts are ready.\n");
+    assert.deepEqual([given.status, asked[0][1].pin], [0, true], given.out);
+    assert.match(given.out, /pinned at the top of the conversation/);
+    const down = await listen(["unpin", REPLY]);
+    assert.deepEqual([down.status, asked[1]], [0, ["/api/pins", { episode: FOLDER, message: `reply:${REPLY}`, pinned: false }]], down.out);
+    assert.equal((await listen(["pin", "260101000001"])).status, 0);
+    assert.deepEqual(asked[2][1], { episode: FOLDER, message: "take:260101000001", pinned: true });
+    assert.deepEqual(exchangeLines(file).filter((line) => /pin$/.test(line.kind)).map((line) => [line.id, line.message, line.at]), [
+      [`${CEREMONY}/pin:pin-1`, `reply:${REPLY}`, "2026-01-01T10:00:00.000Z"],
+      [`${CEREMONY}/unpin:pin-2`, `reply:${REPLY}`, "2026-01-01T11:00:00.000Z"],
+      [`${CEREMONY}/pin:pin-3`, "take:260101000001", "2026-01-01T11:00:00.000Z"],
+    ]);
+    assert.equal((await listen(["pin", "the last one"])).status, 2);
+    knows = false;
+    const older = await listen(["reply", "--pin"], "Another.\n");
+    assert.match(older.out, /not pinned: the phone service that runs does not know pins yet/);
+    assert.equal((await listen(["reply"], "Plain.\n")).out.includes("pin"), false);
+  } finally { server.close(); }
+});
+
 test("heard, reply and await keep the companion's lines in its ceremony; status and the wake name the ceremony", async () => {
   const fx = fixture();
   const file = seatInCeremony(fx);
