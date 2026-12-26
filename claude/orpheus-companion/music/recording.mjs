@@ -423,6 +423,15 @@ function music(all) {
   };
 }
 
+/**
+ * The beat of a part readRecording gave, in the form jamai-core reads: { bpm, beats }, the beats in seconds from the start of
+ * the recording, even, at the first tempo given. Null when the part has no tempo.
+ */
+export function beatsOf({ from, to, tempo: beat }) {
+  const bpm = beat?.readings[0]?.bpm;
+  return bpm ? { bpm, beats: Array.from({ length: Math.ceil(((to - from) * bpm) / 60) }, (_, i) => round(from + (i * 60) / bpm, 3)) } : null;
+}
+
 // ── the whole recording ──────────────────────────────────────────────────────
 
 /**
