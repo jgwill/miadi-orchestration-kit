@@ -98,7 +98,7 @@ findings=$(printf '%s' "$input" | perl -e '
 
     # shaped: the patterns that name a credential by its own shape (the strong ones in
     # secret_capture_sanitizer.sh), each starting after a non-alphanumeric character.
-    my $lb = qr/(?<![A-Za-z0-9])/;
+    my $lb = qr/(?:(?<![A-Za-z0-9])|(?<=\\[nrtbf]))/;
     my @shapes = (
         ["AWS access key",     qr/$lb((?:AKIA|ASIA)[0-9A-Z]{16})(?![A-Za-z0-9])/],
         ["GitHub token",       qr/$lb(gh[pousr]_[A-Za-z0-9_]{20,})/],
@@ -116,6 +116,44 @@ findings=$(printf '%s' "$input" | perl -e '
         ["Shopify token",      qr/$lb(shpat_[A-Za-z0-9]{32,})/],
         ["Miadi person token", qr/$lb(mwt_[A-Za-z0-9_-]{32,})/],
         ["Miadi reader token", qr/$lb(mr_[A-Za-z0-9]{32,})/],
+        ["Perplexity key",     qr/$lb(pplx-[A-Za-z0-9]{20,})/],
+        ["Groq key",           qr/$lb(gsk_[A-Za-z0-9]{20,})/],
+        ["xAI key",            qr/$lb(xai-[A-Za-z0-9]{20,})/],
+        ["Tavily key",         qr/$lb(tvly-[A-Za-z0-9-]{20,})/],
+        ["NVIDIA key",         qr/$lb(nvapi-[A-Za-z0-9_-]{20,})/],
+        ["Together key",       qr/$lb(tgp_v1_[A-Za-z0-9_-]{20,})/],
+        ["Replicate token",    qr/$lb(r8_[A-Za-z0-9]{30,})/],
+        ["Firecrawl key",      qr/$lb(fc-[a-f0-9]{32})/],
+        ["Voyage key",         qr/$lb(pa-(?=[A-Za-z0-9_-]*[0-9])(?=[A-Za-z0-9_-]*[A-Z])[A-Za-z0-9_-]{40,})/],
+        ["sk_ key",            qr/$lb(sk_(?!live_)(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9_-]{32,})/],
+        ["E2B key",            qr/$lb(e2b_[a-f0-9]{32,})/],
+        ["Context7 key",       qr/$lb(ctx7sk-[A-Za-z0-9-]{20,})/],
+        ["Pinecone key",       qr/$lb(pcsk_[A-Za-z0-9_]{20,})/],
+        ["LangSmith key",      qr/$lb(lsv2_[a-z]{2}_[A-Za-z0-9_]{20,}|ls__[A-Za-z0-9]{20,})/],
+        ["PostHog key",        qr/$lb(ph[xsar]_[A-Za-z0-9]{30,})/],
+        ["Gemini key",         qr/$lb(AQ\.[A-Za-z0-9_-]{35,})/],
+        ["Google OAuth client secret", qr/$lb(GOCSPX-[A-Za-z0-9_-]{20,})/],
+        ["Cloudflare token",   qr/$lb(cf(?:ut|at|k)_[A-Za-z0-9_-]{30,})/],
+        ["Vercel token",       qr/$lb(vercel_blob_rw_[A-Za-z0-9_]{20,}|vc[piakr]_[A-Za-z0-9]{24,})/],
+        ["v0 key",             qr/$lb(v1:[A-Za-z0-9]{20,}:[A-Za-z0-9]{20,})/],
+        ["Neon credential",    qr/$lb(npg_[A-Za-z0-9]{10,}|napi_[a-z0-9]{30,})/],
+        ["Supabase key",       qr/$lb(sbp_[a-f0-9]{40,}|sb_secret_[A-Za-z0-9_-]{20,})/],
+        ["QStash token",       qr/$lb(eyJVc2VySUQi[A-Za-z0-9+\/=]{20,})/],
+        ["Docker Hub token",   qr/$lb(dckr_[a-z]+_[A-Za-z0-9_-]{20,})/],
+        ["PyPI token",         qr/$lb(pypi-Ag[A-Za-z0-9_-]{50,})/],
+        ["Tailscale key",      qr/$lb(tskey-[a-z]+-[A-Za-z0-9-]{16,})/],
+        ["Notion token",       qr/$lb(ntn_[A-Za-z0-9]{30,}|secret_[A-Za-z0-9]{40,})/],
+        ["Airtable token",     qr/$lb(pat[A-Za-z0-9]{14}\.[a-f0-9]{64})/],
+        ["Figma token",        qr/$lb(figd_[A-Za-z0-9_-]{20,})/],
+        ["Linear key",         qr/$lb(lin_api_[A-Za-z0-9]{30,})/],
+        ["Slack app token",    qr/$lb(xapp-[A-Za-z0-9-]{20,})/],
+        ["SendGrid key",       qr/$lb(SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,})/],
+        ["Dropbox token",      qr/$lb(sl\.[A-Za-z0-9._-]{100,})/],
+        ["webhook secret",     qr/$lb(wh?sec_[A-Za-z0-9+\/=_-]{24,})/],
+        ["ntfy token",         qr/$lb(tk_[a-z0-9]{29})(?![A-Za-z0-9])/],
+        ["Minobimaadizidaa key", qr/$lb(gv_[A-Za-z0-9]{32,})/],
+        ["stpb token",         qr/$lb(stpb_[A-Za-z0-9_-]{32,}|[A-Za-z0-9+\/]{48}OjE[345][A-Za-z0-9+\/]{16}MC4[A-Za-z0-9+\/]{8,}=*)/],
+        ["Telegram bot token", qr/$lb([0-9]{8,10}:AA[A-Za-z0-9_-]{33})/],
         ["JWT",                qr/$lb(eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})/],
     );
     my %seen;

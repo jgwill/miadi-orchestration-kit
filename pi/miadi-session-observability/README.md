@@ -141,7 +141,7 @@ python3 pi/miadi-session-observability/tests/context-smoke.py  # real context ho
 OBS_TOKEN_FILE=<private-token-file> node pi/miadi-session-observability/tests/dashboard-smoke.mjs
 ```
 
-`hooks/secret_capture_sanitizer.sh` matches the Codex package, including its locked binding-ledger writer. The publication parser, neighbour notices, exposure detector, report and scrub utility ship inside both packages for standalone installation. The Pi binding writer originated in the shared non-Claude writer and adds native mission and rename evidence. Keep binscripts' live copy and other capture packages aligned when changing shared rules. Do not replace it with Claude's agent-specific writer.
+`hooks/secret_capture_sanitizer.sh` is a copy of the Claude plugin's, the same as the Codex package's, including its locked binding-ledger writer. The publication parser, neighbour notices, exposure detector, report and scrub utility ship inside both packages for standalone installation. The Pi binding writer originated in the shared non-Claude writer and adds native mission and rename evidence. Keep the other capture packages of this kit aligned when changing shared rules (the kit's `AGENTS.md`). The binscripts sanitizer is not used. Do not replace it with Claude's agent-specific writer.
 
 ## Steering
 

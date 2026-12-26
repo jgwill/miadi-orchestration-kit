@@ -232,9 +232,14 @@ class RedactionTests(unittest.TestCase):
     def test_vendor_shapes_are_removed(self):
         for value in ("ghp_" + "Z" * 32, "sk-ant-" + "A" * 32, "mwt_" + "B" * 36,
                       "mr_" + "C" * 36, "hf_" + "D" * 25, "npm_" + "E" * 35,
-                      "AKIA" + "Q" * 16, "eyJ" + "A" * 12 + "." + "B" * 12 + "." + "C" * 12):
+                      "AKIA" + "Q" * 16, "eyJ" + "A" * 12 + "." + "B" * 12 + "." + "C" * 12,
+                      "pplx-" + "F" * 48, "gsk_" + "G" * 52, "xai-" + "H" * 80, "tvly-" + "I" * 32,
+                      "pcsk_" + "J" * 60, "sk_" + "1a" * 24, "lsv2_pt_" + "2b" * 20, "AQ." + "K" * 50,
+                      "cfut_" + "L" * 48, "vercel_blob_rw_" + "M" * 40, "dckr_pat_" + "N" * 27,
+                      "pypi-Ag" + "O" * 100, "tskey-auth-" + "P" * 30, "ntn_" + "R" * 46):
             with self.subTest(kind=value[:5]):
                 self.assertNotIn(value, self.cleaner.text("prefix " + value + " suffix"))
+                self.assertNotIn(value, self.cleaner.text(json.dumps({"stdout": "one\n" + value})))
 
     def test_urls_assignments_bearer_and_private_keys(self):
         examples = [("postgres://alice:private-pass@db/x", "private-pass"),

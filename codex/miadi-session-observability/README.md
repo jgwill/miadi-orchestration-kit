@@ -171,3 +171,5 @@ Version 0.1.7 was exercised with Codex CLI 0.172.0 against a local Responses fix
 Version 0.1.8 adds the after-a-reboot practice to the `session-continuity` skill: what tide's codex rule types back in a pane (jgwill/miadi-orchestration-kit#210). No hook changed.
 
 Version 0.1.12 adds `_decisions.jsonl` (jgwill/miadi-orchestration-kit#183), tested by `tests/session-decisions.sh`.
+
+Version 0.1.13 masks Perplexity (`pplx-`) and about 40 other vendors' keys, and masks a key at the start of a line or in quotes inside JSON text (jgwill/miadi-orchestration-kit#344).

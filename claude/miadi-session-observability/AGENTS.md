@@ -10,7 +10,8 @@ jgwill/miadi-orchestration-kit#56. The README says how to install it and how tea
   `${CLAUDE_PLUGIN_ROOT}`.
 - `hooks/claude_hooks/`: the capture scripts, with `terminal_binding.sh` (the binding line,
   its name history, the team and the episode).
-- `hooks/secret_capture_sanitizer.sh`, `hooks/git_command_validator.sh`: bundled copies.
+- `hooks/secret_capture_sanitizer.sh`: the canonical sanitizer, copied to the Codex, pi and
+  session-issue plugins (the kit's `AGENTS.md`). `hooks/git_command_validator.sh`: a bundled copy.
 - `skills/session-continuity/`: T1's practice.
 - `scripts/miadi-fork.mjs` and `skills/session-fork/`: branch a session from its binding line
   (`ask`, `open`, `list`), with `scripts/miadi-fork.test.mjs`, 8 checks (jgwill/miadi-orchestration-kit#61).
@@ -66,7 +67,7 @@ jgwill/miadi-orchestration-kit#56. The README says how to install it and how tea
   refuses a command whose text carries a held credential's value
   (jgwill/miadi-orchestration-kit#263), 100 checks. A separate PreToolUse entry in `hooks.json`.
 - `hooks/secret_exposure_alert.sh` and `tests/secret-exposure-alert.sh`: reports a credential
-  that got past the guard (0.1.29), 41 checks.
+  that got past the guard (0.1.29), 43 checks.
 - `hooks/tmux_server_guard.sh` and `tests/tmux-server-guard.sh`: a Bash command that ends the
   shared tmux server is refused (0.1.36), 48 checks. It reads command text only.
 - `scripts/miadi-scrub-secrets.py` and `tests/scrub-secrets.sh`: masks credential values in

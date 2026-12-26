@@ -74,6 +74,12 @@ said=$(bash_out "first line
 $ghp")
 expect "a GitHub-shaped token after a newline is named by kind" "yes" "$(yes_if "$(printf '%s' "$said" | jq '.systemMessage | test("GitHub token")')")"
 
+pplx="pplx-$(random 48)"
+said=$(bash_out "first line
+$pplx")
+expect "a Perplexity key is named by kind" "yes" "$(yes_if "$(printf '%s' "$said" | jq '.systemMessage | test("Perplexity key")')")"
+expect "and never by its value" "0" "$(printf '%s' "$said" | grep -cF "$pplx")"
+
 pw="$(random 18)"
 said=$(bash_out "DATABASE_URL=postgres://neondb_owner:$pw@ep-cool-1.neon.tech/neondb")
 expect "a password in a URL is named by the URL up to its user" "yes" "$(yes_if "$(printf '%s' "$said" | jq '.systemMessage | contains("URL password postgres://neondb_owner:***")')")"

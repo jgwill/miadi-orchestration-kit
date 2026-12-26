@@ -86,7 +86,7 @@ jgwill/miadi-orchestration-kit#56.
   never the value. Since 0.1.32 a session is told once per finding, the message names the word
   before the value so the claim can be checked at a glance
   (`$X (X="***)`), variables named like credentials that hold an author, a URL or a name are
-  left out, and a clean call costs 46 ms instead of 267 ms. `tests/secret-exposure-alert.sh`, 41 checks.
+  left out, and a clean call costs 46 ms instead of 267 ms. `tests/secret-exposure-alert.sh`, 43 checks.
 - **Secret print guard** (0.1.32). `hooks/secret_print_guard.sh` refuses a Bash, Read or Grep
   call that would print a credential, before it runs. It runs the command's own filters over a
   fake copy of the credentials (the environment's, or the file with each value replaced) and
@@ -438,10 +438,14 @@ jgwill/Miadi#1124. A session that names no ceremony is as before.
 
 - `hooks/claude_hooks/` is the only Claude Code capture. The hand-wired hooks it replaced are
   deprecated (the kit's `AGENTS.md`).
-- `hooks/secret_capture_sanitizer.sh` and `hooks/git_command_validator.sh` are copies bundled
-  from `/opt/binscripts/hooks/`. The plugin's copies are canonical for Claude capture.
-  binscripts keeps its own for the other agents' suites until they join (A6,
-  jgwill/binscripts#158).
+- `hooks/secret_capture_sanitizer.sh` is the canonical sanitizer for every capture plugin of this
+  kit. The binscripts one is not used (the kit's `AGENTS.md`). Since 0.1.71 it also knows the keys of
+  Perplexity (`pplx-`), Groq, xAI, Tavily, Pinecone, ElevenLabs, LangSmith, Cloudflare, Vercel and about
+  30 other vendors, and it masks a key at the start of a line and a quoted value (`X_KEY="…"`) in JSON
+  text, which it missed. A key with no shape of its own is masked only beside its name.
+  `bash hooks/secret_capture_sanitizer.sh --self-test` covers each one. jgwill/miadi-orchestration-kit#344.
+- `hooks/git_command_validator.sh` is a copy bundled from `/opt/binscripts/hooks/`. The plugin's copy
+  is canonical for Claude capture.
 
 ## Host integrations it uses when present
 
