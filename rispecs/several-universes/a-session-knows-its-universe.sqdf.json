@@ -1,0 +1,135 @@
+{
+  "settings": {
+    "namespace": "MiadiKit.Universes",
+    "name": "ASessionKnowsItsUniverse",
+    "description": "A companion starts in another person's universe, writes there, and cites the first one."
+  },
+  "participants": [
+    {
+      "name": "Person",
+      "actor": "Person",
+      "description": "Opens the session. Jerry, in the example."
+    },
+    {
+      "name": "Launcher",
+      "service": "mct new, tide companion open, miadi-run",
+      "description": "Starts the session with one universe."
+    },
+    {
+      "name": "Hook",
+      "service": "the SessionStart hook",
+      "holds": [
+        "Session"
+      ],
+      "description": "Writes the binding line and tells the agent where it is."
+    },
+    {
+      "name": "AgentSeat",
+      "actor": "AgentSeat",
+      "holds": [
+        "Companion"
+      ],
+      "description": "The agent, for example Nyro."
+    },
+    {
+      "name": "Guard",
+      "service": "the kit's write guard",
+      "description": "Reads every command that touches an episode. The rights on the folders are set by the system, under it."
+    },
+    {
+      "name": "Factory",
+      "service": "the resolver of jgwill/Miadi",
+      "holds": [
+        "Universe",
+        "Place"
+      ]
+    }
+  ],
+  "messages": [
+    {
+      "from": "Person",
+      "to": "Launcher",
+      "label": "opens a companion on miadi-universe://their-name/1"
+    },
+    {
+      "from": "Launcher",
+      "to": "Factory",
+      "label": "does this agent have a place there?",
+      "carries": "Place"
+    },
+    {
+      "from": "Factory",
+      "to": "Launcher",
+      "label": "maker",
+      "reply": true
+    },
+    {
+      "from": "Launcher",
+      "to": "Hook",
+      "label": "starts the session with that universe"
+    },
+    {
+      "from": "Hook",
+      "to": "AgentSeat",
+      "label": "one line: the universe, its owner, the series, the capacity",
+      "carries": "Session"
+    },
+    {
+      "from": "AgentSeat",
+      "to": "Guard",
+      "label": "writes a chapter in episode 1"
+    },
+    {
+      "from": "Guard",
+      "to": "Factory",
+      "label": "the path is inside the session's universe: goes through"
+    },
+    {
+      "from": "AgentSeat",
+      "to": "Person",
+      "label": "answers, naming the episode by its whole address",
+      "reply": true
+    }
+  ],
+  "fragments": [
+    {
+      "kind": "alt",
+      "label": "the agent has no place there",
+      "after": 2,
+      "messages": [
+        {
+          "from": "Launcher",
+          "to": "Person",
+          "label": "says so, and who can give one. No session starts",
+          "reply": true
+        }
+      ]
+    },
+    {
+      "kind": "alt",
+      "label": "the path is in another universe, to read or to write",
+      "after": 6,
+      "messages": [
+        {
+          "from": "Guard",
+          "to": "AgentSeat",
+          "label": "refuses, and says how to cite instead",
+          "reply": true
+        }
+      ]
+    },
+    {
+      "kind": "opt",
+      "label": "the conversation was summarized",
+      "after": 7,
+      "messages": [
+        {
+          "from": "Hook",
+          "to": "AgentSeat",
+          "label": "the same line again: the universe, its owner, the series, the capacity",
+          "carries": "Session"
+        }
+      ]
+    }
+  ]
+}
