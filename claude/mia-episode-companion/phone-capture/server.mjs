@@ -38,6 +38,8 @@ import { companionSeen, seatSeen, wakeAnswered } from "../scripts/companion-wake
 import { actorOf, miadiPeople, requester, speakerOf } from "../scripts/who-spoke.mjs";
 import { miadiAccess, permissionsFor, seatOpens } from "./miadi-access.mjs";
 import { askerOf, inviteOf, shownTo, sinceOf } from "./readers.mjs";
+import { agreements, miadiAgreement, wayBack } from "./shared-creation.mjs";
+import { personAt, sentFrom } from "./touch.mjs";
 import {
   CaptureService,
   ConcatSegmentJoiner,
@@ -601,13 +603,17 @@ const PURPOSES = new Set(["labelling"]);
 
 // Kept on the request: what a guest may do is read from the same body before the route reads it.
 const BODY = Symbol("body");
-async function readJson(req, limit = 256 * 1024) {
-  if (req[BODY] !== undefined) return req[BODY];
+async function readText(req, limit) {
   let body = "";
   for await (const chunk of req) {
     body += chunk;
     if (body.length > limit) throw new Refusal(413, "request body too large");
   }
+  return body;
+}
+async function readJson(req, limit = 256 * 1024) {
+  if (req[BODY] !== undefined) return req[BODY];
+  const body = await readText(req, limit);
   try {
     return (req[BODY] = JSON.parse(body || "{}"));
   } catch {
@@ -981,6 +987,9 @@ export function createApp({
   wordsServiceAnswers = null, lookEveryMs = LOOK_EVERY_MS,
   // What a person's seats and permissions in Miadi open to them, by their login; null when Miadi does not answer.
   askAccess = miadiAccess(),
+  // Who accepted the text of a ceremony, as Miadi answers it, whose touch a request is, and where an acceptance is kept
+  // (./shared-creation.mjs, ./touch.mjs). `sites`: the addresses of Miadi whose own button may post here.
+  askAgreement = miadiAgreement(), touchOf = personAt, agreementsDir = undefined, sites = [],
   // The person of a login: by their address, else by the sign-in Miadi knows (a GitHub login is no address).
   askMiadi = ((people) => async (login) => (await people(login)) ?? (await askAccess(login))?.person ?? null)(miadiPeople()),
   cancelWake = (job) => execFileAsync("tide", ["schedule", "cancel", job], { timeout: 20_000 }),
@@ -995,6 +1004,8 @@ export function createApp({
   // them (its lib/phone-page-origin.ts, jgwill/Miadi#1197).
   const own = publicPage(service.config.publicBaseUrl)?.origin;
   const linkBases = { loom: linkBase(links.loom), room: linkBase(links.room), ...(own ? { page: own } : {}) };
+  const agreement = agreements({ askAccess, askAgreement, dir: agreementsDir, log });
+  const siteOrigins = [linkBases.room, ...sites].flatMap((site) => { try { return [new URL(site).origin]; } catch { return []; } });
   const serial = serializer();
   let storedIn = 0; // the second the last take's id was made in
   const voicing = new Map(); // reply id → in-flight synthesis, so two taps make one voice
@@ -1304,7 +1315,7 @@ export function createApp({
       if (!placesOf(guest).some((place) => mayTalk(guest, place))) throw closed();
       return guest;
     }
-    if (reads && ["/api/handoff", "/api/thread", "/api/replies", "/api/recorder"].includes(pathname)) return named();
+    if (reads && ["/api/handoff", "/api/thread", "/api/replies", "/api/recorder", "/api/agreement"].includes(pathname)) return named();
     if (reads && pathname === "/api/takes/part") return ofTheirs(named());
     if (sends && ["/api/takes", "/api/takes/part"].includes(pathname)) return ofTheirs(talks(named()));
     const take = pathname.match(/^\/api\/takes\/(\d{12})\/(pictures\/[\w.-]{1,20}|transcribe)$/);
@@ -2232,6 +2243,50 @@ export function createApp({
     }
   }
 
+  // ---------- a ceremony is a shared creation (./shared-creation.mjs, jgwill/Miadi#1440) ----------
+  // Whose touch this is. On the door of another network, only the logins this host names are asked about in Miadi.
+  const NOT_ASKED = "This host does not ask Miadi about the people of your network yet, so it cannot tell who you are there.";
+  async function touching(req, asker) {
+    const touch = await touchOf(req);
+    return touch.why || asker.kind === "person" || (asker.kind === "guest" && asker.seat) ? touch : { why: NOT_ASKED };
+  }
+  async function readAgreement(req, url, asker) {
+    const place = url.searchParams.get("episode") || defaultEpisode;
+    const root = episodeDir(chronicleRoot, place);
+    const ceremony = parsePlace(place)?.ceremony || (parseComposition(place) ? "" : rootCeremony(root));
+    if (!ceremony) return { success: true, ceremony: "" };
+    const touch = await touching(req, asker);
+    return agreement.read(ceremony, touch.login ?? (asker.kind === "person" || asker.seat ? asker.login : ""), touch);
+  }
+  // The button of this page (JSON), and the button of a ceremony's page on a listed site (a form, which goes back there).
+  // It is not among the routes `admit` opens: it asks for no conversation, and lets nobody in without a touch of their
+  // own and a seat in the ceremony.
+  async function postAgreement(req, res, asker) {
+    const form = String(req.headers["content-type"] ?? "").startsWith("application/x-www-form-urlencoded");
+    const body = form ? Object.fromEntries(new URLSearchParams(await readText(req, 16 * 1024))) : await readJson(req, 16 * 1024);
+    const from = sentFrom(req.headers, siteOrigins);
+    let done = "", refused = null;
+    try {
+      if (from !== (form ? "site" : "page")) throw new Refusal(403, "This was not sent by a page of Miadi, so nothing was kept.");
+      const touch = await touching(req, asker);
+      if (touch.why) throw new Refusal(403, touch.why);
+      done = await agreement.act(touch, body);
+    } catch (error) {
+      if (!error?.status) throw error;
+      refused = error;
+    }
+    if (!form) {
+      if (refused) throw refused;
+      sendJson(res, 200, { success: true, done });
+      return;
+    }
+    const back = from === "site" ? wayBack(body.back, siteOrigins, { done, refused: refused?.message }) : null;
+    if (back) { res.writeHead(303, { location: back, "cache-control": "no-store" }).end(); return; }
+    const words = refused?.message ?? (done === "stopped" ? "You stopped. What was made before stays shared." : "You accepted. We make this together.");
+    res.writeHead(refused?.status ?? 200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'" });
+    res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>We make this together</title><body style="margin:0;padding:24px;background:#0b1512;color:#e8f1ec;font:1.1rem/1.5 system-ui">${words.replace(/[&<>]/g, (sign) => `&#${sign.charCodeAt(0)};`)}</body></html>`);
+  }
+
   const handle = async function handle(req, res, { guestsOnly = false } = {}) {
     const url = new URL(req.url ?? "/", "http://phone-capture");
     try {
@@ -2255,6 +2310,7 @@ export function createApp({
           return;
         }
       }
+      if (req.method === "POST" && url.pathname === "/api/agreement") { await postAgreement(req, res, asker); return; }
       const guest = asker.kind === "guest" ? await admit(req, url, { login: asker.login, access: asker.seat ? await askAccess(asker.login) : null }) : null;
       if (!guest) admitRelayed(url, requester(req.headers));
       if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
@@ -2351,6 +2407,7 @@ export function createApp({
           return;
         }
       }
+      if (req.method === "GET" && url.pathname === "/api/agreement") { sendJson(res, 200, await readAgreement(req, url, asker)); return; }
       if (req.method === "GET" && url.pathname === "/api/thread") {
         sendJson(res, 200, listThread(url, requester(req.headers), guest));
         return;
@@ -2499,6 +2556,7 @@ async function main() {
     // Every message a person sends is announced here, one event a line, for a reader on this host.
     eventsFile: process.env.MIADI_COMPANION_EVENTS || join(process.env.MIADI_HOME || join(homedir(), ".miadi"), "companion", "events.jsonl"),
     links: { loom: process.env.MIADI_PHONE_CAPTURE_LOOM_URL, room: process.env.MIADI_PHONE_CAPTURE_ROOM_URL },
+    sites: String(process.env.MIADI_PHONE_CAPTURE_SITE_ORIGINS ?? "").split(",").map((site) => site.trim()).filter(Boolean),
     land: landFiles,
   });
   try { announceService(chronicleRoot); } catch (error) { console.error(`[phone-capture] this service's account is not announced to the other accounts: ${error.message}`); }
