@@ -11,7 +11,7 @@ import { createInterface } from "node:readline";
 import { hostValue } from "../scripts/companions.mjs";
 
 /** The tools Orpheus calls. Those that publish, play on a speaker or a screen, or change an open score are never here. */
-export const TOOLS = Object.freeze(["jamai_chords_audio"]);
+export const TOOLS = Object.freeze(["jamai_chords_audio", "jamai_beats"]);
 
 /** What jamai-mcp gets of this process's environment, beside its PATH. Nothing else, so no token of the host reaches it. */
 const PASSED = ["HOME", "LANG", "LC_ALL", "LC_CTYPE"];
@@ -33,8 +33,9 @@ function commitOf(root) {
 }
 
 /**
- * Start jamai-mcp: { version, commit, call(tool, args), end() }. `call` gives the tool's text. Everything that fails throws
- * with one sentence. The caller ends it.
+ * Start jamai-mcp: { version, commit, call(tool, args, { seconds }), end() }. `call` gives the tool's text, and can wait
+ * longer than the others. Everything that fails throws with one sentence, a tool this jamai-core does not have included.
+ * The caller ends it.
  */
 export async function openJamai({ env = process.env, seconds = 120 } = {}) {
   const found = findJamai(env);
@@ -56,23 +57,30 @@ export async function openJamai({ env = process.env, seconds = 120 } = {}) {
     waiting.delete(message.id);
     if (message.error) asked.no(new Error(`jamai-mcp: ${message.error.message}`)); else asked.ok(message.result);
   });
-  const ask = (method, params) => new Promise((ok, no) => {
+  const ask = (method, params, limit = seconds) => new Promise((ok, no) => {
     if (ended) { no(new Error(ended)); return; }
-    const id = (last += 1), late = setTimeout(() => { waiting.delete(id); no(new Error(`jamai-mcp did not answer in ${seconds} s`)); }, seconds * 1000);
+    const id = (last += 1), late = setTimeout(() => { waiting.delete(id); no(new Error(`jamai-mcp did not answer in ${limit} s`)); }, limit * 1000);
     waiting.set(id, { ok: (value) => { clearTimeout(late); ok(value); }, no: (error) => { clearTimeout(late); no(error); } });
     server.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
   });
+  let has = null;
   const end = () => { ended ??= "jamai-mcp was ended"; server.stdin.end(); server.kill(); };
   try {
     const { serverInfo } = await ask("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "orpheus-companion", version: "1" } });
     server.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
+    const version = serverInfo?.version ?? "unknown", commit = commitOf(found.root);
     return {
-      version: serverInfo?.version ?? "unknown", commit: commitOf(found.root), end,
-      async call(tool, args) {
+      version, commit, end,
+      async call(tool, args, { seconds: limit } = {}) {
         if (!TOOLS.includes(tool)) throw new Error(`${tool} is not one of the tools Orpheus calls`);
-        const { content = [], isError } = await ask("tools/call", { name: tool, arguments: args });
+        has ??= (await ask("tools/list", {})).tools?.map(({ name }) => name) ?? [];
+        if (!has.includes(tool)) throw new Error(`the jamai-core of this host has no ${tool}: it is version ${version}${commit ? ` (${commit})` : ""}`);
+        const { content = [], isError } = await ask("tools/call", { name: tool, arguments: args }, limit);
         const text = content.map((one) => one.text ?? "").join("\n").trim();
-        if (isError) throw new Error(`${tool}: ${text.split("\n").map((line) => line.trim()).filter(Boolean).slice(-2).join(", ") || "it failed"}`);
+        if (isError) { // jamai-core marks the line that says why with a ✗, and advice for its own terminal can follow
+          const lines = text.split("\n").map((line) => line.trim()).filter(Boolean), why = lines.find((line) => line.startsWith("✗"));
+          throw new Error(`${tool}: ${why ? why.slice(1).trim().replace(/\.$/, "") : lines.slice(-2).join(", ") || "it failed"}`);
+        }
         return text;
       },
     };

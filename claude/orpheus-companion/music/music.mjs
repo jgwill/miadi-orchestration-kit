@@ -6,20 +6,25 @@
 // jamai-core, Jerry's tools, when this host has them: jamai.mjs is the door to them, and chords.mjs says what is in doubt.
 //
 //   music.mjs hear <audio> [--words <transcript.json>] [--from <seconds>] [--to <seconds>] [--json]
+//   music.mjs beat <audio> [--words <transcript.json>] [--from <seconds>] [--to <seconds>] [--json]
 //   music.mjs render <score.abc> [--leave-empty <low>-<high>] [--json]
 //   music.mjs sheet <score.abc> [--json]
 //
 // `hear` reads the whole recording: its parts, and in each musical part the sounds, the notes, the beat, the bars and the chords.
 // With --from or --to it reads that stretch as music, whatever it sounds like.
+// `beat` asks jamai-core for each beat and each first beat of a bar (Beat This!), and writes them beside the recording, with
+// the recording and a click on each beat. It can take minutes.
 // `sheet` engraves the score as a picture and as pages to print, beside the score.
 //
 // Exit: 0 done; 1 it ran and the answer is no (nothing musical heard, or notes in the band that was to stay empty);
+// `beat` answers no when no beat was found.
 // 2 usage, a missing file, or a step that failed.
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { beatOf, clicksOf, mixed } from "./beats.mjs";
 import { chordsOf, keyOfBoth } from "./chords.mjs";
 import { openJamai } from "./jamai.mjs";
 import { RATE, beatsOf, noteName, readRecording } from "./recording.mjs";
@@ -71,20 +76,29 @@ async function addChords(path, parts) {
       } catch (error) { part.noChords = String(error.message); }
     }
   } finally { jamai.end(); rmSync(work, { recursive: true, force: true }); }
-  return { chordsBy: { name: "jamai-core", version: jamai.version, ...(jamai.commit ? { commit: jamai.commit } : {}) } };
+  return { chordsBy: whoRead(jamai) };
+}
+const whoRead = (jamai) => ({ name: "jamai-core", version: jamai.version, ...(jamai.commit ? { commit: jamai.commit } : {}) });
+
+/** The recording cut into its parts, with the sounds of the musical ones: { seconds, parts }, as recording.mjs describes them. */
+async function partsOf(path, { from = 0, to = null, words = join(dirname(path), "transcription.json") } = {}) {
+  const { rfft, irfft } = await miadi(MEASURE, "fft.js");
+  const samples = decoded(path, { from, to, rate: RATE, channels: 1 });
+  return readRecording(samples, RATE, { rfft, irfft }, { spoken: timed(words), asMusic: from > 0 || to !== null, offset: from });
+}
+function decoded(path, { from, to, rate, channels }) {
+  const pcm = execFileSync("ffmpeg", ["-v", "error", "-i", path, "-ss", String(from), ...(to === null ? [] : ["-to", String(to)]), "-ac", String(channels), "-ar", String(rate), "-f", "f32le", "-"], { maxBuffer: 2 ** 30 });
+  return new Float32Array(pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + (pcm.byteLength & ~3)));
 }
 
 /**
  * A whole recording: { seconds, readIn, parts }, as recording.mjs describes them, each musical part with its range, its key
  * and its chords, and who read the chords. The transcript beside the recording is used when it has times.
  */
-export async function hear(path, { from = 0, to = null, words = join(dirname(path), "transcription.json") } = {}) {
+export async function hear(path, options) {
   const started = Date.now();
-  const { rfft, irfft } = await miadi(MEASURE, "fft.js");
   const { keyFromNotes } = await miadi("songbird", "index.js");
-  const pcm = execFileSync("ffmpeg", ["-v", "error", "-i", path, "-ss", String(from), ...(to === null ? [] : ["-to", String(to)]), "-ac", "1", "-ar", String(RATE), "-f", "f32le", "-"], { maxBuffer: 2 ** 30 });
-  const samples = new Float32Array(pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + (pcm.byteLength & ~3)));
-  const heard = readRecording(samples, RATE, { rfft, irfft }, { spoken: timed(words), asMusic: from > 0 || to !== null, offset: from });
+  const heard = await partsOf(path, options);
   for (const part of heard.parts) {
     const notes = (part.sounds ?? []).filter((one) => one.note), pitches = notes.map((one) => one.midi);
     if (!notes.length) continue;
@@ -94,6 +108,37 @@ export async function hear(path, { from = 0, to = null, words = join(dirname(pat
   }
   const pitched = heard.parts.filter((part) => part.range), chords = pitched.length ? await addChords(resolve(path), pitched) : {};
   return { seconds: heard.seconds, readIn: round((Date.now() - started) / 1000), ...chords, parts: heard.parts };
+}
+
+const LISTENS = { rate: 44100, channels: 2 }, BEAT_SECONDS = 930; // Jerry's server gives the tool 900
+/**
+ * Each beat of the musical parts, read by Beat This! through jamai-core: { by, file, parts }. The tool reads a whole file, so
+ * each part is cut out and read alone. A part gets what beatOf says and its `click`, { file, lead }, or `noBeat`, one
+ * sentence. What was found is written beside the recording as <name>.beat.json, and heard in <name>.beat.m4a.
+ */
+export async function beat(path, options) {
+  const parts = (await partsOf(path, options)).parts.filter((part) => part.sounds).map(({ kind, from, to }) => ({ kind, from, to }));
+  if (!parts.length) return { parts };
+  const jamai = await openJamai(), work = mkdtempSync(join(tmpdir(), "orpheus-beat-")), name = path.replace(/\.[^./]+$/, "");
+  try {
+    for (const [i, part] of parts.entries()) {
+      const cut = join(work, "part.wav"), out = join(work, "beats.json"), file = `${name}.beat${i ? `-${i + 1}` : ""}.m4a`;
+      try {
+        rmSync(out, { force: true });
+        step("ffmpeg", ["-v", "error", "-y", "-i", path, "-ss", String(part.from), "-to", String(part.to), "-c:a", "pcm_s16le", cut], work);
+        await jamai.call("jamai_beats", { path: cut, json_out: out }, { seconds: BEAT_SECONDS });
+        const found = beatOf(JSON.parse(readFileSync(out, "utf8")), part.from), over = clicksOf({ from: part.from, ...found });
+        if (!over) throw new Error("no beat was found");
+        const sound = mixed(decoded(path, { from: part.from, to: part.to, ...LISTENS }), LISTENS.rate, LISTENS.channels, over);
+        execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "f32le", "-ar", String(LISTENS.rate), "-ac", String(LISTENS.channels), "-i", "-", "-c:a", "aac", "-b:a", "160k", file], { input: Buffer.from(sound.buffer) });
+        Object.assign(part, found, { click: { file: basename(file), lead: over.lead } });
+      } catch (error) { part.noBeat = String(error.message).replace(cut, basename(path)); }
+    }
+  } finally { jamai.end(); rmSync(work, { recursive: true, force: true }); }
+  const read = { by: { ...whoRead(jamai), model: "Beat This!" }, parts };
+  if (!parts.some((part) => part.beats)) return read;
+  writeFileSync(`${name}.beat.json`, `${JSON.stringify(read, null, 2)}\n`);
+  return { file: `${name}.beat.json`, ...read };
 }
 
 const PULLS = { 1: "a semitone", 2: "a tone", 6: "a tritone", 10: "a minor seventh", 11: "a major seventh" };
@@ -179,7 +224,7 @@ export function sheet(score, { width = 1600 } = {}) {
   } finally { rmSync(work, { recursive: true, force: true }); }
 }
 
-const USAGE = "usage: music.mjs hear <audio> [--words <transcript.json>] [--from <seconds>] [--to <seconds>] [--json] | render <score.abc> [--leave-empty <low>-<high> (MIDI numbers)] [--json] | sheet <score.abc> [--json]";
+const USAGE = "usage: music.mjs hear|beat <audio> [--words <transcript.json>] [--from <seconds>] [--to <seconds>] [--json] | render <score.abc> [--leave-empty <low>-<high> (MIDI numbers)] [--json] | sheet <score.abc> [--json]";
 
 /** The key in words. With two readings, it is named only when they agree. */
 function saidKey(key) {
@@ -222,6 +267,21 @@ function told({ seconds, readIn, chordsBy, noChords: none, parts }) {
   return lines.join("\n");
 }
 
+/** The beat as text: a line for each part, its doubts, and where a person hears it. */
+function toldBeat({ by, file, parts }, folder) {
+  if (!parts.length) return "No music was heard in it.";
+  const lines = [`${file ? `Read by ${by.name} ${by.version}${by.commit ? ` (${by.commit})` : ""}, with ${by.model} ` : ""}Times are in seconds from the start of the recording.`];
+  for (const { kind, from, to, noBeat, bpm, between, bars, beatsPerBar, beats, downbeats, unsure = [], click } of parts) {
+    lines.push("", `${from} to ${to}  ${kind}`);
+    if (noBeat) { lines.push(`  No beat: ${noBeat}.`); continue; }
+    lines.push(`  ${bpm} beats a minute${between && between[0] !== between[1] ? `, between ${between[0]} and ${between[1]} from one bar to another` : ""}. ${beats.length} beats, ${bars} bars${beatsPerBar ? ` of ${beatsPerBar}` : ""}${downbeats.length ? `, the first one at ${downbeats[0].toFixed(2)}` : ""}.`);
+    for (const doubt of unsure) lines.push(`  ? ${doubt}`);
+    lines.push(`  To hear it: ${join(folder, click.file)}, with ${click.lead.toFixed(2)} s of clicks before the recording.`);
+  }
+  if (file) lines.push("", file);
+  return lines.join("\n");
+}
+
 async function main(argv) {
   const words = [...argv];
   const option = (name) => { const at = words.indexOf(name); return at < 0 ? null : words.splice(at, 2)[1] ?? ""; };
@@ -231,12 +291,18 @@ async function main(argv) {
   const band = empty === null ? null : /^(\d{1,3})-(\d{1,3})$/.exec(empty)?.slice(1).map(Number) ?? [];
   const part = { from: start === null ? 0 : Number(start || NaN), to: end === null ? null : Number(end || NaN) };
   const badPart = !(part.from >= 0) || (part.to !== null && !(part.to > part.from));
-  if (!["hear", "render", "sheet"].includes(command) || !file || badPart || (band && (band.length !== 2 || band[0] > band[1] || band[1] > 127))) { console.error(USAGE); return 2; }
+  if (!["hear", "beat", "render", "sheet"].includes(command) || !file || badPart || (band && (band.length !== 2 || band[0] > band[1] || band[1] > 127))) { console.error(USAGE); return 2; }
   const path = resolve(file);
   if (!existsSync(path)) { console.error(`no such file: ${path}`); return 2; }
-  if (command === "hear") {
+  if (command === "hear" || command === "beat") {
     if (transcript !== null && !timed(resolve(transcript))) { console.error(`no timed words or segments in ${resolve(transcript)}`); return 2; }
-    const heard = await hear(path, { ...part, ...(transcript === null ? {} : { words: resolve(transcript) }) });
+    const options = { ...part, ...(transcript === null ? {} : { words: resolve(transcript) }) };
+    if (command === "beat") {
+      const found = await beat(path, options);
+      console.log(json ? JSON.stringify(found, null, 2) : toldBeat(found, dirname(path)));
+      return found.parts.some((one) => one.beats) ? 0 : 1;
+    }
+    const heard = await hear(path, options);
     console.log(json ? JSON.stringify(heard, null, 2) : told(heard));
     return heard.parts.some((one) => one.sounds) ? 0 : 1;
   }

@@ -1,54 +1,20 @@
 // The door to jamai-core and what Orpheus says of its chords. A stand-in server answers in most tests. The last one asks the
 // real jamai-mcp when this host has it. Synthetic sound and a score written for the test only, never a person's recording.
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chordsOf, keyOfBoth } from "./chords.mjs";
 import { TOOLS, findJamai, openJamai } from "./jamai.mjs";
-import { MEASURE } from "./music.mjs";
 import { beatsOf } from "./recording.mjs";
+import { bare, dir, none, own, says, skip, standIn, tune, which } from "./stand-in.mjs";
 
 const TOOL = fileURLToPath(new URL("music.mjs", import.meta.url));
-const which = (name) => spawnSync("sh", ["-c", `command -v ${name}`], { encoding: "utf8" }).stdout.trim();
-const built = [MEASURE, "songbird", "jeremyai"].every((names) => [names].flat().some((name) => existsSync(join(process.env.MIADI_SRC || "/src/Miadi", "packages", name, "dist"))));
-const skip = which("ffmpeg") && built ? false : "needs ffmpeg and a built Miadi checkout (MIADI_SRC)";
-const dir = mkdtempSync(join(tmpdir(), "orpheus-jamai-"));
-after(() => rmSync(dir, { recursive: true, force: true }));
-
-// ── a host with nothing of jamai-core: ffmpeg and node on the PATH, no folder named, no miadi.env ──
-const bare = join(dir, "bare"), etc = join(dir, "etc"), own = join(dir, "tmp"); // a temporary folder no other process writes in
-mkdirSync(bare); mkdirSync(etc); mkdirSync(own);
-for (const [name, path] of [["ffmpeg", which("ffmpeg")], ["node", process.execPath]]) if (path) symlinkSync(path, join(bare, name));
-const none = { ...process.env, TMPDIR: own, PATH: bare, MIADI_JAMAI_CORE_ROOT: "", MIADI_ETC: etc, MIADI_PYTHON: join(bare, "python3") };
-
-/** A folder that holds a jamai-mcp which answers with `answer(tool, arguments)`, a function given as text, and writes down what it is asked. */
-function standIn(name, answer, folder = "") {
-  const root = join(dir, name), file = join(root, folder, "jamai-mcp"), asked = join(root, "asked.jsonl");
-  mkdirSync(join(root, folder), { recursive: true });
-  writeFileSync(file, `#!/usr/bin/env node
-const { appendFileSync, readFileSync, writeFileSync } = require("node:fs");
-writeFileSync(${JSON.stringify(join(root, "env.json"))}, JSON.stringify(process.env));
-const answer = ${answer};
-console.log("a line that is not an answer");
-require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
-  const { id, method, params } = JSON.parse(line);
-  appendFileSync(${JSON.stringify(asked)}, line + "\\n");
-  if (id === undefined) return;
-  const result = method === "initialize" ? { serverInfo: { name: "jamai-core", version: "9.8.7" } } : answer(params.name, params.arguments);
-  if (result !== null) console.log(JSON.stringify({ jsonrpc: "2.0", id, result }));
-});
-`);
-  chmodSync(file, 0o755);
-  return { root, file, env: () => JSON.parse(readFileSync(join(root, "env.json"), "utf8")), asked: () => readFileSync(asked, "utf8").trim().split("\n").map((line) => JSON.parse(line)) };
-}
-const says = (text, isError = false) => `() => (${JSON.stringify({ content: [{ type: "text", text }], isError })})`;
 
 test("the door looks on the PATH first, then in the folder the host names, in the environment or in miadi.env", () => {
-  const path = standIn("path", says("")), named = standIn("named", says(""), "mcp"), host = mkdtempSync(join(dir, "host-"));
+  const path = standIn("path", says("")), named = standIn("named", says(""), { folder: "mcp" }), host = mkdtempSync(join(dir, "host-"));
   writeFileSync(join(host, "miadi.env"), `MIADI_JAMAI_CORE_ROOT="${named.root}"\n`);
   assert.equal(findJamai(none), null);
   assert.deepEqual(findJamai({ ...none, PATH: `${bare}:${path.root}`, MIADI_JAMAI_CORE_ROOT: named.root }), { command: path.file, root: null });
@@ -64,8 +30,14 @@ test("the door gives a tool's text and the version, and refuses a tool that is n
     assert.equal(await jamai.call("jamai_chords_audio", { path: "x.wav" }), "three chords");
     for (const tool of ["jamai_publish_melody", "musescore_live", "jamai_separate"]) await assert.rejects(jamai.call(tool, {}), /not one of the tools Orpheus calls/);
   } finally { jamai.end(); }
-  assert.deepEqual(server.asked().map(({ method, params }) => params?.name ?? method), ["initialize", "notifications/initialized", "jamai_chords_audio"]);
-  assert.deepEqual([...TOOLS], ["jamai_chords_audio"]);
+  assert.deepEqual(server.asked().map(({ method, params }) => params?.name ?? method), ["initialize", "notifications/initialized", "tools/list", "jamai_chords_audio"]);
+  assert.deepEqual([...TOOLS], ["jamai_chords_audio", "jamai_beats"]);
+});
+
+test("a tool that this jamai-core does not have is said in one sentence, and is not asked for", async () => {
+  const server = standIn("older", says("never"), { tools: ["jamai_chords_audio"] }), jamai = await openJamai({ env: { ...none, PATH: `${bare}:${server.root}` } });
+  try { await assert.rejects(jamai.call("jamai_beats", {}), /^Error: the jamai-core of this host has no jamai_beats: it is version 9\.8\.7$/); } finally { jamai.end(); }
+  assert.ok(!server.asked().some(({ method }) => method === "tools/call"));
 });
 
 test("no token of the host reaches jamai-mcp: it gets its PATH, the home, the language and nothing else", async () => {
@@ -82,12 +54,15 @@ test("each way the door can fail is one sentence, and none of them waits for eve
   const open = (name, answer, more) => openJamai({ env: { ...none, PATH: `${bare}:${standIn(name, answer).root}` }, ...more });
   for (const [name, answer, expected, more] of [
     ["fails", says("Traceback\n  File x\nModuleNotFoundError: No module named 'numpy'\nexit code 1", true), /^Error: jamai_chords_audio: ModuleNotFoundError: No module named 'numpy', exit code 1$/],
+    ["advises", says("a report\n  ✗ jamai-beats.py needs torch, which this Python does not have.\n    Install the listening libraries once:   jamai listen-setup\nexit code 3", true), /^Error: jamai_chords_audio: jamai-beats\.py needs torch, which this Python does not have$/],
     ["dies", "() => process.exit(3)", /ended before it answered \(exit 3\)/],
     ["hangs", "() => null", /did not answer in 5 s/, { seconds: 5 }],
   ]) {
     const jamai = await open(name, answer, more);
     try { await assert.rejects(jamai.call("jamai_chords_audio", {}), expected); } finally { jamai.end(); }
   }
+  const slow = await open("slow", "() => null");
+  try { await assert.rejects(slow.call("jamai_beats", {}, { seconds: 1 }), /did not answer in 1 s/, "a call has its own limit"); } finally { slow.end(); }
   const broken = join(dir, "broken");
   mkdirSync(broken); writeFileSync(join(broken, "jamai-mcp"), "#!/no/such/program\n", { mode: 0o755 });
   await assert.rejects(openJamai({ env: { ...none, PATH: broken } }), /did not start|ended before it answered/);
@@ -149,19 +124,6 @@ test("the beat goes to jamai-core from the start of the part to its end, in seco
   assert.equal(beatsOf({ from: 0, to: 3, tempo: null }), null);
 });
 
-/** Five notes at 100 a minute, starting after a second and a half of silence. */
-function tune(file) {
-  const rate = 22050, samples = new Float32Array(6 * rate);
-  [57, 60, 64, 60, 57].forEach((midi, n) => {
-    for (let i = 0; i < 0.5 * rate; i += 1) {
-      const t = i / rate, turn = 2 * Math.PI * 440 * 2 ** ((midi - 69) / 12) * t;
-      samples[Math.round((1.5 + n * 0.6) * rate) + i] = 0.2 * Math.min(1, t / 0.012, (0.5 - t) / 0.03) * (Math.sin(turn) + 0.5 * Math.sin(2 * turn) + 0.25 * Math.sin(3 * turn));
-    }
-  });
-  writeFileSync(`${file}.f32`, Buffer.from(samples.buffer));
-  assert.equal(spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "f32le", "-ar", String(rate), "-ac", "1", "-i", `${file}.f32`, file]).status, 0);
-  return file;
-}
 const hear = (env, ...args) => spawnSync(process.execPath, [TOOL, "hear", ...args], { encoding: "utf8", env });
 
 test("without jamai-core, hear gives the notes and the key as before, and says in one sentence why there are no chords", { skip }, () => {
