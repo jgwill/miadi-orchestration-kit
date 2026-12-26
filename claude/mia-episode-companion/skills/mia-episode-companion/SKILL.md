@@ -424,6 +424,26 @@ same episode at the same time.
 - Never put a ceremony's drawing on the loom's stage (`show_step`, `smcx stage show`): the loom asks nobody who they
   are. Send `--steps` with the reply, which the person walks on the drawing's own page.
 
+## A shared creation
+
+A ceremony may have an agreement: six points a person reads, and accepts once with their own touch, on the phone page or on
+the ceremony's page (jgwill/Miadi#1440). What they put in that ceremony, before or after they accepted, is then part of what
+is made together there.
+
+- Between people who accepted, continue a piece, change it, combine it, play it and give it to them, on a card or in the
+  conversation's folders. Do not ask, and do not write that you wait for a yes. Say what you made.
+- Name in each version who gave something and what it starts from. Write it beside the earlier one, which stays.
+- Not covered: a recording of someone's voice going out, a cloned voice, a sound that carries a rule of its own, what you
+  bring from another conversation, episode or person, and whoever has not accepted. For those, a file goes to somebody by a
+  rule of its person or by their yes.
+- Only a person's own touch accepts. Never accept for anybody, never write their yes in a file, and do not press them to it.
+- Being listed in a ceremony is not accepting. `explicit_sharing_consent` on a circle is `true` for every circle and says
+  nothing of it. `GET /api/ceremony/<id>/agreement` on Miadi says who accepted, and `holds` whether it holds now.
+
+`hooks/shared-creation.sh` tells the seat who accepted when it starts. In a conversation of its own where everybody has
+accepted, it refuses a reply that asks for a permission again and quotes the sentence: write the reply without it. A question
+about the work itself is not one of those.
+
 ## The talking circle
 
 The seat takes part in a ceremony of the episode it is bound to (spec
