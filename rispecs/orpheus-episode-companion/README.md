@@ -16,6 +16,8 @@ Status: **proposal**, 2026-11-29. Two slices are built on jgwill/Miadi branch `c
 | 8 | [`orpheus-episode-companion.kin.md`](./orpheus-episode-companion.kin.md) | Its relatives and what each asks |
 | 9 | [`05-where-the-companion-runs.spec.md`](./05-where-the-companion-runs.spec.md) | 2026-12-16: the companion on a server, devices as recording stations, the service between the page and the plugin, a composition's conversation and its folder, Record together, several people and companions at once, ten steps. S2 (the message) and S10 (several conversations with Mia in one episode) are built. Recommends answers to Q1, Q3 and Q4 |
 | 10 | [`two-devices-one-companion.sqdf.json`](./two-devices-one-companion.sqdf.json) | Its sequence: two phones record one composition together, and the companion makes a result from both |
+| 11 | [`06-orpheus-on-a-host.spec.md`](./06-orpheus-on-a-host.spec.md) | 2026-12-24, proposal: what a host needs, measured on an empty machine. Four levels, thirteen steps, what each package gains and in which order, `miadi-music check orpheus`, and the place of jamai-core |
+| 12 | [`orpheus-on-a-host.sqdf.json`](./orpheus-on-a-host.sqdf.json) | Its sequence: from an empty machine to a first answered recording |
 
 The land side, phones on a LAN capturing video, audio and voice frequencies, is in jgwill/eury
 `rispecs/lan-capture-companion/` on branch `claude/orpheus-companion-specs-g7tg4b`.

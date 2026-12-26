@@ -16,6 +16,10 @@
     {
       "path": "two-devices-one-companion.sqdf.json",
       "notes": "two phones record one composition together, and the companion on the server makes a result from both"
+    },
+    {
+      "path": "orpheus-on-a-host.sqdf.json",
+      "notes": "from an empty machine to a first recording Orpheus answers, about a composition"
     }
   ],
   "actors": [
