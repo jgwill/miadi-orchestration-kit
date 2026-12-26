@@ -304,6 +304,8 @@ test("a reply ends the answering only for what it answers: one return for the wa
     { state: "answered", takes: [], marks: ["m-1"], reply: "r-2" });
   assert.deepEqual(beatAfterReply({ state: "answering", takes: ["260101000016", "260101000017"], since: "s" }, { take: "260101000017", reply: "r-3" }),
     { state: "answered", takes: ["260101000016", "260101000017"], reply: "r-3" });
+  assert.deepEqual(beatAfterReply({ state: "answering", takes: ["260101000016"], since: "s" }, { take: "260101000018", also: ["260101000016"], reply: "r-4" }),
+    { state: "answered", takes: ["260101000016"], reply: "r-4" }, "named beside the take of the reply");
 });
 
 test("show prints a take without marking it heard", () => {
@@ -1366,6 +1368,79 @@ echo "$*" >> "${calls}"
   assert.equal(all.length, 3);
   assert.equal(all[2][1], exchange, "the reply's line goes at once, without the companion's own commit");
   assert.doesNotMatch(all.map(([asked]) => asked).join("\n"), /heard it|threshold/, "no word of a take is in a commit's subject");
+});
+
+// jgwill/miadi-orchestration-kit#328: two takes a few minutes apart, one reply, and the Stop hook at the turn's end. The
+// record it reads is written here as the listener writes it: these tests run no keep-posted model.
+async function twoTakesGiven() {
+  const fx = fixture();
+  const file = seatInCeremony(fx);
+  run(fx, ["status"]);
+  const [first, second] = ["260101000031", "260101000032"];
+  const { onStop, saveRecord } = await import("./keep-posted.mjs");
+  const env = { HOME: fx.base, MIADI_MIA_COMPANION_STATE_DIR: fx.state, MIADI_KEEP_POSTED: "on", MIADI_KEEP_POSTED_ACTS: join(fx.base, "acts.jsonl") };
+  const takes = {};
+  for (const [id, minutes] of [[first, 9], [second, 2]]) {
+    writeTake(fx.episodeRoot, id, `Take ${id}.\n`);
+    takes[id] = { heard_at: new Date(Date.now() - minutes * 60_000).toISOString(), readings: [] };
+  }
+  const { findEpisode } = await import("./mia-listen.mjs");
+  const folder = findEpisode(fx.episodeRoot).folder;
+  saveRecord(env, { folder, episode_root: fx.episodeRoot, exchange: file, session_id: "sid-companion", takes });
+  const capture = await stubCapture();
+  return {
+    fx, file, first, second, capture,
+    reply: (args, text = "Both of them.\n") => replyMark(fx, args, text, { CLAUDE_CODE_SESSION_ID: "sid-companion", MIADI_PHONE_CAPTURE_PORT: String(capture.port) }),
+    // The take a note is advised about when the turn ends, or null.
+    askedAbout: async () => {
+      let subject = null;
+      await onStop({ session_id: "sid-companion" }, { env, seat: () => ({ session: "episode-900-mia-companion" }), decide: async (asked) => { subject = asked.subject; return { outcome: "acknowledge", id: "kp-1", rule: 9, by: "engine" }; } });
+      return subject?.match(/take (\d{12})/)?.[1] ?? null;
+    },
+  };
+}
+
+test("one reply answers two takes: its line names both, both are heard, and the turn's end asks about neither", async () => {
+  const { fx, file, first, second, capture, reply, askedAbout } = await twoTakesGiven();
+  try {
+    const wrong = await reply([second, "--also", "260101009999"]);
+    assert.deepEqual([wrong.status, capture.received.length], [2, 0], "a take that is not there, and nothing was posted");
+    assert.match(wrong.stderr, /not posted\. --also names no validated take of .*: 260101009999/);
+    for (const args of [["--also", first], [second, "--also", "the first one"], [second, "--also"]]) assert.equal((await reply(args)).status, 2, args.join(" "));
+    assert.equal(capture.received.length, 0);
+
+    const posted = await reply([second, "--also", first, "--also", second, "--also", first]);
+    assert.equal(posted.status, 0, posted.stderr);
+    assert.match(posted.stdout, new RegExp(`reply to ${second}, ${first} delivered`));
+    assert.deepEqual([capture.received[0].take, capture.received[0].also], [second, [first]]);
+    const lines = exchangeLines(file);
+    assert.deepEqual(lines.filter((line) => line.kind === "take").map((line) => line.item_id).sort(), [first, second]);
+    assert.deepEqual([lines.at(-1).answers, lines.at(-1).also], [second, [first]]);
+    assert.match(run(fx, ["status", "--no-fetch"]).stdout, /unheard: none/);
+    assert.equal(await askedAbout(), null);
+
+    assert.equal((await reply([second], "Once more.\n")).status, 0);
+    assert.deepEqual([capture.received[1].also, "also" in exchangeLines(file).at(-1)], [undefined, false], "a reply to one take reads as it did");
+  } finally { capture.server.close(); }
+});
+
+test("a take marked heard beside the reply to a later one is not asked about at the turn's end", async () => {
+  const { fx, first, second, capture, reply, askedAbout } = await twoTakesGiven();
+  try {
+    assert.equal((await reply([second])).status, 0);
+    assert.equal(await askedAbout(), first, "its own reply never came, and the seat has not said that it needs none");
+    assert.equal(run(fx, ["heard", first, "--no-fetch"], { CLAUDE_CODE_SESSION_ID: "sid-companion" }).code, 0);
+    assert.equal(await askedAbout(), null);
+  } finally { capture.server.close(); }
+});
+
+test("a wake with several takes gives the reply that names each of them", async () => {
+  const { formatWake } = await import("./mia-listen.mjs");
+  const fx = fixture();
+  const take = (takeId) => ({ takeId, key: takeId, source: "worktree", capturedAt: "t", outputs: [], sourceFilename: "a.m4a", english: { text: "Words.", relativePath: `captures/${takeId}/t.txt` } });
+  const wake = (...ids) => formatWake({ root: fx.episodeRoot, folder: FOLDER, number: 900 }, ids.map(take), { rearm: false });
+  assert.match(wake("260101000041", "260101000042", "260101000043"), /reply 260101000043 --episode "[^"]+" --also 260101000041 --also 260101000042 <<'MIA'/);
+  assert.doesNotMatch(wake("260101000041"), /--also/);
 });
 
 test("exchange import writes the seat's earlier replies and heard takes once, and leaves out other sessions' replies", () => {

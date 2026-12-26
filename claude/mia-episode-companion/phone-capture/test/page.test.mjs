@@ -725,6 +725,17 @@ test("her reply to a mark says which mark it answers", async () => {
   assert.match(words(said(second)), /answers your mark on plot$/, "a mark not in the thread is named by its drawing");
 });
 
+test("one reply to several takes names each of them; a reply to one take says nothing", async () => {
+  const take = (id, at) => ({ kind: "take", take: id, text: "Said.", at });
+  const reply = { kind: "reply", id: "r1", take: "261020033100", also: ["261020033000"], text: "Both.", at: "2026-10-20T03:34:00.000Z", audio: null };
+  const h = harness({ thread: () => [take("261020033000", "2026-10-20T03:30:00.000Z"), take("261020033100", "2026-10-20T03:31:00.000Z"), reply, { ...reply, id: "r2", also: undefined, at: "2026-10-20T03:35:00.000Z" }] });
+  await settle(80);
+  const [one, both] = h.elements.thread.appended;
+  const said = (entry) => nodes(entry).find((n) => n.className === "answers");
+  assert.equal(said(both).textContent, "answers takes 261020033000 and 261020033100");
+  assert.equal(said(one), undefined);
+});
+
 test("the line at the top names the episode and who listens, the menu holds its room and its drawings; when nobody listens, the page says so and how to ask Mia", async () => {
   let state = "listening";
   const h = harness({ links: LINKS, pollEvery: 20, presence: () => ({ state }) });

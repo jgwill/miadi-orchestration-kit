@@ -171,6 +171,15 @@ test("a reply posted from this host waits for the page; one forwarded from the t
     assert.equal(byTake.replies[0].origin, undefined, "the page never sees pane ids");
     const other = await (await fetch(`${b.url}/api/replies?episode=${EPISODE}&take=260920235499`)).json();
     assert.equal(other.replies.length, 0);
+
+    // One reply to several takes is found under each of them.
+    assert.equal((await post({}, { ...reply, take: "260920235499", also: ["260920235450"], text: "🧠: Both." })).status, 200);
+    for (const take of ["260920235499", "260920235450"]) {
+      const [found, ...more] = (await (await fetch(`${b.url}/api/replies?episode=${EPISODE}&take=${take}`)).json()).replies;
+      assert.deepEqual([found.text, found.take, found.also, more.length], ["🧠: Both.", "260920235499", ["260920235450"], 0], take);
+    }
+    assert.equal("also" in byTake.replies[0], false, "a reply to one take reads as it did");
+    for (const wrong of [{ also: ["the first"] }, { also: "260920235450" }, { take: undefined, also: ["260920235450"] }]) assert.equal((await post({}, { ...reply, ...wrong })).status, 400, JSON.stringify(wrong));
   } finally {
     b.close();
   }

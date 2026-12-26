@@ -235,7 +235,7 @@ latest reply for the selected episode.
   and the wake prints that command. It reads the seat's tmux origin in that same
   invocation. `POST /api/replies` is refused (403) for anything `tailscale serve`
   forwarded, so only a process on this host can post a reply. Replies are kept in
-  `<state>/replies/<episode>.jsonl`.
+  `<state>/replies/<episode>.jsonl`. One reply to several takes carries the others as `also`, and the page names them all.
 - **Hear Mia.** A reply is voiced when it is posted, through `@miadi/voice-client`:
   persona `mia`, `en`, bound to the episode, with the reply's origin, so an answer routes
   back to that seat. The post waits up to 20 s, so the seat is told when the voice layer
