@@ -1029,7 +1029,7 @@
       accepted: function (at) { return ended("Vous avez accepté " + at); }, stopped: function (at) { return ended("Vous avez arrêté " + at) + " Ce qui était déjà fait reste partagé."; }, version: function (text, day) { return "Version " + text.version + ", " + day; },
       waits: "Une nouvelle version du texte vous attend.", holds: function (version) { return "La version " + version + ", que vous avez acceptée, tient jusque-là."; }, earlier: function (version) { return "Lire la version " + version + ", que vous avez acceptée"; }, latest: "Revenir à la nouvelle version",
       who: "Accepté par ", stopping: "Comment arrêter", stop: "Arrêter pour la suite", plan: ["Ce que vous ajouterez à partir de maintenant ne fera pas partie de la création partagée.", "Ce que nous avons déjà fait reste partagé."], cancel: "Annuler", close: "Fermer",
-      why: { login: "Seul votre propre compte, sur le réseau de cette page, peut accepter. Touchez le bouton sur votre téléphone ou votre tablette.", device: "Des agents travaillent sur ce genre d'ordinateur, il ne peut donc pas dire que c'est vous. Touchez le bouton sur votre téléphone ou votre tablette.", network: "Le réseau n'a pas dit de quel appareil il s'agit. Essayez encore dans un moment.", guest: "Cet hôte ne demande pas encore à Miadi qui sont les personnes de votre réseau.", away: "Miadi n'a pas répondu, rien n'a été gardé. Touchez encore dans un moment.", nobody: "Miadi ne connaît personne par votre compte, rien n'a été gardé.", seat: "Vous n'avez pas de place dans cette cérémonie, rien n'a été gardé. La personne qui l'anime peut vous en donner une.", changed: "Le texte a changé depuis que vous l'avez lu. Relisez-le, puis touchez le bouton." }, lost: "gaia n'a pas répondu. Touchez encore dans un moment." },
+      why: { login: "Seul votre propre compte, sur le réseau de cette page, peut accepter. Touchez le bouton sur votre téléphone ou votre tablette.", device: "Des agents travaillent sur ce genre d'ordinateur, il ne peut donc pas dire que c'est vous. Touchez le bouton sur votre téléphone ou votre tablette.", network: "Le réseau n'a pas dit de quel appareil il s'agit. Essayez encore dans un moment.", guest: "Cet hôte ne demande pas encore à Miadi qui sont les personnes de votre réseau.", away: "Miadi n'a pas répondu, rien n'a été gardé. Touchez encore dans un moment.", nobody: "Miadi ne connaît personne par votre compte, rien n'a été gardé.", unknown: "Miadi ne connaît pas le compte de cet appareil : on ne peut pas accepter « On crée ceci ensemble » d'ici. Dites-le à la personne qui vous a invité.", seat: "Vous n'avez pas de place dans cette cérémonie, rien n'a été gardé. La personne qui l'anime peut vous en donner une.", changed: "Le texte a changé depuis que vous l'avez lu. Relisez-le, puis touchez le bouton." }, lost: "gaia n'a pas répondu. Touchez encore dans un moment." },
   };
   var SIGNS = {
     hands: '<path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/>',
@@ -1088,9 +1088,12 @@
     var mine = agreed && agreed.answer.you, answer = agreed && agreed.answer;
     var waits = !!mine && mine.seat && !(mine.holds && mine.accepted && mine.accepted.current);
     var shows = !!mine && (waits || agreed.called);
-    agreement.hidden = !shows;
+    var unknown = !mine && answer && answer.unknown;
+    agreement.hidden = !shows && !unknown;
     agreement.textContent = "";
     if (shows) drawMeeting(mine, answer, waits);
+    // Somebody Miadi cannot tell reads why no button is here, in one line.
+    else if (unknown) { agreement.setAttribute("lang", agreed.lang); stateLine(agreement, "outside", AGREE[agreed.lang].why[unknown.code] || unknown.why, ""); }
     circle.heldNow(heldHere());
   }
   function drawMeeting(mine, answer, waits) {

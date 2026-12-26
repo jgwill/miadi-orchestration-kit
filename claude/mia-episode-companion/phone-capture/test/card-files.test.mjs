@@ -30,7 +30,7 @@ const kinds = { ".abc": "file", ".mp3": "sound", ".m4a": "sound", ".md": "file" 
 const card = (file) => ({ label: file.split("/").at(-1), href: `https://miadi.example/${file.split("/").at(-1)}`, kind: kinds[file.slice(file.lastIndexOf("."))], file });
 
 /** One conversation of Ada's, which names Hedy. Grace comes by a seat in its ceremony. One reply carries the cards. */
-async function trial({ cards = [SCORE, SONG], people = [{ name: "Ada" }, { name: "Hedy", login: HEDY }], seats = [ADA, GRACE], away = () => false, carrier = async () => "tailscale", device = { os: "iOS", device: "a-phone", tagged: false } } = {}) {
+async function trial({ cards = [SCORE, SONG], people = [{ name: "Ada" }, { name: "Hedy", login: HEDY }], seats = [ADA, GRACE], ownPerson = "", away = () => false, carrier = async () => "tailscale", device = { os: "iOS", device: "a-phone", tagged: false } } = {}) {
   const base = mkdtempSync(join(tmpdir(), "cards-"));
   bases.push(base);
   const chronicleRoot = join(base, "chronicle"), repliesDir = join(base, "replies"), identity = join(base, "identity");
@@ -44,14 +44,15 @@ async function trial({ cards = [SCORE, SONG], people = [{ name: "Ada" }, { name:
   const reply = { id: REPLY, episode: PLACE, take: null, text: "Here is the song.", seat: "", origin: null, at: "2026-12-25T15:00:00.000Z", related: cards.map(card) };
   appendFileSync(join(repliesDir, `${RIVER}.2612251335-orpheus.jsonl`), `${JSON.stringify(reply)}\n`);
   const accepted = new Map(); // person id → { holds, stopped_at }
+  const seated = Object.entries(PEOPLE); // who takes part in the ceremony, whatever login Miadi holds for them
   const answer = () => ({
     ceremony: RIVER, shared_creation: accepted.size > 0, text: { id: "shared-creation", version: 1, sha256: "a".repeat(64) }, earlier_texts: [],
-    people: Object.entries(PEOPLE).map(([login, { id, name }]) => ({ person: id, name, seat: seats.includes(login), holds: accepted.get(id)?.holds ?? false, accepted: accepted.has(id) ? { at: "2026-12-25T16:00:00.000Z", version: 1, sha256: "a".repeat(64), current: true } : null, stopped_at: accepted.get(id)?.stopped_at ?? null, before: [] })),
+    people: seated.map(([login, { id, name }]) => ({ person: id, name, seat: seats.includes(login), holds: accepted.get(id)?.holds ?? false, accepted: accepted.has(id) ? { at: "2026-12-25T16:00:00.000Z", version: 1, sha256: "a".repeat(64), current: true } : null, stopped_at: accepted.get(id)?.stopped_at ?? null, before: [] })),
   });
   const config = resolveConfig({}, { port: 8799, host: "127.0.0.1", takesDir: join(base, "takes"), driver: "file-import", publicBaseUrl: `${PAGE}/`, chronicleRoot, mwApiUrl: "http://wheel.invalid", language: "en" });
   const service = new CaptureService({ config, driver: new FileImportDriver(), joiner: new ConcatSegmentJoiner(), transcriber: { name: "stub", transcribe: async () => ({}) }, registryClient: { register: async () => ({ ok: true }) } });
   const app = createApp({
-    service, chronicleRoot, repliesDir, uploadsDir: join(base, "uploads"), listenerDir: stateDir, recoverEveryMs: 0, partStaleMs: 0, defaultEpisode: EPISODE, transcriptRetryMs: [1], links: {}, agreementsDir: identity,
+    service, chronicleRoot, repliesDir, uploadsDir: join(base, "uploads"), listenerDir: stateDir, recoverEveryMs: 0, partStaleMs: 0, defaultEpisode: EPISODE, transcriptRetryMs: [1], links: {}, agreementsDir: identity, ownPerson,
     askAccess: async (login) => (away("access") ? null : { person: PEOPLE[login] ?? null, administrator: false, companions: [], seat_from: "2026-12-25T12:00:00.000Z", episodes: seats.includes(login) ? { [EPISODE]: { why: null, ceremonies: [RIVER] } } : {} }),
     askAgreement: async (ceremony) => (away("agreement") || ceremony !== RIVER ? null : answer()),
     touchOf: (req) => personAt(req, { carrier, device: async () => (device ? { login: req.headers["tailscale-user-login"], ...device } : null) }),
@@ -126,6 +127,17 @@ test("C7 in a ceremony with an agreement: the maker and the seated guest accepte
     t.stop(ADA, "2026-12-25T14:00:00.000Z");
     assert.deepEqual(await t.opens(GRACE), [], "what comes after is not");
   } finally { await t.close(); }
+});
+
+test("the agreement covers what the host's person made, when Miadi does not hold their login here", async () => {
+  const ada = PEOPLE[ADA], unsaid = await trial({ cards: [SCORE] }), said = await trial({ cards: [SCORE], ownPerson: ada.id });
+  try {
+    for (const t of [unsaid, said]) for (const login of [GRACE, ADA]) t.accept(login);
+    delete PEOPLE[ADA];
+    assert.deepEqual(await unsaid.opens(GRACE), [], "nobody knows who made it, so it does not go");
+    assert.deepEqual([await said.opens(GRACE), await said.opens(HEDY)], [["river.abc"], []]);
+    assert.deepEqual((await said.thread(phone(ADA))).related.map((one) => names(one.readers)), [["Hedy asks, piece"]]);
+  } finally { PEOPLE[ADA] = ada; await Promise.all([unsaid.close(), said.close()]); }
 });
 
 test("somebody with a seat is named to the person of a file once they have come to a card, and not before", async () => {

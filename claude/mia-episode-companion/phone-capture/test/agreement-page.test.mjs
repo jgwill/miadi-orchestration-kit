@@ -26,8 +26,8 @@ before(async () => { if (pw) browser = await pw.webkit.launch(); });
 after(() => browser?.close());
 
 /** The page, with what gaia says of the agreement in `gaia`, and what the page sent in `sent`. */
-async function open(gaia, { width = 390, device = "iPhone 13" } = {}) {
-  const context = await browser.newContext({ ...pw.devices[device], ...(width ? { viewport: { width, height: 760 } } : {}), locale: "en-CA" });
+async function open(gaia, { width = 390, device = "iPhone 13", locale = "en-CA" } = {}) {
+  const context = await browser.newContext({ ...pw.devices[device], ...(width ? { viewport: { width, height: 760 } } : {}), locale });
   await context.addInitScript(() => { window.MediaRecorder = Object.assign(class {}, { isTypeSupported: () => true }); });
   const page = await context.newPage();
   page.setDefaultTimeout(20_000);
@@ -49,7 +49,7 @@ async function open(gaia, { width = 390, device = "iPhone 13" } = {}) {
         Object.assign(gaia.you, body.act === "accept" ? { holds: true, accepted: { at, version: 1, current: true }, stopped_at: null } : { holds: false, stopped_at: at });
         return json({ success: true, done: body.act === "accept" ? "accepted" : "stopped" });
       }
-      return json(gaia.silent ? { success: true, ceremony: RIVER, silent: true } : { success: true, ceremony: RIVER, shared_creation: true, text: TEXT, earlier: gaia.earlier ?? [], people: [{ name: "Ada", holds: true, accepted: { at: "2026-12-26T00:10:00.000Z", version: 1, current: true }, stopped_at: null }], you: gaia.you, touch: gaia.touch ?? { ok: true } });
+      return json(gaia.silent ? { success: true, ceremony: RIVER, silent: true } : { success: true, ceremony: RIVER, shared_creation: true, text: TEXT, ...(gaia.unknown ? { unknown: gaia.unknown } : {}), earlier: gaia.earlier ?? [], people: [{ name: "Ada", holds: true, accepted: { at: "2026-12-26T00:10:00.000Z", version: 1, current: true }, stopped_at: null }], you: gaia.you, touch: gaia.touch ?? { ok: true } });
     }
     if (url.pathname === "/api/episodes") return json({ success: true, defaultEpisode: "", episodes: [{ path: EPISODE, number: 908, title: "Agreement fixture" }], compositions: [], yours: [PLACE] });
     if (url.pathname === "/api/thread") return json({ success: true, episode: PLACE, presence: { state: "listening" }, several: true, items: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ kind: "take", take: `26122514010${n}`, at: `2026-12-25T19:0${n}:00.000Z`, text: `Words number ${n}. `.repeat(12), by: { name: "Ada" } })) });
@@ -148,6 +148,20 @@ test("a device that cannot say who they are is told where to touch, and a refusa
     assert.equal(await button(q, "We make this together").isEnabled(), true);
     await q.shot("8-refused-390");
   } finally { await q.close(); }
+});
+
+test("somebody Miadi cannot tell reads it in one line, in their language, with nothing to touch", { skip }, async () => {
+  for (const [code, lang, said, words] of [["unknown", "en", "Miadi does not know the login of this device.", /^Miadi does not know the login of this device\.$/], ["unknown", "fr", "In English.", /^Miadi ne connaît pas le compte de cet appareil/], ["guest", "en", "This host does not ask.", /^This host does not ask\.$/]]) {
+    const p = await open({ you: null, unknown: { code, why: said } }, { width: 320, locale: `${lang}-CA` });
+    try {
+      await p.card.waitFor();
+      assert.match((await p.card.innerText()).trim(), words);
+      assert.equal(await p.card.getByRole("button").count(), 0);
+      assert.equal(await p.card.evaluate((node) => node.lang), lang);
+      assert.equal(await p.card.evaluate((node) => node.scrollWidth > node.clientWidth), false);
+      await p.shot(`10-${code}-${lang}`);
+    } finally { await p.close(); }
+  }
 });
 
 test("nothing shows to somebody without a seat, nor when Miadi is away, and nothing widens the page", { skip }, async () => {

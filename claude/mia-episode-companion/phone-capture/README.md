@@ -211,7 +211,7 @@ session start will bring it back unless the plugin is disabled.
 | `MIADI_ACCOUNT_TOKEN` | none | this account's token in Miadi. To ask about another login it needs `manage_people`. Without it a seat opens nothing here |
 | `MIADI_COMPANION_TELL` | none | whom the page offers to tell by mail: its own person, `everybody`, or `0` for nobody ("A person told by mail") |
 | `MIADI_MIA_COMPANION_PERSON_NAME` / `_LOGIN` | none | the host's person, and the Tailscale logins they record with (comma-separated). `ensure.sh --install-unit` writes both into the unit |
-| `MIADI_MIA_COMPANION_PERSON_ID` | none | who the host's person is in Miadi, `node:human:…`, when Miadi does not hold the login they have here. Used for "A person told by mail" |
+| `MIADI_MIA_COMPANION_PERSON_ID` | none | who the host's person is in Miadi, `node:human:…`, when Miadi does not hold the login they have here. Used for "The agreement of a ceremony", "The files of a card, and who is given them" and "A person told by mail" |
 | `MIADI_CAPTURE_LANGUAGE` | `en` | the spoken language. `en` files one English transcript. Any other language files the original plus an English translation |
 | `MIADI_CHRONICLE_MW_URL` | `http://127.0.0.1:8040` | registration. A failure queues the take and never loses it |
 | `MIADI_PHONE_CAPTURE_LOOM_URL` | `https://loomino.tail3b11eb.ts.net` (set in `start.sh`) | the stateloom loom a mark opens on (`/?doc=<drawing>`). Empty: no link |
@@ -447,6 +447,11 @@ and the answer "who accepted" are Miadi's: `GET /api/ceremony/<id>/agreement`, s
 - The button of the ceremony's page on the site posts a form here, from the addresses listed above, and is sent back there
   with `agreement=accepted` or with the code of a refusal, which the site says in its own words. The form names the person the
   page was shown to, and a device that is signed in to its network as somebody else is refused. No other site can send it.
+- Miadi may not hold the login the host's person has here. `MIADI_MIA_COMPANION_PERSON_ID` then says who they are in Miadi.
+  It counts for them alone, on this host's own network: the same login by a gateway or at the guests' port is nobody's. The
+  line kept still names the login of the touch.
+- Somebody else whose login Miadi does not hold reads it in one line, in place of the card. So does a person of another
+  network whom `MIADI_PHONE_CAPTURE_GUEST_LOGINS` does not name.
 - An act is one line added to `agreements.jsonl`: the person, their login, the ceremony, the version of the text and its
   checksum, the language they read, the time. It is never written in an episode, and nothing is kept when Miadi does not answer.
 

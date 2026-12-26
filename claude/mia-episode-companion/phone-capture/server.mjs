@@ -1288,7 +1288,15 @@ export function createApp({
   const ownLogins = () => String(process.env.MIADI_MIA_COMPANION_PERSON_LOGIN ?? "").split(",").map((one) => one.trim()).filter(Boolean);
   const isOwn = (login) => ownLogins().some((one) => sameWho({ login: one }, { login }));
   const known = async (login) => (login ? (await askAccess(login))?.person?.id ?? "" : "");
-  const hostPerson = async () => ({ login: ownLogins()[0] ?? "", person: await known(ownLogins()[0]), name: host() });
+  // What Miadi says of the host's person. It may not hold the login they have here: this host then says who they are there.
+  const hostAccess = async (login) => {
+    const access = await askAccess(login);
+    return access && !access.person?.id && ownPerson ? { ...access, person: { id: ownPerson, name: host() } } : access;
+  };
+  const hostPerson = async () => {
+    const [login = ""] = ownLogins();
+    return { login, person: (login && (await hostAccess(login))?.person?.id) || "", name: host() };
+  };
   const ceremonyOf = (place) => parsePlace(place)?.ceremony || (parseComposition(homeId(place)) ? "" : rootCeremony(folderOf(chronicleRoot, place))) || "";
   // Who answers for a file: the person whose take holds it, else the person the conversation was opened for.
   async function makerOf(place, file) {
@@ -2490,8 +2498,12 @@ export function createApp({
   // ---------- a ceremony is a shared creation (./shared-creation.mjs, jgwill/Miadi#1440) ----------
   // Whose touch this is. On the door of another network, only the logins this host names are asked about in Miadi.
   const NOT_ASKED = "This host does not ask Miadi about the people of your network yet, so it cannot tell who you are there.";
+  // This host says who somebody is in Miadi for its own person alone, on its own network. Whoever another network says they
+  // are, by its gateway or on the guests' door, is whom Miadi knows by that login, or nobody.
+  const asking = (asker, login, network) => (asker.kind === "person" && isOwn(login) && network !== "gateway" ? hostAccess : askAccess);
   async function touching(req, asker) {
     const touch = await touchOf(req);
+    if (touch.login) touch.ask = asking(asker, touch.login, touch.by?.network);
     return touch.why || asker.kind === "person" || (asker.kind === "guest" && asker.seat) ? touch : { code: "guest", why: NOT_ASKED };
   }
   async function readAgreement(req, url, asker) {
@@ -2500,7 +2512,8 @@ export function createApp({
     const ceremony = parsePlace(place)?.ceremony || (parseComposition(place) ? "" : rootCeremony(root));
     if (!ceremony) return { success: true, ceremony: "" };
     const touch = await touching(req, asker);
-    return agreement.read(ceremony, touch.login ?? (asker.kind === "person" || asker.seat ? asker.login : ""), touch);
+    const login = touch.login ?? (asker.kind === "person" || asker.seat ? asker.login : "");
+    return agreement.read(ceremony, login, touch, touch.ask ?? asking(asker, login));
   }
   // The button of this page (JSON), and the button of a ceremony's page on a listed site (a form, which goes back there).
   // It is not among the routes `admit` opens: it asks for no conversation, and lets nobody in without a touch of their

@@ -443,6 +443,8 @@ is made together there.
 - Not covered: a recording of someone's voice going out, a cloned voice, a sound that carries a rule of its own, what you
   bring from another conversation, episode or person, and whoever has not accepted. For those, a file goes to somebody by a
   rule of its person or by their yes.
+- Name what you bring from elsewhere where it is. Do not copy it into the ceremony's folder: the page tells what was put there
+  by its place.
 - Only a person's own touch accepts. Never accept for anybody, never write their yes in a file, and do not press them to it.
 - Being listed in a ceremony is not accepting. `explicit_sharing_consent` on a circle is `true` for every circle and says
   nothing of it. `GET /api/ceremony/<id>/agreement` on Miadi says who accepted, and `holds` whether it holds now.
