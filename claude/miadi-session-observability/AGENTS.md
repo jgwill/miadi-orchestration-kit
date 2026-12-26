@@ -62,7 +62,7 @@ jgwill/miadi-orchestration-kit#56. The README says how to install it and how tea
 - `hooks/claude_hooks/session_ceremony.sh`, `scripts/session-participation.mjs` and
   `tests/session-ceremony.test.mjs`: a session's place in a ceremony (0.1.70, jgwill/Miadi#1124),
   11 checks that run the real hooks against a stub of Miadi's doors. `tests/session-comes-back.test.mjs`
-  holds what a resume brings back and a door that does not answer (0.1.72), 10 checks, in a tmux server of
+  holds what a resume brings back and a door that does not answer (0.1.72), 15 checks, in a tmux server of
   its own (`tests/fixtures/ceremony-world.mjs`). `left_at` and the `at` of the `session.end` line are one
   instant, `_TB_END_AT`: a start reads from it that the session's own end suspended a place. Its own SessionStart entry in
   `hooks.json`, because it prints what the session reads and the capture scripts print nothing. The

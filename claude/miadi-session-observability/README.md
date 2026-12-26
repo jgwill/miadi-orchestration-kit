@@ -445,10 +445,14 @@ jgwill/Miadi#1124. It can take part in several: each has its own participation.
   with no `participation` says which ceremony was named, not that the session has a place there.
 - **A refusal.** A ceremony the account may not read, a closed one, or no key: the session is told in
   one sentence, and works without it. What happened is kept in `_session_ceremony.log`.
+- **Whose key.** The account's own, `MIADI_ACCOUNT_TOKEN`, in the environment or in `~/.miadi/person.env`.
+  Never `MIADI_PERSON_TOKEN`, a person's own sign-in with all their rights (0.1.73). Miadi lets a place be
+  changed by the voice that wrote it, or by an admin: one written with that key before may refuse the session.
 - **No answer** from Miadi, or from the wheel behind it (0.1.72): the log says it in one line for that
   start, and each prompt asks again until there is an answer. That try is detached, so no prompt waits for it, and what it
   has to tell is read at the prompt after it. A start cut at its 20 s is tried again too. One start, try
   or end runs at a time for a session, and a try that comes late changes nothing once the session ended.
+  When the script itself fails, the log line says its error (0.1.73).
 - **What it never does.** A participation says that a session takes part. It carries nothing that
   was said there, and it opens nothing to anyone. The key is written nowhere, and travels to
   `https` or to this machine only.

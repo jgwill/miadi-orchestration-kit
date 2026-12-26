@@ -38,7 +38,7 @@ one_at_a_time() {  # <session dir> <seconds>
 # input, then `said` once the log has its line about a door that did not answer. The script answers in lines, so
 # this starts no jq of its own: each one costs 0.15 s when the machine is busy.
 take_places() {  # <session id> <session dir> <context|words>
-    local session_id="$1" dir="$2" since input logged="" source="" cwd tmux_session team line places=() outcome=""
+    local session_id="$1" dir="$2" since input logged="" source="" cwd tmux_session team line places=() outcome="" why="" error=""
     { IFS= read -r since && IFS= read -r input && { IFS= read -r logged || :; }; } < "$dir/.ceremony-pending" || return 0
     [[ $input =~ $SOURCE_OF ]] && source="${BASH_REMATCH[1]}"
     cwd=$(jq -r '.cwd // empty' <<< "$input" 2>/dev/null)
@@ -54,14 +54,19 @@ take_places() {  # <session id> <session dir> <context|words>
             "place "*) places+=("${line#place }") ;;
             joined) : > "$dir/.ceremony-joined" ;;
             waiting|answered) outcome="$line" ;;
+            # What is left is stderr. Node ends its own crash with a stack and its version: the line with the error counts.
+            ""|"Node.js v"*) ;;
+            *Error:*) error="${error:-$line}" ;;
+            *) why="$line" ;;
         esac
     done < <(node "$script" start --session "$session_id" --given "$(_tb_given_ceremonies_json)" --source "$source" \
         --since "$since" --bindings "$dir/_terminal_binding.jsonl" --cwd "$cwd" --tmux "$tmux_session" --team "$team" \
-        --told "$3" 2>/dev/null)
+        --told "$3" 2>&1)
     if [ "$outcome" = "answered" ]; then
         rm -f "$dir/.ceremony-pending"
     else
-        [ -n "$outcome$logged" ] || note "$dir" "not answered: its script gave no answer. Asked again at the next prompt"
+        why="${error:-${why:-it gave no reason}}"
+        [ -n "$outcome$logged" ] || note "$dir" "not answered: its script failed, ${why:0:300}. Asked again at the next prompt"
         printf '%s\n%s\nsaid\n' "$since" "$input" > "$dir/.ceremony-pending"
     fi
     # One line per place, written once: a compaction, or a second resume, adds none.
