@@ -236,6 +236,16 @@
   .entry .related .sound { flex:1 1 100%; font-size:.85rem; }
   .entry .related .sound audio { width:100%; margin-top:4px; }
   .entry .related .sound video { display:block; width:100%; aspect-ratio:16/9; margin-bottom:6px; border-radius:10px; background:#000; }
+  .entry .related .reach { flex:1 1 100%; min-width:0; }
+  .entry .related .reach p { margin:2px 0 0; color:var(--muted); font-size:.85rem; }
+  .entry .related .reach .state-line { display:flex; align-items:flex-start; gap:8px; }
+  .entry .related .reach .state-line svg { flex:none; margin-top:.18em; }
+  .entry .related .reach .off { color:var(--live); }
+  .entry .related .reach .acts { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .entry .related .reach button { display:inline-flex; align-items:center; gap:8px; min-height:44px; max-width:100%; padding:6px 12px; border:1px solid var(--line); border-radius:10px; background:none; color:var(--ink); font:inherit; font-size:.85rem; text-align:left; }
+  .entry .related .reach button svg { flex:none; }
+  .entry .related .reach button:active { background:#1b3129; }
+  .entry .related .reach button:disabled { color:var(--muted); }
   .entry .related a { display:inline-flex; align-items:center; min-height:44px; max-width:100%; overflow-wrap:anywhere; font-size:.85rem; padding:6px 12px; border:1px solid var(--line); border-radius:10px; color:var(--ink); text-decoration:none; background:#1d2a25; }
   /* The ways out of this page, and the marks on the episode's drawings (lane U, U1 and U14). */
   .ask { display:inline-flex; align-items:center; min-height:44px; color:var(--gold); font-size:.9rem; font-weight:700; text-underline-offset:3px; }
@@ -996,6 +1006,8 @@
     hands: '<path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/>',
     tongue: '<path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/>',
     pause: '<circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/>',
+    give: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+    stack: '<path d="m12 2 9 5-9 5-9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>',
     down: '<path d="M5 9l7 7 7-7"/>', up: '<path d="M5 15l7-7 7 7"/>', close: '<path d="M6 6l12 12M18 6 6 18"/>',
   };
   function sign(name, size) { return '<svg width="' + (size || 18) + '" height="' + (size || 18) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + SIGNS[name] + "</svg>"; }
@@ -1668,6 +1680,7 @@
       var there = answer.presence ? answer.presence.state + ":" + answer.presence.seat + ":" + (answer.presence.start ? answer.presence.start.state : "") : "";
       var key = episode + "|" + there + "|" + !!readsHere + "|" + !!answer.several + "|" + items.map(function (item) {
         return (item.id || item.take) + ":" + toWhom(item) + (item.text || "").length + (item.kind === "reply" && isUnheard(item) ? "u" : "") + (item.feedback || "")
+          + (item.related || []).map(function (card) { return "|" + (card.open || "") + (card.readers || []).map(function (one) { return one.to + (one.has ? "h" : one.kept ? "k" : "a"); }).join(","); }).join("")
           + (item.transcriptError ? ":e" + item.transcriptError.attempts + (item.transcriptError.nextAt || "") : "")
           + (item.recovered ? ":r" + (item.recovered.supersededBy || "") + (item.recovered.supersedes || "") : "")
           + (item.kind === "mark" ? ":" + item.status + ":" + (item.replies || []).length : "");
@@ -1875,7 +1888,7 @@
         var cards = document.createElement("div");
         cards.className = "related";
         item.related.forEach(function (card) {
-          if (card.kind === "sound" && card.open) { cards.appendChild(soundCard(card)); return; }
+          if (card.kind === "sound" && card.open) { cards.appendChild(soundCard(card)); whoHas(cards, card); return; }
           var link = document.createElement("a");
           link.setAttribute("href", card.open || card.href);
           link.setAttribute("target", "_blank");
@@ -1883,6 +1896,7 @@
           link.textContent = ({ diagram: "◇", review: "✎", issue: "#", artifact: "▣", file: "≡" }[card.kind] || "↗") + " " + card.label;
           opensBeside(link, card.label, card.open ? card.href : "");
           cards.appendChild(card.kind === "piece" ? pieceCard(item.id + " " + card.href, card.href, link) : link);
+          whoHas(cards, card);
         });
         entry.appendChild(cards);
       }
@@ -1963,6 +1977,47 @@
   }
   shownClose.addEventListener("click", closeBeside);
   document.addEventListener("keydown", function (event) { if (event.key === "Escape" && menu.getAttribute("open") === null) closeBeside(); });
+
+  // Who else reads this conversation and does not have a file of a card. gaia says it to the person who answers for the
+  // file, and to nobody else (../card-files.mjs, jgwill/Miadi#1440). Their touch gives it, or keeps it.
+  var reaching = {};
+  var onLinux = /Linux/.test(navigator.userAgent || "") && !/Android/.test(navigator.userAgent || "");
+  function whoHas(into, card) {
+    (card.readers || []).forEach(function (reader) {
+      var key = card.open + " " + reader.to, now = reaching[key] || {};
+      var row = piece(into, "div", "", "reach");
+      row.setAttribute("role", "group");
+      row.setAttribute("aria-label", reader.name + ", " + card.label);
+      stateLine(row, reader.has ? "closed" : "outside", reader.has ? reader.name + " has this one." : reader.kept ? "You keep this one from " + reader.name + "." : reader.name + " does not have this one.", "aside");
+      if (now.off) stateLine(row, "silent", now.off, "off");
+      if (onLinux) { piece(row, "p", "Answer on your phone or your tablet.", "aside"); return; }
+      var acts = piece(row, "div", "", "acts");
+      [reader.has ? null : ["give", "Give this one", "this"], reader.piece ? ["stack", "Give every written file of this piece", "piece"] : null, reader.kept ? null : ["pause", "Keep it", "keep"]].forEach(function (one) {
+        if (!one) return;
+        var button = piece(acts, "button", "");
+        button.type = "button";
+        button.disabled = Boolean(now.sending);
+        button.innerHTML = sign(one[0], 16);
+        piece(button, "span", one[1]);
+        button.addEventListener("click", function () {
+          acts.querySelectorAll("button").forEach(function (other) { other.disabled = true; });
+          answerFor(key, card, reader, one[2]);
+        });
+      });
+    });
+  }
+  async function answerFor(key, card, reader, say) {
+    if ((reaching[key] || {}).sending) return;
+    reaching[key] = { sending: true };
+    var off = "";
+    try {
+      var response = await asking(card.open + "/sharing", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ to: reader.to, say: say }) });
+      if (!response.ok) off = ((await response.json().catch(function () { return {}; })).error) || "Nothing changed. Try again.";
+    } catch (_) { off = "gaia did not answer. Nothing changed. Try again."; }
+    reaching[key] = { off: off };
+    threadKey = "";
+    await loadThread();
+  }
 
   // A piece of music or any sound the reply names, played where it was asked for. Each keeps its player, so a
   // conversation drawn again does not cut what is playing.

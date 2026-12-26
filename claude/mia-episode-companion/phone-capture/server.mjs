@@ -1305,7 +1305,15 @@ export function createApp({
     }
     return answers;
   }
-  const seenOf = (place, replies, limit) => new Set(cut(limit, place, [...listTakes(folderOf(chronicleRoot, place)), ...replies.map((reply) => ({ ...reply, kind: "reply" }))]).filter((item) => item.kind === "reply").map((reply) => reply.id));
+  // Which of the replies given each reader sees, from their hour on. The place is read once for them all.
+  function seenIn(place, replies) {
+    const said = replies.map((reply) => ({ ...reply, kind: "reply" }));
+    let read = null;
+    return (limit) => {
+      if (limit?.since) read ??= { items: [...listTakes(folderOf(chronicleRoot, place)), ...said], marks: marksOf(place, { every: true }) };
+      return new Set((limit?.since ? shownTo(limit, read.items, read.marks) : said).filter((item) => item.kind === "reply").map((reply) => reply.id));
+    };
+  }
   const traceOf = (event, reply, answer, to) => sharing.trace({ event, what: answer.address, reply: reply.id, to: { person: to.person, login: to.login }, answer: answer.answer, by: answer.by, ...(answer.rule ? { rule: answer.rule } : {}), ...(reply.seat ? { seat: reply.seat } : {}) });
   // The guest a request reads for, or null: the host's person and this machine read every file.
   async function readerOf(guest, viewer) {
@@ -1326,9 +1334,9 @@ export function createApp({
   async function cardsFor(place, replies, { guest = null, viewer = {}, asker = null }) {
     const kept = replies.filter((reply) => reply.related?.some((card) => card.file));
     if (!kept.length) return null;
-    const reader = await readerOf(guest, viewer);
+    const reader = await readerOf(guest, viewer), sees = seenIn(place, kept);
     if (reader) {
-      const answers = await answersFor(place, kept, reader), seen = seenOf(place, kept, guest ?? relayedLimit(viewer, place));
+      const answers = await answersFor(place, kept, reader), seen = sees(guest ?? relayedLimit(viewer, place));
       return (reply, index) => {
         const answer = answers.get(`${reply.id}/${index}`);
         if (seen.has(reply.id)) traceOf(answer.answer === "share" ? "shown" : "held", reply, answer, reader);
@@ -1337,7 +1345,7 @@ export function createApp({
     }
     if (asker?.kind !== "person" || !ownLogins().length) return null;
     const mine = await hostPerson();
-    const others = await Promise.all((await readersOf(place)).map(async (one) => ({ ...one, answers: await answersFor(place, kept, one), seen: seenOf(place, kept, one.since ? one : null) })));
+    const others = await Promise.all((await readersOf(place)).map(async (one) => ({ ...one, answers: await answersFor(place, kept, one), seen: sees(one) })));
     return (reply, index) => {
       const readers = others.flatMap(({ name, person, login, answers, seen }) => {
         const { answer, by, maker, file } = answers.get(`${reply.id}/${index}`);
