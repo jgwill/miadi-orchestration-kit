@@ -1,4 +1,4 @@
-// LN1 to LN8, a manifest that is safe to draw, and C1 to C13 of the Film Companion family: their meaning is there
+// LN1 to LN9, a manifest that is safe to draw, and C1 to C13 of the Film Companion family: their meaning is there
 // (jgwill/Miadi, rispecs/film-companion/03), their code is here. A result is `passed`, `refused` or `not_taken`.
 import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
@@ -6,6 +6,7 @@ import { basename, resolve, sep } from "node:path";
 import { sha256 } from "./lock.mjs";
 import { validate } from "./schema.mjs";
 import { readersForm } from "./reader.mjs";
+import { decide, readRule } from "./decision.mjs";
 import { CUE_FORMATS, digestOf, measuredSeconds } from "./film.mjs";
 
 const SCHEMA = JSON.parse(readFileSync(new URL("../schema/companion.schema.json", import.meta.url), "utf8"));
@@ -17,6 +18,23 @@ const result = (code, name, refused, reason) => ({ code, name, state: reason ? "
 function* strings(value, at = "") {
   if (typeof value === "string") yield [at, value];
   else if (value && typeof value === "object") for (const [k, v] of Object.entries(value)) yield* strings(v, Array.isArray(value) ? `${at}[${v?.id ?? k}]` : at ? `${at}.${k}` : k);
+}
+
+/** What stops a decision table from answering whatever the reader chooses. */
+function unanswered({ id, sources, decision: d }) {
+  const at = `passages[${id}].decision`, out = d.facts.filter((f) => f.on_the_day >= f.choices.length).map((f) => `${at}.facts[${f.name}].on_the_day is not one of its choices`);
+  if (!sources.includes(d.source)) out.push(`${at}.source names ${d.source}, which the sources of its passage do not list`);
+  for (const one of d.rules) if (!d.outcomes.some((o) => o.name === one.then)) out.push(`${at}.rules: ${one.then} is not one of its outcomes`);
+  if (d.rules.at(-1).if !== "otherwise") out.push(`${at}.rules: the last rule is not "otherwise"`);
+  if (out.length) return out;
+  // Each rule is read with each choice of each fact, the others as they were on the day.
+  const values = (choices) => Object.fromEntries([...d.bars.map((b) => [b.name, b.value]), ...d.facts.map((f, i) => [f.name, f.choices[choices[i]].value])]), day = d.facts.map((f) => f.on_the_day);
+  try {
+    const rules = d.rules.map((one) => readRule(one.if));
+    d.facts.forEach((f, i) => f.choices.forEach((_, n) => rules.forEach((holds) => holds(values(day.with(i, n))))));
+    decide(d, day);
+  } catch (e) { out.push(`${at}.rules: ${e.message}`); }
+  return out;
 }
 
 /** `text` is the file as its authors saved it, `answer` the audience answer or null. */
@@ -42,6 +60,7 @@ export function lint(text, manifest, answer = null) {
     result("LN5", "a passage of more than 120 words", list(m.passages).filter((p) => (p.text ?? "").trim().split(/\s+/).length > 120).map((p) => `passages[${p.id}]: ${p.text.trim().split(/\s+/).length} words`)),
     result("LN6", "the shape of the manifest", [...shape, ...[...text.matchAll(/"(start_s|end_s|duration_s)"\s*:\s*(-?\d+\.\d{4,})/g)].map((x) => `${x[1]}: ${x[2]} has more than three decimals`)]),
     result("LN7", "words of a source that stays closed", hidden),
+    result("LN9", "a decision that does not answer", shape.length ? [] : m.passages.filter((p) => p.decision).flatMap(unanswered)),
     result("LN8", "nothing written", [...list(m.passages).filter((p) => !p.text?.trim()).map((p) => `passages[${p.id}].text`), ...list(m.windows).filter((w) => !w.title?.trim()).map((w) => `windows[${w.id}].title`), ...list(m.concepts).filter((c) => !c.label?.trim()).map((c) => `concepts[${c.id}].label`)]),
   ];
 }

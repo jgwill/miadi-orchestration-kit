@@ -9,6 +9,7 @@ import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { decide } from "../lib/decision.mjs";
 import { readStory } from "../lib/parity.mjs";
 
 const { values: o, positionals: [file] } = parseArgs({ allowPositionals: true, options: { browser: { type: "string", default: "chromium" }, shots: { type: "string" }, width: { type: "string", default: "400" } } });
@@ -73,6 +74,29 @@ try {
       return tab.url();
     });
     await step("back in the book: the same page, and it says so", async () => { await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); assert.equal(await heading.innerText(), label(second)); assert.match(await page.locator(".miadi-back").innerText(), /\d:\d\d/); await shot(page, "3-back"); });
+  }
+  const table = data.passages.find((p) => p.decision);
+  if (table) {
+    await step("a decision: another fact gives another answer, the rule that answers is marked, and the day comes back", async () => {
+      const still = () => page.waitForFunction(() => !document.getAnimations().length); // a page turned while the last one still turns is an error of the browser's
+      const turn = async (id) => { if ((await heading.innerText()) === label(id)) return; await still(); await page.evaluate((to) => window.go(to), id); await heading.filter({ hasText: label(id) }).waitFor(); await still(); };
+      await turn(table.id);
+      const answer = page.locator(".miadi-answer b"), { decision } = table, day = decision.facts.map((f) => f.on_the_day), seen = new Set();
+      const words = (choices) => decision.outcomes.find((x) => x.name === decide(decision, choices).then).label;
+      await answer.waitFor(); assert.equal(await answer.innerText(), words(day)); await shot(page, "3-decision");
+      for (let i = 0; i < day.length; i++) for (let n = 0; n < decision.facts[i].choices.length; n++) {
+        const now = day.with(i, n); seen.add(words(now));
+        if (n === day[i]) continue;
+        await page.locator(`[data-miadi-fact="${i}"][value="${n}"]`).check();
+        assert.equal(await answer.innerText(), words(now)); assert.equal(await page.locator(".miadi-rule-answers").count(), 1);
+        assert.equal(await page.evaluate(() => document.activeElement.dataset.miadiFact), String(i), "the focus stays on the choice");
+        await page.locator(`[data-miadi-fact="${i}"][value="${day[i]}"]`).check();
+      }
+      await page.locator(`[data-miadi-fact="0"][value="${day[0] ? 0 : 1}"]`).check(); await page.locator("[data-miadi-day]").click();
+      assert.equal(await answer.innerText(), words(day)); assert.ok(await page.locator("[data-miadi-day]").isDisabled());
+      await turn(second);
+      return [...seen].join(", ");
+    });
   }
   await step("the place is kept when the book is opened again", async () => {
     await page.reload(); await heading.waitFor(); assert.equal(await heading.innerText(), label(second));

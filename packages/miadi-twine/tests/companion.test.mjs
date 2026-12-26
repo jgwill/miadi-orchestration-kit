@@ -14,6 +14,7 @@ import { doctor } from "../lib/doctor.mjs";
 import { install, plan } from "../lib/install.mjs";
 import { LOCK_PATH, pin, readLock, sha256, unmeasured } from "../lib/lock.mjs";
 import { parity, readStory } from "../lib/parity.mjs";
+import { decide, readRule } from "../lib/decision.mjs";
 import { canonical, readersForm } from "../lib/reader.mjs";
 import { decode, encode, paragraphs } from "../lib/words.mjs";
 
@@ -65,6 +66,7 @@ test("words that look like code come back as they were, and none is left as code
 const LINT = {
   LN1: (m) => (m.passages[0].text = "A <img src=x> here."), LN2: (m) => (m.sources[1].address = "javascript:alert(1)"), LN3: (m) => (m.passages[0].text = "It is in /home/someone/film."),
   LN5: (m) => (m.passages[0].text = "word ".repeat(121)), LN6: (m) => (m.extra = 1), LN8: (m) => (m.passages[0].text = " "),
+  LN9: (m) => (m.passages.find((p) => p.decision).decision.rules[1].if = "packets <= keep_one"),
 };
 const CHECKS = {
   C1: (m) => (m.film.sha256 = "0".repeat(64)), C2: (m) => ((m.film.duration_s = 84.4), (m.windows.at(-1).end_s = 84.4)), C3: (m) => (m.cues.sha256 = "0".repeat(64)), C4: (m) => (m.cues.time_base = "narration"),
@@ -94,6 +96,15 @@ test("C11: an answer that is old, or closes a source a passage rests on, is refu
 test("without the film, its checks are said as not taken and never as passed", async () => {
   const results = await checks(readFileSync(EXAMPLE, "utf8"), example());
   for (const code of ["C1", "C2", "C3", "C6", "C11", "C12"]) assert.equal(results.find((r) => r.code === code).state, "not_taken", code);
+});
+
+test("a decision table: the first rule that holds answers, and what cannot be read is an error", () => {
+  const { decision } = example().passages.find((p) => p.decision), then = (...choices) => decide(decision, choices).then;
+  assert.deepEqual(decide(decision, decision.facts.map((f) => f.on_the_day)), { rule: 1, then: "ask_the_keeper" });
+  assert.deepEqual([then(1, 2, 0), then(0, 1, 0), then(0, 1, 2), then(0, 2, 2)], ["wait", "leaves", "ask_the_keeper", "leaves"]);
+  const holds = (rule) => readRule(rule)({ a: 1, b: 0.5, word: "film" });
+  assert.deepEqual(['a > b and word == "film"', "a < b or a == 1", "not (a < b or b < a)", "a < b and a < b or a == 1", 'word != "film"', "b.yes >= 0.5", "otherwise"].map(holds), [true, true, false, true, false, true, true]);
+  for (const wrong of ["a", "a ==", "a = 1", "(a == 1", "a == 1 b", "nobody > 1", 'a == "1"', "constructor == 1", "a == 1; alert(1)", "otherwise and a == 1", ""]) assert.throws(() => holds(wrong), /in: /, wrong);
 });
 
 const expected = JSON.parse(readFileSync(here("fixtures/companion/example/expected.json"), "utf8"));
@@ -129,15 +140,15 @@ test("install: only the plan that was read, everything compared first, another l
   try {
     const first = plan();
     assert.deepEqual(tree(root), [], "a plan writes nothing");
-    fill(share, "0.2.0-test", (l) => ({ ...l, note: "another lock" }));
+    fill(share, "9.0.0-test", (l) => ({ ...l, note: "another lock" }));
     install(first);
-    assert.equal(plan().in_use, "0.1.0");
+    assert.equal(plan().in_use, lock.lock_version);
     assert.notEqual(plan().plan_id, first.plan_id, "the plan of yesterday is not today's");
-    install(plan("0.2.0-test"));
-    assert.equal(plan().in_use, "0.2.0-test");
-    assert.ok(existsSync(join(root, "0.1.0", "formats", "miadi-companion-1.0.0", "format.js")), "the address given to Twine still works");
-    install(plan("0.1.0"));
-    assert.equal(plan().in_use, "0.1.0");
+    install(plan("9.0.0-test"));
+    assert.equal(plan().in_use, "9.0.0-test");
+    assert.ok(existsSync(join(root, lock.lock_version, "formats", `miadi-companion-${pin(lock, "miadi-companion").version}`, "format.js")), "the address given to Twine still works");
+    install(plan(lock.lock_version));
+    assert.equal(plan().in_use, lock.lock_version);
     fill(share, "0.3.0-test");
     writeFileSync(join(share, "0.3.0-test", "tweego"), "not the compiler");
     assert.throws(() => install(plan("0.3.0-test")), /expected .* found .* Nothing was placed/);

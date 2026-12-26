@@ -368,6 +368,9 @@
         },
         "next_inquiry": {
           "$ref": "#/$defs/words"
+        },
+        "decision": {
+          "$ref": "#/$defs/decision"
         }
       },
       "if": {
@@ -757,6 +760,153 @@
           },
           "minItems": 1,
           "uniqueItems": true
+        }
+      }
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version",
+        "asks",
+        "day",
+        "source",
+        "facts",
+        "bars",
+        "rules",
+        "outcomes"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "version": {
+          "$ref": "#/$defs/version"
+        },
+        "asks": {
+          "$ref": "#/$defs/words"
+        },
+        "day": {
+          "$ref": "#/$defs/words"
+        },
+        "source": {
+          "$ref": "#/$defs/id"
+        },
+        "facts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "label",
+              "choices",
+              "on_the_day"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              },
+              "label": {
+                "$ref": "#/$defs/words"
+              },
+              "choices": {
+                "type": "array",
+                "minItems": 2,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "label",
+                    "value"
+                  ],
+                  "properties": {
+                    "label": {
+                      "$ref": "#/$defs/words"
+                    },
+                    "value": {}
+                  }
+                }
+              },
+              "on_the_day": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "said": {
+                "$ref": "#/$defs/words"
+              }
+            }
+          }
+        },
+        "bars": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "value"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              },
+              "value": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "rules": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "when",
+              "if",
+              "then"
+            ],
+            "properties": {
+              "when": {
+                "$ref": "#/$defs/words"
+              },
+              "if": {
+                "$ref": "#/$defs/words"
+              },
+              "then": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              }
+            }
+          }
+        },
+        "outcomes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "label"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              },
+              "label": {
+                "$ref": "#/$defs/words"
+              }
+            }
+          }
         }
       }
     }

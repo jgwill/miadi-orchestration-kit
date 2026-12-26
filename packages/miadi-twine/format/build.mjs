@@ -30,7 +30,7 @@ export function buildFormat(chapbookFile, lock = readLock()) {
   const notices = `Miadi Companion ${about.version}\n\n${text("../LICENSE").trim()}\n\nThe engine is ${chapbook.name} ${chapbook.version}, unchanged:\n\n${text("../notices/chapbook-2.3.1.LICENSE").trim()}\n\n${text("../notices/chapbook-2.3.1-bundled.txt").trim()}`;
   if (notices.includes("--")) throw new Error("a notice holds two hyphens, which would end its comment");
   const words = Object.fromEntries(["en", "fr"].map((language) => [language, { book: JSON.parse(text(`../words/${language}.json`)).book }]));
-  const script = text("src/companion.js").replace("__WORDS__", () => JSON.stringify(words));
+  const script = text("src/companion.js").replace("__WORDS__", () => JSON.stringify(words)).replace("__DECISION__", () => text("../lib/decision.mjs").replace(/^\/\/.*\n/gm, "").replace(/^export /gm, "").trim());
   const look = text("src/look.css");
   for (const [name, part] of [["companion.js", script], ["look.css", look]]) if (/<\/(script|style)|\{\{STORY_/i.test(part)) throw new Error(`${name} holds text that would end its element or be replaced`);
   // The look is in the head, so it is there before anything is drawn. The script needs the story, and comes right after it.

@@ -21,6 +21,15 @@
     "again": "Start again from the first page",
     "keep": "Keep for later",
     "kept": "Kept",
-    "return": "Return to the film"
+    "return": "Return to the film",
+    "on_the_day": "On {day}, the answer was",
+    "with_facts": "With the facts you chose, the answer is",
+    "rule_said": "Rule {number} answers: {when}.",
+    "day_again": "Back to {day}",
+    "rules": "The {count} rules, read from the top",
+    "rule_passed": "read, does not hold",
+    "rule_answers": "holds, so it answers",
+    "rule_later": "not read",
+    "model": "Decision model {name}, version {version}"
   }
 }

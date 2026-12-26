@@ -21,6 +21,15 @@
     "again": "Recommencer à la première page",
     "keep": "Garder pour plus tard",
     "kept": "Gardé",
-    "return": "Retourner au film"
+    "return": "Retourner au film",
+    "on_the_day": "Le {day}, la réponse était",
+    "with_facts": "Avec les faits que vous avez choisis, la réponse est",
+    "rule_said": "La règle {number} répond : {when}.",
+    "day_again": "Revenir au {day}",
+    "rules": "Les {count} règles, lues à partir du haut",
+    "rule_passed": "lue, ne tient pas",
+    "rule_answers": "tient, donc elle répond",
+    "rule_later": "pas lue",
+    "model": "Modèle de décision {name}, version {version}"
   }
 }

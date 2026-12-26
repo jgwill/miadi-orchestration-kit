@@ -39,7 +39,7 @@ export function twee(form, format, title = null) {
     column.set(row, x + 1);
     const tags = ["concept", ...new Set(c.cues.map((id) => form.windows[windowOf(phrase.get(id).start_s)]?.id).filter(Boolean))];
     // Inserts alone between two empty lines, so Markdown leaves what they draw as it is.
-    const inserts = [`{miadi film ${p.id}}`, ...(p.claim || p.next_inquiry ? [`{miadi reading ${p.id}}`] : []), `{miadi sources ${p.id}}`, `{miadi flag ${p.id}}`, "{miadi return}"].join(" ");
+    const inserts = [...(p.decision ? [`{miadi decision ${p.id}}`] : []), `{miadi film ${p.id}}`, ...(p.claim || p.next_inquiry ? [`{miadi reading ${p.id}}`] : []), `{miadi sources ${p.id}}`, `{miadi flag ${p.id}}`, "{miadi return}"].join(" ");
     const lines = linkLines(form, c.id);
     blocks.push(`:: ${p.id} [${tags.join(" ")}] {"position":"${100 + x * 150},${100 + row * 150}"}\n${encode(paragraphs(p.text))}\n\n${lines.length ? `${lines.join("\n\n")}\n\n` : ""}${inserts}\n`);
   }

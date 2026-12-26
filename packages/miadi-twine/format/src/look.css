@@ -26,6 +26,28 @@ body #page article p{margin:0 0 12px;color:var(--md)}
 #page .miadi-readings small{display:block}
 #page .miadi-question{display:flex;gap:9px;align-items:flex-start}
 #page .miadi-question .miadi-i{margin-top:5px;color:var(--mf)}
+#page .miadi-decision{margin:0 0 18px}
+#page article p.miadi-asks{margin:0 0 10px;font-size:20px;font-weight:700;color:var(--mt)}
+#page article p.miadi-answer{position:sticky;top:0;z-index:1;display:grid;gap:2px;margin:0 0 16px;padding:12px 14px;border:2px solid var(--mau);border-radius:10px;background:var(--mp);color:var(--mt)}
+#page .miadi-answer b{font-size:21px;line-height:1.3}
+#page .miadi-answer span{font-size:15px;color:var(--md)}
+#page .miadi-facts fieldset{margin:0 0 16px;padding:0;border:0;min-width:0}
+#page .miadi-facts legend{margin:0 0 6px;padding:0;font-weight:600;line-height:1.4;color:var(--mt)}
+#page .miadi-facts label{position:relative;display:inline-flex;margin:0 6px 6px 0}
+#page .miadi-facts input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+#page .miadi-facts label span{display:inline-flex;align-items:center;min-height:44px;padding:4px 16px;border:1px solid var(--mb);border-radius:10px;background:var(--mc);color:var(--mt)}
+#page .miadi-facts input:checked+span{border-color:var(--mau);background:var(--mau);color:var(--mon);font-weight:700}
+#page .miadi-facts input:focus-visible+span{outline:3px solid var(--mau);outline-offset:3px}
+#page .miadi-facts small{display:block}
+#page button.miadi-day{display:inline-flex;gap:8px;align-items:center;min-height:44px;padding:6px 14px;border:1px solid var(--mb);border-radius:10px;background:none;color:var(--mau);font:inherit;font-weight:600;cursor:pointer}
+#page button.miadi-day:disabled{color:var(--mf);cursor:default}
+#page .miadi-rules ol{counter-reset:rule}
+#page .miadi-rules li{counter-increment:rule;position:relative;margin:0 0 6px;padding:8px 14px 8px 44px;border:1px solid var(--mb);border-radius:10px}
+#page .miadi-rules li::before{content:counter(rule);position:absolute;left:14px;font-weight:700;color:var(--mf)}
+#page .miadi-rules li b{display:block}
+#page .miadi-rules .miadi-rule-answers{border:2px solid var(--mau);background:var(--mp)}
+#page .miadi-rules .miadi-rule-answers small{color:var(--mau);font-weight:700}
+#page .miadi-rules .miadi-rule-later{border-style:dashed}
 #page details{margin:14px 0}
 #page summary{display:flex;gap:9px;align-items:center;min-height:44px;cursor:pointer;color:var(--mau);font-weight:600;list-style:none}
 #page summary::-webkit-details-marker{display:none}
