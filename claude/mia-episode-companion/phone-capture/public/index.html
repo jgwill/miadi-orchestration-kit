@@ -1343,7 +1343,7 @@
     fresh.forEach(function (r) { if (looked) arrived[r.id] = true; });
     found.forEach(function (r) { messages[r.id] = r; });
     looked = true;
-    if (waiting && found.some(function (r) { return r.take && r.take === waiting.take; })) {
+    if (waiting && found.some(function (r) { return r.take && (r.take === waiting.take || (r.also || []).indexOf(waiting.take) >= 0); })) {
       stopWaiting();
       rememberWait();
       replyStatus.textContent = "";
@@ -2020,6 +2020,8 @@
       answers.appendChild(document.createTextNode("answers your mark on " + markPlace(marks[item.mark.id] || null, item.mark.doc)));
       entry.appendChild(answers);
     }
+    // One reply to several takes names each, by the id its line above shows.
+    if (mia && item.also && item.also.length) piece(entry, "div", "answers takes " + item.also.concat(item.take).sort().join(", ").replace(/, (\d+)$/, " and $1"), "answers");
     // A reply that walks the diagram (smcraft Spec 84) reads as its steps: the one being
     // heard is marked while her voice plays, and stays in view.
     if (mia && item.steps && item.steps.length) {

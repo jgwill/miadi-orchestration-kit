@@ -315,7 +315,8 @@ wake, so it is not typed after your answer (jgwill/miadi-orchestration-kit#193).
 middle of its turn (its usage limit, a reboot) and then waits at its prompt for 15 minutes, the capture service gives
 the take back: the listener's wake, or the typed line, starts "UNANSWERED TAKE FROM …" and says when the take was
 first heard. Look at what that turn already did, then answer the take and say it comes late. `reply <take>` settles
-it. A note without the take's id does not: if your answer went out that way, or the take asks for none, run
+it. One reply that answers several takes names the others, `reply <take> --also <take>`, as a wake with several prints it,
+and each of them is then answered. A note without the take's id does not: if your answer went out that way, or the take asks for none, run
 `mia-listen.mjs heard <take>` instead of answering twice. `status` lists what is owed ("heard, no reply yet"). A turn
 that waits more than 15 minutes on a background job before replying meets this too: it is the same take, so go on
 with it (jgwill/miadi-orchestration-kit#181).

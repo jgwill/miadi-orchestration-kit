@@ -96,6 +96,9 @@ test("what is said before a guest came stays out, with the late answers to it", 
   const items = [{ kind: "take", take: "1", at: "2026-01-01T10:00:00Z" }, { kind: "reply", take: "1", at: "2026-01-01T12:00:00Z" }, { kind: "take", take: "2", at: "2026-01-01T11:30:00Z" }, { kind: "reply", take: "2", at: "2026-01-01T11:40:00Z" }, { kind: "reply", take: null, at: "2026-01-01T11:50:00Z" }];
   assert.deepEqual(shownTo({ since: "2026-01-01T11:00:00Z" }, items), items.slice(2));
   assert.equal(shownTo({ since: "" }, items), items);
+  const both = { kind: "reply", take: "2", also: ["1"], at: "2026-01-01T12:10:00Z" };
+  assert.equal(shownTo({ since: "2026-01-01T11:00:00Z" }, [...items, both]).includes(both), false, "one reply to a take from before and one from after");
+  assert.equal(shownTo({ since: "2026-01-01T09:00:00Z" }, [...items, both]).includes(both), true);
 });
 
 test("a guest reads their conversation from when they came, and nothing else", async () => {

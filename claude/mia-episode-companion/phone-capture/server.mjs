@@ -32,6 +32,7 @@ import { ceremonyBlock, ceremonyRoom, inRootCeremony } from "./ceremony.mjs";
 import { CONVERSATION_FILE, ceremonyAbout, ceremonyCircle, folderOf, homeId, listCompositions, listConversations, parseComposition, parsePlace, peopleIn, placeKey, readComposition, readConversation, rootCeremony, STUDIO } from "../scripts/companion-place.mjs";
 import { ceremonyDrawings, ceremonyOf, drawingHomes, drawingsPage } from "../scripts/companion-drawings.mjs";
 import { companionById, companionsFor, DEFAULT_COMPANION } from "../scripts/companions.mjs";
+import { takesAnswered } from "../scripts/companion-exchange.mjs";
 import { landFiles, takeRecords } from "../scripts/land-files.mjs";
 import { accountsDir, announceService, answeredBy, myAccount, runs } from "../scripts/companion-account.mjs";
 import { companionSeen, seatSeen, wakeAnswered } from "../scripts/companion-wake.mjs";
@@ -909,7 +910,7 @@ function publicReply(reply, repliesDir, feedback = null, cards = null) {
   const voiced = existsSync(join(repliesDir, "audio", `${reply.id}.mp3`));
   const problem = voiced ? null : originProblem(reply.origin);
   return {
-    id: reply.id, episode: reply.episode, take: reply.take, text: reply.text, seat: reply.seat, at: reply.at,
+    id: reply.id, episode: reply.episode, take: reply.take, ...(reply.also?.length ? { also: reply.also } : {}), text: reply.text, seat: reply.seat, at: reply.at,
     // A companion that answered from another account than this service's says so on the page.
     ...(reply.origin?.user && reply.origin.user !== myAccount() ? { account: String(reply.origin.user).slice(0, 32) } : {}),
     audio: voiced ? `api/replies/${reply.id}/audio` : null,
@@ -1266,7 +1267,7 @@ export function createApp({
   const cut = (limit, place, items) => (limit?.since ? shownTo(limit, items, marksOf(place, { every: true })) : items);
   function seesReply(guest, reply) {
     const takes = listTakes(episodeDir(chronicleRoot, reply.episode));
-    return cut(guest, reply.episode, [...takes, { kind: "reply", take: reply.take, mark: reply.mark, at: reply.at }]).some((item) => item.kind === "reply");
+    return cut(guest, reply.episode, [...takes, { kind: "reply", take: reply.take, also: reply.also, mark: reply.mark, at: reply.at }]).some((item) => item.kind === "reply");
   }
   // Who is there, without the takes and marks from before that the companion may still be answering.
   function presenceWithin(limit, place, presence) {
@@ -1650,7 +1651,7 @@ export function createApp({
     const said = cut(limit, place, [...listTakes(dir), ...readReplies(repliesDir, place).map((reply) => ({ ...reply, kind: "reply" }))]);
     const theirs = new Set(said.filter((item) => item.kind === "take" && (item.speaker?.login ? sameWho({ login }, { login: item.speaker.login }) : own && !item.speaker)).map((item) => item.take));
     const from = companionAt(place).name;
-    const answers = said.filter((item) => item.kind === "reply" && (item.take ? theirs.has(item.take) : own || !item.mark)).map((item) => ({ message: messageOf(item), from, at: item.at }));
+    const answers = said.filter((item) => item.kind === "reply" && (item.take ? takesAnswered(item).some((take) => theirs.has(take)) : own || !item.mark)).map((item) => ({ message: messageOf(item), from, at: item.at }));
     const shown = new Set(said.map(messageOf));
     const pinned = [...pins.standing(place)].filter(([message, { by }]) => shown.has(message) && !sameWho({ login }, { login: by?.login }) && !theirs.has(message.replace(/^take:/, "")))
       .map(([message, pin]) => ({ message, from: pinnedBy(pin, place), at: pin.at }));
@@ -1766,6 +1767,9 @@ export function createApp({
     if (!text) throw new Refusal(400, "a reply needs text, or steps that say something");
     if (text.length > MAX_REPLY_CHARS) throw new Refusal(413, `a reply is limited to ${MAX_REPLY_CHARS} characters`);
     if (body.take !== undefined && !/^\d{12}$/.test(String(body.take))) throw new Refusal(400, "take must be a 12-digit take id");
+    // The other takes the same reply answers (`mia-listen reply <take> --also <take>`).
+    const also = body.also ?? [];
+    if (!Array.isArray(also) || also.some((id) => !TAKE_ID.test(String(id))) || (also.length && body.take === undefined)) throw new Refusal(400, "also lists the other 12-digit take ids this reply answers, beside take");
     // One account answers a conversation, and this is where two seats that both believe they do are told apart.
     const from = typeof body.origin?.user === "string" ? body.origin.user : "";
     const away = body.take !== undefined || body.mark ? awayFrom(body.episode, from) : null;
@@ -1776,6 +1780,7 @@ export function createApp({
       id: randomUUID(),
       episode: body.episode,
       take: body.take === undefined ? null : String(body.take),
+      ...(also.length ? { also: also.map(String) } : {}),
       text,
       seat: typeof body.seat === "string" ? body.seat.slice(0, 200) : "",
       origin: body.origin && typeof body.origin === "object" ? body.origin : null,
@@ -1832,7 +1837,7 @@ export function createApp({
     const kept = readReplies(repliesDir, episode).map((reply) => ({ ...reply, kind: "reply" }));
     const limit = guest ?? relayedLimit(viewer, episode);
     const replies = (limit?.since ? cut(limit, episode, [...listTakes(episodeDir(chronicleRoot, episode)), ...kept]).filter((item) => item.kind === "reply") : kept)
-      .filter((reply) => (!take || reply.take === take) && (!mark || reply.mark?.id === mark))
+      .filter((reply) => (!take || takesAnswered(reply).includes(take)) && (!mark || reply.mark?.id === mark))
       .reverse()
       .slice(0, 10);
     const cards = await cardsFor(episode, replies, { guest, viewer, asker });
@@ -2278,7 +2283,7 @@ export function createApp({
     const seat = readJsonFile(join(listenerDir, `${placeKey(episode)}.json`));
     return (Array.isArray(seat?.delivered) ? seat.delivered : []).some((key) => String(key).startsWith(`${take}:`))
       || (["answering", "answered"].includes(presence.state) && presence.takes.includes(take))
-      || readReplies(repliesDir, episode).some((reply) => reply.take === take);
+      || readReplies(repliesDir, episode).some((reply) => takesAnswered(reply).includes(take));
   }
 
   function doneAnswer(meta) {

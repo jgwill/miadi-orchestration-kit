@@ -32,7 +32,7 @@ import { accountPlace, answeredBy, dropBeat, isAccountName, myAccount, readMove,
 import { CONVERSATION_FILE, homeOf, invitePerson, peopleOf, personOf, placeKey, readComposition, readConversation } from "./companion-place.mjs";
 import { answeredElsewhere, ceremonyOf, drawingAt, drawingHomes, drawingLines, drawingsPage } from "./companion-drawings.mjs";
 import { companionOf, companionOfSession, nodeOf } from "./companions.mjs";
-import { keepPostedAtWake, loadRecord, saveRecord } from "./keep-posted.mjs";
+import { keepPostedAtWake, loadRecord, saveRecord, takeNeedsNoReply } from "./keep-posted.mjs";
 import { sendNow } from "./seat-box.mjs";
 import { messageLines, takeMessage, withMessage } from "./take-message.mjs";
 import { canLand, landFiles, takeRecords } from "./land-files.mjs";
@@ -62,6 +62,11 @@ const takeIdOf = (take) => (typeof take === "string" ? take : take.takeId);
 export const spokenApart = (episode, takes) => byPerson(takes, (take) => speakerOf(episode.root, takeIdOf(take)), personOf(episode) || personName());
 // The takes of `among` recorded by whoever recorded `take`: one return answers them all.
 const withTake = (episode, take, among) => spokenApart(episode, among).find((group) => group.items.includes(take))?.items ?? [take];
+// One return to several takes is given under the last of them, and names the others.
+const lastAndOthers = (items) => {
+  const ids = [...new Set(items.map(takeIdOf))];
+  return { last: ids.at(-1), others: ids.slice(0, -1).map((id) => ` --also ${id}`).join("") };
+};
 
 const EXIT_NO_EPISODE = 2;
 const EXIT_UNDELIVERED = 3;
@@ -473,12 +478,14 @@ export function listenerOf(episode) {
 // advises, answers nothing the wake carried, so the seat is still answering it (Episode 587, take
 // 261214144354: a note at 19:38:52Z turned the beat to answered, stale two minutes later, and the phone page
 // said the seat ran with no listener while Mia drafted the reply to take 261214143721). One return answers
-// every take of its wake, which asks for it under its last take's id. Marks are answered one at a time.
+// every take of its wake, which asks for it under its last take's id, and those it names beside it (`also`), whichever
+// wake gave them. Marks are answered one at a time.
 // Null when the reply answered nothing the beat carries: the beat stays as it is.
-export function beatAfterReply(present, { take = null, mark = null, reply = null, answers = null } = {}) {
+export function beatAfterReply(present, { take = null, also = [], mark = null, reply = null, answers = null } = {}) {
   const takes = Array.isArray(present?.takes) ? present.takes : [];
   const marks = Array.isArray(present?.marks) ? present.marks : [];
-  const takesLeft = take && takes.includes(take) ? takes.filter((id) => answers && !answers.includes(id)) : takes;
+  const covered = take && takes.includes(take) ? answers ?? takes : [];
+  const takesLeft = takes.filter((id) => !covered.includes(id) && !also.includes(id));
   const marksLeft = mark ? marks.filter((id) => id !== mark) : marks;
   if (takesLeft.length === takes.length && marksLeft.length === marks.length) return null;
   if (takesLeft.length || marksLeft.length) {
@@ -1488,7 +1495,7 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
       ...spoken.flatMap(({ name, items }) => [`  ${name}: node "${JEV_CHECK}" check --episode "${episode.root}" ${items.map((take) => `--take ${take.takeId}`).join(" ")} --draft - --fact "<what this turn did>" <<'${word}' … ${word}`]),
       `5. In that same message: one Bash call that ${onTheStage(marks) ? "clears the stage, " : ""}delivers every return (below)${marks.length ? ", answers each mark with its one act (below)" : ""}, then runs the commits above if any is shown${then}`,
       `Deliver each return under that person's own take, which their phone waits for. ${companion.name}'s voice says them one after the other:`,
-      ...spoken.flatMap(({ name, items }) => [`  node "${SCRIPT}" reply ${items.at(-1).takeId} --episode "${episode.root}" <<'${word}'`, `  <the final return to ${name}, exactly as given>`, `  ${word}`]),
+      ...spoken.flatMap(({ name, items }) => [`  node "${SCRIPT}" reply ${lastAndOthers(items).last} --episode "${episode.root}"${lastAndOthers(items).others} <<'${word}'`, `  <the final return to ${name}, exactly as given>`, `  ${word}`]),
     );
   } else if (takes.length) {
     lines.push(
@@ -1500,7 +1507,7 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
         ? `5. In that same message: one Bash call that ${onTheStage(marks) ? "clears the stage, " : ""}delivers the return (below), answers each mark with its one act (below), and runs the commit above if one is shown${then}`
         : `5. In that same message: one Bash call that delivers the return (below), then runs the commit above if one is shown${then}`,
       `Deliver the return to ${spoken[0].speaker?.unsigned ? "the" : possessive(speakers)} phone page, which waits for it and can voice it as ${companion.name}:`,
-      `  node "${SCRIPT}" reply ${takes.at(-1).takeId} --episode "${episode.root}" <<'${word}'`,
+      `  node "${SCRIPT}" reply ${lastAndOthers(takes).last} --episode "${episode.root}"${lastAndOthers(takes).others} <<'${word}'`,
       "  <the final return, exactly as given>",
       `  ${word}`,
     );
@@ -1872,6 +1879,7 @@ function parseArgs(argv) {
     else if (arg === "--no-fetch") args.fetch = false;
     else if (arg === "--related") (args.related ??= []).push(argv[++i] ?? "");
     else if (arg === "--steps") args.steps = argv[++i];
+    else if (arg === "--also") (args.also ??= []).push(argv[++i] ?? "");
     else if (arg === "--mark") args.mark = argv[++i] ?? "";
     else if (arg === "--doc") args.doc = argv[++i] ?? "";
     else if (arg === "--participation") args.participation = argv[++i] ?? "";
@@ -1898,7 +1906,8 @@ const USAGE = `usage: mia-listen.mjs <command> [--episode <dir>] [--no-fetch]
                       [--interval <sec>=20] [--timeout <sec>=0 (none)] → exit 4 on timeout, 6 when the
                       companion it runs under has ended
   show <take-id>      print a take as a wake without marking it heard
-  heard <take-id>     mark a take heard without printing it; no reply is owed to it any more
+  heard <take-id>     mark a take heard without printing it; no reply is owed to it any more, and no note
+                      is advised about it
   send                press Enter on the text the person left in this seat's own input box, so it arrives whole
                       as their prompt; a command (/ or !) only with [--command] → exit 4 when no text waits,
                       3 when it was not sent. await does it when a take arrives, and the capture service does
@@ -1909,6 +1918,7 @@ const USAGE = `usage: mia-listen.mjs <command> [--episode <dir>] [--no-fetch]
                       second one → exit 4 when nothing is unheard
   reply [<take-id>]   post the return on stdin to the phone page (phone-capture on this host);
                       without a take id it is a message that answers no take
+                      [--also <take-id>]... another take the same reply answers, which is then heard too
                       [--related "<label>=<target>"]... a card under the reply for something it
                       names: a file in the episode, miadi-review:<id>, owner/repo#n, or a URL
                       [--steps <steps.json>] a walk through diagrams on the person's stateloom canvas:
@@ -2267,7 +2277,7 @@ export function stepProblems(steps) {
   return problems;
 }
 
-async function postReply(episode, takeId, text, related = [], steps = [], mark = null, pin = false) {
+async function postReply(episode, takeId, text, related = [], steps = [], mark = null, pin = false, also = []) {
   const port = process.env.MIADI_PHONE_CAPTURE_PORT || "8771";
   const origin = currentOrigin();
   const posted = { origin, related, steps };
@@ -2276,6 +2286,7 @@ async function postReply(episode, takeId, text, related = [], steps = [], mark =
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       episode: episode.folder, take: takeId, text, seat: `claude-code@${origin.host}`, origin,
+      ...(also.length ? { also } : {}),
       ...(related.length ? { related } : {}),
       ...(steps.length ? { steps } : {}),
       ...(mark ? { mark } : {}),
@@ -2365,24 +2376,24 @@ export async function joinWhenKnown(episode, { env = process.env, fetchImpl = fe
 // reply --mark: the voiced reply carrying the mark, then the same words in its thread. The
 // thread is written even when phone-capture refuses, since that is where he looks; the
 // line printed says which half landed, and the exit is 3 unless both did.
-async function answerMark(episode, takeId, mark, text, related, given, pin = false) {
+async function answerMark(episode, takeId, mark, text, related, given, pin = false, also = []) {
   const steps = given.length ? given : markSteps(mark, text, systemOf(homeOf(episode).root, mark.doc));
   const words = text || given.map((step) => step.say).join("\n\n");
   let answer = null;
   let undelivered = "";
   try {
-    answer = await postReply(episode, takeId, text, related, steps, { id: mark.id, doc: mark.doc }, pin);
+    answer = await postReply(episode, takeId, text, related, steps, { id: mark.id, doc: mark.doc }, pin, also);
   } catch (error) {
     undelivered = message(error);
   }
-  if (answer && takeId) settleOwed(episode, [takeId]);
+  if (answer && takeId) settleOwed(episode, [takeId, ...also]);
   const pinned = pinOf(answer, pin);
   const thread = answerInThread(mark, words, process.env, companionOf(episode));
   if (thread.ok) landMarks(episode, mark.doc);
   const keptLine = await keepInExchange(episode, (participation) => {
-    const reply = answer ? replyRecord(episode.root, { id: answer.id, take: takeId ?? null, text, related, steps, origin: answer.posted.origin, mark: { id: mark.id, doc: mark.doc } }, participation, { via: "reply" }) : null;
+    const reply = answer ? replyRecord(episode.root, { id: answer.id, take: takeId ?? null, also, text, related, steps, origin: answer.posted.origin, mark: { id: mark.id, doc: mark.doc } }, participation, { via: "reply" }) : null;
     return [
-      ...(takeId ? takeLines(episode, [takeId], participation, "reply") : []),
+      ...(takeId ? takeLines(episode, [takeId, ...also], participation, "reply") : []),
       ...(answer || thread.ok ? [markRecord(episode.root, mark, reply?.id ?? null, participation, { via: "reply" })] : []),
       ...(reply ? [reply] : []),
       ...pinned.record(participation),
@@ -2390,7 +2401,7 @@ async function answerMark(episode, takeId, mark, text, related, given, pin = fal
   });
   // While the seat answers several marks, or a take beside them, the page keeps saying what is left.
   const present = listenerOf(episode);
-  const next = present?.state === "answering" && (answer || thread.ok) ? beatAfterReply(present, { take: takeId, mark: mark.id, reply: answer?.id, answers: takeId ? withTake(episode, takeId, present.takes ?? []) : null }) : null;
+  const next = present?.state === "answering" && (answer || thread.ok) ? beatAfterReply(present, { take: takeId, also, mark: mark.id, reply: answer?.id, answers: takeId ? withTake(episode, takeId, present.takes ?? []) : null }) : null;
   if (next) writeBeat(episode, next);
   const count = answer?.steps ?? steps.length;
   console.log([
@@ -2611,6 +2622,18 @@ async function main() {
       console.error("mia-listen: reply takes an optional 12-digit take id, and the return on stdin");
       return EXIT_NO_EPISODE;
     }
+    // --also: the other takes this reply answers. A wrong id would read as answered, so each is found before anything is posted.
+    const also = [...new Set(args.also ?? [])].filter((id) => id !== takeId);
+    if (also.length && (!takeId || also.some((id) => !/^\d{12}$/.test(id)))) {
+      console.error("mia-listen: --also names another 12-digit take that this reply answers, beside the reply's own take id");
+      return EXIT_NO_EPISODE;
+    }
+    const known = also.length ? new Set(scanAll(episode, { fetch: false }).takes.map((take) => take.takeId)) : new Set();
+    const unknown = also.filter((id) => !known.has(id));
+    if (unknown.length) {
+      console.error(`mia-listen: not posted. --also names no validated take of ${episodeLabel(episode)}: ${unknown.join(", ")}`);
+      return EXIT_NO_EPISODE;
+    }
     // An answer comes from the account the conversation is in. A note, with no take and no mark, may come from any.
     const away = takeId || args.mark !== undefined ? answeredBy(accountPlace(episode)) : null;
     if (away) {
@@ -2663,25 +2686,25 @@ async function main() {
       console.error(`mia-listen: ${message(error)}`);
       return EXIT_NO_EPISODE;
     }
-    // The seat answers this take, so it is heard: a wake tide still holds for it, or a listener re-armed
-    // later, must not bring it back for a second reply.
+    // The seat answers this take, and those named with it, so they are heard: a wake tide still holds for one, or a
+    // listener re-armed later, must not bring it back for a second reply.
     if (takeId) {
-      try { markTakesHeard(episode, [takeId]); } catch { /* a reply never waits on the seen-state */ }
+      try { markTakesHeard(episode, [takeId, ...also]); } catch { /* a reply never waits on the seen-state */ }
     }
-    if (mark) return answerMark(episode, takeId, mark, text, related, steps, Boolean(args.pin));
+    if (mark) return answerMark(episode, takeId, mark, text, related, steps, Boolean(args.pin), also);
     try {
-      const answer = await postReply(episode, takeId, text, related, steps, null, Boolean(args.pin));
+      const answer = await postReply(episode, takeId, text, related, steps, null, Boolean(args.pin), also);
       const pin = pinOf(answer, args.pin);
       const present = listenerOf(episode);
-      const next = present?.state === "answering" ? beatAfterReply(present, { take: takeId, reply: answer.id, answers: takeId ? withTake(episode, takeId, present.takes ?? []) : null }) : null;
+      const next = present?.state === "answering" ? beatAfterReply(present, { take: takeId, also, reply: answer.id, answers: takeId ? withTake(episode, takeId, present.takes ?? []) : null }) : null;
       if (next) writeBeat(episode, next);
-      if (takeId) settleOwed(episode, [takeId]);
-      console.log(`mia-listen: reply${takeId ? ` to ${takeId}` : ""} delivered to the phone page (${answer.id})${answer.steps ? `, with ${answer.steps} step${answer.steps === 1 ? "" : "s"} for the canvas` : ""}`);
+      if (takeId) settleOwed(episode, [takeId, ...also]);
+      console.log(`mia-listen: reply${takeId ? ` to ${[takeId, ...also].join(", ")}` : ""} delivered to the phone page (${answer.id})${answer.steps ? `, with ${answer.steps} step${answer.steps === 1 ? "" : "s"} for the canvas` : ""}`);
       if (answer.recording) console.log(`mia-listen: ${namesOf(answer.recording_by ?? []) || Person()} is recording right now. The reply is on their page, silent, and waits until they have sent their take.`);
       if (answer.unvoiced) console.error(`mia-listen: ${Person()} can read it but not hear it: ${answer.unvoiced}`);
       const keptLine = await keepInExchange(episode, (participation) => [
-        ...(takeId ? takeLines(episode, [takeId], participation, "reply") : []),
-        replyRecord(episode.root, { id: answer.id, take: takeId ?? null, text, related, steps, origin: answer.posted.origin }, participation, { via: "reply" }),
+        ...(takeId ? takeLines(episode, [takeId, ...also], participation, "reply") : []),
+        replyRecord(episode.root, { id: answer.id, take: takeId ?? null, also, text, related, steps, origin: answer.posted.origin }, participation, { via: "reply" }),
         ...pin.record(participation),
       ]);
       if (pin.said) console.log(pin.said);
@@ -2714,6 +2737,7 @@ async function main() {
     }
     markTakesHeard(episode, [takeId], scan);
     settleOwed(episode, [takeId]);
+    try { takeNeedsNoReply(process.env, episode.folder, takeId); } catch { /* a note may be advised once more */ }
     console.log(`mia-listen: ${takeId} marked heard`);
     const keptLine = await keepInExchange(episode, (participation) => takeLines(episode, [takeId], participation, "heard", scan));
     if (keptLine) console.log(keptLine);
