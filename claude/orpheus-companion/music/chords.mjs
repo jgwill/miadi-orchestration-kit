@@ -26,8 +26,7 @@ function ownThird(notes, root, from, to) {
  * the scores of four rendered pieces.
  *
  * - A stretch where Orpheus hears no note, and mostly silence, holds no chord: it is left out.
- * - The root is in doubt when another one is nearly as strong, when the chord lasts one beat, or when Orpheus hears no note in
- *   it.
+ * - The root is in doubt when another one is nearly as strong, or when the chord lasts one beat.
  * - The third is certain only when both give it. jamai-core hears the overtones of the bass, and the fifth partial of a low G
  *   is a B, so a minor chord can come back major. Orpheus follows one pitch at a time, which is not fooled that way but
  *   seldom meets the third. It is never surer than the root. Null when no third was heard at all.
@@ -38,12 +37,11 @@ function ownThird(notes, root, from, to) {
 export function chordsOf(read, sounds = []) {
   const notes = sounds.filter((one) => one.note), out = [];
   for (const { t: at, d: seconds, n: beats, chord, force, extension } of read.chords ?? []) {
-    const end = at + seconds, heard = during(notes, at, end) > 0;
-    if (!chord || (!heard && during(sounds, at, end) < seconds / 2)) continue;
+    const end = at + seconds;
+    if (!chord || (!during(notes, at, end) && during(sounds, at, end) < seconds / 2)) continue;
     const [, root, kind] = /^([A-G]#?)(.*)$/.exec(chord), over = NAMES.indexOf(root), unsure = {};
     if (force < HESITATES) unsure.root = "another root is nearly as strong";
     else if (beats === 1) unsure.root = "it lasts one beat";
-    else if (!heard) unsure.root = "Orpheus hears no note there";
     const third = /sus/.test(extension ?? "") ? null : /^(m|dim)$/.test(kind) ? "minor" : "major", own = ownThird(notes, over, at, end);
     if (!third) unsure.third = own ? `only Orpheus hears one, ${own}` : "none was heard";
     else if (own !== third) unsure.third = own ? `Orpheus hears the ${own} one` : "only jamai-core hears it";

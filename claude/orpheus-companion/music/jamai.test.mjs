@@ -105,12 +105,12 @@ test("a chord keeps its root and its third apart, each with its own doubt, and n
   ]);
 });
 
-test("a root is in doubt over one beat or where Orpheus hears no note, and a third is never surer than its root", () => {
+test("a root is in doubt over one beat and not where Orpheus names no pitch, and a third is never surer than its root", () => {
   const sounds = [note(G2 + 3, 0, 1), note(G2 + 3, 1, 2), { hit: "low", at: 3, seconds: 2 }];
   assert.deepEqual(chordsOf({ chords: [read(0, 1, "Gm"), read(1, 2, "Gm", { force: 0 }), read(3, 2, "Gm")] }, sounds).map((one) => one.unsure), [
     { root: "it lasts one beat", third: "it depends on the root" },
     { root: "another root is nearly as strong", third: "it depends on the root" },
-    { root: "Orpheus hears no note there", third: "only jamai-core hears it" },
+    { third: "only jamai-core hears it" },
   ]);
 });
 

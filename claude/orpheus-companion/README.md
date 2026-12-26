@@ -90,10 +90,10 @@ chords read in the score. Share of the time that is right:
 | piece | root | with major or minor | given with no doubt on the root: how much, and right | with no doubt on the root or the third |
 |---|---|---|---|---|
 | slow, 12/8, rolling chords, 71 s | 92 % | 61 % | 81 %, of which 94 % | 34 %, of which 84 % |
-| long held notes over chords, 32 s | 78 % | 77 % | 36 %, of which 100 % | none |
+| long held notes over chords, 32 s | 78 % | 77 % | 49 %, of which 100 % | none |
 
-On four of its scores, against the notes of their MIDI files, a root given with no doubt is the written one 42 times out
-of 45, and a root in doubt 57 out of 80. The written root is taken as the lowest note that lasts a fifth of the chord.
+On four of its scores, against the notes of their MIDI files, a root given with no doubt is the written one 49 times out
+of 52, and a root in doubt 50 out of 73. The written root is taken as the lowest note that lasts a fifth of the chord.
 jamai-core also names a bass. When it was not the root, it was the written one 4 times out of 29, so `hear` leaves it out.
 
 No key is named on the first two: Orpheus and jamai-core differ on the second, and jamai-core's two methods differ on the
