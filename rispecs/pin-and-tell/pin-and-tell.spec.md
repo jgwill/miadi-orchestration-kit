@@ -1,6 +1,6 @@
 # A result stays in sight, and the person it is for is told
 
-**Built in:** `claude/mia-episode-companion/phone-capture/` (`pins.mjs`, `server.mjs`, `public/index.html`) and `scripts/mia-listen.mjs`. **Tested by:** `phone-capture/test/readers.test.mjs`, `phone-capture/test/pins-page.test.mjs`, `scripts/mia-listen.test.mjs`. **Issue:** jgwill/miadi-orchestration-kit#337. **Asked by** Guillaume on 2026-12-25, in a conversation of Episode 598. **Relations:** `pin-and-tell.kin.md`.
+**Built in:** `claude/mia-episode-companion/phone-capture/` (`pins.mjs`, `tell.mjs`, `server.mjs`, `public/index.html`) and `scripts/mia-listen.mjs`. **Tested by:** `phone-capture/test/readers.test.mjs`, `phone-capture/test/pins-page.test.mjs`, `phone-capture/test/tell.test.mjs`, `phone-capture/test/tell-service.test.mjs`, `phone-capture/test/tell-page.test.mjs`, `scripts/mia-listen.test.mjs`. **Issue:** jgwill/miadi-orchestration-kit#337. **Asked by** Guillaume on 2026-12-25, in a conversation of Episode 598. **Relations:** `pin-and-tell.kin.md`.
 
 ## Desired outcome
 
@@ -45,6 +45,53 @@ A companion's own pin is also a line of its exchange, `pin:<id>` or `unpin:<id>`
 
 Miadi's own page of a ceremony does not show pins. It reads the same service through `GET /api/thread?ceremony=`, which leaves them out.
 
-## 2. Tell (not built)
+## 2. Tell (built)
 
-A person chooses on the page, for each conversation, to be told when something is there for them, and stops it there. What leaves says that something is there, from whom, and the link to that message. It never says what was said.
+A person chooses on the page, for each conversation, to be told by mail when something is there for them and they are not on the page. They stop it in the same place. The drawing is `told.smdf.json`.
+
+### Why a mail
+
+Two ways were compared for a person who reads on a phone.
+
+| | a notice of the page kept on the home screen | a mail from the factory's address |
+|---|---|---|
+| what the person does first | adds the page to the home screen, opens it from that icon, touches a control, and allows notices. On iPhone and iPad this exists since iOS 16.4, for such pages only ([WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)) | one touch in the menu |
+| what changes for them | the page of the icon does not hold what the page in Safari holds ([WebKit bug 181849](https://bugs.webkit.org/show_bug.cgi?id=181849)). A recording that waits in Safari is not seen from the icon | nothing |
+| what we keep | a manifest, a service worker, keys, and a subscription for each device | nothing new: Miadi already mails a person it knows |
+| how fast | at once | within minutes. A mail can be late, or be filed as unwanted |
+| what it needs | the four acts above, on each device | an address on the person's record in Miadi |
+
+The mail is what is built. It works on every phone, asks for one touch, and leaves the recorder where it is. A notice on the home screen can be added beside it later, for a person who wants to know at once.
+
+### Rules
+
+- T1. Off for everybody. Only a person's own touch on this page, on a device signed in as them, turns it on. No companion, no program and no other person does.
+- T2. What leaves says that something is there, from whom, one link, and how to stop. It holds no word of the conversation, no title and no name of the episode.
+- T3. What is there for a person: a companion's answer to them, a companion's message that answers nobody by name, and a message somebody else pinned. Each only if they may read it now. A message from before their hour is not told, pinned or not.
+- T4. A mail leaves when two minutes passed and the conversation was not in front of them since. Then no other leaves until they come back, whatever comes.
+- T5. No address reaches the page, a log or a file of this service. The service names the person to Miadi, and Miadi holds the address. When Miadi holds none, the page says so and nothing is turned on.
+- T6. The link names nothing. It opens the conversation at that message for a person who reads there, and the page alone for anybody else.
+- T7. A host says whom it offers this to: its own person first, everybody when that person has seen it. Where it is not offered, the menu does not show it, and a choice made before sends nothing.
+- T8. The message the link names is brought into sight once. Something newer does not move it.
+
+### Data
+
+One file a place, `<replies folder>/tell/<place>.jsonl`, written by the page's service alone, no line changed:
+
+`{ schema: "miadi.companion-tell.v1", id, kind: "on" | "off" | "seen" | "told", place, login, at }`, with `person` and `page` on `on`, and `message` on `told`.
+
+`id` of a `told` line is the link's. When the conversation was last in front of a person is held in memory, and becomes a `seen` line when something was there.
+
+### Doors
+
+| door | who | what |
+|---|---|---|
+| `POST /api/tell {episode, on}` | whoever reads there, by a touch on this page | turns it on or off |
+| `GET /api/thread` | whoever reads there | `tell: { on }`, where this host offers it. The page adds `here=1` while it is in front of somebody |
+| `GET /t/<id>` | anybody | the conversation at that message, or the page alone |
+| Miadi `POST /api/identity/people/<id>/mail` | this service, with its account's token | the mail. The token needs `manage_people` |
+
+### Known limits
+
+- A browser that an agent opens under a person's login counts as that person being there, and a mail then does not leave.
+- A conversation left open and in sight on a computer nobody sits at counts in the same way.

@@ -209,6 +209,7 @@ session start will bring it back unless the plugin is disabled.
 | `MIADI_PHONE_CAPTURE_ENV_FILE` | `/a/src/Miadi/.env` | `start.sh` reads only its `GROQ_API_KEY` and `MIADI_API_TOKEN_WRITER` lines (`MIADI_PHONE_CAPTURE_GROQ_ENV_FILE` still honored) |
 | `MIADI_API_URL` | `http://127.0.0.1:3335` | Miadi: the voice layer that renders Mia's voice, and what a login may do ("Who reads a conversation") |
 | `MIADI_ACCOUNT_TOKEN` | none | this account's token in Miadi. To ask about another login it needs `manage_people`. Without it a seat opens nothing here |
+| `MIADI_COMPANION_TELL` | none | whom the page offers to tell by mail: its own person, `everybody`, or `0` for nobody ("A person told by mail") |
 | `MIADI_MIA_COMPANION_PERSON_NAME` / `_LOGIN` | none | the host's person, and the Tailscale logins they record with (comma-separated). `ensure.sh --install-unit` writes both into the unit |
 | `MIADI_CAPTURE_LANGUAGE` | `en` | the spoken language. `en` files one English transcript. Any other language files the original plus an English translation |
 | `MIADI_CHRONICLE_MW_URL` | `http://127.0.0.1:8040` | registration. A failure queues the take and never loses it |
@@ -397,6 +398,32 @@ Another program on this machine sends `pin: true` with its reply to `POST /api/r
 `POST /api/pins {"episode": "<place>", "message": "reply:<id>", "pinned": true}`. Whoever may talk there pins. Whoever
 pinned takes it down, and the host's person takes down any. For a person who came later, a pin on a message from before
 their hour is not shown, and nothing says that one exists. The rules are in
+[`rispecs/pin-and-tell/`](../../../rispecs/pin-and-tell/pin-and-tell.spec.md) (jgwill/miadi-orchestration-kit#337).
+
+## A person told by mail
+
+A person ticks "Tell me by mail" in the menu, for the conversation they are in. When something is there for them and the
+conversation was not in front of them for two minutes, one mail leaves from the factory's address. It says from whom, and has a
+link to the message. No other leaves until they come back. They untick it in the same place.
+
+Miadi sends the mail and holds the address. This service names the person, with `MIADI_ACCOUNT_TOKEN`, which needs
+`manage_people`. `MIADI_COMPANION_TELL` says whom this page offers it to:
+
+| value | who sees the choice |
+|---|---|
+| none | the host's own person |
+| `everybody` | whoever reads a conversation here |
+| `0` | nobody, and no mail leaves |
+
+To offer it to everybody, once the host's person has seen it:
+
+```bash
+mkdir -p ~/.config/systemd/user/miadi-phone-capture.service.d
+printf '[Service]\nEnvironment=MIADI_COMPANION_TELL=everybody\n' > ~/.config/systemd/user/miadi-phone-capture.service.d/tell.conf
+systemctl --user daemon-reload && systemctl --user restart miadi-phone-capture
+```
+
+The rules, and why it is a mail, are in
 [`rispecs/pin-and-tell/`](../../../rispecs/pin-and-tell/pin-and-tell.spec.md) (jgwill/miadi-orchestration-kit#337).
 
 ## The agreement of a ceremony
