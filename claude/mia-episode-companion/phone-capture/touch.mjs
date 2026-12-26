@@ -71,29 +71,29 @@ export async function deviceAt(address, { bin = process.env.MIADI_TAILSCALE_BIN 
 const systemIn = (agent) => /iPhone|iPad|Android|Macintosh|Windows/.exec(agent)?.[0] ?? "";
 
 /**
- * The person at the other end: { login, by: { network, device, os } }, or { why } in words for them when this is no
+ * The person at the other end: { login, by: { network, device, os } }, or { why, code } in words for them when this is no
  * touch of theirs. It says nothing of which page the request was sent from (`sentFrom`).
  */
 export async function personAt(req, { carrier = carrierOf, device = deviceAt } = {}) {
   const { headers, socket } = req;
   const { login, relayed } = requester(headers);
-  if (headers.authorization || relayed || !login || !headers["x-forwarded-host"]) return { why: "Only your own login on this page's network accepts. A token does not." };
+  if (headers.authorization || relayed || !login || !headers["x-forwarded-host"]) return { code: "login", why: "Only your own login on this page's network accepts. A token does not." };
   const agent = String(headers["user-agent"] ?? "");
   const brought = await carrier(socket);
   if (brought === "tailscale") {
     const from = String(headers["x-forwarded-for"] ?? "").split(",").at(-1).trim();
     const seen = await device(from);
-    if (!seen) return { why: "The network did not say which device this is. Try again in a moment." };
-    if (seen.tagged || !same(seen.login, login)) return { why: `This device is not signed in as you. ${PHONE}` };
-    if (!seen.os || /linux/i.test(seen.os)) return { why: `Agents work on this kind of computer, so it cannot say that it is you. ${PHONE}` };
+    if (!seen) return { code: "network", why: "The network did not say which device this is. Try again in a moment." };
+    if (seen.tagged || !same(seen.login, login)) return { code: "device", why: `This device is not signed in as you. ${PHONE}` };
+    if (!seen.os || /linux/i.test(seen.os)) return { code: "device", why: `Agents work on this kind of computer, so it cannot say that it is you. ${PHONE}` };
     return { login, by: { network: "tailnet", device: seen.device, os: seen.os } };
   }
   if (brought === "tunnel") {
     const os = systemIn(agent);
-    if (!/^Mozilla\//.test(agent) || /Headless/i.test(agent) || !os) return { why: `Agents work on this kind of computer, so it cannot say that it is you. ${PHONE}` };
+    if (!/^Mozilla\//.test(agent) || /Headless/i.test(agent) || !os) return { code: "device", why: `Agents work on this kind of computer, so it cannot say that it is you. ${PHONE}` };
     return { login, by: { network: "gateway", os } };
   }
-  return { why: `This came from a program on this host, not from your device. ${PHONE}` };
+  return { code: "login", why: `This came from a program on this host, not from your device. ${PHONE}` };
 }
 
 /** Which page sent it: "page" for this one, "site" for a listed site, null for any other or for none. */

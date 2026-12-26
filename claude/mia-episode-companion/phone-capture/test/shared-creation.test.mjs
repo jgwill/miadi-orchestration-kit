@@ -37,6 +37,7 @@ async function trial({ carrier = async () => "tailscale", device = { os: "iOS", 
   writeFileSync(join(chronicleRoot, EPISODE, "episode.yaml"), "episode: 908\n");
   writeFileSync(join(chronicleRoot, EPISODE, "ceremonies", RIVER, "notes.md"), "**Participants:** Ada, Grace\n");
   writeFileSync(join(chronicleRoot, PLACE, "conversation.json"), JSON.stringify({ schema: "miadi.companion-conversation.v1", id: "2612251335-orpheus", companion: "orpheus", people: [{ name: "Ada" }, { name: "Grace", login: GRACE }], at: "2026-12-24T10:00:00.000Z", host: "gaia" }));
+  const earlier = [];
   const lines = () => (existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
   const answer = () => {
     const of = (id, name, seat) => {
@@ -44,7 +45,7 @@ async function trial({ carrier = async () => "tailscale", device = { os: "iOS", 
       return { person: id, name, seat, holds: last?.act === "accept", accepted: accepted ? { at: accepted.at, version: accepted.text.version, sha256: accepted.text.sha256, current: accepted.text.sha256 === TEXT.sha256 } : null, stopped_at: last?.act === "stop" ? last.at : null, before: [] };
     };
     const people = [of("node:human:1:ada", "Ada", true), of("node:human:2:grace", "Grace", true)];
-    return { ceremony: RIVER, shared_creation: people.some((one) => one.holds), text: TEXT, people };
+    return { ceremony: RIVER, shared_creation: people.some((one) => one.holds), text: TEXT, earlier_texts: earlier, people };
   };
   const config = resolveConfig({}, { port: 8799, host: "127.0.0.1", takesDir: join(base, "takes"), driver: "file-import", publicBaseUrl: `${PAGE}/`, chronicleRoot, mwApiUrl: "http://wheel.invalid", language: "en" });
   const service = new CaptureService({ config, driver: new FileImportDriver(), joiner: new ConcatSegmentJoiner(), transcriber: { name: "stub", transcribe: async () => ({}) }, registryClient: { register: async () => ({ ok: true }) } });
@@ -66,7 +67,7 @@ async function trial({ carrier = async () => "tailscale", device = { os: "iOS", 
   };
   const words = { act: "accept", ceremony: RIVER, version: TEXT.version, sha256: TEXT.sha256, lang: "fr" };
   return {
-    lines, file, agreementsDir,
+    lines, file, agreementsDir, earlier,
     read: (headers) => send(`/api/agreement?episode=${encodeURIComponent(PLACE)}`, { headers }),
     touch: (headers, more = {}) => send("/api/agreement", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ ...words, ...more }) }),
     form: (headers, more = {}) => send("/api/agreement", { method: "POST", headers: { ...headers }, body: new URLSearchParams({ ...words, back: `${SITE}/ceremony/${RIVER}?x=1#agreement`, ...more }) }),
@@ -96,6 +97,20 @@ test("a person's own touch accepts once: who, by which login, which words, when"
   } finally { await t.close(); }
 });
 
+test("a new version is met again, and the words accepted before stay readable to whoever accepted them", async () => {
+  const OLD = { ...TEXT, version: 2, sha256: "c".repeat(64), points: { en: ["Older."], fr: ["Ancien."] } };
+  const t = await trial();
+  try {
+    writeFileSync(t.file, `${JSON.stringify({ schema: "miadi.agreement-acceptance.v1", id: "x", at: "2026-12-24T10:00:00.000Z", act: "accept", ceremony: RIVER, person: { id: "node:human:2:grace", name: "Grace" }, login: GRACE, text: { id: OLD.id, version: 2, sha256: OLD.sha256 } })}\n`);
+    t.earlier.push(OLD);
+    const seen = (await t.read(phone(GRACE))).body;
+    assert.deepEqual([seen.you.holds, seen.you.accepted.current, seen.earlier.map((one) => one.points.en[0])], [true, false, ["Older."]]);
+    assert.deepEqual((await t.read(phone(ADA))).body.earlier, []);
+    assert.equal((await t.touch(phone(GRACE))).body.done, "accepted");
+    assert.deepEqual(t.lines().map((one) => one.text.version), [2, 3]);
+  } finally { await t.close(); }
+});
+
 test("stopping keeps what was accepted, and nobody stops what they did not accept", async () => {
   const t = await trial();
   try {
@@ -119,7 +134,7 @@ test("no agent and no token accepts, whoever it answers as", async () => {
       ["Miadi's relay, which names its reader", { "x-forwarded-for": "127.0.0.1", "x-miadi-login": encodeURIComponent(ADA), origin: PAGE }],
     ]) assert.equal((await t.touch(headers)).status, 403, why);
     const forged = await local.touch(phone(ADA));
-    assert.equal(forged.status, 403);
+    assert.deepEqual([forged.status, forged.body.code], [403, "login"]);
     assert.match(forged.body.error, /program on this host/);
     assert.deepEqual((await local.read(phone(ADA))).body.touch.ok, false);
     assert.equal(t.lines().length + local.lines().length, 0);
@@ -188,8 +203,11 @@ test("the button of a ceremony's page posts here and is sent back there", async 
     assert.deepEqual([accepted.status, accepted.location], [303, `${SITE}/ceremony/${RIVER}?x=1&agreement=accepted#agreement`]);
     const refused = await t.form(phone(MARY, { origin: SITE }));
     assert.equal(refused.status, 303);
-    assert.match(new URL(refused.location).searchParams.get("agreement_refused"), /no seat/);
-    const lost = await t.form(phone(GRACE, { origin: SITE }), { back: "https://elsewhere.example/x" });
+    assert.equal(new URL(refused.location).searchParams.get("agreement_refused"), "seat", "a code, which the site says in its own words");
+    const shared = await t.form(phone(GRACE, { origin: SITE }), { person: "node:human:1:ada" });
+    assert.equal(new URL(shared.location).searchParams.get("agreement_refused"), "other", "the page was read by one person, on the device of another");
+    assert.equal(t.lines().length, 1);
+    const lost = await t.form(phone(GRACE, { origin: SITE }), { person: "node:human:2:grace", back: "https://elsewhere.example/x" });
     assert.deepEqual([lost.status, lost.location], [200, null], "it sends nobody to another site");
     assert.equal(t.lines().length, 2);
   } finally { await t.close(); }

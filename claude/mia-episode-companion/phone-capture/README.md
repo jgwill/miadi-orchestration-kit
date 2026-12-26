@@ -395,8 +395,10 @@ and the answer "who accepted" are Miadi's: `GET /api/ceremony/<id>/agreement`, s
 - Only a person's own touch accepts. The login is the one their network gives to their device, and the device is a phone, a
   tablet or a computer of theirs. A token accepts nothing, whoever it answers as, and neither does a program of this machine,
   a relay, a server or a Linux computer. The refusal says where to touch instead.
-- The button of the ceremony's page on the site posts a form here, from the addresses listed above, and is sent back there.
-  No other site can send it.
+- A new version of the text is met again. The one a person accepted holds until then, and they can still read it.
+- The button of the ceremony's page on the site posts a form here, from the addresses listed above, and is sent back there
+  with `agreement=accepted` or with the code of a refusal, which the site says in its own words. The form names the person the
+  page was shown to, and a device that is signed in to its network as somebody else is refused. No other site can send it.
 - An act is one line added to `agreements.jsonl`: the person, their login, the ceremony, the version of the text and its
   checksum, the language they read, the time. It is never written in an episode, and nothing is kept when Miadi does not answer.
 

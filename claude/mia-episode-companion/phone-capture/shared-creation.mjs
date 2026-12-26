@@ -44,12 +44,13 @@ export const standingIn = (answer, personId) => (personId && answer?.people.find
 
 /** One line, added whole. The folder is Miadi's own: where it is absent, nothing is made up in its place. */
 async function keep(dir, act) {
-  if (!(await stat(dir).catch(() => null))?.isDirectory()) throw new Refused(500, "This host has no place for an agreement, so nothing was kept.");
+  if (!(await stat(dir).catch(() => null))?.isDirectory()) throw new Refused(500, "failed", "This host has no place for an agreement, so nothing was kept.");
   await appendFile(join(dir, AGREEMENTS_FILE), `${JSON.stringify(act)}\n`, { mode: 0o600 });
 }
 
+// `code` names the reason, for a page that says it in its own words and language.
 class Refused extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, code, message) { super(message); this.status = status; this.code = code; }
 }
 
 export function agreements({ askAccess, askAgreement, dir = identityDir(), log = () => {}, now = () => new Date() }) {
@@ -63,7 +64,9 @@ export function agreements({ askAccess, askAgreement, dir = identityDir(), log =
     return {
       success: true, ceremony, ...words(answer),
       you: mine ? { name: mine.name, seat: mine.seat, holds: mine.holds, accepted: mine.accepted, stopped_at: mine.stopped_at } : null,
-      touch: touch.why ? { ok: false, why: touch.why } : { ok: true },
+      // The words of an earlier version they accepted stay readable to them.
+      earlier: (answer.earlier_texts ?? []).filter((text) => [mine?.accepted, ...(mine?.before ?? [])].some((one) => one?.sha256 === text.sha256)),
+      touch: touch.why ? { ok: false, code: touch.code, why: touch.why } : { ok: true },
     };
   }
 
@@ -72,17 +75,19 @@ export function agreements({ askAccess, askAgreement, dir = identityDir(), log =
   const inTurn = (work) => (line = line.then(work, work));
 
   /** One touch. Returns what it did: "accepted", "stopped", or "already" when it was so before. */
-  function act({ login, by }, { act: what, ceremony, version, sha256, lang }) {
+  function act({ login, by }, { act: what, ceremony, version, sha256, lang, person }) {
     return inTurn(async () => {
-      if (what !== "accept" && what !== "stop") throw new Refused(400, "Say whether you accept or stop.");
-      if (!CEREMONY.test(String(ceremony ?? ""))) throw new Refused(400, "Name the ceremony.");
+      if (what !== "accept" && what !== "stop") throw new Refused(400, "failed", "Say whether you accept or stop.");
+      if (!CEREMONY.test(String(ceremony ?? ""))) throw new Refused(400, "failed", "Name the ceremony.");
       const [answer, access] = await Promise.all([askAgreement(ceremony, { fresh: true }), askAccess(login)]);
-      if (!answer || !access) throw new Refused(502, "Miadi did not answer, so nothing was kept. Touch it again in a moment.");
-      if (!access.person?.id) throw new Refused(403, "Miadi knows nobody by your login, so nothing was kept.");
+      if (!answer || !access) throw new Refused(502, "away", "Miadi did not answer, so nothing was kept. Touch it again in a moment.");
+      if (!access.person?.id) throw new Refused(403, "nobody", "Miadi knows nobody by your login, so nothing was kept.");
+      // The page showed the text to one person, and the device is another's: neither of them accepts by that.
+      if (person && person !== access.person.id) throw new Refused(403, "other", `This device is signed in to its network as ${access.person.name}, and the page as somebody else, so nothing was kept.`);
       const mine = standingIn(answer, access.person.id);
       if (what === "accept") {
-        if (!mine?.seat) throw new Refused(403, "You have no seat in this ceremony, so nothing was kept. Whoever facilitates it can give you one.");
-        if (Number(version) !== answer.text.version || sha256 !== answer.text.sha256) throw new Refused(409, "The text changed since you read it. Read it again, then touch the button.");
+        if (!mine?.seat) throw new Refused(403, "seat", "You have no seat in this ceremony, so nothing was kept. Whoever facilitates it can give you one.");
+        if (Number(version) !== answer.text.version || sha256 !== answer.text.sha256) throw new Refused(409, "changed", "The text changed since you read it. Read it again, then touch the button.");
         if (mine.holds && mine.accepted?.current) return "already";
       } else if (!mine?.holds) return "already";
       const text = what === "accept" ? answer.text : { ...mine.accepted, id: answer.text.id };
@@ -100,7 +105,10 @@ export function agreements({ askAccess, askAgreement, dir = identityDir(), log =
   return { read, act };
 }
 
-/** The page of a site to send a person back to, with what happened there, or null when `back` is no page of a listed site. */
+/**
+ * The page of a site to send a person back to, with what happened there, or null when `back` is no page of a listed site.
+ * A refusal goes there as its code. The site says it: words in an address could be anybody's.
+ */
 export function wayBack(back, sites, { done, refused }) {
   let url;
   try { url = new URL(String(back ?? "")); } catch { return null; }

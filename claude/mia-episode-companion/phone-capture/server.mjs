@@ -2248,7 +2248,7 @@ export function createApp({
   const NOT_ASKED = "This host does not ask Miadi about the people of your network yet, so it cannot tell who you are there.";
   async function touching(req, asker) {
     const touch = await touchOf(req);
-    return touch.why || asker.kind === "person" || (asker.kind === "guest" && asker.seat) ? touch : { why: NOT_ASKED };
+    return touch.why || asker.kind === "person" || (asker.kind === "guest" && asker.seat) ? touch : { code: "guest", why: NOT_ASKED };
   }
   async function readAgreement(req, url, asker) {
     const place = url.searchParams.get("episode") || defaultEpisode;
@@ -2267,20 +2267,20 @@ export function createApp({
     const from = sentFrom(req.headers, siteOrigins);
     let done = "", refused = null;
     try {
-      if (from !== (form ? "site" : "page")) throw new Refusal(403, "This was not sent by a page of Miadi, so nothing was kept.");
+      if (from !== (form ? "site" : "page")) throw Object.assign(new Refusal(403, "This was not sent by a page of Miadi, so nothing was kept."), { code: "failed" });
       const touch = await touching(req, asker);
-      if (touch.why) throw new Refusal(403, touch.why);
+      if (touch.why) throw Object.assign(new Refusal(403, touch.why), { code: touch.code });
       done = await agreement.act(touch, body);
     } catch (error) {
       if (!error?.status) throw error;
       refused = error;
     }
     if (!form) {
-      if (refused) throw refused;
-      sendJson(res, 200, { success: true, done });
+      if (refused) sendJson(res, refused.status, { success: false, code: refused.code ?? "failed", error: refused.message });
+      else sendJson(res, 200, { success: true, done });
       return;
     }
-    const back = from === "site" ? wayBack(body.back, siteOrigins, { done, refused: refused?.message }) : null;
+    const back = from === "site" ? wayBack(body.back, siteOrigins, { done, refused: refused && (refused.code ?? "failed") }) : null;
     if (back) { res.writeHead(303, { location: back, "cache-control": "no-store" }).end(); return; }
     const words = refused?.message ?? (done === "stopped" ? "You stopped. What was made before stays shared." : "You accepted. We make this together.");
     res.writeHead(refused?.status ?? 200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'" });

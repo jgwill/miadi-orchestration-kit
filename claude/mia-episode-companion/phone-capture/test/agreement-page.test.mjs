@@ -19,7 +19,7 @@ const SHOTS = process.env.AGREEMENT_SHOTS || "";
 const EPISODE = "2026-12-25-episode-908-agreement-fixture", RIVER = "302cc0f1-d313-461e-878f-ca67ee592513", PLACE = `${EPISODE}/ceremonies/${RIVER}/companion/2612251335-orpheus`;
 const orpheus = { id: "orpheus", name: "Orpheus", whom: "Orpheus", Her: "Orpheus's", her: "Orpheus's", talks: "in the ceremony" };
 const long = (n) => `Point ${n}. What I sing, play, say, write or add here becomes part of a creation that we make together, and everyone who takes part may continue it.`;
-const TEXT = { id: "shared-creation", version: 1, sha256: "a".repeat(64), title: { en: "We make this together", fr: "On crée ceci ensemble" }, points: { en: [1, 2, 3, 4, 5, 6].map(long), fr: ["Un.", "Deux.", "Trois.", "Quatre.", "Cinq.", "Six."] }, button: { en: "We make this together", fr: "On crée ceci ensemble" } };
+const TEXT = { id: "shared-creation", version: 2, date: "2026-12-25", sha256: "a".repeat(64), title: { en: "We make this together", fr: "On crée ceci ensemble" }, points: { en: [1, 2, 3, 4, 5, 6].map(long), fr: ["Un.", "Deux.", "Trois.", "Quatre.", "Cinq.", "Six."] }, button: { en: "We make this together", fr: "On crée ceci ensemble" } };
 
 let browser;
 before(async () => { if (pw) browser = await pw.webkit.launch(); });
@@ -49,7 +49,7 @@ async function open(gaia, { width = 390, device = "iPhone 13" } = {}) {
         Object.assign(gaia.you, body.act === "accept" ? { holds: true, accepted: { at, version: 1, current: true }, stopped_at: null } : { holds: false, stopped_at: at });
         return json({ success: true, done: body.act === "accept" ? "accepted" : "stopped" });
       }
-      return json(gaia.silent ? { success: true, ceremony: RIVER, silent: true } : { success: true, ceremony: RIVER, shared_creation: true, text: TEXT, people: [{ name: "Ada", holds: true, accepted: { at: "2026-12-26T00:10:00.000Z", version: 1, current: true }, stopped_at: null }], you: gaia.you, touch: gaia.touch ?? { ok: true } });
+      return json(gaia.silent ? { success: true, ceremony: RIVER, silent: true } : { success: true, ceremony: RIVER, shared_creation: true, text: TEXT, earlier: gaia.earlier ?? [], people: [{ name: "Ada", holds: true, accepted: { at: "2026-12-26T00:10:00.000Z", version: 1, current: true }, stopped_at: null }], you: gaia.you, touch: gaia.touch ?? { ok: true } });
     }
     if (url.pathname === "/api/episodes") return json({ success: true, defaultEpisode: "", episodes: [{ path: EPISODE, number: 908, title: "Agreement fixture" }], compositions: [], yours: [PLACE] });
     if (url.pathname === "/api/thread") return json({ success: true, episode: PLACE, presence: { state: "listening" }, several: true, items: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ kind: "take", take: `26122514010${n}`, at: `2026-12-25T19:0${n}:00.000Z`, text: `Words number ${n}. `.repeat(12), by: { name: "Ada" } })) });
@@ -83,7 +83,7 @@ test("a person reads the six points, then touches the one button, once", { skip 
     await p.shot("3-french-390");
     await button(p, "On crée ceci ensemble").click();
     await p.card.getByText("Vous avez accepté").waitFor();
-    assert.deepEqual(p.sent, [{ act: "accept", ceremony: RIVER, version: 1, sha256: TEXT.sha256, lang: "fr" }]);
+    assert.deepEqual(p.sent, [{ act: "accept", ceremony: RIVER, version: 2, sha256: TEXT.sha256, lang: "fr" }]);
     await p.shot("4-accepted-390");
     await button(p, "Fermer").click();
     assert.equal(await p.card.isHidden(), true, "it leaves the words");
@@ -100,7 +100,7 @@ test("once accepted it is found where the conversation says where it is held, wi
     await p.shot("5-where-390");
     await p.page.locator("#where").getByRole("button", { name: "Read the six points" }).click();
     await p.card.waitFor();
-    await button(p, "Stop for what comes after").click();
+    await button(p, "How to stop").click();
     assert.equal(p.sent.length, 0, "it says first what stopping does");
     await p.card.getByText("What we already made stays shared.").waitFor();
     await button(p, "Stop for what comes after").scrollIntoViewIfNeeded();
@@ -111,14 +111,33 @@ test("once accepted it is found where the conversation says where it is held, wi
   } finally { await p.close(); }
 });
 
+test("a new version waits, and the words accepted before are one touch away", { skip }, async () => {
+  const older = { ...TEXT, date: "2026-12-20", version: 1, sha256: "b".repeat(64), points: { en: ["The older words."], fr: ["Les anciens mots."] } };
+  const p = await open({ earlier: [older], you: { name: "Grace", seat: true, holds: true, accepted: { at: "2026-12-20T00:10:00.000Z", version: 1, sha256: older.sha256, current: false }, stopped_at: null } });
+  try {
+    await p.card.getByText("A new version of the text waits for you.").waitFor();
+    await button(p, "Read the six points").click();
+    await button(p, "Read version 1, which you accepted").click();
+    assert.deepEqual(await p.card.locator("li").allTextContents(), ["The older words."]);
+    assert.equal(await button(p, "We make this together").count(), 0, "nobody accepts the new words while they read the old ones");
+    await button(p, "Back to the new version").scrollIntoViewIfNeeded();
+    await p.shot("10-older-390");
+    await button(p, "Back to the new version").click();
+    assert.equal(await p.card.locator("li").count(), 6);
+    assert.equal(await button(p, "We make this together").count(), 1);
+  } finally { await p.close(); }
+});
+
 test("a device that cannot say who they are is told where to touch, and a refusal is said on the card", { skip }, async () => {
   const why = "Agents work on this kind of computer, so it cannot say that it is you. Touch it on your phone or your tablet.";
-  const p = await open({ ...nobodyYet(), touch: { ok: false, why } });
+  const p = await open({ ...nobodyYet(), touch: { ok: false, code: "device", why } });
   try {
     await button(p, "Read the six points").click();
     await p.card.getByText(why).waitFor();
     assert.equal(await button(p, "We make this together").count(), 0);
     await p.shot("7-elsewhere-390");
+    await button(p, "Lire en français").click();
+    await p.card.getByText("Des agents travaillent sur ce genre d'ordinateur").waitFor();
   } finally { await p.close(); }
   const q = await open({ ...nobodyYet(), refuses: "Miadi did not answer, so nothing was kept. Touch it again in a moment." });
   try {
