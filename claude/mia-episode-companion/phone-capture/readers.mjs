@@ -12,6 +12,7 @@
 // wrote. A second port may be opened for the people of another network (MIADI_PHONE_CAPTURE_GUEST_PORT): what comes
 // there is always a guest, because what it says of itself was written on another machine. An invitation counts there, and
 // a seat only for the logins this host names in MIADI_PHONE_CAPTURE_GUEST_LOGINS, the people of that network.
+import { takesAnswered } from "../scripts/companion-exchange.mjs";
 import { requester } from "../scripts/who-spoke.mjs";
 
 const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
@@ -56,6 +57,6 @@ export function shownTo(invite, items, marks = []) {
   if (!invite?.since) return items;
   const since = (kind, key) => new Set([...items, ...marks].filter((item) => item.kind === kind && from(item.at, invite.since)).map((item) => item[key]));
   const takes = since("take", "take"), marked = since("mark", "id");
-  const answersThem = (reply) => (!reply.take || takes.has(reply.take)) && (!reply.mark?.id || marked.has(reply.mark.id));
+  const answersThem = (reply) => takesAnswered(reply).every((take) => takes.has(take)) && (!reply.mark?.id || marked.has(reply.mark.id));
   return items.filter((item) => from(item.at, invite.since) && (item.kind !== "reply" || answersThem(item)));
 }

@@ -211,6 +211,14 @@ test("import writes this session's replies and the takes heard, ordered by time,
   assert.equal(readFileSync(join(root, first.path), "utf8").trim().split("\n").length, 4);
 });
 
+test("import keeps every take a reply answers, on the reply's line and as a take of its own", () => {
+  const p = { participation_id: `${ROOT}/p5`, session_id: SESSION };
+  const replies = [{ id: "bbbbbbbb-0000-4000-8000-000000000005", episode: FOLDER, take: "260101000002", also: ["260101000001"], text: "Both.", origin: { occupantId: SESSION }, at: "2026-01-01T12:05:00.000Z" }];
+  const lines = readExchange(join(root, importExchange(episode, p, { replies, takes: scanWorktree(root, FOLDER) }).path));
+  assert.deepEqual(lines.filter((l) => l.kind === "take").map((l) => l.item_id).sort(), ["260101000001", "260101000002"]);
+  const reply = lines.find((l) => l.kind === "reply");
+  assert.deepEqual([reply.answers, reply.also], ["260101000002", ["260101000001"]]);
+});
 
 // Episode 587, 2026-12-11: a reboot left the exchange ending in 295 null bytes with no newline, where note 8841bd0a's
 // line had been. The next note was appended onto that line, readExchange dropped both, and keep-posted counted no

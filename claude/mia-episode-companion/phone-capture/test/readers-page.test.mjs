@@ -107,7 +107,7 @@ test("whether new messages play is chosen in the menu, and kept", { skip }, asyn
     assert.equal(await box.isVisible(), false, "the menu is closed");
     await p.page.evaluate(() => document.getElementById("menu").setAttribute("open", ""));
     await box.waitFor({ state: "visible" });
-    const size = await p.page.locator("label.in-menu").boundingBox();
+    const size = await p.page.locator("label.in-menu:has(#autoplay)").boundingBox();
     assert.ok(size.height >= 44, String(size.height));
     if (process.env.SAFE_SHOTS) { await box.scrollIntoViewIfNeeded(); await p.page.screenshot({ path: join(process.env.SAFE_SHOTS, "menu-play.png") }); }
     await box.uncheck();

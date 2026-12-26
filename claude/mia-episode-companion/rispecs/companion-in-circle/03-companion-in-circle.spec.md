@@ -60,7 +60,7 @@ Each item of the conversation becomes one line of the ceremony's exchange, writt
 | kind | written when | holds |
 |---|---|---|
 | `take` | the seat hears the take (the listener wakes on it, or `heard`) | `item_id` = tlid, `capture` = `captures/<tlid>/capture.json`, `recorded_by`, `transcript` (the transcript's path and sha256), `canvas` when the take was spoken at a drawing |
-| `reply` | `mia-listen reply` posts it | `item_id` = the reply's id (the one phone-capture already gives), `answers` (tlid or null), `text`, `related`, `origin` |
+| `reply` | `mia-listen reply` posts it | `item_id` = the reply's id (the one phone-capture already gives), `answers` (tlid or null), `also` (the tlids of the other takes it answers, when there are several), `text`, `related`, `origin` |
 | `walk` | `mia-listen reply --steps` posts it | as `reply`, with `steps` inline (at most 24) |
 | `mark` | the seat answers a mark (`reply --mark`) | `item_id` = mark id, `drawing`, the mark's words, and the reply that answered it |
 | `retract` | the person asks that a line be withdrawn | `target` (a record id), `reason`, `asked_by`. The target line stays; readers leave it out |

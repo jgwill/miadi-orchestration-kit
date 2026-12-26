@@ -25,6 +25,7 @@ import { homedir, hostname, tmpdir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { takesAnswered } from "./companion-exchange.mjs";
 import { isCompanionSeat, tmuxSeat } from "./companion-participation.mjs";
 import { placeKey } from "./companion-place.mjs";
 import { companionOfSession, DEFAULT_COMPANION } from "./companions.mjs";
@@ -76,6 +77,16 @@ export function loadRecord(env, folder) {
 export function saveRecord(env, record) {
   mkdirSync(recordDir(env), { recursive: true, mode: 0o700 });
   writeFileSync(recordPath(env, record.folder), JSON.stringify(record, null, 2) + "\n", { mode: 0o600 });
+}
+// `mia-listen heard`: the seat says that a take needs no reply of its own, so no note is advised about it any more. It is
+// kept here because the listener's own list of what was heard holds every take a wake gave, answered or not. False when
+// this seat holds no such take.
+export function takeNeedsNoReply(env, folder, takeId, now = new Date()) {
+  const record = loadRecord(env, folder);
+  if (!record?.takes?.[takeId]) return false;
+  record.takes[takeId].marked_heard_at = now.toISOString();
+  saveRecord(env, record);
+  return true;
 }
 // The record of the episode this Claude session is the companion seat of: one record per episode, naming its session.
 export function findRecord(env, sessionId) {
@@ -147,9 +158,9 @@ export function exchangeFacts(lines, { takeId = null, takeAt = null, now = new D
   const minutes = last ? Math.max(0, Math.round((now - Date.parse(last.at)) / 6000) / 10) : NO_REPLY;
   const since = takeAt ? replies.filter((r) => Date.parse(r.at) >= Date.parse(takeAt)) : [];
   const notes = since.filter((r) => !r.answers).length;
-  const answered = takeId ? replies.some((r) => r.answers === takeId) : false;
+  const answered = takeId ? replies.some((r) => takesAnswered(r).includes(takeId)) : false;
   const keep = Math.min(6, Math.max(3, since.length + 1));
-  const said = replies.slice(-keep).map((r) => "- " + r.at + ", " + (r.answers ? "the reply to take " + r.answers : "a note") + ": " + clip(oneLine(r.text), 700));
+  const said = replies.slice(-keep).map((r) => "- " + r.at + ", " + (r.answers ? "the reply to take" + (takesAnswered(r).length > 1 ? "s " : " ") + burstNames(takesAnswered(r)) : "a note") + ": " + clip(oneLine(r.text), 700));
   return { minutes_since_reply: minutes, notes_since_take: notes, answered, said: said.length ? said.join("\n") : "Nothing said yet on this exchange line.", last_reply_at: last?.at ?? null };
 }
 
@@ -174,7 +185,11 @@ export function takeTime(id) {
   return m ? Date.UTC(2000 + Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6])) : NaN;
 }
 const clockOf = (id) => { const m = String(id).match(/^\d{6}(\d{2})(\d{2})(\d{2})$/); return m ? m[1] + ":" + m[2] + ":" + m[3] : "?"; };
-export const answeredIn = (lines) => new Set(lines.filter((l) => (l?.kind === "reply" || l?.kind === "walk") && l.answers).map((l) => l.answers));
+// The takes a reply answers on the exchange line, and with the seat's record, those it marked heard: they need no reply.
+export const answeredIn = (lines, record = null) => new Set([
+  ...lines.filter((l) => (l?.kind === "reply" || l?.kind === "walk") && l.answers).flatMap(takesAnswered),
+  ...Object.entries(record?.takes ?? {}).filter(([, t]) => t?.marked_heard_at).map(([id]) => id),
+]);
 export function burstOf(ids, { answered = new Set(), gap = BURST_GAP_MINUTES } = {}) {
   const sorted = [...new Set(ids)].filter((id) => Number.isFinite(takeTime(id))).sort((a, b) => takeTime(a) - takeTime(b));
   if (!sorted.length) return { takes: [], unanswered: [] };
@@ -364,7 +379,7 @@ export function keepPostedAtWake({ episode, takes, exchange = null, sessionId = 
     // them unanswered, one run reads them together, and the takes of this wake it covers are not read alone.
     const prior = loadRecord(env, episode.folder);
     const bars = burstBars(doc);
-    const answered = answeredIn(said);
+    const answered = answeredIn(said, prior);
     const burst = burstOf([...Object.keys(prior?.takes ?? {}), ...takes.map((t) => t.takeId)], { answered, gap: bars.gap });
     const covered = takes.filter((t) => burst.takes.includes(t.takeId) && str(t?.english?.text).trim());
     let together = null;
@@ -429,9 +444,9 @@ const notRun = (takes, error) => Object.fromEntries(takes.map((t) => [t.takeId, 
 
 // ---------- at a turn's end ----------
 
-// The take this seat heard last and has not answered on its exchange line, within OPEN_HOURS.
+// The take this seat heard last, has not answered on its exchange line and has not marked heard, within OPEN_HOURS.
 export function openTake(record, lines, now = new Date()) {
-  const answered = new Set(lines.filter((l) => (l?.kind === "reply" || l?.kind === "walk") && l.answers).map((l) => l.answers));
+  const answered = answeredIn(lines, record);
   const open = Object.entries(record?.takes ?? {})
     .filter(([id, t]) => !answered.has(id) && now - Date.parse(t.heard_at) < OPEN_HOURS * 3600_000)
     .sort((a, b) => Date.parse(b[1].heard_at) - Date.parse(a[1].heard_at));
@@ -498,7 +513,7 @@ export async function onStop(input, deps = {}) {
     : (open.readings ?? []).map((r, i) => (i + 1) + ". " + r.gist + " (when the take arrived: " + (r.outcome ?? "not decided") + ")").join("\n") || "-";
   // The open take in a burst with burst_min unanswered: the run reads the burst first, and the note names each take.
   const bars = burstBars(deps.doc ?? MODEL_DOC);
-  const answered = answeredIn(lines);
+  const answered = answeredIn(lines, record);
   const burst = burstOf(Object.keys(record.takes ?? {}), { answered, gap: bars.gap });
   const inBurst = burst.takes.includes(open.id) && burst.unanswered.length >= bars.min;
   const texts = {};

@@ -13,6 +13,7 @@ A person talks with a companion from a phone held in one hand, or from a tablet 
 | Head | `.head`, `<companion-menu>` | the menu, the episode, who is listening, and where the conversation is held |
 | Controls | `.dock` | Record, the time, Pause, what goes with a recording (`<companion-extras>`), the companion's voice, one place where the page says what happens |
 | Words | `#words` | the conversation, newest first. The only part that scrolls once a conversation is chosen |
+| Pinned | `#pins` | one bar over the top of the words with what is pinned, which unfolds over them (`rispecs/pin-and-tell/`) |
 | Other conversations | `#talksHere` | the episode's conversations, one touch away. Shown on tablets when the episode has two or more |
 | Beside | `#shown` | the drawing or the page a message names, with its name, a way to close it and a way to its own tab |
 

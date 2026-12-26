@@ -209,7 +209,9 @@ session start will bring it back unless the plugin is disabled.
 | `MIADI_PHONE_CAPTURE_ENV_FILE` | `/a/src/Miadi/.env` | `start.sh` reads only its `GROQ_API_KEY` and `MIADI_API_TOKEN_WRITER` lines (`MIADI_PHONE_CAPTURE_GROQ_ENV_FILE` still honored) |
 | `MIADI_API_URL` | `http://127.0.0.1:3335` | Miadi: the voice layer that renders Mia's voice, and what a login may do ("Who reads a conversation") |
 | `MIADI_ACCOUNT_TOKEN` | none | this account's token in Miadi. To ask about another login it needs `manage_people`. Without it a seat opens nothing here |
+| `MIADI_COMPANION_TELL` | none | whom the page offers to tell by mail: its own person, `everybody`, or `0` for nobody ("A person told by mail") |
 | `MIADI_MIA_COMPANION_PERSON_NAME` / `_LOGIN` | none | the host's person, and the Tailscale logins they record with (comma-separated). `ensure.sh --install-unit` writes both into the unit |
+| `MIADI_MIA_COMPANION_PERSON_ID` | none | who the host's person is in Miadi, `node:human:…`, when Miadi does not hold the login they have here. Used for "The agreement of a ceremony", "The files of a card, and who is given them" and "A person told by mail" |
 | `MIADI_CAPTURE_LANGUAGE` | `en` | the spoken language. `en` files one English transcript. Any other language files the original plus an English translation |
 | `MIADI_CHRONICLE_MW_URL` | `http://127.0.0.1:8040` | registration. A failure queues the take and never loses it |
 | `MIADI_PHONE_CAPTURE_LOOM_URL` | `https://loomino.tail3b11eb.ts.net` (set in `start.sh`) | the stateloom loom a mark opens on (`/?doc=<drawing>`). Empty: no link |
@@ -233,7 +235,7 @@ latest reply for the selected episode.
   and the wake prints that command. It reads the seat's tmux origin in that same
   invocation. `POST /api/replies` is refused (403) for anything `tailscale serve`
   forwarded, so only a process on this host can post a reply. Replies are kept in
-  `<state>/replies/<episode>.jsonl`.
+  `<state>/replies/<episode>.jsonl`. One reply to several takes carries the others as `also`, and the page names them all.
 - **Hear Mia.** A reply is voiced when it is posted, through `@miadi/voice-client`:
   persona `mia`, `en`, bound to the episode, with the reply's origin, so an answer routes
   back to that seat. The post waits up to 20 s, so the seat is told when the voice layer
@@ -381,6 +383,52 @@ account's `MIADI_ACCOUNT_TOKEN` (jgwill/Miadi#1427, `rispecs/companion-access/SP
   there is a guest's, whatever it says of itself. A name in a conversation counts there. A seat counts only for the logins
   in `MIADI_PHONE_CAPTURE_GUEST_LOGINS`, the people of that network, separated by commas. None is named unless you name one.
 
+## A message pinned at the top
+
+A person pins a message with the tack beside it, their own words or a companion's. It stands in one bar at the top of the
+words, for everybody who may read it, until it is unpinned. A touch on the bar lays the message under it with its cards. A
+companion pins with its reply, or a message it gave before:
+
+```bash
+mia-listen.mjs reply <take-id> --pin
+mia-listen.mjs pin <reply-id>
+mia-listen.mjs unpin <reply-id>
+```
+
+Another program on this machine sends `pin: true` with its reply to `POST /api/replies`, or
+`POST /api/pins {"episode": "<place>", "message": "reply:<id>", "pinned": true}`. Whoever may talk there pins. Whoever
+pinned takes it down, and the host's person takes down any. For a person who came later, a pin on a message from before
+their hour is not shown, and nothing says that one exists. The rules are in
+[`rispecs/pin-and-tell/`](../../../rispecs/pin-and-tell/pin-and-tell.spec.md) (jgwill/miadi-orchestration-kit#337).
+
+## A person told by mail
+
+A person ticks "Tell me by mail" in the menu, for the conversation they are in. When something is there for them and the
+conversation was not in front of them for two minutes, one mail leaves from the factory's address. It says from whom, and has a
+link to the message. No other leaves until they come back. They untick it in the same place.
+
+Miadi sends the mail and holds the address. This service names the person, with `MIADI_ACCOUNT_TOKEN`, which needs
+`manage_people`. `MIADI_COMPANION_TELL` says whom this page offers it to:
+
+| value | who sees the choice |
+|---|---|
+| none | the host's own person |
+| `everybody` | whoever reads a conversation here |
+| `0` | nobody, and no mail leaves |
+
+When Miadi does not hold the login the host's person has here, `MIADI_MIA_COMPANION_PERSON_ID` says who they are in Miadi.
+
+To offer it to everybody, once the host's person has seen it:
+
+```bash
+mkdir -p ~/.config/systemd/user/miadi-phone-capture.service.d
+printf '[Service]\nEnvironment=MIADI_COMPANION_TELL=everybody\n' > ~/.config/systemd/user/miadi-phone-capture.service.d/tell.conf
+systemctl --user daemon-reload && systemctl --user restart miadi-phone-capture
+```
+
+The rules, and why it is a mail, are in
+[`rispecs/pin-and-tell/`](../../../rispecs/pin-and-tell/pin-and-tell.spec.md) (jgwill/miadi-orchestration-kit#337).
+
 ## The agreement of a ceremony
 
 Since 0.6.89 (`shared-creation.mjs`, `touch.mjs`, jgwill/Miadi#1440). What a person puts in a ceremony becomes part of a
@@ -399,6 +447,11 @@ and the answer "who accepted" are Miadi's: `GET /api/ceremony/<id>/agreement`, s
 - The button of the ceremony's page on the site posts a form here, from the addresses listed above, and is sent back there
   with `agreement=accepted` or with the code of a refusal, which the site says in its own words. The form names the person the
   page was shown to, and a device that is signed in to its network as somebody else is refused. No other site can send it.
+- Miadi may not hold the login the host's person has here. `MIADI_MIA_COMPANION_PERSON_ID` then says who they are in Miadi.
+  It counts for them alone, on this host's own network: the same login by a gateway or at the guests' port is nobody's. The
+  line kept still names the login of the touch.
+- Somebody else whose login Miadi does not hold reads it in one line, in place of the card. So does a person of another
+  network whom `MIADI_PHONE_CAPTURE_GUEST_LOGINS` does not name.
 - An act is one line added to `agreements.jsonl`: the person, their login, the ceremony, the version of the text and its
   checksum, the language they read, the time. It is never written in an episode, and nothing is kept when Miadi does not answer.
 

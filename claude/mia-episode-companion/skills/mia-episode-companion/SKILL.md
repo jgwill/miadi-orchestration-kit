@@ -110,6 +110,9 @@ request failed: an answer to one request is not a fact about the platform.
   person signed in to Miadi who may open its episode, and is a link for anyone else. Never name a take or
   a share link (`/m/…`) this way.
   A few cards, never a list of everything touched (the person, Episode 120, 2026-10-12).
+- A result somebody will look for later (a finished piece, a page, a decision) is kept at the top of
+  the conversation with `reply --pin`, or `pin <reply-id>` for one already given. One or two stand there,
+  not every reply. `unpin <reply-id>` when a newer one replaces it. You unpin only what you pinned.
 - His 👍 and 👎 on a reply are kept with it (`replies/feedback/<episode>.jsonl`, with the
   text's sha256). They are his rulings on what worked.
 
@@ -312,7 +315,8 @@ wake, so it is not typed after your answer (jgwill/miadi-orchestration-kit#193).
 middle of its turn (its usage limit, a reboot) and then waits at its prompt for 15 minutes, the capture service gives
 the take back: the listener's wake, or the typed line, starts "UNANSWERED TAKE FROM …" and says when the take was
 first heard. Look at what that turn already did, then answer the take and say it comes late. `reply <take>` settles
-it. A note without the take's id does not: if your answer went out that way, or the take asks for none, run
+it. One reply that answers several takes names the others, `reply <take> --also <take>`, as a wake with several prints it,
+and each of them is then answered. A note without the take's id does not: if your answer went out that way, or the take asks for none, run
 `mia-listen.mjs heard <take>` instead of answering twice. `status` lists what is owed ("heard, no reply yet"). A turn
 that waits more than 15 minutes on a background job before replying meets this too: it is the same take, so go on
 with it (jgwill/miadi-orchestration-kit#181).
@@ -440,6 +444,8 @@ is made together there.
 - Not covered: a recording of someone's voice going out, a cloned voice, a sound that carries a rule of its own, what you
   bring from another conversation, episode or person, and whoever has not accepted. For those, a file goes to somebody by a
   rule of its person or by their yes.
+- Name what you bring from elsewhere where it is. Do not copy it into the ceremony's folder: the page tells what was put there
+  by its place.
 - Only a person's own touch accepts. Never accept for anybody, never write their yes in a file, and do not press them to it.
 - Being listed in a ceremony is not accepting. `explicit_sharing_consent` on a circle is `true` for every circle and says
   nothing of it. `GET /api/ceremony/<id>/agreement` on Miadi says who accepted, and `holds` whether it holds now.

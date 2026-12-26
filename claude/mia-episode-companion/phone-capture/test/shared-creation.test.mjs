@@ -28,7 +28,7 @@ const TEXT = { id: "shared-creation", version: 3, sha256: "a".repeat(64), title:
 const PEOPLE = { [ADA]: { id: "node:human:1:ada", name: "Ada" }, [GRACE.toLowerCase()]: { id: "node:human:2:grace", name: "Grace" }, [MARY]: { id: "node:human:3:mary", name: "Mary" } };
 
 /** One page on one chronicle. Miadi's answer is read back from the lines this page keeps, as Miadi reads them. */
-async function trial({ carrier = async () => "tailscale", device = { os: "iOS", device: "a-phone", tagged: false }, guestsOnly = false, away = () => false } = {}) {
+async function trial({ carrier = async () => "tailscale", device = { os: "iOS", device: "a-phone", tagged: false }, guestsOnly = false, ownPerson = "", away = () => false } = {}) {
   const base = mkdtempSync(join(tmpdir(), "agreement-"));
   bases.push(base);
   const chronicleRoot = join(base, "chronicle"), agreementsDir = join(base, "identity"), file = join(agreementsDir, "agreements.jsonl");
@@ -52,7 +52,7 @@ async function trial({ carrier = async () => "tailscale", device = { os: "iOS", 
   const app = createApp({
     service, chronicleRoot, repliesDir: join(base, "replies"), uploadsDir: join(base, "uploads"), listenerDir: stateDir, recoverEveryMs: 0, partStaleMs: 0, defaultEpisode: EPISODE, transcriptRetryMs: [1], links: { room: SITE },
     askAccess: async (login) => (away("access") ? null : { person: PEOPLE[login.toLowerCase()] ?? null, administrator: false, companions: [], episodes: {}, seat_from: "2026-12-01T00:00:00.000Z" }),
-    askAgreement: async (ceremony) => (away("agreement") || ceremony !== RIVER ? null : answer()), agreementsDir,
+    askAgreement: async (ceremony) => (away("agreement") || ceremony !== RIVER ? null : answer()), agreementsDir, ownPerson,
     touchOf: (req) => personAt(req, { carrier, device: async () => (device ? { login: req.headers["tailscale-user-login"], ...device } : null) }),
   });
   const server = createServer((req, res) => app(req, res, { guestsOnly }));
@@ -95,6 +95,55 @@ test("a person's own touch accepts once: who, by which login, which words, when"
     assert.deepEqual(seen.people.map((one) => [one.name, one.holds]), [["Ada", false], ["Grace", true]]);
     assert.ok(!JSON.stringify(seen).includes("github") && !JSON.stringify(seen).includes("node:human"), "no login and no id on the page");
   } finally { await t.close(); }
+});
+
+test("the host's person, whose login Miadi does not hold, meets the card, accepts once, and is recorded by the login of the touch", async () => {
+  const { id } = PEOPLE[ADA], host = process.env.MIADI_MIA_COMPANION_PERSON_NAME;
+  delete PEOPLE[ADA];
+  process.env.MIADI_MIA_COMPANION_PERSON_NAME = "The person of this host"; // Miadi's name for them is the one kept
+  const unsaid = await trial(), said = { ownPerson: id }, t = await trial(said), door = await trial({ ...said, guestsOnly: true }), gateway = await trial({ ...said, carrier: async () => "tunnel" });
+  try {
+    // While this host does not say who they are, the page says that Miadi does not know them.
+    const lost = (await unsaid.read(phone(ADA))).body;
+    assert.deepEqual([lost.you, lost.unknown.code], [null, "unknown"]);
+    assert.deepEqual([(await unsaid.touch(phone(ADA))).body.code, unsaid.lines().length], ["nobody", 0]);
+    const met = (await t.read(phone(ADA))).body;
+    assert.deepEqual([met.you.name, met.you.seat, met.you.holds, met.touch.ok, met.unknown], ["Ada", true, false, true, undefined]);
+    assert.deepEqual((await t.touch(phone(ADA), { person: id })).body, { success: true, done: "accepted" }, "also when the site names the person it showed the text to");
+    assert.equal((await t.touch(phone(ADA))).body.done, "already");
+    assert.deepEqual(t.lines().map((one) => [one.act, one.person, one.login]), [["accept", { id, name: "Ada" }, ADA]]);
+    assert.equal((await t.read(phone(ADA))).body.you.holds, true);
+    // It is the host's person alone: a guest, somebody Miadi does not know, and a program are who they were.
+    assert.equal((await t.read(phone(GRACE))).body.you.name, "Grace");
+    assert.equal((await t.touch(phone(NOBODY))).body.success, false);
+    assert.equal((await t.touch(phone(ADA, { authorization: "Bearer x" }))).body.code, "login");
+    // The same login, said by another network: on the guests' door, named there or not, and through its gateway.
+    for (const listed of ["", ADA]) {
+      process.env.MIADI_PHONE_CAPTURE_GUEST_LOGINS = listed;
+      assert.deepEqual([(await door.touch(phone(ADA))).body.code, door.lines().length], [listed ? "nobody" : "guest", 0]);
+    }
+    assert.deepEqual([(await gateway.touch(phone(ADA))).body.code, gateway.lines().length], ["nobody", 0]);
+    assert.equal(t.lines().length, 1);
+  } finally {
+    delete process.env.MIADI_PHONE_CAPTURE_GUEST_LOGINS;
+    PEOPLE[ADA] = { id, name: "Ada" };
+    process.env.MIADI_MIA_COMPANION_PERSON_NAME = host;
+    await Promise.all([unsaid, t, door, gateway].map((one) => one.close()));
+  }
+});
+
+test("somebody Miadi cannot tell reads why, and somebody it knows without a seat reads nothing more", async () => {
+  const t = await trial(), door = await trial({ guestsOnly: true }), silent = await trial({ away: (what) => what === "access" });
+  try {
+    const read = async (one, who) => { const { status, body } = await one.read(phone(who)); return [status, body.you ?? null, body.unknown?.code ?? null]; };
+    assert.deepEqual(await read(door, GRACE), [200, null, "guest"], "named in the conversation, by a network this host asks nothing about");
+    const { [GRACE.toLowerCase()]: grace } = PEOPLE;
+    delete PEOPLE[GRACE.toLowerCase()];
+    try { assert.deepEqual(await read(t, GRACE), [200, null, "unknown"]); } finally { PEOPLE[GRACE.toLowerCase()] = grace; }
+    PEOPLE[GRACE.toLowerCase()] = PEOPLE[MARY];
+    try { assert.deepEqual(await read(t, GRACE), [200, null, null], "known, with no seat"); } finally { PEOPLE[GRACE.toLowerCase()] = grace; }
+    assert.deepEqual(await read(silent, GRACE), [200, null, null], "Miadi silent is not Miadi knowing nobody");
+  } finally { await Promise.all([t, door, silent].map((one) => one.close())); }
 });
 
 test("a new version is met again, and the words accepted before stay readable to whoever accepted them", async () => {

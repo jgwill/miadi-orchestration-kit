@@ -139,14 +139,14 @@ test("the root ceremony's thread is what its exchange holds, and what its seat h
       { kind: "take", item_id: "261204100000", at: "2026-12-04T10:00:00.000Z", text: "Take one." },
       { kind: "take", item_id: "261204110000", at: "2026-12-04T11:00:00.000Z", text: "Not for this circle." },
       { kind: "reply", item_id: answer.id, at: "2026-12-04T10:01:00.000Z", answers: "261204100000", text: "I read it." },
-      { kind: "reply", item_id: "20261204T100200Z-elsewhere", at: "2026-12-04T10:02:00.000Z", answers: "261204100000", text: "Said from another host." },
+      { kind: "reply", item_id: "20261204T100200Z-elsewhere", at: "2026-12-04T10:02:00.000Z", answers: "261204100000", also: ["261206100000"], text: "Said from another host." },
       { kind: "retract", target: `${ROOT}/take:261204110000`, at: "2026-12-05T10:00:00.000Z", reason: "asked", asked_by: "Ada" },
     );
     const thread = await b.thread(`&ceremony=${ROOT}`);
     assert.deepEqual([thread.status, thread.episode, thread.ceremony, thread.place], [200, EPISODE, ROOT, EPISODE]);
     assert.deepEqual(new Set(said(thread)), new Set(["take 261204100000", "take 261206100000", `reply ${answer.id}`, "reply 20261204T100200Z-elsewhere"]));
     const elsewhere = thread.items.find((one) => one.id === "20261204T100200Z-elsewhere");
-    assert.deepEqual([elsewhere.audio, elsewhere.take, elsewhere.text], [null, "261204100000", "Said from another host."]);
+    assert.deepEqual([elsewhere.audio, elsewhere.take, elsewhere.also, elsewhere.text], [null, "261204100000", ["261206100000"], "Said from another host."]);
     assert.match(elsewhere.unvoiced, /another host/);
     assert.equal((await b.thread()).items.length, 7, "the episode's own thread still holds everything on this host");
     assert.ok(said(await b.thread()).includes(`reply ${outside.id}`));
