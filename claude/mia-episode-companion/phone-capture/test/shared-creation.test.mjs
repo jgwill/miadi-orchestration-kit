@@ -97,6 +97,55 @@ test("a person's own touch accepts once: who, by which login, which words, when"
   } finally { await t.close(); }
 });
 
+test("the host's person, whom Miadi knows by another address, meets the card, accepts once, and is recorded by the login of the touch", async () => {
+  const { id } = PEOPLE[ADA], SITES = "ada@site.example";
+  delete PEOPLE[ADA];
+  PEOPLE[SITES] = { id, name: "Ada" };
+  const t = await trial(), door = await trial({ guestsOnly: true }), gateway = await trial({ carrier: async () => "tunnel" });
+  try {
+    // Without the setting Miadi knows nobody by that login, and the page says so.
+    const lost = (await t.read(phone(ADA))).body;
+    assert.deepEqual([lost.you, lost.unknown.code], [null, "unknown"]);
+    assert.deepEqual([(await t.touch(phone(ADA))).body.code, t.lines().length], ["nobody", 0]);
+    process.env.MIADI_MIA_COMPANION_PERSON_MIADI_LOGIN = SITES;
+    const met = (await t.read(phone(ADA))).body;
+    assert.deepEqual([met.you.name, met.you.seat, met.you.holds, met.touch.ok, met.unknown], ["Ada", true, false, true, undefined]);
+    assert.deepEqual((await t.touch(phone(ADA), { person: id })).body, { success: true, done: "accepted" }, "also when the site names the person it showed the text to");
+    assert.equal((await t.touch(phone(ADA))).body.done, "already");
+    assert.deepEqual(t.lines().map((one) => [one.act, one.person.id, one.login]), [["accept", id, ADA]]);
+    assert.equal((await t.read(phone(ADA))).body.you.holds, true);
+    // It is the host's person alone: a guest, somebody Miadi does not know, and a program are who they were.
+    assert.equal((await t.read(phone(GRACE))).body.you.name, "Grace");
+    assert.equal((await t.touch(phone(NOBODY))).body.success, false);
+    assert.equal((await t.touch(phone(ADA, { authorization: "Bearer x" }))).body.code, "login");
+    // The same login, said by another network: on the guests' door, named there or not, and through its gateway.
+    for (const listed of ["", ADA]) {
+      process.env.MIADI_PHONE_CAPTURE_GUEST_LOGINS = listed;
+      assert.deepEqual([(await door.touch(phone(ADA))).body.code, door.lines().length], [listed ? "nobody" : "guest", 0]);
+    }
+    assert.deepEqual([(await gateway.touch(phone(ADA))).body.code, gateway.lines().length], ["nobody", 0]);
+    assert.equal(t.lines().length, 1);
+  } finally {
+    delete process.env.MIADI_MIA_COMPANION_PERSON_MIADI_LOGIN; delete process.env.MIADI_PHONE_CAPTURE_GUEST_LOGINS;
+    delete PEOPLE[SITES]; PEOPLE[ADA] = { id, name: "Ada" };
+    await Promise.all([t, door, gateway].map((one) => one.close()));
+  }
+});
+
+test("somebody Miadi cannot tell reads why, and somebody it knows without a seat reads nothing more", async () => {
+  const t = await trial(), door = await trial({ guestsOnly: true }), silent = await trial({ away: (what) => what === "access" });
+  try {
+    const read = async (one, who) => { const { status, body } = await one.read(phone(who)); return [status, body.you ?? null, body.unknown?.code ?? null]; };
+    assert.deepEqual(await read(door, GRACE), [200, null, "guest"], "named in the conversation, by a network this host asks nothing about");
+    const { [GRACE.toLowerCase()]: grace } = PEOPLE;
+    delete PEOPLE[GRACE.toLowerCase()];
+    try { assert.deepEqual(await read(t, GRACE), [200, null, "unknown"]); } finally { PEOPLE[GRACE.toLowerCase()] = grace; }
+    PEOPLE[GRACE.toLowerCase()] = PEOPLE[MARY];
+    try { assert.deepEqual(await read(t, GRACE), [200, null, null], "known, with no seat"); } finally { PEOPLE[GRACE.toLowerCase()] = grace; }
+    assert.deepEqual(await read(silent, GRACE), [200, null, null], "Miadi silent is not Miadi knowing nobody");
+  } finally { await Promise.all([t, door, silent].map((one) => one.close())); }
+});
+
 test("a new version is met again, and the words accepted before stay readable to whoever accepted them", async () => {
   const OLD = { ...TEXT, version: 2, sha256: "c".repeat(64), points: { en: ["Older."], fr: ["Ancien."] } };
   const t = await trial();

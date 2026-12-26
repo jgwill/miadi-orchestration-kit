@@ -1285,7 +1285,9 @@ export function createApp({
   const ownLogins = () => String(process.env.MIADI_MIA_COMPANION_PERSON_LOGIN ?? "").split(",").map((one) => one.trim()).filter(Boolean);
   const isOwn = (login) => ownLogins().some((one) => sameWho({ login: one }, { login }));
   const known = async (login) => (login ? (await askAccess(login))?.person?.id ?? "" : "");
-  const hostPerson = async () => ({ login: ownLogins()[0] ?? "", person: await known(ownLogins()[0]), name: host() });
+  // Miadi may know the host's person by another address than the login of their network. This host says which.
+  const hostInMiadi = (login = ownLogins()[0] ?? "") => (login && String(process.env.MIADI_MIA_COMPANION_PERSON_MIADI_LOGIN ?? "").trim()) || login;
+  const hostPerson = async () => ({ login: ownLogins()[0] ?? "", person: await known(hostInMiadi()), name: host() });
   const ceremonyOf = (place) => parsePlace(place)?.ceremony || (parseComposition(homeId(place)) ? "" : rootCeremony(folderOf(chronicleRoot, place))) || "";
   // Who answers for a file: the person whose take holds it, else the person the conversation was opened for.
   async function makerOf(place, file) {
@@ -1328,7 +1330,7 @@ export function createApp({
   async function readersOf(place) {
     const people = peopleIn(folderOf(chronicleRoot, place)), mine = await hostPerson(), ceremony = ceremonyOf(place);
     const named = await Promise.all(people.filter((one) => one.login && !isOwn(one.login)).map(async ({ name, login, since = "" }) => ({ name, login, person: await known(login), since })));
-    const from = mine.login ? (await askAccess(mine.login))?.seat_from ?? "" : "";
+    const from = mine.login ? (await askAccess(hostInMiadi()))?.seat_from ?? "" : "";
     const seated = ceremony && !Number.isNaN(Date.parse(from)) ? (await askAgreement(ceremony))?.people ?? [] : [];
     return [...named, ...seated.filter((one) => one.seat && (one.accepted || sharing.met(one)) && !sameWho(one, mine) && !named.some((other) => sameWho(one, other))).map(({ name, person }) => ({ name, person, login: "", since: sinceOf(people, from) }))];
   }
@@ -2401,8 +2403,12 @@ export function createApp({
   // ---------- a ceremony is a shared creation (./shared-creation.mjs, jgwill/Miadi#1440) ----------
   // Whose touch this is. On the door of another network, only the logins this host names are asked about in Miadi.
   const NOT_ASKED = "This host does not ask Miadi about the people of your network yet, so it cannot tell who you are there.";
+  // `asks` is the login Miadi is asked about. It differs from theirs for the host's person alone, on this host's own
+  // network: whoever another network says they are, by its gateway or on the guests' door, is asked about as they came.
+  const asksAs = (asker, login, network) => (asker.kind === "person" && isOwn(login) && network !== "gateway" ? hostInMiadi(login) : login);
   async function touching(req, asker) {
     const touch = await touchOf(req);
+    if (touch.login) touch.asks = asksAs(asker, touch.login, touch.by?.network);
     return touch.why || asker.kind === "person" || (asker.kind === "guest" && asker.seat) ? touch : { code: "guest", why: NOT_ASKED };
   }
   async function readAgreement(req, url, asker) {
@@ -2411,7 +2417,7 @@ export function createApp({
     const ceremony = parsePlace(place)?.ceremony || (parseComposition(place) ? "" : rootCeremony(root));
     if (!ceremony) return { success: true, ceremony: "" };
     const touch = await touching(req, asker);
-    return agreement.read(ceremony, touch.login ?? (asker.kind === "person" || asker.seat ? asker.login : ""), touch);
+    return agreement.read(ceremony, touch.asks ?? (asker.kind === "person" || asker.seat ? asksAs(asker, asker.login) : ""), touch);
   }
   // The button of this page (JSON), and the button of a ceremony's page on a listed site (a form, which goes back there).
   // It is not among the routes `admit` opens: it asks for no conversation, and lets nobody in without a touch of their

@@ -128,6 +128,22 @@ test("C7 in a ceremony with an agreement: the maker and the seated guest accepte
   } finally { await t.close(); }
 });
 
+test("the agreement covers what the host's person made, when Miadi knows them by another address than their login", async () => {
+  const ada = PEOPLE[ADA], SITES = "ada@site.example", t = await trial({ cards: [SCORE] });
+  try {
+    for (const login of [GRACE, ADA]) t.accept(login);
+    delete PEOPLE[ADA];
+    PEOPLE[SITES] = ada;
+    assert.deepEqual(await t.opens(GRACE), [], "nobody knows who made it, so it does not go");
+    process.env.MIADI_MIA_COMPANION_PERSON_MIADI_LOGIN = SITES;
+    assert.deepEqual([await t.opens(GRACE), await t.opens(HEDY)], [["river.abc"], []]);
+    assert.deepEqual((await t.thread(phone(ADA))).related.map((one) => names(one.readers)), [["Hedy asks, piece"]]);
+  } finally {
+    delete process.env.MIADI_MIA_COMPANION_PERSON_MIADI_LOGIN; delete PEOPLE[SITES]; PEOPLE[ADA] = ada;
+    await t.close();
+  }
+});
+
 test("somebody with a seat is named to the person of a file once they have come to a card, and not before", async () => {
   const t = await trial();
   try {
