@@ -273,7 +273,7 @@ export const refusedLine = (ceremony, why) => `This session was started for the 
 const HOW = { joined: "written there now", "came back": "it came back", held: "already written there", stays: "not suspended by this session's end, so it stays as it is" };
 
 /** What a session reads at a start that names or finds several places, or one it was not given back. */
-export function startLines({ places, refused, waiting }, script) {
+export function startLines({ places, refused, waiting, gone }, script) {
   const told = places.filter(({ participation, source }) => source === "env" || source === "tmux" || participation.state === "Suspended" || RUNS.includes(participation.state));
   const here = told.filter((one) => one.did !== "stays");
   const away = told.filter((one) => one.did === "stays");
@@ -288,6 +288,7 @@ export function startLines({ places, refused, waiting }, script) {
     );
   }
   for (const one of away) lines.push(`This session's place in ${place(one)}. When a person asks for it again: node ${script} join --ceremony ${one.participation.ceremony_id}.`);
+  for (const one of gone) if (one.source === "env" || one.source === "tmux") lines.push(`This session was started for the ceremony miadi-ceremony://${one.id}. Its place there (participation ${one.participation}) is no longer listed in Miadi, so it was not written again. When a person asks for it again: node ${script} join --ceremony ${one.id}.`);
   for (const one of refused) if (!one.participation) lines.push(refusedLine(one.id, one.why));
   for (const one of waiting) {
     if (one.participation) lines.push(`This session's place in the ceremony miadi-ceremony://${one.id} (participation ${one.participation}) was not read: ${one.why}. It is asked again at the next prompt, and the session works meanwhile.`);

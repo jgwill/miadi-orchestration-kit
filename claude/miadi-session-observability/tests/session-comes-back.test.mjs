@@ -89,11 +89,33 @@ describe("a session that comes back", { concurrency: 3 }, () => {
     const said = await w.start("s3", TWO);
     assert.equal(said.match(/was not written: wheel could not be reached\. It works without it\. It is asked again at the next prompt\./g).length, 2);
     await w.prompt("s3");
-    await until("the log says that it still does not answer", () => w.log("s3").match(/not answered: wheel could not be reached/g)?.length === 2);
+    await until("both are asked again", () => w.asked.length === 4);
+    await until("that try is over", async () => (await w.idle("s3")));
     w.away = false;
     await w.prompt("s3");
     await until("both are joined and working", () => states(w).join() === "Working,Working");
     assert.deepEqual(w.store.map((p) => p.ceremony_id).sort(), [A, B]);
+    assert.equal(w.log("s3").match(/not answered/g).length, 1, "three tries, one line");
+  });
+
+  test("a session that knows of no ceremony waits for nothing at its start, and reads at a prompt what was found", async () => {
+    const w = await world();
+    w.boot("seat");
+    // A person wrote its place by hand, and its own lines do not know it.
+    w.store.push({ id: "c/p1", ceremony_id: "c", session: { session_id: "s10", tmux: "before" }, role: "witness", state: "Joined" });
+    let answer;
+    w.held = new Promise((resolve) => (answer = resolve));
+    assert.equal(await w.start("s10", {}, "resume"), "", "the start is over and the door has not answered");
+    await until("the door was asked", () => w.asked.length === 1);
+    assert.equal(existsSync(join(w.root, "s10", ".ceremony-pending")), true, "a machine that stops here asks again");
+    w.held = null;
+    answer();
+    await until("what it has to tell is kept", () => existsSync(join(w.root, "s10", ".ceremony-said")));
+    await w.idle("s10");
+    assert.deepEqual(w.store.map((p) => [p.state, p.session.tmux]), [["Joined", "seat"]], "no prompt came yet: its work has not begun");
+    assert.match((await w.prompt("s10")).out, /ceremony:\/\/c as witness/);
+    await until("its work begins", () => states(w).join() === "Working");
+    assert.doesNotMatch(w.log("s10"), /not answered/);
   });
 
   test("a start cut at its limit is said, and tried again at the next prompt", async () => {
@@ -148,11 +170,13 @@ describe("a session that comes back", { concurrency: 3 }, () => {
   test("a session that holds no place asks once when it comes back, and is told nothing", async () => {
     const w = await world();
     assert.equal(await w.start("s7", {}, "resume"), "");
+    await until("it is answered", () => !existsSync(join(w.root, "s7", ".ceremony-pending")));
     assert.deepEqual(w.asked.map((a) => a.method), ["GET"]);
     assert.equal(w.log("s7"), "");
-    assert.equal(existsSync(join(w.root, "s7", ".ceremony-pending")), false);
+    assert.equal((await w.prompt("s7")).out, "");
     // An account with no key to Miadi has no place anywhere: it is not told at each resume.
     assert.equal(await w.start("s8", { MIADI_ACCOUNT_TOKEN: "" }, "resume"), "");
+    await until("it is over", () => !existsSync(join(w.root, "s8", ".ceremony-pending")));
     assert.equal(w.log("s8"), "");
   });
 
@@ -160,7 +184,8 @@ describe("a session that comes back", { concurrency: 3 }, () => {
     const w = await world();
     await w.start("s9", { MIADI_CEREMONY: A });
     w.store.length = 0;
-    assert.equal(await w.start("s9", { MIADI_CEREMONY: A }, "resume"), "");
+    assert.match(await w.start("s9", { MIADI_CEREMONY: A }, "resume"), new RegExp(`started for the ceremony miadi-ceremony://${A}\\. .*no longer listed in Miadi.*join --ceremony ${A}\\.`));
+    assert.equal(await w.start("s9", {}, "resume"), "", "nobody asked for it at this start");
     assert.deepEqual(w.store, []);
     assert.match(w.log("s9"), new RegExp(`no longer listed: ${A}/p1`));
   });

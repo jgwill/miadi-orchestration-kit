@@ -23,8 +23,9 @@ claude_write_jsonl "$output_dir/_claude_user_inputs.jsonl" "$input"
 claude_write_json "$output_dir/last_claude_user_inputs.jsonl" "$input" # We might monitor just the last input we gave
 # The first prompt after this session took its place in a ceremony: its work begins (session_ceremony.sh).
 if [ -f "$output_dir/.ceremony-joined" ]; then
+    ceremony_logged=$(cat "$output_dir/.ceremony-joined" 2>/dev/null)
     rm -f "$output_dir/.ceremony-joined"
-    claude_detach bash "$SCRIPT_DIR/session_ceremony.sh" begin "$session_id"
+    claude_detach bash "$SCRIPT_DIR/session_ceremony.sh" begin "$session_id" "$ceremony_logged"
 fi
 # Its ceremonies' door did not answer: asked again now, detached. What an earlier try had to tell is read here.
 if [ -f "$output_dir/.ceremony-pending" ]; then

@@ -2,15 +2,17 @@
 # session_ceremony.sh: the ceremony a session takes part in (jgwill/Miadi#1124).
 #
 #   session_ceremony.sh start             SessionStart, its own entry in hooks.json: take its places, then say so
+#   session_ceremony.sh ask <session>     the detached half of a start that knows of no ceremony
 #   session_ceremony.sh retry <session>   the next prompt, when the door had not answered (user_prompt_submit_hook.sh)
-#   session_ceremony.sh begin <session>   the first prompt after a join (user_prompt_submit_hook.sh)
+#   session_ceremony.sh begin <session> [said]   the first prompt after a join (user_prompt_submit_hook.sh)
 #   session_ceremony.sh end <session> <iso> <reason>   the detached half of SessionEnd
 #
 # Which ceremonies: those this start names (`_tb_given_ceremonies_json` of terminal_binding.sh), those the
 # session's own lines named before, and, when it comes back or was compacted, every place Miadi holds for it. A new
 # session that names none starts no process here, and its lines are as before. The participations themselves are
 # ../../scripts/session-participation.mjs, signed with the account's key. Once a place is written or found, the
-# binding line gets one `session.ceremony` for it.
+# binding line gets one `session.ceremony` for it. Only a session that names a ceremony, now or in its own lines, waits
+# for Miadi at its start. Any other that comes back asks detached, and reads at a later prompt what was found.
 #
 # Nothing here fails a session. A refusal is told to the session in one sentence, and kept in
 # <root>/<session>/_session_ceremony.log. A door that does not answer leaves `.ceremony-pending`, written before the
@@ -36,8 +38,8 @@ one_at_a_time() {  # <session dir> <seconds>
 # input, then `said` once the log has its line about a door that did not answer. The script answers in lines, so
 # this starts no jq of its own: each one costs 0.15 s when the machine is busy.
 take_places() {  # <session id> <session dir> <context|words>
-    local session_id="$1" dir="$2" since input source="" cwd tmux_session team line places=() outcome=""
-    { IFS= read -r since; IFS= read -r input; } < "$dir/.ceremony-pending" || return 0
+    local session_id="$1" dir="$2" since input logged="" source="" cwd tmux_session team line places=() outcome=""
+    { IFS= read -r since && IFS= read -r input && { IFS= read -r logged || :; }; } < "$dir/.ceremony-pending" || return 0
     [[ $input =~ $SOURCE_OF ]] && source="${BASH_REMATCH[1]}"
     cwd=$(jq -r '.cwd // empty' <<< "$input" 2>/dev/null)
     tmux_session=$(_tb_tmux_json | jq -r '.session? // empty' 2>/dev/null)
@@ -46,6 +48,7 @@ take_places() {  # <session id> <session dir> <context|words>
     [ "$team" != "unassigned" ] || team=""
     while IFS= read -r line; do
         case "$line" in
+            "log not answered"*) [ -n "$logged" ] || note "$dir" "${line#log }" ;;
             "log "*) note "$dir" "${line#log }" ;;
             "told "*) printf '%s\n' "${line#told }" ;;
             "place "*) places+=("${line#place }") ;;
@@ -58,7 +61,7 @@ take_places() {  # <session id> <session dir> <context|words>
     if [ "$outcome" = "answered" ]; then
         rm -f "$dir/.ceremony-pending"
     else
-        [ -n "$outcome" ] || note "$dir" "not answered: its script gave no answer. Asked again at the next prompt"
+        [ -n "$outcome$logged" ] || note "$dir" "not answered: its script gave no answer. Asked again at the next prompt"
         printf '%s\n%s\nsaid\n' "$since" "$input" > "$dir/.ceremony-pending"
     fi
     # One line per place, written once: a compaction, or a second resume, adds none.
@@ -67,14 +70,14 @@ take_places() {  # <session id> <session dir> <context|words>
     done
 }
 
-# The first prompt: Joined becomes Working. Not answered, it is told again at the next one.
-begin_work() {  # <session id> <session dir>
+# The first prompt: Joined becomes Working. Not answered, it is told again at the next one, and logged once.
+begin_work() {  # <session id> <session dir> [said]
     local said code
     rm -f "$2/.ceremony-joined"
     said=$(node "$script" begin --session "$1" 2>&1)
     code=$?
-    note "$2" "begin ${said##*$'\n'}"
-    [ "$code" -ne 3 ] || : > "$2/.ceremony-joined"
+    [ "$code" -eq 3 ] && [ -n "${3:-}" ] || note "$2" "begin ${said##*$'\n'}"
+    [ "$code" -ne 3 ] || printf 'said\n' > "$2/.ceremony-joined"
 }
 SOURCE_OF='"source": ?"([a-z]+)"'
 
@@ -100,26 +103,33 @@ case "${1:-}" in
         mkdir -p "$dir"
         printf '%s\n%s\n' "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" "$input" > "$dir/.ceremony-pending"
         rm -f "$dir/.ceremony-said"
+        if [ "$(_tb_given_ceremonies_json)" = "[]" ] && ! grep -qsE '"ceremony": ?\{' "$dir/_terminal_binding.jsonl"; then
+            claude_detach env _TB_FROM_PID="$PPID" bash "${BASH_SOURCE[0]}" ask "$session_id"
+            exit 0
+        fi
         one_at_a_time "$dir" 5
         take_places "$session_id" "$dir" context
         ;;
-    retry)
+    ask|retry)
         . "$SCRIPT_DIR/terminal_binding.sh"
         dir="$CLAUDE_SESSIONDATA_ROOT/${2:?}"
         one_at_a_time "$dir" 60 || exit 0
         # The start, or an earlier prompt's try, had its answer while this one waited.
         [ -f "$dir/.ceremony-pending" ] || exit 0
-        [ "$(sed -n 3p "$dir/.ceremony-pending")" = "said" ] || note "$dir" "not answered: the start was cut before Miadi answered. Asked again now"
+        if [ "$1" = "retry" ] && [ -z "$(sed -n 3p "$dir/.ceremony-pending")" ]; then
+            note "$dir" "not answered: the start was cut before Miadi answered. Asked again now"
+            printf 'said\n' >> "$dir/.ceremony-pending"
+        fi
         said=$(take_places "$2" "$dir" words)
         if [ ! -f "$dir/.ceremony-pending" ]; then
             [ -z "$said" ] || printf '%s\n' "$said" > "$dir/.ceremony-said"
-            # The prompt that asked again is its first: its work has begun.
-            [ -f "$dir/.ceremony-joined" ] && begin_work "$2" "$dir"
+            # The prompt that asked again is its first: its work has begun. A start's own try comes before any prompt.
+            [ "$1" = "retry" ] && [ -f "$dir/.ceremony-joined" ] && begin_work "$2" "$dir"
         fi
         ;;
     begin)
         dir="$CLAUDE_SESSIONDATA_ROOT/${2:?}"
-        begin_work "$2" "$dir"
+        begin_work "$2" "$dir" "${3:-}"
         ;;
     end)
         dir="$CLAUDE_SESSIONDATA_ROOT/${2:?}"

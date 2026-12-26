@@ -24,7 +24,7 @@ export async function world() {
   const home = mkdtempSync(join(work, "home-"));
   const root = mkdtempSync(join(work, "root-"));
   mkdirSync(join(home, ".claude", "sessions"), { recursive: true });
-  const w = { home, root, store: [], asked: [], base: "", closed: false, away: false, slow: 0 };
+  const w = { home, root, store: [], asked: [], base: "", closed: false, away: false, slow: 0, held: null };
   const server = createServer(async (request, response) => {
     let raw = "";
     for await (const chunk of request) raw += chunk;
@@ -33,6 +33,7 @@ export async function world() {
     if (w.closed) return request.socket.destroy();
     w.asked.push({ method: request.method, path: url.pathname, body });
     const send = (status, value) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
+    if (w.held) await w.held;
     if (w.slow) await new Promise((resolve) => setTimeout(resolve, w.slow));
     if (w.away) return send(502, { error: "wheel could not be reached", store: "chronicle-wheel" });
     if (request.headers.authorization !== `Bearer ${KEY}`) return send(401, { error: "Sign in first" });
@@ -100,7 +101,9 @@ export async function world() {
     w.seat = { TMUX: `${join(home, "tmux")},${pid},0`, TMUX_PANE: pane };
   };
   const reboot = (name) => { tmux("kill-server"); boot(name); };
-  return Object.assign(w, { hook, lines, log, run, tmux, boot, reboot, start, prompt, stop });
+  /** Resolves once no detached try holds the session's lock. */
+  const idle = (session) => new Promise((resolve) => spawn("flock", [join(root, session, ".ceremony.lock"), "true"], { stdio: "ignore" }).on("close", () => resolve(true)));
+  return Object.assign(w, { hook, idle, lines, log, run, tmux, boot, reboot, start, prompt, stop });
 }
 
 after(async () => {

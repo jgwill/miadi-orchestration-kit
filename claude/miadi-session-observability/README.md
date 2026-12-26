@@ -422,6 +422,9 @@ jgwill/Miadi#1124. It can take part in several: each has its own participation.
   start names it: the session is told, with the command that takes it again. The doors do not say who
   suspended a place. The end writes in `left_at` the instant of the session's `session.end` line, and
   a place comes back when the two agree (within a minute, for the ends 0.1.71 wrote).
+- **Who waits for Miadi at a start.** Only a session that names a ceremony, at this start or in its own
+  lines. Any other that comes back asks detached, so a Miadi that hangs does not hold it, and it reads
+  at a later prompt a place that a person had written for it.
 - **What is written, and when.**
 
   | the session | its participation |
@@ -442,8 +445,8 @@ jgwill/Miadi#1124. It can take part in several: each has its own participation.
   with no `participation` says which ceremony was named, not that the session has a place there.
 - **A refusal.** A ceremony the account may not read, a closed one, or no key: the session is told in
   one sentence, and works without it. What happened is kept in `_session_ceremony.log`.
-- **No answer** from Miadi, or from the wheel behind it (0.1.72): the log says it in one line, and each
-  prompt asks again until there is one. That try is detached, so no prompt waits for it, and what it
+- **No answer** from Miadi, or from the wheel behind it (0.1.72): the log says it in one line for that
+  start, and each prompt asks again until there is an answer. That try is detached, so no prompt waits for it, and what it
   has to tell is read at the prompt after it. A start cut at its 20 s is tried again too. One start, try
   or end runs at a time for a session, and a try that comes late changes nothing once the session ended.
 - **What it never does.** A participation says that a session takes part. It carries nothing that
