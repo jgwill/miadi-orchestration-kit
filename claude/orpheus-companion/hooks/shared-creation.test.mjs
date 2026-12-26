@@ -72,7 +72,7 @@ test("run as the hook: the rule names the people, and a broken input stops nothi
   try {
     const env = { ...process.env, MIADI_SEAT_TOKEN: "", MIADI_ACCOUNT_TOKEN: "" };
     const run = (kind, input) => spawnSync("node", [SCRIPT, kind], { input, encoding: "utf8", env });
-    assert.match(JSON.parse(run("start", JSON.stringify({ cwd: dir })).stdout).hookSpecificOutput.additionalContext, /what Ada and Ben put in it is a shared creation/);
+    assert.match(JSON.parse(run("start", JSON.stringify({ cwd: dir })).stdout).hookSpecificOutput.additionalContext, /what Ada and Ben put in it is a shared creation[\s\S]*Not covered:[^.]*what you bring here from another conversation/);
     const broken = run("reply", "{");
     assert.equal(broken.status, 0);
     assert.equal(broken.stdout, "");
