@@ -62,8 +62,8 @@ export function agreements({ askAccess, askAgreement, dir = identityDir(), log =
    * What this page shows of a ceremony's agreement to one login. `unknown` says why it cannot tell who they are: Miadi
    * knows nobody by that login, or this host asks nothing about the people of their network.
    */
-  async function read(ceremony, login, touch) {
-    const [answer, access] = await Promise.all([askAgreement(ceremony), login ? askAccess(login) : null]);
+  async function read(ceremony, login, touch, ask = askAccess) {
+    const [answer, access] = await Promise.all([askAgreement(ceremony), login ? ask(login) : null]);
     if (!answer) return { success: true, ceremony, silent: true };
     const mine = standingIn(answer, access?.person?.id);
     const unknown = touch.code === "guest" ? { code: touch.code, why: touch.why } : access && !access.person?.id ? { code: "unknown", why: UNKNOWN } : null;
@@ -82,14 +82,14 @@ export function agreements({ askAccess, askAgreement, dir = identityDir(), log =
   const inTurn = (work) => (line = line.then(work, work));
 
   /**
-   * One touch. Returns what it did: "accepted", "stopped", or "already" when it was so before. `asks` is the login Miadi
-   * knows them by, when it is another one. What is kept names the login the touch came from.
+   * One touch. Returns what it did: "accepted", "stopped", or "already" when it was so before. `ask` says who
+   * the login is in Miadi. What is kept names the login the touch came from.
    */
-  function act({ login, by, asks = login }, { act: what, ceremony, version, sha256, lang, person }) {
+  function act({ login, by, ask = askAccess }, { act: what, ceremony, version, sha256, lang, person }) {
     return inTurn(async () => {
       if (what !== "accept" && what !== "stop") throw new Refused(400, "failed", "Say whether you accept or stop.");
       if (!CEREMONY.test(String(ceremony ?? ""))) throw new Refused(400, "failed", "Name the ceremony.");
-      const [answer, access] = await Promise.all([askAgreement(ceremony, { fresh: true }), askAccess(asks)]);
+      const [answer, access] = await Promise.all([askAgreement(ceremony, { fresh: true }), ask(login)]);
       if (!answer || !access) throw new Refused(502, "away", "Miadi did not answer, so nothing was kept. Touch it again in a moment.");
       if (!access.person?.id) throw new Refused(403, "nobody", "Miadi knows nobody by your login, so nothing was kept.");
       // The page showed the text to one person, and the device is another's: neither of them accepts by that.
@@ -103,12 +103,12 @@ export function agreements({ askAccess, askAgreement, dir = identityDir(), log =
       const text = what === "accept" ? answer.text : { ...mine.accepted, id: answer.text.id };
       await keep(dir, {
         schema: "miadi.agreement-acceptance.v1", id: randomUUID(), at: now().toISOString(), act: what, ceremony,
-        person: { id: access.person.id, name: access.person.name }, login,
+        person: { id: access.person.id, name: mine.name }, login,
         text: { id: text.id, version: text.version, sha256: text.sha256, ...(lang === "fr" || lang === "en" ? { lang } : {}) },
         by: { door: "companion-page", ...by },
       });
       await askAgreement(ceremony, { fresh: true });
-      log(`agreement of ceremony ${ceremony}: ${what === "accept" ? `version ${text.version} accepted` : "stopped"} by ${access.person.name}`);
+      log(`agreement of ceremony ${ceremony}: ${what === "accept" ? `version ${text.version} accepted` : "stopped"} by ${mine.name}`);
       return what === "accept" ? "accepted" : "stopped";
     });
   }
