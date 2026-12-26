@@ -1,11 +1,12 @@
 # What a page of Miadi Companion can hold
 
-Miadi Companion is Chapbook 2.3.1 with six commands of ours. Everything Chapbook reads works as its guide says. Text is Markdown, and `[[words->passage]]` is a link.
+Miadi Companion is Chapbook 2.3.1 with seven commands of ours. Everything Chapbook reads works as its guide says. Text is Markdown, and `[[words->passage]]` is a link.
 
 | you write | the reader sees |
 |---|---|
 | `{miadi film p-loan}` | the button that opens the film at the first phrase of this page, in another tab. After it, a line says that they are back and when the film was opened |
 | `{miadi reading p-loan}` | what the page claims: what the film showed, what was found since, and the question left open |
+| `{miadi decision p-loan}` | a decision table: its facts, each with its choices, the answer, and the rules with the one that answers. The reader changes a fact and reads which rule answers then. Since 1.1.0 |
 | `{miadi sources p-loan}` | where the page comes from, folded |
 | `{miadi scenes}` | every scene of the film with its pages, those already read, and a way to start again. It is at the foot of each page |
 | `{miadi flag p-loan}`, `{miadi return}` | two buttons for the page that holds the film and the book side by side. A book read alone does not show them |
@@ -20,6 +21,10 @@ From one passage named `companion-data`. `companion book` writes it, and the com
 
 - **The film's address** is `film.media_ref` in `companion-data`, an `https:` address. Without one, the page says the time and offers no button.
 - **The words of the buttons** follow `language`: English or French.
+
+## A decision on a page
+
+A passage of `companion.json` can hold a `decision`: the question it asks, the facts with their choices and the choice of the day, the bars, the rules and the outcomes. The rules and the bars are copied from a decision model (a `.dmdf.json`, jgwill/smcraft `rispecs/85`), and `source` names where that model is. The first rule that holds answers. `companion lint` refuses a table that a choice would leave without an answer (LN9). Nothing the reader chooses is sent or kept after the book is closed.
 
 ## Change the look or the options
 

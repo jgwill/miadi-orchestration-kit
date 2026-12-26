@@ -240,7 +240,111 @@
       "text": "A packet leaves the cupboard with someone who will grow it. Nothing is paid. What is expected is seeds, after the harvest.",
       "sources": [
         "s-film-4"
-      ]
+      ],
+      "decision": {
+        "name": "PacketLeaves",
+        "version": "0.1.0",
+        "asks": "Can this packet leave today?",
+        "day": "May 2",
+        "source": "s-film-4",
+        "facts": [
+          {
+            "name": "hall_open",
+            "label": "Is the hall open?",
+            "choices": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "on_the_day": 0
+          },
+          {
+            "name": "packets_left",
+            "label": "How many packets are left in the drawer?",
+            "choices": [
+              {
+                "label": "None",
+                "value": 0
+              },
+              {
+                "label": "One",
+                "value": 1
+              },
+              {
+                "label": "Five",
+                "value": 5
+              }
+            ],
+            "on_the_day": 1,
+            "said": "On May 2 the keeper counted one."
+          },
+          {
+            "name": "will_return",
+            "label": "Will seeds come back after the harvest?",
+            "choices": [
+              {
+                "label": "Yes",
+                "value": 1
+              },
+              {
+                "label": "Not sure",
+                "value": 0.5
+              },
+              {
+                "label": "No",
+                "value": 0
+              }
+            ],
+            "on_the_day": 1
+          }
+        ],
+        "bars": [
+          {
+            "name": "yes_at",
+            "value": 0.7
+          },
+          {
+            "name": "keep_one",
+            "value": 1
+          }
+        ],
+        "rules": [
+          {
+            "when": "the hall is closed",
+            "if": "hall_open == \"no\"",
+            "then": "wait"
+          },
+          {
+            "when": "the last packet leaves only when seeds are sure to come back",
+            "if": "packets_left <= keep_one and not (will_return.yes >= yes_at)",
+            "then": "ask_the_keeper"
+          },
+          {
+            "when": "otherwise",
+            "if": "otherwise",
+            "then": "leaves"
+          }
+        ],
+        "outcomes": [
+          {
+            "name": "leaves",
+            "label": "It leaves"
+          },
+          {
+            "name": "ask_the_keeper",
+            "label": "Ask the keeper"
+          },
+          {
+            "name": "wait",
+            "label": "Come back when the hall is open"
+          }
+        ]
+      }
     },
     {
       "id": "p-label",

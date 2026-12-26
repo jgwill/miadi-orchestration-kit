@@ -2,6 +2,7 @@
 (() => {
   "use strict";
   const WORDS = __WORDS__;
+  __DECISION__
   const storyData = document.querySelector("tw-storydata");
   if (!storyData) return;
 
@@ -56,6 +57,29 @@
   const trail = () => window.engine.state.get("trail") || [];
   const current = () => trail()[trail().length - 1];
 
+  // A decision table on a page. What the reader chose is kept while the book is open, and nothing is sent.
+  const choices = new Map();
+  let rulesOpen = false;
+  const chosen = (id) => choices.get(id) ?? passages.get(id).decision.facts.map((fact) => fact.on_the_day);
+  const outcome = (decision, name) => decision.outcomes.find((one) => one.name === name)?.label ?? name;
+  /** Draws the table again, and leaves the reader on the choice or the button they touched. */
+  const redraw = (box, focus) => {
+    const id = box.dataset.miadiDecision, page = document.createElement("template");
+    rulesOpen = box.querySelector("details").open;
+    page.innerHTML = draw.decision(id);
+    const fresh = page.content.firstElementChild;
+    box.replaceWith(fresh);
+    fresh.querySelector(focus)?.focus({ preventScroll: true });
+  };
+  document.addEventListener("change", ({ target }) => {
+    const box = target.closest?.("[data-miadi-decision]");
+    if (!box || !target.dataset.miadiFact) return;
+    const now = [...chosen(box.dataset.miadiDecision)];
+    now[Number(target.dataset.miadiFact)] = Number(target.value);
+    choices.set(box.dataset.miadiDecision, now);
+    redraw(box, `[data-miadi-fact="${target.dataset.miadiFact}"][value="${target.value}"]`);
+  });
+
   const draw = {
     label() {
       const passage = passages.get(current());
@@ -76,6 +100,22 @@
       if (claim) lines.push(reading("said", claim.said), claim.now ? reading("now", claim.now) : `<li class="miadi-r-none"><b>${say("now")}</b> <span>${say("nobody")}</span></li>`);
       const question = passage?.next_inquiry ? `<p class="miadi-question">${ICONS.ask}<span><b>${say("question")}</b> ${safe(passage.next_inquiry)}</span></p>` : "";
       return (lines.length ? `<ul class="miadi-readings">${lines.join("")}</ul>` : "") + question;
+    },
+    decision(id) {
+      const decision = passages.get(id)?.decision;
+      if (!decision) return "";
+      const now = chosen(id), day = decision.facts.map((fact) => fact.on_the_day), answer = decide(decision, now);
+      const fact = (one, i) => `<fieldset><legend>${safe(one.label)}</legend>${one.choices.map((choice, n) => `<label><input type="radio" name="${safe(`${id}-${one.name}`)}" data-miadi-fact="${i}" value="${n}"${now[i] === n ? " checked" : ""}><span>${safe(choice.label)}</span></label>`).join("")}${one.said ? `<small>${safe(one.said)}</small>` : ""}</fieldset>`;
+      const rule = (one, i) => {
+        const state = i < answer.rule ? "passed" : i === answer.rule ? "answers" : "later";
+        return `<li class="miadi-rule-${state}"><span>${safe(one.when)}</span> <b>${safe(outcome(decision, one.then))}</b><small>${say(`rule_${state}`)}</small></li>`;
+      };
+      const same = now.every((choice, i) => choice === day[i]);
+      return `<div class="miadi-decision" data-miadi-decision="${safe(id)}"><p class="miadi-asks">${safe(decision.asks)}</p>` +
+        `<p class="miadi-answer" role="status"><small>${same ? say("on_the_day", { day: safe(decision.day) }) : say("with_facts")}</small><b>${safe(outcome(decision, answer.then))}</b><span>${say("rule_said", { number: answer.rule + 1, when: safe(decision.rules[answer.rule].when) })}</span></p>` +
+        `<div class="miadi-facts">${decision.facts.map(fact).join("")}</div>` +
+        `<button type="button" class="miadi-day" data-miadi-day${same ? " disabled" : ""}>${ICONS.again}<span>${say("day_again", { day: safe(decision.day) })}</span></button>` +
+        `<details class="miadi-rules"${rulesOpen ? " open" : ""}><summary>${ICONS.list}<span>${say("rules", { count: decision.rules.length })}</span></summary><ol>${decision.rules.map(rule).join("")}</ol><small>${say("model", { name: safe(decision.name), version: safe(decision.version) })}</small></details></div>`;
     },
     sources(id) {
       const passage = passages.get(id), listed = [...(passage?.sources || []), ...(passage?.further || [])].map((s) => sources.get(s)).filter(Boolean);
@@ -124,6 +164,7 @@
     if (source && beside) { event.preventDefault(); tell("source.asked", { source: source.dataset.miadiSource }); }
     if (flag) tell("flag.asked", { passage: flag.dataset.miadiFlag });
     if (on("[data-miadi-return]")) tell("return.asked");
+    if (on("[data-miadi-day]")) { const box = on("[data-miadi-decision]"); choices.delete(box.dataset.miadiDecision); redraw(box, "[data-miadi-fact]:checked"); }
   });
 
   // Coming back from the film: the page says so once, beside the button that opened it.
