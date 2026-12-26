@@ -2,8 +2,9 @@
 
 System: [GitHubParticipation](./github-participation.sysdf.json).
 Proposed capability: `miadi-capability://jgwill/miadi-orchestration-kit/plugin/github-participation`.
-Issue: jgwill/miadi-orchestration-kit#295. This file commissions no implementation
-or runtime migration; it leaves an implementation-ready sequence and its gates.
+Specification lineage: jgwill/miadi-orchestration-kit#295. This file records the
+sequence and gates, not authorization for a runtime migration. See
+[STATUS.md](./STATUS.md) for the 0.1.0 Return.
 
 ## Custody and distribution
 
@@ -12,7 +13,7 @@ Canonical implementation home: `hermes-agent/github-participation/` in
 The installed donor remains operational until a separately authorized cutover.
 Its runtime signpost points here; no private state is exported with this packet.
 
-The future implementation is a native Hermes plugin: manifest, registration,
+The implementation is a native Hermes plugin: manifest, registration,
 namespaced operating skill, portable modules and tests. All required source/data
 must be inside its installable subtree or declared dependencies; a Git subdirectory
 install does not carry sibling kit skills or the donor's private checkout. Bundle
@@ -24,9 +25,9 @@ The inspected Hermes installer supports repository subdirectories, immutable
 
     hermes plugins install jgwill/miadi-orchestration-kit/hermes-agent/github-participation --ref <release-commit-sha> --no-enable
 
-This is a **future recipe, not a command to run against the stub**. The placeholder
-must become a verified immutable release SHA. After implementation, use the host's
-supported plugin configuration/enable commands and documented operator setup;
+Use a verified immutable SHA that actually contains the native plugin, not the
+original README-only revision. Use the host's supported plugin
+configuration/enable commands and documented operator setup;
 verify help on the selected Hermes version. Enabling the package does not itself
 consent to repository enrollment or observer activation.
 
@@ -35,8 +36,8 @@ Current public surfaces inspected: `ctx.register_cli_command`,
 `ctx.on_unload`, `ctx.spawn_task` and `agent.estop.check_paused`. Use only documented
 surfaces and verify profile binding in callbacks, background jobs and subprocesses.
 The minimum supported Hermes release, Python floor and OS matrix are set by real
-tests, not copied from neighboring plugins. Native validation/doctor are future
-release gates, not a test the README-only stub can pass.
+tests, not copied from neighboring plugins. Native validation/doctor are package
+checks; they do not establish a verified GitHub conversation.
 
 ## Ordered implementation slices
 
@@ -109,13 +110,11 @@ and is not rollback. No silent destruction or resetting of another profile.
 
 ## Validation and the Return
 
-This documentation delivery validates JSON, relative links, the drawn system,
+The original documentation delivery validated JSON, relative links, the drawn system,
 scenario replay, admission-table simulation and the state machine. The existing
 repository layout warnings are baselined separately from new-topic findings.
-No plugin runtime test can run yet because this scope contains no runtime.
-
-On first implementation add `STATUS.md`: spec revision, installed package pin,
-Hermes/OS compatibility, gate receipts and open items. Each later Return checks
+The first implementation records package, runtime, and live acceptance separately
+in [STATUS.md](./STATUS.md). Each later Return checks
 code against prose and drawings, reviews the kin file, replays policy cases before
 rule changes, and updates capability registration once it is deliberately stated.
 Do not infer an episode association or settle RISE's open 3.0 binding decisions.

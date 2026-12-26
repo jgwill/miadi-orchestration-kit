@@ -4,9 +4,10 @@ System: [`github-participation.sysdf.json`](./github-participation.sysdf.json).
 Proposed capability: `miadi-capability://jgwill/miadi-orchestration-kit/plugin/github-participation`.
 Issue: [jgwill/miadi-orchestration-kit#295](https://github.com/jgwill/miadi-orchestration-kit/issues/295).
 
-Status: **specified, not implemented**. The [plugin home](../../hermes-agent/github-participation/README.md)
-is deliberately a README-only stub. No installable manifest, listener or runtime
-cutover is included. The existing participant continues independently.
+Status: the initial [native plugin](../../hermes-agent/github-participation/README.md)
+implements operator-selected public issue comments. See [STATUS.md](./STATUS.md)
+for the exact evidence and remaining gates. Scheduled intake, assignments, and
+migration are not in 0.1.0; the existing participant continues independently.
 
 ## Desired outcome
 
@@ -37,7 +38,7 @@ RISE 2.5.1 and its already-effective “Toward 3.0” drawing rules, not a claim
 finalized 3.x binding standard. No episode or capability-registry entry is created
 by this documentation delivery; the capability address above is proposed.
 
-## Acceptance of this delivery
+## Acceptance of the original specification delivery
 
 - R, I, S and E distinguish observation from the portable contract.
 - The kin file and data, behavior, usage and decision drawings accompany the prose.
@@ -46,7 +47,7 @@ by this documentation delivery; the capability address above is proposed.
 - A private signpost points from the existing runtime to this packet and the issue.
 - Scoped documentation is committed and pushed on `main`; unrelated work is retained.
 
-## Acceptance of the future plugin
+## Acceptance of the full plugin
 
 The release gates in [04-export.md](./04-export.md) require a clean-profile
 installation, independent identity and configuration, real mention and assignment
