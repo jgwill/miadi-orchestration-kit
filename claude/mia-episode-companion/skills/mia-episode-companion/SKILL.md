@@ -109,6 +109,8 @@ request failed: an answer to one request is not a fact about the platform.
   `https://media.sanctuaireagentique.com/<episode>/<name>`, or `miadi-media:<sha256>`. It plays for a
   person signed in to Miadi who may open its episode, and is a link for anyone else. Never name a take or
   a share link (`/m/…`) this way.
+  Say what the film goes over before they press play, in a few spoken sentences of the same message, always.
+  The person hears you first, then plays it there (the person, Episode 587, 2026-12-26).
   A few cards, never a list of everything touched (the person, Episode 120, 2026-10-12).
 - A result somebody will look for later (a finished piece, a page, a decision) is kept at the top of
   the conversation with `reply --pin`, or `pin <reply-id>` for one already given. One or two stand there,
