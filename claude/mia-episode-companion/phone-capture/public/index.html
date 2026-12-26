@@ -235,6 +235,7 @@
   .entry .related { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
   .entry .related .sound { flex:1 1 100%; font-size:.85rem; }
   .entry .related .sound audio { width:100%; margin-top:4px; }
+  .entry .related .sound video { display:block; width:100%; aspect-ratio:16/9; margin-bottom:6px; border-radius:10px; background:#000; }
   .entry .related a { display:inline-flex; align-items:center; min-height:44px; max-width:100%; overflow-wrap:anywhere; font-size:.85rem; padding:6px 12px; border:1px solid var(--line); border-radius:10px; color:var(--ink); text-decoration:none; background:#1d2a25; }
   /* The ways out of this page, and the marks on the episode's drawings (lane U, U1 and U14). */
   .ask { display:inline-flex; align-items:center; min-height:44px; color:var(--gold); font-size:.9rem; font-weight:700; text-underline-offset:3px; }
@@ -1881,7 +1882,7 @@
           link.setAttribute("rel", "noopener");
           link.textContent = ({ diagram: "◇", review: "✎", issue: "#", artifact: "▣", file: "≡" }[card.kind] || "↗") + " " + card.label;
           opensBeside(link, card.label, card.open ? card.href : "");
-          cards.appendChild(link);
+          cards.appendChild(card.kind === "piece" ? pieceCard(item.id + " " + card.href, card.href, link) : link);
         });
         entry.appendChild(cards);
       }
@@ -1948,13 +1949,15 @@
     inPlace(link, true, function () { shown.hidden = false; page.setAttribute("data-shown", ""); });
     shownClose.focus({ preventScroll: true });
   }
+  // What they read last, kept in sight when the words change: the first entry on the screen.
+  function readLast() {
+    return held && Array.prototype.filter.call(thread.children, function (one) { return one.getAttribute("data-key") === held.key; })[0];
+  }
   function closeBeside() {
     if (page.getAttribute("data-shown") === null) return;
     var from = shownFrom && shownFrom.isConnected ? shownFrom : null;
     shownFrom = null;
-    // What they read last stays in sight: the first entry on the screen.
-    var read = held && Array.prototype.filter.call(thread.children, function (one) { return one.getAttribute("data-key") === held.key; })[0];
-    inPlace(words.scrollTop > 0 ? read || from : null, false, function () { shown.hidden = true; page.removeAttribute("data-shown"); });
+    inPlace(words.scrollTop > 0 ? readLast() || from : null, false, function () { shown.hidden = true; page.removeAttribute("data-shown"); });
     stage.textContent = ""; // and what played in it stops
     (from || words).focus({ preventScroll: true });
   }
@@ -1980,6 +1983,56 @@
     box.player = player;
     sounds[card.open] = box;
     return box;
+  }
+  // A finished film or piece of music, named by its address (jgwill/Miadi#1430). Miadi says which file it is, to this
+  // person's browser and with their own sign-in there, and the file comes from Miadi the same way. The card is a link until
+  // then, and stays one when Miadi does not answer or when this person may not open the piece. gaia is asked nothing.
+  var pieceCards = {};
+  function pieceCard(key, address, link) {
+    var card = pieceCards[key];
+    if (!card) {
+      card = pieceCards[key] = { box: document.createElement("div"), link: link, asked: 0 };
+      card.box.appendChild(link);
+    }
+    askPiece(key, address, card);
+    return card.box;
+  }
+  async function askPiece(key, address, card) {
+    // Asked again a minute later at the soonest, when the words are drawn again: they may have signed in to Miadi since.
+    if (!bases.room || sounds[key] || Date.now() - card.asked < 60000) return;
+    card.asked = Date.now();
+    var piece = null;
+    try {
+      var response = await fetch(bases.room + "/api/chronicle/pieces?address=" + encodeURIComponent(address), { credentials: "include", cache: "no-store" });
+      if (response.ok) piece = (await response.json()).pieces[0].piece;
+    } catch (_) {}
+    var file = piece && piece.versions[0] && piece.versions[0].src;
+    if (!/^\/media\/o\/[0-9a-f]{64}(\?raw=1)?$/.test(file || "")) return;
+    var film = piece.kind === "film";
+    var player = document.createElement(film ? "video" : "audio");
+    player.setAttribute("controls", "");
+    player.setAttribute("playsinline", "");
+    player.setAttribute("preload", "metadata");
+    player.setAttribute("aria-label", piece.title);
+    // A film shows a moment of itself before it plays, and plays from its start.
+    player.setAttribute("src", bases.room + file + (film ? "#t=2" : ""));
+    var fresh = film;
+    player.addEventListener("play", function () {
+      if (fresh) player.currentTime = 0;
+      fresh = false;
+      quiet(player);
+    });
+    player.addEventListener("error", function () { delete sounds[key]; fillCard(card.box, "", [card.link]); });
+    card.box.player = player;
+    sounds[key] = card.box;
+    fillCard(card.box, "sound", [player, card.link]);
+  }
+  function fillCard(box, className, nodes) {
+    inPlace(words.scrollTop > 0 ? readLast() : null, false, function () {
+      box.className = className;
+      box.textContent = "";
+      nodes.forEach(function (node) { box.appendChild(node); });
+    });
   }
   function soundPlaying() {
     return Object.keys(sounds).some(function (key) { return sounds[key].player.paused === false; });

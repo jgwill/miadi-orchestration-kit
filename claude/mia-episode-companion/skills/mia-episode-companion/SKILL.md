@@ -105,6 +105,10 @@ request failed: an answer to one request is not a fact about the platform.
   issue, a file in the episode), pass it to `reply` as a card: `--related "<label>=<target>"`,
   where the target is a path in the episode, `miadi-review:<id>`, `owner/repo#n` or a URL.
   A page (`.html`) of the episode opens on the phone when it is one file with everything in it.
+  A finished film or piece of music plays in the card: give its address,
+  `https://media.sanctuaireagentique.com/<episode>/<name>`, or `miadi-media:<sha256>`. It plays for a
+  person signed in to Miadi who may open its episode, and is a link for anyone else. Never name a take or
+  a share link (`/m/…`) this way.
   A few cards, never a list of everything touched (the person, Episode 120, 2026-10-12).
 - His 👍 and 👎 on a reply are kept with it (`replies/feedback/<episode>.jsonl`, with the
   text's sha256). They are his rulings on what worked.

@@ -383,7 +383,7 @@ account's `MIADI_ACCOUNT_TOKEN` (jgwill/Miadi#1427, `rispecs/companion-access/SP
 
 ## The agreement of a ceremony
 
-Since 0.6.88 (`shared-creation.mjs`, `touch.mjs`, jgwill/Miadi#1440). What a person puts in a ceremony becomes part of a
+Since 0.6.89 (`shared-creation.mjs`, `touch.mjs`, jgwill/Miadi#1440). What a person puts in a ceremony becomes part of a
 creation made together. They accept it once, in words they read, and no companion asks afterwards. The words, their versions
 and the answer "who accepted" are Miadi's: `GET /api/ceremony/<id>/agreement`, specified there in
 `rispecs/shared-creation/SPEC.md`. The touch is this page's.
