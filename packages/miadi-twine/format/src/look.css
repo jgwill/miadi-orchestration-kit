@@ -12,7 +12,8 @@ body #page article p{margin:0 0 12px;color:var(--md)}
 #page ul,#page ol{list-style:none;margin:0;padding:0}
 #page small{font-size:14px;color:var(--mf)}
 #page .miadi-i{width:18px;height:18px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px}
-#page .link,#page>footer .link,#page article a{padding:0;background:none;color:var(--mau);font:inherit;font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;text-transform:none;font-variant:normal;cursor:pointer}
+/* Under the pointer too: Chapbook gives a link another font there, and a link that gets narrower can leave the finger. */
+#page .link,#page>footer .link,#page article a,#page .link:hover,#page>footer .link:hover,#page article a:hover{padding:0;background:none;color:var(--mau);font:inherit;font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;text-transform:none;font-variant:normal;cursor:pointer}
 #page .link:hover,#page>footer .link:hover,#page article a:hover{background:none;color:var(--mauh)}
 #page :focus-visible{outline:3px solid var(--mau);outline-offset:3px;border-radius:4px}
 #page article .miadi-open{margin:20px 0 16px}

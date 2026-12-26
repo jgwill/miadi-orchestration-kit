@@ -1,6 +1,6 @@
 {
   "schema": "miadi.companion-toolchain-lock/1",
-  "lock_version": "0.2.0",
+  "lock_version": "0.2.1",
   "complete": true,
   "pins": [
     {
@@ -32,17 +32,17 @@
       "measured": "2026-12-26, on the file Twine 2.12.1 carries, in a disposable container"
     },
     {
-      "pin_id": "miadi-companion@1.1.0",
+      "pin_id": "miadi-companion@1.1.1",
       "role": "story_format",
       "name_in_twine": "Miadi Companion",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "upstream": "https://github.com/jgwill/miadi-orchestration-kit",
       "path": "packages/miadi-twine/format/",
       "built_from": "chapbook@2.3.1",
       "licence": "MIT",
       "needed_on": "headless",
       "artefact": "format.js",
-      "sha256": "3e75c509e1b3b1e39204b6c4bc620d3c518c70ac6231b99a7a7bc1f37419fd23"
+      "sha256": "0e5689c6ed6ef36313d3aedf4d5fee10b2af8ffa500462dbfbe2de83f4e56602"
     }
   ]
 }
