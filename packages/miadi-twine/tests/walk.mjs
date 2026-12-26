@@ -80,6 +80,7 @@ try {
     await step("a decision: another fact gives another answer, the rule that answers is marked, and the day comes back", async () => {
       const still = () => page.waitForFunction(() => !document.getAnimations().length); // a page turned while the last one still turns is an error of the browser's
       const turn = async (id) => { if ((await heading.innerText()) === label(id)) return; await still(); await page.evaluate((to) => window.go(to), id); await heading.filter({ hasText: label(id) }).waitFor(); await still(); };
+      await heading.filter({ hasText: label(second) }).waitFor(); await still(); // the page asked for just above
       await turn(table.id);
       const answer = page.locator(".miadi-answer b"), { decision } = table, day = decision.facts.map((f) => f.on_the_day), seen = new Set();
       const words = (choices) => decision.outcomes.find((x) => x.name === decide(decision, choices).then).label;
