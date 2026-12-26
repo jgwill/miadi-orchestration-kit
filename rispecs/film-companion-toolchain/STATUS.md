@@ -25,7 +25,7 @@ As of 2026-12-26. **The story format, the command `companion` and the package ar
 | the three renderers | the first draws a book alone, and answers the page's messages in its frame. The page itself and the two others are not written. Nothing is measured |
 | the decision on the renderer | the model is valid and its table was tried on made-up inputs. No real run |
 | the skill and its links | not written |
-| the package `miadi-twine` 0.1.0 | built, installed in a clean Ubuntu 22.04, not published |
+| the package `miadi-twine` 0.1.0 | built, installed in a clean Ubuntu 22.04 and 24.04, not published |
 | the editor's pin in jgwill/Miadi | not proposed there yet, H5 |
 
 ## Tried
@@ -51,9 +51,11 @@ Asked by Guillaume on 2026-12-25: a story format of our own for Twine, installed
 | Twine 2.12.0 with a home folder of its own (V17) | the format is added by a `file:` address, its ten other formats stay, the book is imported and its details name Miadi Companion 1.0.0. The page it plays and the page it publishes are the same file, and that file passes the walk |
 | the walk, in Chromium 159, Firefox 161 and WebKit 26 (V18) | twelve steps, all passed: each page is drawn and no wider than the window, the film opens in another tab at the scene, the way back, the place kept after a reload and in a new tab, the keyboard alone, no request but the film's. Then the same story in a frame with `sandbox="allow-scripts"` and the policy of I4: our inserts are on the first passage, the four messages answer, and nothing is refused |
 | words that look like code, in French (V16, first half) | drawn as written in the three browsers |
-| the package in a clean Ubuntu 22.04 | an account without rights builds the starter, byte for byte. A plan and a doctor change nothing. A removal keeps the format, a purge takes it away |
+| the package in a clean Ubuntu 22.04 and 24.04 | an account without rights builds the starter, byte for byte. A plan and a doctor change nothing. A removal keeps the format, a purge takes it away |
 
 **Found by these walks, and repaired:** our options, set too early, replaced the reader's kept place. A state that held a null stopped Chapbook when a reader started again. Chapbook's sign for a delayed text asked for an image that the frame refuses. Special characters in a link's words were shown as their numbers.
+
+**Seen and not explained:** WebKit's page process crashed at the loading of a page in three of about ten walks, while the host was very busy. The same walks passed when run again, and 12 openings each of a book, of a plain Chapbook story and of an empty page gave no crash. Firefox once ran out of time in the same conditions, and passed with more.
 
 **Not tried:** Twine 2.12.1 and Twine in a browser, a real phone, a screen reader, the film signed in from a book, C11 with an answer of the platform.
 
