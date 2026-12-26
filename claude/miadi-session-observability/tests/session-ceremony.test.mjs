@@ -117,7 +117,7 @@ describe("a session in a ceremony", { concurrency: 3 }, () => {
     assert.match(said, /takes part in the ceremony/);
     const kept = ["_terminal_binding.jsonl", "_session_ceremony.log"].map((f) => readFileSync(join(w.root, "s10", f), "utf8")).join("");
     assert.doesNotMatch(said + kept, /mwt_/);
-    assert.equal(accountKey({ MIADI_PERSON_TOKEN: "p" }, join(w.home, "nowhere")), "p");
+    assert.equal(accountKey({ MIADI_PERSON_TOKEN: "p" }, join(w.home, "nowhere")), "", "the person's key is never the session's");
     assert.deepEqual(["https://a.b", "http://localhost:1", "http://a.b", "x"].map(mayCarryKey), [true, true, false, false]);
   });
 

@@ -3,10 +3,10 @@
 //   node --test tests/session-comes-back.test.mjs
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { namedBy, sentAwayByItsEnd, unanswered } from "../scripts/session-participation.mjs";
-import { until, world } from "./fixtures/ceremony-world.mjs";
+import { endedSince, itsEnds, namedBy, sentAwayByItsEnd, startedAgain, unanswered } from "../scripts/session-participation.mjs";
+import { KEY, until, world } from "./fixtures/ceremony-world.mjs";
 
 const A = "00000000-0000-4000-8000-00000000000a";
 const B = "00000000-0000-4000-8000-00000000000b";
@@ -14,6 +14,25 @@ const TWO = { MIADI_CEREMONY: `miadi-ceremony://${A}, ${B}`, MIADI_CEREMONY_ROLE
 const states = (w) => w.store.map((p) => p.state);
 const team = (w) => w.tmux("show-options", "-qv", "-t", w.seat.TMUX_PANE, "@miadi-team");
 const ended = (w, session, times) => until("its end is written", () => w.lines(session).filter((l) => l.event === "session.end").length === times);
+
+/**
+ * The lines of a session that began before 0.1.72, in the shapes counted on this host on 2026-12-26: 10,741 of 10,748
+ * lines have no `ceremony` key, and the oldest have no team either. A null one and a torn one are added. Ids are invented.
+ */
+const LEFT = "2026-12-20T10:00:00.000Z";
+function linesOfBefore(session, more = {}) {
+  const line = (at, event, source, fields) => ({
+    at, event, source, agent: "claude", session_id: session, cwd: "/tmp", transcript_path: `/home/someone/.claude/projects/-tmp/${session}.jsonl`, host: "a-host", pid: 4242,
+    argv: ["claude", "-n", "a-seat"], launch_alias: "claude", name: { name: "a-seat", source: "user", since: 1790000000000, former: [] }, tmux: { session: "a-seat", window: 0, pane: 0, pane_id: "%1", socket: "/tmp/tmux-1/default" }, ...fields,
+  });
+  const team = { team: { id: "T8", source: "name" }, episode: { id: "unassigned", source: "no rule matched" } };
+  return [
+    line("2026-09-28T13:53:03.737Z", "session.start", "startup", {}),
+    line("2026-12-19T09:00:00.000Z", "session.start", "resume", { ...team, account_person: "node:human:1:a" }),
+    line("2026-12-19T09:30:00.000Z", "session.rename", "rename", { ...team, ceremony: null }),
+    line(LEFT, "session.end", "prompt_input_exit", { ...team, account_person: "node:human:1:a", ...more }),
+  ].map((one) => JSON.stringify(one)).concat(`{"at":"2026-12-20T10:00:01.000Z","event":"session.end","session_id":"${session}","cere`);
+}
 
 /** A session on T8 with two ceremonies, one named at its start and one written by hand, working and then ended. */
 async function workedAndEnded(session) {
@@ -188,6 +207,48 @@ describe("a session that comes back", { concurrency: 3 }, () => {
     assert.equal(await w.start("s9", {}, "resume"), "", "nobody asked for it at this start");
     assert.deepEqual(w.store, []);
     assert.match(w.log("s9"), new RegExp(`no longer listed: ${A}/p1`));
+  });
+
+  for (const [of, more] of [["that never named a ceremony", {}], ["that named its ceremony once", { ceremony: { id: A, role: "worker", source: "env" } }]]) {
+    test(`a session ${of}, with the lines that older versions wrote, has its place back`, async () => {
+      const w = await world();
+      const session = more.ceremony ? "s12" : "s11";
+      mkdirSync(join(w.root, session));
+      writeFileSync(join(w.root, session, "_terminal_binding.jsonl"), `${linesOfBefore(session, more).join("\n")}\n`);
+      w.store.push({ id: `${A}/p1`, ceremony_id: A, session: { session_id: session }, role: "worker", state: "Suspended", left_at: LEFT });
+      const said = await w.start(session, {}, "resume");
+      await until("it came back", () => states(w).join() === "Working");
+      await w.idle(session);
+      assert.match(said || (await w.prompt(session)).out, new RegExp(`takes part in the ceremony miadi-ceremony://${A} as worker .*It came back`));
+      assert.doesNotMatch(w.log(session), /not answered/);
+    });
+  }
+
+  test("a script that fails leaves its reason in the log, once", async () => {
+    const w = await world();
+    const broken = { MIADI_CEREMONY: A, NODE_OPTIONS: "--require=/nowhere/at-all.cjs" };
+    const input = { session_id: "s13", cwd: "/tmp", source: "startup" };
+    await w.hook("session_ceremony.sh", input, broken, ["start"]);
+    await w.hook("session_ceremony.sh", {}, broken, ["retry", "s13"]);
+    assert.match(w.log("s13"), /^\S+ not answered: its script failed, Error: Cannot find module '\/nowhere\/at-all\.cjs'\. Asked again at the next prompt\n$/);
+  });
+
+  test("a session with no account key is told so, and never signs with its person's", async () => {
+    const w = await world();
+    await w.start("s14", { MIADI_CEREMONY: A });
+    const asked = w.asked.length;
+    const said = await w.start("s14", { MIADI_ACCOUNT_TOKEN: "", MIADI_PERSON_TOKEN: KEY }, "resume");
+    assert.match(said, new RegExp(`place in the ceremony miadi-ceremony://${A} \\(participation ${A}/p1\\) was not read or changed: this account holds no key to Miadi`));
+    assert.equal(w.asked.length, asked, "nothing was asked with the person's key");
+  });
+
+  test("the readers of its lines hold on every shape that was written", () => {
+    const lines = [...linesOfBefore("s", {}), "", "null", '"s"', JSON.stringify({ session_id: "s", ceremonies: null }), JSON.stringify({ session_id: "s", ceremony: "s", ceremonies: [null, { role: "worker" }] }), JSON.stringify({ session_id: "s", event: "session.end" })];
+    assert.deepEqual(namedBy([], lines, "s"), []);
+    assert.deepEqual(namedBy([], [...lines, ...linesOfBefore("s", { ceremony: { id: "a", role: "witness" } })], "s"), [{ id: "a", role: "witness", source: "binding" }]);
+    assert.deepEqual(itsEnds(lines, "s"), [Date.parse(LEFT)]);
+    assert.deepEqual([endedSince(lines, "s", "2026-12-19T00:00:00.000Z"), endedSince(lines, "s", LEFT)], [true, false]);
+    assert.deepEqual([startedAgain(lines, "s", "2026-12-18T00:00:00.000Z"), startedAgain(lines, "s", LEFT)], [true, false]);
   });
 
   test("whose end it was: the instant of one of its own end lines, or a minute before it as 0.1.71 wrote them", () => {

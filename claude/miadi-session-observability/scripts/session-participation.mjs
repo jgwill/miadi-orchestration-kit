@@ -38,7 +38,7 @@ const USAGE = `usage: session-participation.mjs <command>      exit 1: refused, 
   state  --session <id> --state <state> --reason <why> [--ceremony <id>]
          say it yourself: Returned when your work is back in the circle, Waiting when you wait for a person
   show   --session <id>                 the ceremonies this session takes part in, those this account may read
-Env: MIADI_ACCOUNT_TOKEN (the account's key, also read from ~/.miadi/person.env), else MIADI_PERSON_TOKEN,
+Env: MIADI_ACCOUNT_TOKEN (the account's key, also read from ~/.miadi/person.env; never a person's key),
      MIADI_API_URL (default http://127.0.0.1:3335), CLAUDE_CODE_SESSION_ID (the default of --session),
      MIADI_DOOR_TIMEOUT_MS (how long one call waits, default 7000: a start makes two in a row, and its hook has 20 s).`;
 
@@ -60,17 +60,17 @@ export function mayCarryKey(base) {
 
 /**
  * The account's own key: the environment's, else the line `miadi-local-account bind` wrote, for a session a restore
- * brought back before its shell read that file. An account with none signs with its person's key.
+ * brought back before its shell read that file. An account with none signs nothing: MIADI_PERSON_TOKEN is a person's
+ * own sign-in, with all their rights, and no session uses it.
  */
 export function accountKey(env = process.env, home = env.HOME || homedir()) {
   if (str(env.MIADI_ACCOUNT_TOKEN)) return str(env.MIADI_ACCOUNT_TOKEN);
   const file = path(home, ".miadi", "person.env");
   if (existsSync(file)) {
     const line = readFileSync(file, "utf8").split("\n").findLast((one) => /^(export\s+)?MIADI_ACCOUNT_TOKEN=/.test(one));
-    const value = str(line?.slice(line.indexOf("=") + 1)).replace(/^(["'])(.*)\1$/, "$2");
-    if (value) return value;
+    return str(line?.slice(line.indexOf("=") + 1)).replace(/^(["'])(.*)\1$/, "$2");
   }
-  return str(env.MIADI_PERSON_TOKEN);
+  return "";
 }
 
 /** One call to Miadi. An error carries `status` and the door's own words. */
@@ -146,8 +146,10 @@ export const itsEnds = (lines, session) => bindingsOf(lines, session, "session.e
 export function namedBy(given, lines, session) {
   const named = new Map(given.map((one) => [one.id, { ...one }]));
   for (const line of bindingsOf(lines, session)) {
-    for (const { id, role, participation } of [...(line.ceremonies ?? []), line.ceremony]) {
-      if (!id) continue;
+    // Most lines name no ceremony: before 0.1.70 none did, and since then only a session that takes part in one.
+    for (const place of [line.ceremonies, line.ceremony].flat()) {
+      if (!place?.id) continue;
+      const { id, role, participation } = place;
       const one = named.get(id) ?? { id, role: role || "worker", source: "binding" };
       named.set(id, participation ? { ...one, participation } : one);
     }
@@ -289,7 +291,10 @@ export function startLines({ places, refused, waiting, gone }, script) {
   }
   for (const one of away) lines.push(`This session's place in ${place(one)}. When a person asks for it again: node ${script} join --ceremony ${one.participation.ceremony_id}.`);
   for (const one of gone) if (one.source === "env" || one.source === "tmux") lines.push(`This session was started for the ceremony miadi-ceremony://${one.id}. Its place there (participation ${one.participation}) is no longer listed in Miadi, so it was not written again. When a person asks for it again: node ${script} join --ceremony ${one.id}.`);
-  for (const one of refused) if (!one.participation) lines.push(refusedLine(one.id, one.why));
+  for (const one of refused) {
+    if (!one.participation) lines.push(refusedLine(one.id, one.why));
+    else if (one.source !== "miadi") lines.push(`This session's place in the ceremony miadi-ceremony://${one.id} (participation ${one.participation}) was not read or changed: ${one.why}. The session works without it.`);
+  }
   for (const one of waiting) {
     if (one.participation) lines.push(`This session's place in the ceremony miadi-ceremony://${one.id} (participation ${one.participation}) was not read: ${one.why}. It is asked again at the next prompt, and the session works meanwhile.`);
     else if (one.id) lines.push(`${refusedLine(one.id, one.why)} It is asked again at the next prompt.`);
