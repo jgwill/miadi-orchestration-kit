@@ -63,7 +63,7 @@ Validation performed on 2026-12-24:
   reformatted. The plugin home contains only `README.md`; the private runtime
   signpost exists with mode 0600 and remains ignored by Git.
 
-## Still to establish before implementation/release
+## Open at the original specification handoff
 
 - Tested minimum Hermes/Python versions and supported host OSes.
 - The supported session-launch/result boundary on those releases and the exact
@@ -78,3 +78,6 @@ Validation performed on 2026-12-24:
 This delivery promotes the design to a published RISE packet and source-home
 stub only. It does not promote the future plugin to implemented, installable,
 enabled, live-verified or human-accepted status.
+
+The separate [0.1.0 Return](./STATUS.md) records the subsequent package and
+runtime evidence. It does not change any historical donor observations above.

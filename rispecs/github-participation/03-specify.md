@@ -6,7 +6,8 @@ Data: [`github-participation.erdf.json`](./github-participation.erdf.json).
 Behavior: [`participation-lifecycle.smdf.json`](./participation-lifecycle.smdf.json).
 Usage: [`participate-in-thread.sqdf.json`](./participate-in-thread.sqdf.json).
 Decision: [`admission-decision.dmdf.json`](./admission-decision.dmdf.json).
-Issue: jgwill/miadi-orchestration-kit#295. **Proposed; not implemented.**
+Specification lineage: jgwill/miadi-orchestration-kit#295. This describes the
+target contract. [STATUS.md](./STATUS.md) bounds the 0.1.0 implementation.
 
 ## Desired Outcome
 
@@ -16,9 +17,10 @@ one isolated session per issue and returns verified replies without manual relay
 
 ## Current Reality
 
-A local participant provides the donor behavior. The new plugin directory holds
-only a README. This contract specifies a portable replacement, not an installed
-service or a compatibility claim about untested Hermes releases.
+A local participant provides the donor behavior. The portable plugin's first
+slice lets an operator select an exact source without activating an observer.
+This contract describes the intended replacement, not an installed service or
+a compatibility claim about untested Hermes releases.
 
 ## Creative Advancement Scenarios
 
@@ -103,9 +105,11 @@ observer activation, and an unconfigured package is inert.
 
 The proposed plugin ID and CLI namespace are `github-participation`. Proposed
 operations are `configure`, `status`, `check`, `once`, `serve`, `pause`, `resume`,
-`recover` and `migrate`. These are a future interface, not commands available in
-this stub. `check` is read-only; `recover` selects one exact source or uncertain
-receipt and previews its consequences before an authorized apply. No bulk rewind.
+`recover` and `migrate`. In 0.1.0, `status`, `check`, `once --apply` and
+`reconcile` expose the exact-source slice; no background worker is registered.
+`check` is read-only; `reconcile` reads back an uncertain publication without
+posting. Future `recover` selects one exact source or uncertain receipt and
+previews its consequences before an authorized apply. No bulk rewind.
 
 ### PolicyResolver
 
@@ -143,9 +147,10 @@ endpoint is invented by this contract.
 ### Intake and SourceReader
 
 **Behavior:** deterministic intake produces pointers, never trusted authorizations.
-The first portable slice carries the existing authenticated notification-mail
-adapter, with all mailbox/receiver choices configurable. It also performs API
-polling for assignments and continued tracked issues. An authenticated webhook
+The first portable slice takes a canonical comment pointer from the operator.
+The first unattended slice carries the existing authenticated notification-mail
+adapter, with all mailbox/receiver choices configurable, and API polling for
+assignments and continued tracked issues. An authenticated webhook
 adapter is a later alternative with the same verification contract, not a mandatory
 new service. When carried, it uses established signature verification libraries.
 
@@ -183,9 +188,13 @@ substrings. Self-comments deny; type `Bot` is outside the initial human/user-acc
 admission contract. Agent personas using separately approved `User` accounts can
 participate without relaxing numeric-ID checks.
 
-An accepted mention persists engagement. Assignment alone does not: removing the
-assignment ends assignment-only continuation. A previously mentioned issue stays
-engaged until the operator revokes/reset its engagement. Closed issues hold/deny
+The target persists engagement from an accepted mention. In 0.1.0, the first
+mention opens follow-up admission only after the initial publication is verified;
+an interrupted or cancelled turn holds subsequent work rather than carrying a
+possibly contaminated session forward. Assignment alone does not persist
+engagement: removing the assignment ends assignment-only continuation. A
+previously mentioned issue stays engaged until the operator revokes or resets its
+engagement. Closed issues hold/deny
 new work; reopening does not replay closed-period comments. Only fresh admitted
 sources resume. Pre-invitation comments are context, not queued turns. Editing a
 comment is not a second event/reply; an edit invalidates a pending generation or
@@ -320,6 +329,6 @@ transport. OS service wrappers are optional deployments, not package assumptions
 
 Set the minimum Hermes version from real release tests. POSIX locking in the donor
 is not evidence of Windows support. Do not patch Hermes core, add generic model
-tools, ship rosters/secrets, modify unrelated profiles, promise instantaneous
-pickup, or label the stub installable. Export and release gates are in
+tools, ship rosters/secrets, modify unrelated profiles, or promise instantaneous
+pickup. Export and release gates are in
 [04-export.md](./04-export.md).

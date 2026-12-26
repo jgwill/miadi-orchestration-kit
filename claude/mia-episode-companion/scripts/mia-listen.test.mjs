@@ -379,6 +379,11 @@ test("reply --related resolves a file of the episode, a review, an issue and a U
     "https://miadi-review-service.vercel.app/review/e29a4fc3-302a-4309-8ad9-39085ee26283");
   assert.equal(relatedCard("Issue=jgwill/Miadi#706", episode, env).href, "https://github.com/jgwill/Miadi/issues/706");
   assert.equal(relatedCard("Page=https://claude.ai/artifact/x", episode, env).kind, "artifact");
+  // A finished film or piece of music plays on the phone page (jgwill/Miadi#1430). A share link is given to one person.
+  const door = "https://media.sanctuaireagentique.com", digest = "a".repeat(64);
+  for (const address of [`${door}/587/how-do-they-know`, `${door}/587/how-do-they-know/v2`, `${door}/o/${digest}?raw=1`]) assert.deepEqual(relatedCard(`The film=${address}`, episode, env), { label: "The film", href: address, kind: "piece" });
+  assert.deepEqual(relatedCard(`The film=miadi-media:${digest}`, episode, env), { label: "The film", href: `${door}/o/${digest}`, kind: "piece" });
+  for (const other of [`${door}/m/abcdef`, `${door}.example/587/how`, "https://elsewhere.example/587/how"]) assert.equal(relatedCard(`Link=${other}`, episode, env).kind, "link", other);
   // The room gives a page as a download, so the phone page opens it (GET /api/replies/<id>/files/<n>), for a public episode too.
   writeFileSync(join(root, "branches", "marks", "layouts.html"), "<!doctype html>\n");
   assert.deepEqual(relatedCard("Layouts=branches/marks/layouts.html", episode, env), {
