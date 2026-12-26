@@ -67,16 +67,21 @@ export function fileAnswer(thing, to, { agreement = null, rules = [] } = {}) {
 
 const oneThing = (a, b) => a.act === b.act && sameWho(a.to, b.to) && ["file", "piece", "conversation"].every((kind) => (a.about[kind] ?? "") === (b.about[kind] ?? ""));
 
-/** What the persons of this host said, and the trace. A line about the same thing, person and act replaces the one before. */
+/**
+ * What the persons of this host said, and the trace. A line about the same thing, person and act replaces the one before.
+ * Without a folder nothing is read and nothing is kept.
+ */
 export function sharingRecords({ dir, now = () => new Date() }) {
   let read = { stamp: "", rules: [] }, traced = null, came = new Set();
   const linesOf = (name) => {
     let text = "";
+    if (!dir) return [];
     try { text = readFileSync(join(dir, name), "utf8"); } catch { return []; }
     return text.split("\n").flatMap((line) => { try { return line ? [JSON.parse(line)] : []; } catch { return []; } });
   };
   function rules() {
     let stamp = "";
+    if (!dir) return [];
     try { const { mtimeMs, size } = statSync(join(dir, RULES_FILE)); stamp = `${mtimeMs}.${size}`; } catch { return []; }
     if (stamp !== read.stamp) {
       let rules = [];
@@ -86,6 +91,7 @@ export function sharingRecords({ dir, now = () => new Date() }) {
     return read.rules;
   }
   function say(rule) {
+    if (!dir) throw new Error("This host has no place for what a person says about a file.");
     const line = { schema: "miadi.sharing-rule.v1", id: randomUUID(), at: now().toISOString(), act: "read", ...rule };
     appendFileSync(join(dir, RULES_FILE), `${JSON.stringify(line)}\n`, { mode: 0o600 });
     return line;
@@ -95,7 +101,7 @@ export function sharingRecords({ dir, now = () => new Date() }) {
   const key = ({ event, what, to, answer, rule }) => JSON.stringify([event, what, to.person || to.login, answer, rule ?? ""]);
   function trace(line) {
     remember();
-    if (traced.has(key(line))) return;
+    if (!dir || traced.has(key(line))) return;
     try { appendFileSync(join(dir, TRACE_FILE), `${JSON.stringify({ schema: "miadi.sharing-trace.v1", at: now().toISOString(), act: "read", ...line })}\n`, { mode: 0o600 }); } catch { return; }
     traced.add(key(line));
     if (line.to.person && line.event !== "answered") came.add(line.to.person);
