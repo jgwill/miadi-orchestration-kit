@@ -1,0 +1,8 @@
+#!/bin/sh
+# Places this package's lock in /var/lib/miadi-twine, a folder of its own, where an upgrade leaves it:
+# Twine keeps the address of the format a person added. Installing the package is the agreement to its plan.
+set -e
+if [ "$1" = configure ]; then
+	id=$(/usr/bin/companion install --plan --json | sed -n 's/^  "plan_id": "\([0-9a-f]*\)",$/\1/p')
+	/usr/bin/companion install --plan-id "$id"
+fi

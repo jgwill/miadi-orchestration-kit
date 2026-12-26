@@ -1,0 +1,52 @@
+/* The look of Miadi Companion: the tokens of the Film Companion's mockup. Chapbook's own theme is not used. */
+:root{color-scheme:dark;--mg:#151515;--mp:#1c1c1c;--mc:#242424;--mb:#404040;--mt:#f9f9f9;--md:#d0d0d0;--mf:#a0a0a0;--mau:#d4a843;--mauh:#e8c471;--mon:#151515}
+@media (prefers-color-scheme:light){:root{color-scheme:light;--mg:#f7f5f0;--mp:#fffdf8;--mc:#f1ede4;--mb:#b9b1a1;--mt:#1d1b16;--md:#454036;--mf:#625c50;--mau:#7a5a00;--mauh:#5e4500;--mon:#fffdf8}}
+body #backdrop{align-items:flex-start;background:var(--mg)}
+body #page{border:0;box-shadow:none;width:100%;max-width:680px;min-height:0;margin:0 auto;padding:24px 20px 40px;background:var(--mg);color:var(--mt);font:17px/1.6 Nunito,system-ui,sans-serif;text-align:left}
+#backdrop #page>header,#backdrop #page>footer{display:block;margin:0;padding:0;border:0;background:none;color:var(--mt);font:inherit;font-variant:normal;text-transform:none}
+body #page>header .center,body #page>header .right,body #page>footer .center,body #page>footer .right{display:none}
+body #page>article{margin:0;padding:0}
+body #page article p{margin:0 0 12px;color:var(--md)}
+#page .miadi-label{margin:0 0 10px;font-size:27px;line-height:1.25;font-weight:700;color:var(--mt)}
+#page h2{margin:0;font-size:16px;line-height:1.35;font-weight:600;color:var(--mt)}
+#page ul,#page ol{list-style:none;margin:0;padding:0}
+#page small{font-size:14px;color:var(--mf)}
+#page .miadi-i{width:18px;height:18px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px}
+#page .link,#page>footer .link,#page article a{padding:0;background:none;color:var(--mau);font:inherit;font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;text-transform:none;font-variant:normal;cursor:pointer}
+#page .link:hover,#page>footer .link:hover,#page article a:hover{background:none;color:var(--mauh)}
+#page :focus-visible{outline:3px solid var(--mau);outline-offset:3px;border-radius:4px}
+#page article .miadi-open{margin:20px 0 16px}
+#page a.miadi-film{display:inline-flex;gap:9px;align-items:center;min-height:44px;padding:8px 16px;border-radius:10px;background:var(--mau);color:var(--mon);font-weight:700;text-decoration:none}
+#page a.miadi-film:hover{background:var(--mauh);color:var(--mon)}
+#page .miadi-open small{display:block;margin-top:6px}
+#page .miadi-back{margin:6px 0 0;color:var(--mt)}
+#page .miadi-back:empty{display:none}
+#page .miadi-readings{margin:0 0 14px;padding:10px 14px;border:1px solid var(--mb);border-radius:10px;background:var(--mp)}
+#page .miadi-readings li{padding:4px 0}
+#page .miadi-readings small{display:block}
+#page .miadi-question{display:flex;gap:9px;align-items:flex-start}
+#page .miadi-question .miadi-i{margin-top:5px;color:var(--mf)}
+#page details{margin:14px 0}
+#page summary{display:flex;gap:9px;align-items:center;min-height:44px;cursor:pointer;color:var(--mau);font-weight:600;list-style:none}
+#page summary::-webkit-details-marker{display:none}
+#page summary::after{content:"";width:8px;height:8px;margin-left:2px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}
+#page details[open]>summary::after{transform:rotate(225deg) translate(-2px,-2px)}
+#page .miadi-sources li>a,#page .miadi-sources li>span{display:flex;gap:10px;align-items:center;min-height:44px;margin-bottom:6px;padding:8px 14px;border:1px solid var(--mb);border-radius:10px;background:var(--mp);text-decoration:none}
+#page .miadi-sources a>span{flex:1;min-width:0}
+#page .miadi-sources small{display:block;font-weight:400}
+#page>footer .miadi-scenes{margin-top:26px;padding-top:12px;border-top:1px solid var(--mb)}
+#page .miadi-scenes li{position:relative}
+#page .miadi-scenes ol>li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--mb)}
+#page .miadi-scenes ul{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:0 20px}
+#page .miadi-scenes ul li{display:flex;gap:7px;align-items:center;min-height:44px}
+#page a.miadi-scene{display:inline-flex;gap:7px;align-items:center;min-height:44px;padding:0 6px;color:var(--mau);font-weight:600;text-decoration:none}
+#page .miadi-read{display:inline-flex;gap:3px;align-items:center}
+#page .miadi-read .miadi-i{width:15px;height:15px}
+#page restart-link{display:inline-flex;gap:8px;align-items:center;min-height:44px;margin-top:10px}
+#page button.miadi-beside{display:none;gap:8px;align-items:center;min-height:44px;margin:4px 8px 4px 0;padding:6px 14px;border:1px solid var(--mb);border-radius:10px;background:var(--mc);color:var(--mt);font:inherit;font-weight:600;cursor:pointer}
+#page button.miadi-beside .miadi-i{color:var(--mau)}
+#page button.miadi-beside[aria-pressed=true]{border-color:var(--mau)}
+.miadi-with-page #page button.miadi-beside{display:inline-flex}
+.miadi-with-page #page .miadi-alone,.miadi-with-page #page>footer .miadi-scenes{display:none}
+/* Chapbook's sign for a delayed text is an image, which the policy of a companion's frame refuses. It is asked for only when it shows. */
+page-skip-indicator:not([active]){background-image:none}

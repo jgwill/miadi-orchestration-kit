@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/lib/miadi-node/bin/node /usr/lib/miadi-twine/bin/companion.mjs "$@"

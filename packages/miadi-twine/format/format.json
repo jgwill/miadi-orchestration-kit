@@ -1,0 +1,9 @@
+{
+  "name": "Miadi Companion",
+  "version": "1.0.0",
+  "author": "Miadi Factory, with the engine of Chapbook by Chris Klimas",
+  "description": "A book that goes with a film. Each page opens the film at the moment it speaks of, and keeps your place. Made on Chapbook 2.3.1 by Chris Klimas, unchanged inside.",
+  "url": "https://github.com/jgwill/miadi-orchestration-kit/tree/main/packages/miadi-twine",
+  "license": "MIT",
+  "engine": "chapbook@2.3.1"
+}

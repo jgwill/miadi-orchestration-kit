@@ -1,0 +1,26 @@
+{
+  "language": "en",
+  "links": { "read_first": "Read first", "then": "Then", "part_of": "Part of", "holds": "Holds", "related": "Related" },
+  "book": {
+    "open_film": "Open the film at {time}",
+    "another_tab": "In another tab. Your page stays here.",
+    "no_film": "The film says this at {time}. This story has no address to open it.",
+    "back": "You are back. The film was opened at {time}.",
+    "said": "In the film:",
+    "now": "Now:",
+    "nobody": "nobody has looked since the film.",
+    "proposed": "proposed, not there yet",
+    "observed": "it is there",
+    "verified": "tried, and it held",
+    "read_on": "read on {date}",
+    "question": "Left open:",
+    "sources": "Where this comes from",
+    "scenes": "All the scenes",
+    "read": "read",
+    "here": "you are here",
+    "again": "Start again from the first page",
+    "keep": "Keep for later",
+    "kept": "Kept",
+    "return": "Return to the film"
+  }
+}

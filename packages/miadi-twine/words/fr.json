@@ -1,0 +1,26 @@
+{
+  "language": "fr",
+  "links": { "read_first": "À lire d'abord", "then": "Ensuite", "part_of": "Fait partie de", "holds": "Contient", "related": "En lien" },
+  "book": {
+    "open_film": "Ouvrir le film à {time}",
+    "another_tab": "Dans un autre onglet. Votre page reste ici.",
+    "no_film": "Le film le dit à {time}. Cette histoire n'a pas d'adresse pour l'ouvrir.",
+    "back": "Vous êtes de retour. Le film a été ouvert à {time}.",
+    "said": "Dans le film :",
+    "now": "Maintenant :",
+    "nobody": "personne n'a regardé depuis le film.",
+    "proposed": "proposé, pas encore là",
+    "observed": "c'est là",
+    "verified": "essayé, et cela a tenu",
+    "read_on": "lu le {date}",
+    "question": "Reste ouvert :",
+    "sources": "D'où cela vient",
+    "scenes": "Toutes les scènes",
+    "read": "lu",
+    "here": "vous êtes ici",
+    "again": "Recommencer à la première page",
+    "keep": "Garder pour plus tard",
+    "kept": "Gardé",
+    "return": "Retourner au film"
+  }
+}
