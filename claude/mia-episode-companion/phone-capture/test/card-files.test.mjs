@@ -3,12 +3,12 @@
 // jgwill/Miadi). Miadi and the network are tables of this file. Every name, login and word is invented.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { CaptureService, ConcatSegmentJoiner, FileImportDriver, resolveConfig } from "@miadi/capture-service";
-import { fileAnswer, pieceOf } from "../card-files.mjs";
+import { fileAnswer, pieceOf, sharingRecords } from "../card-files.mjs";
 import { createApp } from "../server.mjs";
 import { personAt } from "../touch.mjs";
 
@@ -229,6 +229,15 @@ test("the trace says what went and what was held, once, and never what a file ho
     const [rule] = t.rules();
     assert.deepEqual([rule.by.name, rule.to.name, rule.about.file, rule.answer, rule.touch.device], ["Ada", "Hedy", `${EPISODE}/${SCORE}`, "share", "a-phone"]);
   } finally { await t.close(); }
+});
+
+test("without a folder nothing is read and nothing is kept, so a test never writes into a host's records", () => {
+  const before = readdirSync(".");
+  const none = sharingRecords({ dir: "" });
+  assert.deepEqual(none.rules(), []);
+  none.trace({ event: "held", what: "a.md", to: { person: "node:human:1:hedy", login: "" }, answer: "ask" });
+  assert.throws(() => none.say({ answer: "share" }), /no place/);
+  assert.deepEqual(readdirSync("."), before);
 });
 
 test("what was said about a file comes first, and of two sets the stricter holds", () => {

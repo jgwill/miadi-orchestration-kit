@@ -997,7 +997,7 @@ export function createApp({
   askAccess = miadiAccess(),
   // Who accepted the text of a ceremony, as Miadi answers it, whose touch a request is, and where an acceptance is kept
   // (./shared-creation.mjs, ./touch.mjs). `sites`: the addresses of Miadi whose own button may post here.
-  askAgreement = miadiAgreement(), touchOf = personAt, agreementsDir = undefined, sites = [],
+  askAgreement = miadiAgreement(), touchOf = personAt, agreementsDir = "", sites = [],
   // The person of a login: by their address, else by the sign-in Miadi knows (a GitHub login is no address).
   askMiadi = ((people) => async (login) => (await people(login)) ?? (await askAccess(login))?.person ?? null)(miadiPeople()),
   cancelWake = (job) => execFileAsync("tide", ["schedule", "cancel", job], { timeout: 20_000 }),
@@ -1013,7 +1013,7 @@ export function createApp({
   const own = publicPage(service.config.publicBaseUrl)?.origin;
   const linkBases = { loom: linkBase(links.loom), room: linkBase(links.room), ...(own ? { page: own } : {}) };
   const agreement = agreements({ askAccess, askAgreement, dir: agreementsDir, log });
-  const sharing = sharingRecords({ dir: agreementsDir ?? identityDir() });
+  const sharing = sharingRecords({ dir: agreementsDir });
   const pins = pinRecords(join(repliesDir, "pins"));
   const siteOrigins = [linkBases.room, ...sites].flatMap((site) => { try { return [new URL(site).origin]; } catch { return []; } });
   const serial = serializer();
@@ -2720,6 +2720,8 @@ async function main() {
     links: { loom: process.env.MIADI_PHONE_CAPTURE_LOOM_URL, room: process.env.MIADI_PHONE_CAPTURE_ROOM_URL },
     sites: String(process.env.MIADI_PHONE_CAPTURE_SITE_ORIGINS ?? "").split(",").map((site) => site.trim()).filter(Boolean),
     land: landFiles,
+    // Only the service names the host's own records. An app opened without a folder, as a test does, keeps nothing.
+    agreementsDir: identityDir(),
   });
   try { announceService(chronicleRoot); } catch (error) { console.error(`[phone-capture] this service's account is not announced to the other accounts: ${error.message}`); }
   createServer(handle).listen(port, host, () => {

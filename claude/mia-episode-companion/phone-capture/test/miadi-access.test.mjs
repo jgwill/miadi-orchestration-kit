@@ -368,7 +368,8 @@ test("a seat reads from the moment Miadi gives, in every door", async () => {
     for (const id of [...before, late]) assert.deepEqual(await doors(id), Array(6).fill(403));
     const open = await doors(after);
     assert.equal(open.includes(403), false, String(open));
-    assert.deepEqual(open.slice(0, 4), [200, 200, 200, 200]);
+    // The hour opens the reply. The file on its card goes by a rule, an agreement or a yes, and a seat is none of them (card-files.test.mjs).
+    assert.deepEqual(open.slice(0, 4), [200, 200, 200, 404]);
     // A companion is not started for what was said before.
     assert.equal((await b.post("/api/companion/start", HEDY, { episode: ORPHEUS, take: "261225135900" })).status, 403);
     assert.equal((await b.post("/api/companion/start", HEDY, { episode: ORPHEUS, takes: ["261225140100", "261225135900"] })).status, 403);
