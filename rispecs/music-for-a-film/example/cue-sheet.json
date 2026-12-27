@@ -1,0 +1,75 @@
+{
+  "schema": "miadi.cue-sheet.v1",
+  "piece": "kitchen-on-sunday",
+  "version": "v1",
+  "recording": {
+    "file": "kitchen-on-sunday.wav",
+    "sha256": "29a0a69906723991156ee353fc4490985ac62da9c83b41ff388a8bcdd641361f",
+    "from_s": 1.5,
+    "to_s": 45.501,
+    "played_by": ["Noor"]
+  },
+  "beat": {"by": {"name": "nobody: written by hand for this example"}, "bpm": 80, "between": [74, 83], "doubts": []},
+  "heard": [{"by": "Noor", "bars": [1, 8], "said": "Yes, that is where I count one.", "at": "2026-12-27T10:00:00-05:00"}],
+  "bars": 14,
+  "notes_end_s": 45.001,
+  "onsets": [
+    {"bar": 1, "s": 2.04, "beats_s": [2.04, 2.801, 3.57, 4.348], "rely": "yes"},
+    {"bar": 2, "s": 5.113, "beats_s": [5.113, 5.886, 6.647, 7.417], "rely": "yes"},
+    {"bar": 3, "s": 8.194, "beats_s": [8.194, 8.949, 9.713, 10.464], "rely": "yes"},
+    {"bar": 4, "s": 11.224, "beats_s": [11.224, 11.982, 12.728, 13.482], "rely": "yes"},
+    {"bar": 5, "s": 14.224, "beats_s": [14.224, 14.965, 15.713, 16.45], "rely": "yes"},
+    {"bar": 6, "s": 17.195, "beats_s": [17.195, 17.918, 18.65, 19.39], "rely": "yes"},
+    {"bar": 7, "s": 20.118, "beats_s": [20.118, 20.845, 21.559, 22.282], "rely": "yes"},
+    {"bar": 8, "s": 23.013, "beats_s": [23.013, 23.741, 24.477, 25.2], "rely": "yes"},
+    {
+      "bar": 9,
+      "s": 25.932,
+      "beats_s": [25.932, 26.709, 27.474, 28.248, 29.009],
+      "doubts": ["it has 5 beats, and the other bars have 4"],
+      "rely": "no"
+    },
+    {"bar": 10, "s": 29.778, "beats_s": [29.778, 30.528, 31.286, 32.032], "rely": "listen"},
+    {"bar": 11, "s": 32.786, "beats_s": [32.786, 33.519, 34.26, 35.008], "rely": "listen"},
+    {"bar": 12, "s": 35.745, "beats_s": [35.745, 36.499, 37.241, 37.991], "rely": "listen"},
+    {"bar": 13, "s": 38.749, "beats_s": [38.749, 39.524, 40.308, 41.079], "rely": "listen"},
+    {"bar": 14, "s": 41.858, "beats_s": [41.858, 42.677, 43.484, 44.298], "rely": "listen"}
+  ],
+  "sections": [
+    {
+      "section": "Flour",
+      "first_bar": 1,
+      "last_bar": 4,
+      "start_s": 2.04,
+      "end_s": 14.224,
+      "rely": "yes",
+      "how": "The first bar is alone, before the words begin."
+    },
+    {
+      "section": "Waiting",
+      "first_bar": 5,
+      "last_bar": 9,
+      "start_s": 14.224,
+      "end_s": 29.778,
+      "rely": "yes",
+      "how": "The beat is a little faster here, and Noor waits one beat longer in bar 9."
+    },
+    {
+      "section": "Out of the oven",
+      "first_bar": 10,
+      "last_bar": 14,
+      "start_s": 29.778,
+      "end_s": 45.001,
+      "rely": "listen",
+      "how": "It starts after that wait, and slows down until the last note."
+    }
+  ],
+  "answers": {
+    "request": "request.json",
+    "request_sha256": "21c6d55327aa945f6302841dd264b829cb050f522611c7d97ae5633522a95c4c",
+    "file_starts_at_s": -2.04,
+    "shown": [{"what": "the jar", "sound_s": 18.65}],
+    "not_met": [{"what": "the loaf", "why": "The nearest beat is 0.12 s from the word \"bread\", and the request allows 0.1."}]
+  },
+  "made_by": {"seat": "Orpheus, in an invented conversation", "at": "2026-12-27T10:05:00-05:00"}
+}
