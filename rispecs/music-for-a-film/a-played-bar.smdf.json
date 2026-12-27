@@ -32,11 +32,21 @@
       "events": [
         {
           "id": "Accepted",
-          "description": "They heard the clicks over this bar and said that the one is there"
+          "description": "They heard the clicks over this bar and touched that it is right"
         },
         {
-          "id": "Corrected",
-          "description": "They said where the one is, or that the beat is half or double"
+          "id": "SaidWrong",
+          "description": "They heard them and touched that it is not"
+        }
+      ]
+    },
+    {
+      "name": "Sheet",
+      "feeder": "whoever makes the music",
+      "events": [
+        {
+          "id": "ReadAgain",
+          "description": "A new version of the sheet, from what the person said"
         }
       ]
     },
@@ -55,7 +65,7 @@
     "states": [
       {
         "name": "Unread",
-        "description": "No time yet, or a corrected beat whose bars are to be read again",
+        "description": "No time yet, or a new version whose bars are to be read",
         "transitions": [
           {
             "event": "BarFound",
@@ -63,7 +73,7 @@
           },
           {
             "event": "DoubtFound",
-            "nextState": "No"
+            "nextState": "InDoubt"
           }
         ]
       },
@@ -73,15 +83,15 @@
         "transitions": [
           {
             "event": "DoubtFound",
-            "nextState": "No"
+            "nextState": "InDoubt"
           },
           {
             "event": "Accepted",
             "nextState": "Yes"
           },
           {
-            "event": "Corrected",
-            "nextState": "Unread"
+            "event": "SaidWrong",
+            "nextState": "CalledWrong"
           },
           {
             "event": "FileChanged",
@@ -90,16 +100,16 @@
         ]
       },
       {
-        "name": "No",
-        "description": "rely: no. No cut on it",
+        "name": "InDoubt",
+        "description": "rely: no. No cut on it until a person has heard it",
         "transitions": [
           {
             "event": "Accepted",
             "nextState": "Yes"
           },
           {
-            "event": "Corrected",
-            "nextState": "Unread"
+            "event": "SaidWrong",
+            "nextState": "CalledWrong"
           },
           {
             "event": "FileChanged",
@@ -112,7 +122,21 @@
         "description": "rely: yes. A person heard it. A later reading does not change it",
         "transitions": [
           {
-            "event": "Corrected",
+            "event": "SaidWrong",
+            "nextState": "CalledWrong"
+          },
+          {
+            "event": "FileChanged",
+            "nextState": "Replaced"
+          }
+        ]
+      },
+      {
+        "name": "CalledWrong",
+        "description": "rely: no, also when somebody else accepted it, until a new version",
+        "transitions": [
+          {
+            "event": "ReadAgain",
             "nextState": "Unread"
           },
           {

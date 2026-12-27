@@ -10,7 +10,7 @@ walks beside, holds a decision (`llms-rispecs-kinship.md`).
 | The atelier plugin | came from | jgwill/miadi-orchestration-kit#44 (Gerico1007) | Keep its method and consent rule. Consolidation onto packages is proposed, not done, and is settled with its author |
 | `mia-episode-companion` | we rely on | `claude/mia-episode-companion/`, `rispecs/mia-episode-companion/` | Its capture contract and editor loop are reused unchanged |
 | `@miadi/ava8-measure`, `@miadi/ava8-atelier`, `@miadi/songbird`, `@miadi/jeremyai`, `@miadi/episode-capture`, `@miadi/musical-composition-to-episode` | we rely on | jgwill/Miadi `packages/` | Measurement and law come from the packages. A gap found is an issue in jgwill/Miadi, not a copy here |
-| Music for a film | we rely on | `rispecs/music-for-a-film/` | How Orpheus answers a film that asks for its music: a sound and a cue sheet. A person's recording, or an instrument made from their sounds, is in a film only when that person asks for it |
+| Music for a film | we rely on | `rispecs/music-for-a-film/` | How Orpheus answers a film that asks for its music: a sound and a cue sheet. Its C1 to C5 say when a person's sound may be in a film |
 | JamAI's workshop | we rely on | miadisabelle/jamai-core (upstream gmusic1007/jamai-core) | Its listen tools are used through its MCP server |
 | The land side | walks beside | jgwill/eury `rispecs/lan-capture-companion/` | Entity names (Take, Device, Person, VoiceReading, Composition, Episode, ConsentEntry) are kept the same in both ERDs |
 | The loom | we rely on | jgwill/smcraft, `claude/miadi-stateloom/` | Drawings are checked with its tools before the spec is called adopted |

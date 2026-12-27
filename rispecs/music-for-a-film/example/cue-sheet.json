@@ -10,7 +10,7 @@
     "played_by": ["Noor"]
   },
   "beat": {"by": {"name": "nobody: written by hand for this example"}, "bpm": 80, "between": [74, 83], "doubts": []},
-  "heard": [{"by": "Noor", "bars": [1, 8], "said": "Yes, that is where I count one.", "at": "2026-12-27T10:00:00-05:00"}],
+  "heard": [{"by": "Noor", "bars": [1, 8], "right": true, "said": "Yes, that is where I count one.", "at": "2026-12-27T10:00:00-05:00"}],
   "bars": 14,
   "notes_end_s": 45.001,
   "onsets": [
@@ -71,5 +71,5 @@
     "shown": [{"what": "the jar", "sound_s": 18.65}],
     "not_met": [{"what": "the loaf", "why": "The nearest beat is 0.12 s from the word \"bread\", and the request allows 0.1."}]
   },
-  "made_by": {"seat": "Orpheus, in an invented conversation", "at": "2026-12-27T10:05:00-05:00"}
+  "made_by": {"name": "Orpheus", "seat": "an invented conversation", "at": "2026-12-27T10:05:00-05:00"}
 }

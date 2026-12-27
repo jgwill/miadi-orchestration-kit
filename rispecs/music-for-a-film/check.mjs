@@ -19,9 +19,14 @@ const words = (value) => typeof value === "string" && value.trim() !== "";
 /** What a film may do with a bar: "yes" cut on it, "listen" have a person hear it first, "no" do not cut on it (rule S5). */
 export function relyOn(sheet, onset) {
   if (!sheet.recording) return "yes";
-  if (list(sheet.heard).some(({ bars }) => onset.bar >= bars?.[0] && onset.bar <= bars?.[1])) return "yes";
+  const said = list(sheet.heard).filter(({ bars }) => onset.bar >= bars?.[0] && onset.bar <= bars?.[1]);
+  if (said.some(({ right }) => right !== true)) return "no"; // somebody called it wrong, whatever another person said
+  if (said.length) return "yes";
   return list(onset.doubts).length || list(sheet.beat?.doubts).length ? "no" : "listen";
 }
+
+/** A program that has a part in the sheet: it cannot be the one who listened. */
+const isTool = (name, ...tools) => tools.some((one) => words(one) && words(name) && one.trim().toLowerCase() === name.trim().toLowerCase());
 
 /** What does not hold in a cue sheet, one sentence each. */
 export function checkSheet(sheet) {
@@ -52,7 +57,10 @@ export function checkSheet(sheet) {
       if (!beats.length || !same(beats[0], one.s)) say(`bar ${one.bar} does not start on its first beat`);
       if (beats.some((at, k) => !time(at) || (k && at <= beats[k - 1]) || at >= next)) say(`the beats of bar ${one.bar} are not in order inside the bar`);
     });
-    for (const { by, bars: range, said } of list(sheet.heard)) if (!words(by) || !words(said) || !(range?.[0] <= range?.[1]) || !bars.has(range[0]) || !bars.has(range[1])) say("an entry of heard needs who, which bars of the sheet, and what they said");
+    for (const { by, bars: range, right } of list(sheet.heard)) {
+      if (!words(by) || typeof right !== "boolean" || !(range?.[0] <= range?.[1]) || !bars.has(range[0]) || !bars.has(range[1])) say("an entry of heard needs who, which bars of the sheet, and right: true or false");
+      if (isTool(by, sheet.made_by?.name, sheet.beat?.by?.name, sheet.beat?.by?.model)) say(`${by} made this sheet or read its beat, and is not a person who listened`);
+    }
   }
   for (const one of onsets) if ((recording || "rely" in one) && one.rely !== relyOn(sheet, one)) say(`bar ${one.bar} says rely: ${one.rely}, and it is ${relyOn(sheet, one)}`);
 
@@ -91,6 +99,15 @@ export function checkRequest(request) {
   return wrong;
 }
 
+/** Why a recording of this person cannot be in this film, or null when it can (rules C1 to C4). */
+function whyNot(player, { sha256, ceremony, voice }, request) {
+  if (list(request.recordings).some((one) => one.sha256 === sha256 && one.asked_by === player && words(one.said))) return null;
+  if (!words(ceremony) || ceremony !== request.ceremony) return `${player} plays in this recording and did not ask for it in this film`;
+  if (request.stays_inside === true) return null; // a shared creation of that ceremony
+  if (voice !== false) return `the voice of ${player} goes outside the ceremony, and ${player} did not ask for that`;
+  return list(request.accepted).includes(player) ? null : `this film goes outside the ceremony, and ${player} has not accepted its agreement`;
+}
+
 /** What does not hold between a sheet and the request it answers, and the scenes as the film gets them. */
 export function checkAnswer(sheet, request, requestSha) {
   const wrong = [], say = (text) => wrong.push(text), answers = sheet.answers ?? {}, zero = answers.file_starts_at_s;
@@ -98,8 +115,8 @@ export function checkAnswer(sheet, request, requestSha) {
   if (requestSha && answers.request_sha256 !== requestSha) say("the sheet answers another version of the request");
   if (sheet.recording) {
     if (request.who_moves !== "picture") say("a recording is not changed for a film: who_moves is picture");
-    const asked = list(request.recordings).filter(({ sha256 }) => sha256 === sheet.recording.sha256);
-    for (const player of list(sheet.recording.played_by)) if (!asked.some(({ asked_by, said }) => asked_by === player && words(said))) say(`${player} plays in this recording and did not ask for it in this film`);
+    for (const { by } of list(sheet.heard)) if (isTool(by, request.asked_of)) say(`${by} was asked for the music, and is not a person who listened`);
+    for (const player of list(sheet.recording.played_by)) { const why = whyNot(player, sheet.recording, request); if (why) say(why); }
   }
   for (const { name, person } of list(sheet.render?.instruments_of)) if (!list(request.instruments).some((one) => one.name === name && one.asked_by === person && words(one.said))) say(`${name} is made from sounds of ${person}, who did not ask for it in this film`);
   const open = new Set(list(answers.not_met).map(({ what }) => what)), frame = 1 / request.fps;

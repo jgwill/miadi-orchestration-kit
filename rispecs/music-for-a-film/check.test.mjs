@@ -55,6 +55,18 @@ test("a cue never says more than is known", () => {
   refusedSheet((one) => { one.sections[2].rely = "yes"; }, /its first bar is listen/);
 });
 
+test("somebody who says no makes the bar no, whatever another person said", () => {
+  refusedSheet((one) => { Object.assign(one.heard[0], { right: false, said: "No, that is not the one. It is twice as fast." }); }, /bar 1 says rely: yes, and it is no/);
+  refusedSheet((one) => { one.heard.push({ by: "Tam", bars: [3, 4], right: false }); }, /^bar 3 says rely: yes, and it is no\nbar 4 says rely: yes, and it is no$/);
+  refusedSheet((one) => { delete one.heard[0].right; }, /right: true or false/);
+});
+
+test("no tool is the one who listened", () => {
+  refusedSheet((one) => { one.heard[0].by = "orpheus"; }, /is not a person who listened/);
+  refusedSheet((one) => { one.beat.by = { name: "jamai-core", model: "Beat This!" }; one.heard[0].by = "Beat This!"; }, /is not a person who listened/);
+  refusedAnswer((both) => { both.request.asked_of = "JamAI"; both.sheet.heard[0].by = "JamAI"; }, /was asked for the music/);
+});
+
 test("the times of a sheet agree with each other", () => {
   refusedSheet((one) => { one.sections[1].start_s = 13; }, /Waiting starts at 13/);
   refusedSheet((one) => { one.onsets[3].beats_s[0] = 11; }, /bar 4 does not start on its first beat/);
@@ -62,7 +74,25 @@ test("the times of a sheet agree with each other", () => {
   refusedSheet((one) => { one.notes_end_s = 40; }, /not after the last bar/);
 });
 
-test("a recording is in a film only when each person who plays asked for it", () => {
+test("in a ceremony, what was recorded there is a shared creation, and what goes outside needs the agreement", () => {
+  const inside = (change = () => {}) => (both) => {
+    both.request.recordings = [];
+    both.request.ceremony = both.sheet.recording.ceremony = "miadi-ceremony://an-invented-one";
+    both.request.stays_inside = true;
+    both.sheet.recording.voice = false;
+    change(both);
+  };
+  const held = { sheet: sheet(), request: request() };
+  inside()(held);
+  assert.deepEqual(checkAnswer(held.sheet, held.request).wrong, []);
+  inside((both) => { both.request.stays_inside = false; both.request.accepted = ["Noor"]; })(held);
+  assert.deepEqual(checkAnswer(held.sheet, held.request).wrong, []);
+  refusedAnswer(inside((both) => { delete both.request.stays_inside; }), /Noor has not accepted its agreement/);
+  refusedAnswer(inside((both) => { both.request.stays_inside = false; both.request.accepted = ["Noor"]; both.sheet.recording.voice = true; }), /the voice of Noor goes outside/);
+  refusedAnswer(inside((both) => { both.request.ceremony = "miadi-ceremony://another-one"; }), /did not ask for it/);
+});
+
+test("outside a ceremony, a recording is in a film only when each person who plays asked for it", () => {
   refusedAnswer((both) => { both.request.recordings = []; }, /Noor plays in this recording and did not ask/);
   refusedAnswer((both) => { both.request.recordings[0].asked_by = "the film's agent"; }, /Noor plays/);
   refusedAnswer((both) => { both.request.recordings[0].sha256 = "c".repeat(64); }, /Noor plays/);

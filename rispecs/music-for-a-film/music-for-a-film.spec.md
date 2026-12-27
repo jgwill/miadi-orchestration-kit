@@ -20,7 +20,7 @@ One JSON file for one sound, `miadi.cue-sheet.v1`. Whoever makes the music write
 
 ### Rules
 
-- S1. **One sheet, one sound.** The sheet names the sha256 of the file that was measured, and the film places that file. The same music in another format is another file, because a conversion can move its start. Convert first, then measure.
+- S1. **One sheet, one sound.** The sheet names the sha256 of the file that was measured, and the film places that file. The same music in another format is another file, because a conversion can move its start. Convert first, then measure. The recording with its clicks, `<name>.beat.m4a`, is never the sound of a film: it begins with a count of its own length, so its times are not those of the sheet.
 - S2. **It says what it was measured from.** It has a block `render` or a block `recording`, and never both.
 - S3. **Each bar has its own time.** For a recording, each beat has one too, because a person slows down and speeds up. The length of one bar (`bar_s`) is never given for a recording.
 - S4. **Every time counts from the start of the sound file.** One number, `answers.file_starts_at_s`, says where that start falls in the film. It is negative when the first seconds of the file are left out.
@@ -28,12 +28,12 @@ One JSON file for one sound, `miadi.cue-sheet.v1`. Whoever makes the music write
 
 | `rely` | when | what the film does |
 |---|---|---|
-| `yes` | the time comes from the MIDI file of a render, or a person heard the clicks over this bar and said it is right | cuts on it |
+| `yes` | the time comes from the MIDI file of a render, or a person heard the clicks over this bar and said it is right, and nobody said it is wrong | cuts on it |
 | `listen` | a program read it, nothing makes it doubtful, and nobody has heard it | may cut on it in a first version. The guide on the timeline ends with `?`. A person hears it before the film is shown as finished |
-| `no` | a doubt is on this bar or on the whole reading, and nobody has heard it | does not cut on it. It takes a bar near it that is not `no`, or the start or the end of the sound |
+| `no` | a person said it is wrong, or a doubt is on this bar or on the whole reading and nobody has heard it | does not cut on it. It takes a bar near it that is not `no`, or the start or the end of the sound |
 
 - S6. **A doubt stays beside the time it is about**, in the words it was said in: in `doubts` of its bar, or in `beat.doubts` when it is about the whole reading. It stays there after a person answered it.
-- S7. **Only a person's ear gives a `yes` to a recording.** `heard` holds who listened, which bars, and what they said. No agent and no program writes there for them, and silence is not a yes. When they correct the beat, the sheet is written again as a new version, and no later reading replaces what they said.
+- S7. **Only a person's ear gives a `yes` to a recording.** `heard` holds who listened, which bars were really played to them, and whether it was right. `right` comes from their touch, `true` or `false`, and is never read out of their words. Silence is not a yes, and no agent and no program is the one who listened. A bar that one person called wrong is `no`, also when another person called it right, until a new version of the sheet is made from what they said. No later reading replaces it.
 - S8. **Bar 1 is the first whole bar.** What is played before the first "one" is bar 0.
 - S9. **Names.** In an answer to a film, a section has the name of its scene. Otherwise `named_by` says who named it, and a name that Orpheus proposes says Orpheus.
 - S10. **A render can sound later than its MIDI file.** On four renders of Orpheus, the sounds came 0 to 46 thousandths of a second after it. The bars keep the time of the MIDI file. `render.sound_after_midi_s` holds the difference when it was measured, and the film adds it.
@@ -44,14 +44,14 @@ One JSON file for one sound, `miadi.cue-sheet.v1`. Whoever makes the music write
 |---|---|
 | `schema`, `piece`, `version` | `miadi.cue-sheet.v1`, the name of the piece, the version of the sheet |
 | `render` | `midi`, `midi_sha256`, and the sound: `mp3`, `mp3_sha256`, or `wav`, `wav_sha256`. `sound_after_midi_s` when measured. `instruments_of` when an instrument is made from a person's sounds: its `name` and the `person` (C1) |
-| `recording` | `file`, `sha256`, `from_s` and `to_s` of the musical part, `played_by` |
+| `recording` | `file`, `sha256`, `from_s` and `to_s` of the musical part, `played_by`. `ceremony` when it was put in a conversation held in one, and `voice`: whether somebody is heard speaking or singing in it (C3) |
 | `beat` | for a recording: `by` (the tool, its version, its model), `bpm`, `between` (the slowest and the fastest bar), `doubts` |
-| `heard` | for a recording: `by`, `bars` (first and last), `said`, `at` |
+| `heard` | for a recording: `by`, `bars` (first and last), `right`, `at`, and `said` when they said something |
 | `bars`, `notes_end_s` | the number of the last bar, and when the last sound ends |
 | `onsets` | for each bar: `bar`, `s`, `rely`, and for a recording `beats_s` and `doubts` |
 | `sections` | `section`, `first_bar`, `last_bar`, `start_s`, `end_s`, `rely`, and `how` in an answer (RQ3) or `named_by` (S9) |
 | `answers` | when it answers a film: `request`, `request_sha256`, `file_starts_at_s`, `shown`, `not_met` |
-| `made_by` | the seat that wrote it, and when |
+| `made_by` | `name` (Orpheus, JamAI), the `seat` that wrote it, and `at` |
 
 `render`, `onsets`, `sections`, `bars` and `notes_end_s` have the names used in the packet proposed for the issue. A sheet that JamAI measures from a render holds here with nothing added: no `rely` means `yes`.
 
@@ -67,7 +67,9 @@ One JSON file for one sound, `miadi.cue-sheet.v1`. Whoever makes the music write
 | `onsets[].beats_s` | the `beats` from one first beat to the next. Those before the first one are bar 0 |
 | `beat` | `by`, `bpm`, `between` |
 | a doubt with a time | `unsure`, on the bar that holds that time |
-| a doubt without a time | `unsure`, in `beat.doubts`. When it says that some bars do not have the usual number of beats, it goes on those bars |
+| "2 of 9 bars do not have 4 beats" | `unsure`, on those bars |
+| "the bars it found do not have the same number of beats" | `unsure`, in `beat.doubts`: it names no usual number, so it is about the whole reading |
+| any other doubt without a time | `unsure`, in `beat.doubts` |
 
 - When Orpheus's own reading gives another tempo, that is a doubt about the whole reading, and its sentence gives both tempos.
 - When the host has no tool that finds the first beat of a bar, Orpheus's own reading fills the sheet, and the whole of it is in doubt: every bar is `no` until a person has heard it.
@@ -91,8 +93,18 @@ The film writes one JSON file, `miadi.music-request.v1`. The answer is two files
 ### A person's sound
 
 - C1. **A recording of a person, and an instrument made from a person's own sounds, are never in a film unless that person asks for it.**
-- C2. **The person asks, in their own words, for this sound in this film.** The one who makes the film cannot ask for the one who played. When several people play, each of them asks. Orpheus, JamAI and the film's agent do not propose it.
-- C3. **A recording can have a cue sheet before anybody thinks of a film.** The sheet and the clicks stay beside the recording, for the same readers. Neither goes in a public place.
+- C2. **Asking is done by the person, in their own words, for this sound in this film.** The one who makes the film cannot ask for the one who played. When several people play, each of them asks. Orpheus, JamAI and the film's agent do not propose it.
+- C3. **In a ceremony, a person asks by putting the sound there.** What people put in a conversation held in a ceremony is a shared creation: the companion works with it and asks nobody again (`claude/orpheus-companion`, "A shared creation"). So where the film and the sound belong decides what holds:
+
+| the sound | the film | what holds |
+|---|---|---|
+| put in a conversation of the ceremony | stays in that ceremony | the shared creation. Nobody is asked |
+| the same | goes outside it | everyone who gave something to the film has accepted the ceremony's agreement. They accept with its button, and no companion asks them to. A voice goes out only when its person asks for that (C2) |
+| recorded in no ceremony, or brought from another one | any | C2 |
+| an instrument made from a person's own sounds, or a sound to which a person gave a rule of its own | any | C2, also inside a ceremony |
+
+- C4. **When nothing says that the film stays inside, it goes outside.** A request says it with `stays_inside`.
+- C5. **A recording can have a cue sheet before anybody thinks of a film.** The sheet and the clicks stay beside the recording, for the same readers. Neither goes in a public place.
 
 ### Data
 
@@ -106,6 +118,7 @@ The film writes one JSON file, `miadi.music-request.v1`. The answer is two files
 | `shown`, `within_s` | `scene`, `what` lights, the `word`, `at_s`, and how far from the word its sound may be |
 | `recordings` | `file`, `sha256`, `asked_by`, `said` (C2) |
 | `instruments` | `name`, `asked_by`, `said` (C2) |
+| `ceremony`, `stays_inside`, `accepted` | for a film made in a ceremony: its address, whether the film stays there, and who has accepted its agreement, as Miadi answers it (C3) |
 
 In the answer, `answers.shown` has `what` and `sound_s`, and `answers.not_met` has `what` and `why`.
 
@@ -113,7 +126,7 @@ In the answer, `answers.shown` has `what` and `sound_s`, and `answers.not_met` h
 
 **Creative Advancement Scenario**, drawn in `a-film-on-played-music.sqdf.json`. The person, the film and the music are invented.
 
-- **User Intent:** Noor makes a film of 45 seconds about bread, and wants what they played on Sunday under it.
+- **User Intent:** Noor makes a film of 45 seconds about bread, and wants what they played on Sunday under it. No ceremony holds it.
 - **Current Reality:** three scenes with their words. One recording, no score. The tempo of a bar is between 74 and 83, and Noor waits one beat longer at the end of bar 9.
 - **Natural Progression Steps:**
   1. Noor says "Put what I played on Sunday under it", asks Orpheus, and says in a few words what they want to feel in each scene.
@@ -135,7 +148,7 @@ node example/make-sound.mjs                                  # optional: the sou
 node check.mjs example/cue-sheet.json example/request.json
 ```
 
-`check.mjs` refuses a `rely` that says more than is known, a time that does not agree with its bar, a sound that is not the one measured, a person's recording that they did not ask for, a scene that ends before its words, and something asked that has neither an answer nor a line in `not_met`. It does not listen. A wrong beat written neatly passes, and only a person who hears the clicks finds it. It reads that a person asked, and cannot prove it.
+`check.mjs` refuses a `rely` that says more than is known, a time that does not agree with its bar, a sound that is not the one measured, a person's recording that nothing in C1 to C4 lets in, a tool named as the one who listened, a scene that ends before its words, and something asked that has neither an answer nor a line in `not_met`. It does not listen. A wrong beat written neatly passes, and only a person who hears the clicks finds it. It reads that a person asked, listened or accepted, and cannot prove it. For a film that goes outside a ceremony it looks at those who play in the recording, and not at everyone else who gave something to the film. It knows that an instrument is made from a person's sounds only when the sheet says so.
 
 ## Open
 
@@ -144,4 +157,4 @@ node check.mjs example/cue-sheet.json example/request.json
 | Q1 | The names of the fields shared with the packet proposed for the issue, its cue id, and where the program that writes the sheet lives | Jerry and Guillaume |
 | Q2 | Once jgwill/miadi-orchestration-kit#300 has measured Beat This! on real recordings: can some bars be `yes` with no person's ear, for example with drums over many bars? Today none can | Guillaume, with those numbers |
 | Q3 | Whether the time of a bar is moved to the nearest sound that was heard, when the two are close | the same measure |
-| Q4 | A person asked for their recording in a film that a few people see. Are they asked again before more people see it? | the person who was recorded |
+| Q4 | In no ceremony, a person asked for their recording in a film that a few people see. Are they asked again before more people see it? | the person who was recorded |
