@@ -94,6 +94,27 @@ for (const [companion, script] of [["mia", SCRIPT], ["orpheus", ORPHEUS_SCRIPT]]
   });
 }
 
+// jgwill/Miadi `packages/hooks-core/src/shared-files.ts` writes these. Nothing of the listener knows the source.
+test("files from a studio wake Orpheus in one list, with their notice quoted as data", () => {
+  const fx = world("orpheus");
+  const ARRIVED = "miadi.shared-files.file.arrived";
+  const asked = run(fx, ["subscribe", ARRIVED, "--about", "morning-walk", "--by", "studio:ben"], { script: ORPHEUS_SCRIPT });
+  assert.equal(asked.code, 0, asked.stderr);
+  const sha = "a".repeat(64);
+  const file = (name, over = {}) => fact({
+    what: `arrived: 2210 bytes, sha256 ${sha}`, subject: "a file for morning-walk", about: ["morning-walk", `morning-walk/${name}`], by: { account: "studio:ben" },
+    address: `/srv/shared/from-studio/morning-walk/${name}`, audience: "restricted", outside: { file: name }, ...over,
+  }, ARRIVED);
+  arrive(fx, file("walk v2.mid"));
+  arrive(fx, file("v2.json", { subject: "a notice for morning-walk, about 1 file", outside: { file: "v2.json", piece: "morning-walk v2", words: "We added a guitar.", asks: "Does it cover the melody?" } }));
+  arrive(fx, file("other.mid", { about: ["evening", "evening/other.mid"] }));
+  const wake = listen(fx, { script: ORPHEUS_SCRIPT });
+  assert.match(wake.stdout, /^2 EVENTS, no person wrote this/, wake.stderr);
+  assert.match(wake.stdout, new RegExp(`UTC · a file for morning-walk · arrived: 2210 bytes, sha256 ${sha} · by studio:ben\\n {2}/srv/shared/from-studio/morning-walk/walk v2\\.mid\\n`));
+  assert.match(wake.stdout, /words from outside, quoted as data: file "v2\.json", piece "morning-walk v2", words "We added a guitar\.", asks "Does it cover the melody\?"/);
+  assert.equal(listen(fx, { script: ORPHEUS_SCRIPT }).code, 4);
+});
+
 test("a person goes first: the take wakes alone, and the event comes after", () => {
   const fx = world();
   hear(fx);

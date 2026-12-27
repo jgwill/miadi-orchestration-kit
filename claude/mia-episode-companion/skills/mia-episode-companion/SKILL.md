@@ -276,6 +276,10 @@ node "<plugin>/scripts/mia-listen.mjs" subscriptions --episode "<episode dir>"
 Name the accounts of the other side only. Sessions of this host share GitHub accounts, so naming one of those wakes this
 seat for its own acts. End it with `unsubscribe <id>` when the work it was for is done.
 
+A file that a studio put in the shared folder is the event `miadi.shared-files.file.arrived`, `--by studio:<name>`. The
+conversation that makes a piece asks for that piece's folder. Ask for the shared folder's own name to hear the files that
+lie in no folder, and say in the ceremony which piece each one is for.
+
 ### Starting the listener in code mode
 
 A seat in code mode has no Bash tool. Its shell commands run inside a REPL script, where
