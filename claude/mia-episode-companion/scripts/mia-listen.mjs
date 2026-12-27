@@ -31,6 +31,7 @@ import { contextLine, join as takePlace, tmuxSeat } from "./companion-participat
 import { accountPlace, answeredBy, dropBeat, isAccountName, myAccount, readMove, runs, shareBeat, writeMove } from "./companion-account.mjs";
 import { CONVERSATION_FILE, homeOf, invitePerson, peopleOf, personOf, placeKey, readComposition, readConversation } from "./companion-place.mjs";
 import { answeredElsewhere, ceremonyOf, drawingAt, drawingHomes, drawingLines, drawingsPage } from "./companion-drawings.mjs";
+import { formatEvents, markHeard, renew, settled, subscribe, subscriptionLines, unsubscribe, waitingEvents } from "./companion-events.mjs";
 import { companionOf, companionOfSession, nodeOf } from "./companions.mjs";
 import { keepPostedAtWake, loadRecord, saveRecord, takeNeedsNoReply } from "./keep-posted.mjs";
 import { sendNow } from "./seat-box.mjs";
@@ -1843,6 +1844,27 @@ function accountStatusLine(episode) {
   return `account: ${myAccount()}${move ? `, moved from ${move.from} at ${utcMinute(move.at)}` : ""}`;
 }
 
+// A recording that is here and whose words are not: somebody spoke a moment ago, and an event waits for them. One that
+// stays without words (a transcription that failed) holds events back for these minutes only.
+const SPOKEN_LATELY_MS = 10 * 60 * 1000;
+function spokenLately(episode, scan) {
+  return scan.blockers.some(({ takeId }) => {
+    try { return Date.now() - statSync(join(episode.root, "captures", takeId)).mtimeMs < SPOKEN_LATELY_MS; } catch { return false; }
+  });
+}
+
+// What this seat asked to be told of besides people (companion-events.mjs). Nothing when it asked for nothing.
+function eventStatusLines(episode) {
+  try {
+    const lines = subscriptionLines(episode);
+    const { events, problems } = waitingEvents(episode);
+    if (!lines.length && !events.length && !problems.length) return [];
+    return [`events: ${events.length ? `${events.length} not heard yet` : "none waiting"}`, ...lines.map((line) => `  hears ${line}`), ...problems.map((problem) => `warning: ${problem}`)];
+  } catch (error) {
+    return [`warning: events not read: ${message(error)}`];
+  }
+}
+
 function printStatus(episode, state, scan, created, marks, seat = null) {
   const pending = unheard(state, scan.takes);
   const lastDelivered = state.delivered.at(-1);
@@ -1864,6 +1886,7 @@ function printStatus(episode, state, scan, created, marks, seat = null) {
     ...scan.blockers.map((result) => `waiting: ${result.takeId}@${result.source}: ${result.blocker}`),
     ...scan.warnings.map((warning) => `warning: ${warning}`),
     ...markStatusLines(state, marks),
+    ...eventStatusLines(episode),
   ].join("\n"));
 }
 
@@ -1893,6 +1916,9 @@ function parseArgs(argv) {
     else if (arg === "--login") args.login = argv[++i] ?? "";
     else if (arg === "--name") args.name = argv[++i] ?? "";
     else if (arg === "--from") args.from = argv[++i] ?? "";
+    else if (arg === "--about") (args.about ??= []).push(argv[++i] ?? "");
+    else if (arg === "--by") (args.by ??= []).push(argv[++i] ?? "");
+    else if (arg === "--ceremony") args.ceremony = argv[++i] ?? "";
     else if (arg === "-h" || arg === "--help") args.help = true;
     else args._.push(arg);
   }
@@ -1904,7 +1930,8 @@ const USAGE = `usage: mia-listen.mjs <command> [--episode <dir>] [--no-fetch]
   await               block until an unheard take validates or a mark on the episode's drawings
                       waits on an agent (smcraft Spec 83), print them as one wake, exit 0
                       [--interval <sec>=20] [--timeout <sec>=0 (none)] → exit 4 on timeout, 6 when the
-                      companion it runs under has ended
+                      companion it runs under has ended. Events this seat subscribed to wake it too, when no
+                      take and no mark waits, in a wake of their own that starts EVENT, no person wrote this
   show <take-id>      print a take as a wake without marking it heard
   heard <take-id>     mark a take heard without printing it; no reply is owed to it any more, and no note
                       is advised about it
@@ -1943,6 +1970,14 @@ const USAGE = `usage: mia-listen.mjs <command> [--episode <dir>] [--no-fetch]
                       let another person read this conversation on the phone page and record in it, from now on
                       unless said otherwise. The login is the one their phone shows. Only when the person this
                       conversation belongs to wants it: everything said in it from then on is theirs to read
+  subscribe pull-requests --about <owner/name>... --by <account>... [--ceremony <id>]
+                      hear, from now on, a pull request that is opened, changed, marked ready or closed by one of
+                      these accounts, in this ceremony's work (the conversation's, or the one the seat takes part
+                      in). --about takes one pull request too, owner/name#12. Other events by their full names, with
+                      accounts written provider:name. Name the accounts of the other side: one that sessions of
+                      this host share wakes the seat for its own acts
+  subscriptions       what this seat hears, and in which ceremony
+  unsubscribe <id>    hear it no more
   exchange import     write the exchange lines (spec D3) for what was said before the exchange existed: each
                       reply this participation's session posted (phone-capture's replies/<episode>.jsonl) and
                       each take the seat heard or a reply answered, matched by id, once. Replies other sessions
@@ -2516,10 +2551,40 @@ function moveTo(episode, args) {
   return 0;
 }
 
+// subscribe, subscriptions, unsubscribe: what this seat hears besides people. The seat answers for it, so the account
+// that does not answer this conversation cannot change it.
+function changeSubscriptions(episode, command, args) {
+  if (command === "subscriptions") {
+    const lines = subscriptionLines(episode);
+    console.log(lines.length ? lines.join("\n") : `mia-listen: ${episodeLabel(episode)} hears people only`);
+    return 0;
+  }
+  const away = answeredBy(accountPlace(episode));
+  if (away) {
+    console.error(`mia-listen: nothing changed. ${setAside(episode, away)}`);
+    return EXIT_ELSEWHERE;
+  }
+  try {
+    if (command === "unsubscribe") {
+      const ended = unsubscribe(episode, args._[1]);
+      if (!ended) throw new Error(`no subscription ${args._[1] ?? "(missing id)"} here; subscriptions lists them`);
+      console.log(`mia-listen: ${ended.id} ended`);
+      return 0;
+    }
+    const ceremony = args.ceremony || episode.conversation?.ceremony || cachedParticipation(episode)?.ceremony_id || "";
+    const { line, already } = subscribe(episode, { what: args._.slice(1), about: args.about, accounts: args.by, ceremony });
+    console.log(`mia-listen: ${already ? "heard already" : "heard from now on"}\n  ${subscriptionLines(episode).find((one) => one.startsWith(`${line.id} `))}`);
+    return 0;
+  } catch (error) {
+    console.error(`mia-listen: ${message(error)}`);
+    return EXIT_NO_EPISODE;
+  }
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const command = args._[0] ?? "status";
-  if (args.help || !["status", "await", "show", "heard", "reply", "wake", "exchange", "send", "move", "invite", "pin", "unpin"].includes(command)) {
+  if (args.help || !["status", "await", "show", "heard", "reply", "wake", "exchange", "send", "move", "invite", "pin", "unpin", "subscribe", "subscriptions", "unsubscribe"].includes(command)) {
     console.log(USAGE);
     return args.help ? 0 : EXIT_NO_EPISODE;
   }
@@ -2560,6 +2625,8 @@ async function main() {
     console.log(`mia-listen: ${person.name} ${already ? "already reads" : "now reads"} ${shortLabel(episode)} ${person.since ? `from ${person.since}` : "from its start"}, and can record in it\n  written in ${join(episode.root, file)}: commit it by name`);
     return 0;
   }
+
+  if (["subscribe", "subscriptions", "unsubscribe"].includes(command)) return changeSubscriptions(episode, command, args);
 
   if (command === "status") {
     const scan = scanAll(episode, { fetch: args.fetch });
@@ -2751,6 +2818,7 @@ async function main() {
   let heldForTake = false; // marks wait one short poll for a take still settling, to wake once
   let firstPoll = true;
   let lastWarning = "";
+  let lastEventProblem = "";
   const listeningSince = new Date().toISOString();
   let woke = false; // a wake leaves the answering beat for the seat's turn
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
@@ -2760,6 +2828,7 @@ async function main() {
   // Not waited for: a Miadi that is slow to answer never delays hearing a take.
   joinWhenKnown(episode).then((result) => { if (result) console.error(`mia-listen: ${contextLine(result, episode)}`); }, () => {});
   const seat = seatProcess();
+  let renewed = false; // what this seat subscribed to holds while it listens
 
   for (;;) {
     if (seatEnded(seat)) {
@@ -2772,6 +2841,10 @@ async function main() {
       return EXIT_ELSEWHERE;
     }
     beat(episode, listeningSince);
+    if (!renewed) {
+      renewed = true;
+      try { renew(episode); } catch (error) { console.error(`mia-listen: subscriptions not renewed: ${message(error)}`); }
+    }
     const scan = scanAll(episode, { fetch: args.fetch });
     const { state, created } = ensureState(episode, scan.takes);
     if (firstPoll) {
@@ -2852,6 +2925,25 @@ async function main() {
       landTakes(episode, [...answer, ...folded.map((start) => start.take)]);
       console.log(formatWake(episode, answer, { marks, canvas, nextAct, keepPosted, participation, folded, late, box }));
       return 0;
+    }
+    // Events come after people: only when no take waits, settles or is being written down, and no mark. Their wake leaves no beat, so a take
+    // recorded before the seat listens again is given to it by the capture service.
+    if (!unsettled && !marks.length && !spokenLately(episode, scan)) {
+      let told = [];
+      try {
+        const { events, problems } = waitingEvents(episode);
+        for (const problem of problems) console.error(`mia-listen: ${problem}`);
+        if (settled(events)) told = markHeard(episode, events);
+      } catch (error) {
+        const problem = `events not read: ${message(error)}`;
+        if (problem !== lastEventProblem) console.error(`mia-listen: ${problem}`);
+        lastEventProblem = problem;
+      }
+      if (told.length) {
+        const people = peopleOf(episode);
+        console.log(formatEvents(episode, told, { label: episodeLabel(episode), person: people.length ? namesOf(people) : Person(), script: SCRIPT }));
+        return 0;
+      }
     }
     if (Date.now() >= deadline) {
       console.log(`mia-listen: no new take in ${args.timeout}s on ${episodeLabel(episode)}`);
