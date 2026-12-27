@@ -1,0 +1,33 @@
+{
+  "schema": "miadi.music-request.v1",
+  "film": "bread-on-sunday",
+  "version": "v1",
+  "asked_by": "Noor",
+  "asked_of": "Orpheus",
+  "fps": 25,
+  "length_s": 45,
+  "who_moves": "picture",
+  "scenes": [
+    {"scene": "Flour", "start_s": 0, "feel": "nobody else is awake yet"},
+    {"scene": "Waiting", "start_s": 13, "feel": "patient, and a little impatient too"},
+    {"scene": "Out of the oven", "start_s": 29, "feel": "warm, the way the kitchen smelled"}
+  ],
+  "speech": [
+    {"scene": "Flour", "from_s": 3.2, "to_s": 9.8, "who": "Noor"},
+    {"scene": "Waiting", "from_s": 14.5, "to_s": 22, "who": "Noor"},
+    {"scene": "Out of the oven", "from_s": 31, "to_s": 38, "who": "Noor"}
+  ],
+  "shown": [
+    {"scene": "Waiting", "what": "the jar", "word": "yeast", "at_s": 17.4},
+    {"scene": "Out of the oven", "what": "the loaf", "word": "bread", "at_s": 33.6}
+  ],
+  "within_s": 0.1,
+  "recordings": [
+    {
+      "file": "kitchen-on-sunday.wav",
+      "sha256": "29a0a69906723991156ee353fc4490985ac62da9c83b41ff388a8bcdd641361f",
+      "asked_by": "Noor",
+      "said": "Put what I played on Sunday under it."
+    }
+  ]
+}

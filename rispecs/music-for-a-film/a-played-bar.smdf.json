@@ -1,0 +1,155 @@
+{
+  "settings": {
+    "namespace": "miadi.kit.music_for_a_film",
+    "name": "APlayedBar",
+    "description": "One bar of a recording in a cue sheet: what a film may do with it (rule S5 of music-for-a-film.spec.md).",
+    "asynchronous": false,
+    "objects": [
+      {
+        "instance": "bar",
+        "class": "BarOnset"
+      }
+    ]
+  },
+  "events": [
+    {
+      "name": "Reader",
+      "feeder": "music.mjs beat, through jamai-core",
+      "events": [
+        {
+          "id": "BarFound",
+          "description": "A first beat was read, and nothing makes it doubtful"
+        },
+        {
+          "id": "DoubtFound",
+          "description": "A doubt is on this bar, or on the whole reading"
+        }
+      ]
+    },
+    {
+      "name": "Person",
+      "feeder": "somebody who listens to the recording with its clicks",
+      "events": [
+        {
+          "id": "Accepted",
+          "description": "They heard the clicks over this bar and touched that it is right"
+        },
+        {
+          "id": "SaidWrong",
+          "description": "They heard them and touched that it is not"
+        }
+      ]
+    },
+    {
+      "name": "Sheet",
+      "feeder": "whoever makes the music",
+      "events": [
+        {
+          "id": "ReadAgain",
+          "description": "A new version of the sheet, from what the person said"
+        }
+      ]
+    },
+    {
+      "name": "Sound",
+      "events": [
+        {
+          "id": "FileChanged",
+          "description": "The sound no longer has the sha256 of the sheet"
+        }
+      ]
+    }
+  ],
+  "state": {
+    "name": "APlayedBar",
+    "states": [
+      {
+        "name": "Unread",
+        "description": "No time yet, or a new version whose bars are to be read",
+        "transitions": [
+          {
+            "event": "BarFound",
+            "nextState": "Listen"
+          },
+          {
+            "event": "DoubtFound",
+            "nextState": "InDoubt"
+          }
+        ]
+      },
+      {
+        "name": "Listen",
+        "description": "rely: listen. A person hears it before the film is shown as finished",
+        "transitions": [
+          {
+            "event": "DoubtFound",
+            "nextState": "InDoubt"
+          },
+          {
+            "event": "Accepted",
+            "nextState": "Yes"
+          },
+          {
+            "event": "SaidWrong",
+            "nextState": "CalledWrong"
+          },
+          {
+            "event": "FileChanged",
+            "nextState": "Replaced"
+          }
+        ]
+      },
+      {
+        "name": "InDoubt",
+        "description": "rely: no. No cut on it until a person has heard it",
+        "transitions": [
+          {
+            "event": "Accepted",
+            "nextState": "Yes"
+          },
+          {
+            "event": "SaidWrong",
+            "nextState": "CalledWrong"
+          },
+          {
+            "event": "FileChanged",
+            "nextState": "Replaced"
+          }
+        ]
+      },
+      {
+        "name": "Yes",
+        "description": "rely: yes. A person heard it. A later reading does not change it",
+        "transitions": [
+          {
+            "event": "SaidWrong",
+            "nextState": "CalledWrong"
+          },
+          {
+            "event": "FileChanged",
+            "nextState": "Replaced"
+          }
+        ]
+      },
+      {
+        "name": "CalledWrong",
+        "description": "rely: no, also when somebody else accepted it, until a new version",
+        "transitions": [
+          {
+            "event": "ReadAgain",
+            "nextState": "Unread"
+          },
+          {
+            "event": "FileChanged",
+            "nextState": "Replaced"
+          }
+        ]
+      },
+      {
+        "name": "Replaced",
+        "kind": "final",
+        "description": "Another sound has another sheet"
+      }
+    ]
+  }
+}
