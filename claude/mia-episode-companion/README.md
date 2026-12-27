@@ -152,6 +152,31 @@ node …/mia-listen.mjs move jgi --episode <dir>      # an episode's folder, or 
 `mia-listen.mjs status` says which account answers. `scripts/companion-account.mjs` keeps the record in
 `.companion-accounts/`, beside the chronicle root.
 
+### What a seat hears besides people
+
+A seat can be woken by a fact of the ceremony it works in, such as a pull request (0.6.97, jgwill/Miadi#1461, specified
+there in `rispecs/events/04-a-seat-hears-its-ceremony.spec.md`). It hears nothing until it asks:
+
+```bash
+node …/mia-listen.mjs subscribe pull-requests --about <owner/name> --by <GitHub account> --episode <dir>
+node …/mia-listen.mjs subscriptions --episode <dir>
+node …/mia-listen.mjs unsubscribe h1 --episode <dir>
+```
+
+- The ceremony is the conversation's, or the one the seat takes part in. `--ceremony <id>` names another, and a seat may
+  have lines for several.
+- `--by` is required: only the accounts named wake it. Accounts that sessions of this host share wake it for its own acts.
+- The factory writes each fact once in `.companion-events/inbox/<seat>/`, beside the chronicle root
+  (`MIADI_SEAT_EVENTS_DIR` names another folder). `await` moves it to `done/` before it prints the wake. A seat that was
+  closed finds what it missed as one list, for 30 days after it last listened.
+- A person goes first. An event waits while a take or a mark waits, and while the words of a recording made in the last
+  ten minutes are being written. Events that come together make one wake: `await` waits for 30 seconds with no new one,
+  5 minutes at most (`MIADI_EVENTS_SETTLE_S`).
+- The wake starts `EVENT, no person wrote this`. Words from outside are quoted, on one line, and cut. A file that is not
+  a fact this seat asked for goes to `rejected/`.
+- `scripts/companion-events.mjs` holds all of it, and names no source: other events are asked for by their full names.
+  Every companion that uses this listener has it.
+
 ### A text left in the seat's input box
 
 What the person types in the companion's terminal and leaves there is sent with Enter (0.6.54,
@@ -497,6 +522,7 @@ node --test claude/mia-episode-companion/scripts/mia-listen.test.mjs
 node --test claude/mia-episode-companion/scripts/compact-gate.test.mjs
 node --test claude/mia-episode-companion/scripts/keep-posted.test.mjs
 node --test claude/mia-episode-companion/scripts/companion-account.test.mjs
+node --test claude/mia-episode-companion/scripts/companion-events.test.mjs
 ```
 
 This builds a bare origin, a gaia clone, and an ilex clone. It proves five things: the
