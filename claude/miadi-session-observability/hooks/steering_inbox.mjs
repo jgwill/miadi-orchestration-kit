@@ -221,7 +221,14 @@ export function drain(event, input, env = process.env, write = (s) => writeSync(
   const now = Date.now();
   const claimed = withLock(dir, now, () => claimPending(dir, input.session_id, now));
   if (!claimed?.length) return false;
-  const text = claimed.map((c) => c.text).join("\n\n");
+  const text = claimed.map(({ envelope, text }) => {
+    if (event !== "stop-watch") return text;
+    const kind = envelope.from?.kind;
+    const heading = kind === "agent" ? "A colleague's message arrived"
+      : kind === "tide" ? "A Tide notice arrived"
+      : "A person's steering correction arrived";
+    return `${heading}\n${text}`;
+  }).join("\n\n");
   // The watcher's exit 2 hands its output to the model as written; the others answer in JSON.
   const output = event === "stop-watch" ? text : JSON.stringify(outputFor(event, text));
   try {
