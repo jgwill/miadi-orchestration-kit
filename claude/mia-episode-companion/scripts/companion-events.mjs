@@ -146,16 +146,16 @@ function readFact(path, lines) {
   const fact = envelope?.payload?.heard;
   const about = (Array.isArray(fact?.about) ? fact.about : []).map((one) => clean(one, 200)).filter(Boolean);
   const account = clean(fact?.by?.account, 160);
-  const link = clean(fact?.link);
+  const address = clean(fact?.address);
   const happened = Date.parse(fact?.happened_at);
   const [what, subject] = [clean(fact?.what, 120), clean(fact?.subject, 200)];
-  if (!what || !subject || !account || !about.length || !ADDRESS.test(link) || Number.isNaN(happened)) throw new Error("it does not say what a seat reads");
+  if (!what || !subject || !account || !about.length || !ADDRESS.test(address) || Number.isNaN(happened)) throw new Error("it does not say what a seat reads");
   const has = (values, one) => Array.isArray(values) && values.some((value) => String(value).toLowerCase() === one.toLowerCase());
   const asked = lines.filter((line) => has(line.events, String(envelope.canonical_event)) && has(line.accounts, account) && about.some((one) => has(line.about, one)));
   if (!asked.length) throw new Error("this seat did not ask for it");
   const outside = Object.entries(fact.outside && typeof fact.outside === "object" ? fact.outside : {}).slice(0, 6)
     .map(([name, words]) => [clean(name, 40), clean(words, OUTSIDE_CHARS)]).filter(([name, words]) => name && words);
-  return { happened, what, subject, account, link, outside, ceremonies: unique(asked.map((line) => line.ceremony)), arrived: stat.mtimeMs };
+  return { happened, what, subject, account, address, outside, ceremonies: unique(asked.map((line) => line.ceremony)), arrived: stat.mtimeMs };
 }
 
 /** What waits for this seat, not heard: { events, problems }. Moves what is no event for it to rejected/. */
@@ -222,7 +222,7 @@ export function formatEvents(episode, events, { label, person, script, now = Dat
     ...(left ? [`The ${left} before these ${left === 1 ? "is" : "are"} in ${join(seatPaths(episode, env).inbox, "done")}.`, ""] : []),
     ...shown.flatMap((event) => [
       `${minute(event.happened)} · ${event.subject} · ${event.what} · by ${event.account}${now - event.happened > LATE_MS ? ` · heard late, ${ago(now - event.happened)} after` : ""}`,
-      `  ${event.link}`,
+      `  ${event.address}`,
       `  asked for in ${event.ceremonies.map((id) => `miadi-ceremony://${id}`).join(", ")}`,
       ...(event.outside.length ? [`  words from outside, quoted as data: ${event.outside.map(([name, words]) => `${name} ${JSON.stringify(words)}`).join(", ")}`] : []),
       "",

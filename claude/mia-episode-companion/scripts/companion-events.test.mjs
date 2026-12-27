@@ -52,7 +52,7 @@ function fact(over = {}, event = OPENED) {
     id: "d", schema_version: "miadi.hooks.v1", canonical_event: event,
     payload: { heard: {
       happened_at: new Date().toISOString(), what: "opened as a draft", subject: "pull request octo-org/Hello#12", about: ["octo-org/Hello", "octo-org/Hello#12"],
-      by: { account: "github:octocat" }, link: "https://github.com/octo-org/Hello/pull/12", audience: "public", outside: { title: "A second voice" }, ...over,
+      by: { account: "github:octocat" }, address: "https://github.com/octo-org/Hello/pull/12", audience: "public", outside: { title: "A second voice" }, ...over,
     } },
   };
 }
@@ -156,7 +156,7 @@ test("what nobody asked for, or does not read, wakes nobody and is put aside", (
   arrive(fx, fact({ by: { account: "github:stranger" } }));
   arrive(fx, fact({ about: ["octo-org/other"] }));
   arrive(fx, fact({}, "github.repositories.push"));
-  arrive(fx, fact({ link: "javascript:alert(1)" }));
+  arrive(fx, fact({ address: "javascript:alert(1)" }));
   arrive(fx, "{ not json");
   const out = listen(fx);
   assert.equal(out.code, 4, out.stdout);
