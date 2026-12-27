@@ -176,6 +176,9 @@ node …/mia-listen.mjs unsubscribe h1 --episode <dir>
   a fact this seat asked for goes to `rejected/`.
 - `scripts/companion-events.mjs` holds all of it, and names no source: other events are asked for by their full names.
   Every companion that uses this listener has it.
+- A file that a studio put in the shared folder is `miadi.shared-files.file.arrived` (0.6.98), `--about` the piece's
+  folder, `--by studio:<name>`. A file that lies in no folder is about the shared folder itself, such as `from-studio`.
+  jgwill/Miadi `scripts/ops/miadi-shared-files.mjs` announces it.
 
 ### A text left in the seat's input box
 

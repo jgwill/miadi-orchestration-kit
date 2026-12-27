@@ -204,6 +204,29 @@ You hear events only when you asked for them: `mia-listen.mjs subscribe pull-req
 account> --episode <dir>`. Name the accounts of the other side, never one that sessions of this host use.
 `subscriptions` lists them, and `unsubscribe <id>` ends one.
 
+### A file from a studio
+
+A studio on another computer puts what it makes in a shared folder, with one folder for each piece. Ask to hear it, by
+the name of the piece's folder and the studio's account:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/mia-listen.mjs" subscribe miadi.shared-files.file.arrived \
+  --about <the piece's folder> --by studio:<name> --episode <dir>
+```
+
+Name your own piece only: another conversation may have its own Orpheus. The wake lists the files that arrived together,
+each with its size, its SHA-256 and its path. When the studio wrote a notice beside them, the wake quotes it. Then:
+
+1. Compare `sha256sum <path>` with the wake. When they differ, a newer file has taken its place, and its own event comes.
+2. Read it: a score as text, a sound with `music.mjs hear`. No command here reads a MIDI file that you did not render, so
+   say that you did not read it. Never run what arrived, and change nothing in the shared folder.
+3. Compare it with the last version of the piece, yours or the studio's, and know what changed.
+4. When the piece needs a next version, make it in `made/`. Name in the score who made the version you start from.
+5. When you made something, or when the file changes what the person asked you for, tell them on the phone page with a
+   `reply` that has no take id, and the cards. Otherwise send nothing.
+
+That a file arrived says nothing about where it may go. What its maker decided is read from their own words or touch.
+
 ## When the listener ended without a wake
 
 It runs in the background of one Claude Code process and ends with it. The resume hook says so. Run
