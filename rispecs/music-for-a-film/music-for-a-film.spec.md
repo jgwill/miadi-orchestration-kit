@@ -90,7 +90,7 @@ The film writes one JSON file, `miadi.music-request.v1`. The answer is two files
 
 ### A person's sound
 
-- C1. **A recording of a person, and the Eagle, are never in a film unless that person asks for it.** The Eagle is an instrument made from a person's own sounds. The same holds for any instrument made that way.
+- C1. **A recording of a person, and an instrument made from a person's own sounds, are never in a film unless that person asks for it.**
 - C2. **The person asks, in their own words, for this sound in this film.** The one who makes the film cannot ask for the one who played. When several people play, each of them asks. Orpheus, JamAI and the film's agent do not propose it.
 - C3. **A recording can have a cue sheet before anybody thinks of a film.** The sheet and the clicks stay beside the recording, for the same readers. Neither goes in a public place.
 
