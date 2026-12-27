@@ -157,11 +157,21 @@ test("a correction landing while the turn ends: the watcher finds it, and exit 2
   drop(root);
   const code = await new Promise((r) => child.on("exit", r));
   assert.equal(code, 2);
+  assert.match(stderr, /^A person's steering correction arrived$/m);
   assert.match(stderr, /<steering_correction>\nChange course\./);
   const [emitted] = receipts(root);
   assert.equal(emitted.state, "emitted");
   assert.equal(emitted.hook_event, "Stop (rewake)");
   assert.equal(count(root, "claimed"), 1);
+  drop(root, { id: "session_message:m44", from: { kind: "agent", address: "miadi-tmux://test@fixture:peer" }, instruction: "Synthetic message." });
+  const colleague = spawnSync("bash", [HOOK, "stop-watch"], {
+    input: JSON.stringify({ session_id: SID }),
+    encoding: "utf8",
+    env: { ...process.env, MIADI_STEERING_DIR: root, MIADI_STEERING_WATCH_SECONDS: "2" },
+  });
+  assert.equal(colleague.status, 2);
+  assert.match(colleague.stderr, /^A colleague's message arrived\nMiadi message session_message:m44/);
+  assert.doesNotMatch(colleague.stderr, /A person's steering correction arrived/);
 });
 
 test("the watcher gives up quietly, and costs nothing on a session with no adapter", () => {
@@ -180,6 +190,7 @@ test("the Stop entry that watches runs in the background and wakes the model", (
   const hooks = JSON.parse(readFileSync(join(dirname(HOOK), "hooks.json"), "utf8")).hooks.Stop.flatMap((m) => m.hooks);
   const watcher = hooks.find((h) => h.command?.includes("stop-watch"));
   assert.equal(watcher.asyncRewake, true);
+  assert.equal(watcher.rewakeSummary, "Miadi inbox delivery");
   assert.ok(watcher.timeout > 30);
 });
 
