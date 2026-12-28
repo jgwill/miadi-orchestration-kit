@@ -3537,13 +3537,13 @@
     recorder = null;
   }
 
-  // The browser lets go of it by itself when the page goes to the back, so one it released is asked for again.
+  // The browser lets go of it by itself when the page goes to the back, so one it released is asked for again. One it
+  // refused, for a low battery, is asked for again after a while.
   var screenAsked = false;
   async function holdScreen() {
     if (!navigator.wakeLock || screenAsked || (wakeLock && !wakeLock.released)) return;
     screenAsked = true;
-    try { wakeLock = await navigator.wakeLock.request("screen"); } catch (_) {}
-    screenAsked = false;
+    try { wakeLock = await navigator.wakeLock.request("screen"); screenAsked = false; } catch (_) { setTimeout(function () { screenAsked = false; }, 10000); }
   }
   async function releaseScreen() { if (wakeLock) { try { await wakeLock.release(); } catch (_) {} wakeLock = null; } }
 
@@ -4819,7 +4819,7 @@
   }
   // The note ends before the recorder begins. Where the browser gives no sound, the recorder does not wait for it.
   function goNote(then) {
-    var once = function () { if (!then) return; var run = then; then = null; go.voice.stop(); run(); };
+    var once = function () { if (!then) return; var run = then; then = null; if (go.voice.busy) { go.voice.stop(); quiet(null); } run(); };
     go.voice.say(["up"]).then(once);
     setTimeout(once, 900);
   }

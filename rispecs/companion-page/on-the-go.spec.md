@@ -1,6 +1,6 @@
 # On the go, a mode of the companion's page
 
-**Working pages:** `layouts/on-the-go/` (`index.html` opens the three). **Pictures:** `layouts/on-the-go/pictures/`, every state at two sizes. **Measured by:** `layouts/on-the-go/shots.mjs`. **Issue:** jgwill/miadi-orchestration-kit#390. **Asked by** Guillaume on 2026-12-28 (Episode 587): a layout for somebody who is moving, in the cold, with gloves. **State:** specified, with three pages to compare. Nothing is built in the page in service.
+**Working pages:** `layouts/on-the-go/` (`index.html` opens the three). **Pictures:** `layouts/on-the-go/pictures/`, every state at two sizes. **Measured by:** `layouts/on-the-go/shots.mjs`. **Issue:** jgwill/miadi-orchestration-kit#390. **Asked by** Guillaume on 2026-12-28 (Episode 587): a layout for somebody who is moving, in the cold, with gloves. **State:** O4 is built, in the phone page and in `@miadi/companion-message` 0.5.0 ("How it is built", below). No person has used it yet on an iPhone.
 
 ## Desired outcome
 
@@ -101,6 +101,8 @@ Record while the companion speaks stops the voice and begins. The answer stays m
 | no sound, or the microphone is taken | the recorder is held first, then "No sound reaches the microphone. What you said is kept. Press the left button to go on." |
 | words wait and there is no sound | "I hear no sound. Your words and pictures wait. Send them alone, with the left button?" |
 
+In the mode these are sound files, made once by Miadi's voice layer: Tushell's voice in English, Salix's in French. No companion speaks with either. Guillaume heard the working pages and did not want the phone's own voice (take 261228165047), so the mode never uses it. A sentence that names a companion is recorded for Mia and for Orpheus, and any other is "your companion".
+
 In the working pages the voice is the device's own, two of its voices stand for the page and the companion, and the mode's first sentence and the two on sound are not played.
 
 ## Entering, leaving, and what is kept
@@ -115,7 +117,7 @@ In the working pages the voice is the device's own, two of its voices stand for 
 ## Rules
 
 - **G1. At most three large places and one way out.** Each stays in its spot in every state, and keeps its subject: the recording, what holds, the companion's voice.
-- **G2. Each large place is 20 mm or more in both directions, with 3 mm between.** This is a starting size until people have tried it with their gloves. The way out is 44 px or more, and stands at the top.
+- **G2. Each large place is 20 mm or more in both directions, with 3 mm between.** This is a starting size until people have tried it with their gloves. The way out is 44 px or more, and stands at the top. In a window lower than about 420 px (240 px on its side) a place keeps its width and is lower. Where a place is too low for its sign over its words, the sign stands beside them, and no word is cut.
 - **G3. A touch acts when the finger is lifted, on the place where it came down.** A finger that slips inside the place counts. One that leaves it does nothing, and two fingers do nothing [S15]. No long press, no swipe, no double touch, no shaking.
 - **G4. A place that has just changed takes no touch for one second,** and shows it. Two touches in a row on one spot do one thing.
 - **G5. Stop and send closes nothing at once.** The recording is held for five seconds, and the same place goes on with it. It leaves at the end of the five seconds, or at once when the page is hidden, because a hidden page may not run.
@@ -174,7 +176,7 @@ It takes from O5 the gold filling for what is new, seen in the sun without readi
 
 ## The parts it needs
 
-Proposed for `@miadi/companion-message`, as a new entry beside `/extras` and `/menu`. No package of its own: it shares the companion's name, colours and messages. Nothing is written yet.
+In `@miadi/companion-message` since 0.5.0, as an entry beside `/extras` and `/menu`. No package of its own: it shares the companion's name, colours and messages.
 
 1. `@miadi/companion-message/on-the-go`: the entry, with no dependency.
 2. `<companion-on-the-go>`: the element that draws the head, the strip and the three places, and holds no recorder.
@@ -186,6 +188,53 @@ Proposed for `@miadi/companion-message`, as a new entry beside `/extras` and `/m
 8. `sayWhenFree(audio, recorder)`: G7 and G8, one queue on the page's one audio element.
 9. Events `companion-record`, `companion-hold`, `companion-send`, `companion-hear`, `companion-whole-page`: the page keeps its recorder and answers them.
 10. `rememberMode(storage)`: what is kept on the device for the next visit.
+
+## How it is built
+
+**The element holds no recorder and no player.** `<companion-on-the-go>` lies over the page, draws the three places and says which one was touched. The page tells it what it knows at each change and twice a second (`goFacts()` in `phone-capture/public/index.html`), and its places do what the page's own buttons do. While it is open the page under it is inert, so one Record is on the screen.
+
+**Three values can change in one line of the page**, `<companion-on-the-go wait="5" place-mm="20" say-in-pause="yes">`: how long a recording waits, how large a place is, and whether the page speaks while a recording is held. The last one is there because a sound played while the microphone is open once ended a recording on an iPhone (Episode 339). With `no`, a pause and the five seconds are shown and not said. When the microphone's track is muted or ends during a pause, the host's record of the recording says so, and how many times the page had spoken.
+
+**Choices made while building**
+
+- C1. The row "On the go" stands first in the menu, as large as a choice, with a sign. Guillaume had looked for the way in.
+- C2. The page's language is `?lang=en` or `?lang=fr`, then the language of the agreement they read, then the browser's.
+- C3. `?mode=on-the-go` wins over what the device kept, and so does any other value of `mode`, which opens the whole page.
+- C4. A microphone that gives nothing is held after it was seen twice, half a second apart. When nothing at all was captured, the recording ends and that is said.
+- C5. A companion's voice that Record stopped goes on two seconds before that place when Hear is touched.
+- C6. After a page is opened again no sound is allowed before a touch. The mode then shows what it would say, and Record works.
+
+### The words in French
+
+Measured like the English ones, with Mia's name and Orpheus's, at seven sizes, with the device's letters at 17 and at 22 px.
+
+| place | English | French |
+|---|---|---|
+| Large | Record, Stop and send, Go on recording, Record again | Enregistrer, Arrêter et envoyer, Continuer à parler, Recommencer |
+| Left | Pause, Go on, Send my words, Send it as it is | Pause, Continuer, Envoyer mes mots, Envoyer tel quel |
+| Right | Hear Mia, Back 10 s, From the start | Écouter Mia, Reculer 10 s, Depuis le début |
+| Way out | Whole page | Page entière |
+
+### What proves each rule
+
+"States" is `test/on-the-go-state.test.mjs` and "element" is `test/on-the-go.test.mjs`, both in `packages/companion-message` of jgwill/Miadi. "Page" is `phone-capture/test/on-the-go-page.test.mjs` here: the real page and the real service, with invented conversations. The browser is WebKit on Linux, and the recorder and the player are played by the test.
+
+| rule | proved by |
+|---|---|
+| G1 | states, every state has three places with their subject. Element, they stand at the same pixel in every state |
+| G2 | element, measured at 390 × 664, 390 × 560, 390 × 480, 430 × 800, 360 × 600, 844 × 342 and 820 × 1106, and with 26 mm. The millimetres are those of an iPhone 14, and no phone was measured with a ruler |
+| G3 | element: a slip inside, a slip outside, two fingers |
+| G4 | element: a second touch within the second does nothing |
+| G5 | states and element. Page, the recorder is paused and not closed, goes on, and the host has one recording. Page, hidden during the wait |
+| G6 | states: no place discards, and a pause is said again after 30 s. Page, the same while the microphone is taken |
+| G7 | states, element, and every page test: the player writes down any sound that begins or goes on while the recorder runs, and there is none |
+| G8 | states: a file for each sentence, no number. Element, read into memory. Page, "No network" is heard without a network |
+| G9 | states, and page: "Sent" comes when the host has the recording |
+| G10 | element: 7:1 for every word, in every state. States, words and sign tell each state. No test in the sun |
+| G11 | states, and page: a drawing is named, and the whole page opens at its message |
+| G12 | page: in and out while it records |
+| G13 | states, element and page: the same with Orpheus |
+| G14 | element: keys, names, what is announced, no motion. No person who uses a screen reader has tried it |
 
 ## Decisions
 
@@ -215,7 +264,6 @@ If the companion's voice said "Sent", the person could not tell the page's words
 - A recorder: the working pages record nothing. What a locked screen or a call does to a recording in hand has to be tried on an iPhone.
 - A phone in a pocket with the screen kept on. Cloth may touch the places. No recording can be lost by it, but one can begin, be paused or leave.
 - The whole page, which is a stand-in here, and the sentences made beforehand.
-- French. The words of the places are longer there, and have to be measured again.
 
 ## Sources
 
