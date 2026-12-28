@@ -64,6 +64,14 @@ test("the three texts: the person's last request, the work before it, and the la
   assert.match(t.recent_turn, /Tests pass, PR opened\./);
 });
 
+test("the line tide types to wake a seat is not the person's request", () => {
+  for (const line of ["Tide woke this session, and no person typed this line: miadi-tmux://jgi@gaia:t2-lane wrote to it. The message comes with this prompt.",
+    "A message from another agent's session is waiting in this session's inbox. It arrives with this prompt."]) {
+    const entries = [user("Draw the plugin."), assistant([say("Drawn.")], 1000), user(line), assistant([say("Read.")], 2000)];
+    assert.equal(texts(entries, "").current_request, "Draw the plugin.");
+  }
+});
+
 const above = [user("Implement the gate."), assistant([say("Done, committed.")], 300000)]; // 81.7% of 367,000
 
 test("below may_at the stop hook ends there, with no engine call", () => {
