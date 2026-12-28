@@ -209,6 +209,20 @@ test("doctor: a book or a format that moved since the baseline is named", async 
     assert.equal(row.state, "differs"); assert.equal(row.say.length, 1); assert.match(row.say[0], /two\.html/);
   } finally { process.env.HOME = was; }
 });
+test("doctor reports a damaged baseline and still checks the toolchain", async () => {
+  const at = join(work, "damaged-baseline.json");
+  for (const text of ['{"files":', '{}', '{"files":{"one.html":null}}']) {
+    writeFileSync(at, text);
+    const rows = await doctor({ baseline: at });
+    assert.equal(rows.find((r) => r.code === "DR7").state, "ok");
+    for (const code of ["DR5", "DR6"]) {
+      const row = rows.find((r) => r.code === code);
+      assert.equal(row.state, "not_looked");
+      assert.match(row.say[0], /baseline.*unreadable or invalid/);
+    }
+    assert.equal(readFileSync(at, "utf8"), text);
+  }
+});
 test("the command: 0 done, 1 refused, 2 could not look", () => {
   const run = (...args) => spawnSync(process.execPath, [here("bin/companion.mjs"), ...args], { encoding: "utf8", env: process.env });
   const at = join(work, "broken.json"), m = example();
