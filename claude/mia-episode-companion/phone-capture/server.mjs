@@ -28,7 +28,7 @@ import { addTranscript, announceMessage, DRAFT_ID, messageHandler, MessageDrafts
 import { buildOnDisk } from "./build.mjs";
 import { startCompanion, startState } from "./companion-start.mjs";
 import { startConversation } from "./conversations.mjs";
-import { ceremonyBlock, ceremonyRoom, inRootCeremony } from "./ceremony.mjs";
+import { ceremonyBlock, ceremonyRoom, inRootCeremony, withdrawnIn } from "./ceremony.mjs";
 import { CONVERSATION_FILE, ceremonyAbout, ceremonyCircle, folderOf, homeId, listCompositions, listConversations, parseComposition, parsePlace, peopleIn, placeKey, readComposition, readConversation, rootCeremony, STUDIO } from "../scripts/companion-place.mjs";
 import { ceremonyDrawings, ceremonyOf, drawingHomes, drawingsPage } from "../scripts/companion-drawings.mjs";
 import { companionById, companionsFor, DEFAULT_COMPANION } from "../scripts/companions.mjs";
@@ -393,6 +393,7 @@ const RECORDING_STALE_MS = 45_000;
 // The conversation, one thread: the person's takes and Mia's replies in the order they
 // happened. A sent take used to hide every earlier reply (the person, 2026-10-08).
 const THREAD_LIMIT = 40;
+const AROUND = 10; // the messages from before the one a link names, which come with it
 const TAKE_ID = /^\d{12}$/;
 
 function listTakes(dir) {
@@ -1590,17 +1591,37 @@ export function createApp({
     if (ceremony) return ceremonyThread(url, episode, dir, ceremony, viewer, asker);
     const limit = guest ?? relayedLimit(viewer, episode);
     if (viewer.login && url.searchParams.get("here") === "1") looked.set(looking(episode, viewer.login), Date.now());
-    const all = withPins(episode, cut(limit, episode, [...listTakes(dir), ...await repliesOf(episode, { guest, viewer, asker })]), { viewer, asker });
+    // All this reader is shown, and nothing else: what is asked for below is cut from it. A line somebody withdrew is left out.
+    const withdrawn = withdrawnIn(dir);
+    const all = withPins(episode, cut(limit, episode, [...listTakes(dir), ...await repliesOf(episode, { guest, viewer, asker })]).filter((item) => !withdrawn.has(item.id ?? item.take)), { viewer, asker }).sort(byTime);
     const who = saidBy(all, viewer, guest ? personOf(episode) : null);
-    const said = all.sort(byTime).slice(-THREAD_LIMIT).map(who.show);
-    // The message a link names, when it is further back than what is answered here. Of one this reader is not shown, nothing is said.
-    const named = url.searchParams.get("message") || "";
-    const older = MESSAGE.test(named) ? all.slice(0, -THREAD_LIMIT).find((item) => messageOf(item) === named) : null;
+    const { said, earlier, more } = parted(all, url, who.show);
     // Among what this reader is shown, so a pin on something from before their hour is not there, and nothing says so.
     const pinned = [...pins.standing(episode).keys()].reverse().flatMap((message) => all.filter((item) => messageOf(item) === message)).map(who.show);
     // `include=marks` adds the marks this place's companion answers, capped on their own so they never push a take out.
-    const items = wantsMarks(url) ? [...said, ...shownTo(limit, marksOf(episode))].sort(byTime) : said;
-    return { success: true, episode, presence: presenceFor(guest, viewer, episode), recorder: recorderState(episode), ...(who.several ? { several: true } : {}), ...(limit?.since ? { since: limit.since } : {}), ...hushed(guest, episode), ...(pinned.length ? { pinned } : {}), ...(older ? { older: { message: named, at: older.at } } : {}), ...(offered(viewer) ? { tell: { on: Boolean(tells.of(episode, viewer.login)) } } : {}), items };
+    const items = wantsMarks(url) ? [...said, ...shownTo(limit, marksOf(episode).filter((mark) => !withdrawn.has(mark.id)))].sort(byTime) : said;
+    return { success: true, episode, presence: presenceFor(guest, viewer, episode), recorder: recorderState(episode), ...(who.several ? { several: true } : {}), ...(limit?.since ? { since: limit.since } : {}), ...hushed(guest, episode), ...(pinned.length ? { pinned } : {}), ...(more ? { more } : {}), ...(earlier ? { earlier } : {}), ...(offered(viewer) ? { tell: { on: Boolean(tells.of(episode, viewer.login)) } } : {}), items };
+  }
+
+  // The last messages of a conversation, and those before them that the page asks for: `from`, the moment its first message
+  // was sent; `more=1`, one part further back; `message`, back to the one a link names. The page asks every ten seconds and
+  // says which earlier part it holds (`known`): one that is the same is not sent again.
+  function parted(all, url, show) {
+    const asked = (name) => url.searchParams.get(name) || "";
+    const moment = (item) => Date.parse(item.at) || 0;
+    const last = Math.max(0, all.length - THREAD_LIMIT);
+    let first = last;
+    const from = Date.parse(asked("from")), named = asked("message");
+    if (from) first = Math.min(first, all.filter((item) => moment(item) < from).length);
+    if (asked("more") === "1") first = Math.max(0, first - THREAD_LIMIT);
+    const at = MESSAGE.test(named) ? all.findIndex((item) => messageOf(item) === named) : -1;
+    if (at >= 0 && at < first) first = Math.max(0, at - AROUND);
+    while (first > 0 && first < last && moment(all[first - 1]) === moment(all[first])) first -= 1; // a moment names all that was sent in it
+    if (first === last) return { said: all.slice(last).map(show), earlier: null, more: last > 0 };
+    // The earlier part ends at a tenth message, so that it is not another one each time somebody speaks.
+    const end = Math.max(first, last - (last % 10));
+    const items = all.slice(first, end).map(show), hash = createHash("sha256").update(JSON.stringify(items)).digest("base64url").slice(0, 22);
+    return { said: all.slice(end).map(show), earlier: { from: new Date(moment(all[first])).toISOString(), hash, ...(asked("known") === hash ? {} : { items }) }, more: first > 0 };
   }
 
   // ---------- pinned messages (./pins.mjs) ----------
@@ -1860,10 +1881,10 @@ export function createApp({
 
   async function listReplies(url, viewer = {}, guest = null, asker = null) {
     const episode = url.searchParams.get("episode") || defaultEpisode;
-    episodeDir(chronicleRoot, episode);
+    const withdrawn = withdrawnIn(episodeDir(chronicleRoot, episode));
     const take = url.searchParams.get("take");
     const mark = url.searchParams.get("mark");
-    const kept = readReplies(repliesDir, episode).map((reply) => ({ ...reply, kind: "reply" }));
+    const kept = readReplies(repliesDir, episode).filter((reply) => !withdrawn.has(reply.id)).map((reply) => ({ ...reply, kind: "reply" }));
     const limit = guest ?? relayedLimit(viewer, episode);
     const replies = (limit?.since ? cut(limit, episode, [...listTakes(episodeDir(chronicleRoot, episode)), ...kept]).filter((item) => item.kind === "reply") : kept)
       .filter((reply) => (!take || takesAnswered(reply).includes(take)) && (!mark || reply.mark?.id === mark))
