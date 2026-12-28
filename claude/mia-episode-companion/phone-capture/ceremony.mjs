@@ -6,7 +6,7 @@
 // Any other ceremony holds conversations, each in a folder of its own that is a place like an episode
 // (../scripts/companion-place.mjs): a take recorded for that ceremony is recorded there, and wakes that seat.
 // Nothing is moved, and a request that names no ceremony is answered as before.
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { cachedParticipation, readExchange, takesAnswered } from "../scripts/companion-exchange.mjs";
@@ -49,6 +49,29 @@ function exchangeOf(episodeRoot, ceremony) {
     retracted: ids(lines.filter((one) => taken.has(one.id)), "take", "reply", "walk", "mark"),
     until: kept.reduce((last, one) => (one.kind === "take" && one.at > last ? one.at : last), ""),
   };
+}
+
+const withdrawals = new Map(); // an exchange file → { stamp, ids }: a page asks every ten seconds, and the file seldom changes
+/**
+ * The ids of the takes, replies and marks somebody asked to withdraw from the conversation kept in `root`, an episode's or a further one's:
+ * what the retract lines of its exchanges name (`<ceremony>/<kind>:<item id>`).
+ */
+export function withdrawnIn(root) {
+  const ceremonies = join(root, "ceremonies");
+  const folders = [root, ...(existsSync(ceremonies) ? readdirSync(ceremonies).map((id) => join(ceremonies, id, "companion")) : [])];
+  const found = new Set();
+  for (const folder of folders) {
+    for (const name of existsSync(folder) ? readdirSync(folder).filter((one) => EXCHANGE_FILE.test(one)) : []) {
+      const file = join(folder, name), { mtimeMs, size } = statSync(file), stamp = `${mtimeMs}:${size}`;
+      if (withdrawals.get(file)?.stamp !== stamp) {
+        const ids = !readFileSync(file, "utf8").includes('"retract"') ? [] : readExchange(file).filter((one) => one.kind === "retract")
+          .map((one) => /\/(?:take|reply|walk|mark):([^/]+)$/.exec(String(one.target))?.[1]).filter(Boolean);
+        withdrawals.set(file, { stamp, ids });
+      }
+      for (const id of withdrawals.get(file).ids) found.add(id);
+    }
+  }
+  return found;
 }
 
 /**

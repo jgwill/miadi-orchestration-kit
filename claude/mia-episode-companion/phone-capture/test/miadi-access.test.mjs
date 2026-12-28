@@ -300,26 +300,6 @@ test("what Miadi passes on is read by its rule, in the person's own name and wit
   });
 });
 
-test("a link's message that is further back than the page shows is said to be older, to whoever is shown it", async () => {
-  await within({ says: { "hedy@github": miadi() } }, async (b) => {
-    invitePerson(join(b.chronicleRoot, ORPHEUS), { login: "hedy@github", name: "Hedy", since: SINCE });
-    const older = async (message, who) => (await b.ask(`/api/thread?${at(ORPHEUS)}&message=${message}`, who)).body.older;
-    assert.equal(await older(`reply:${b.reply.id}`, ADA), undefined, "it is on the page");
-    const later = Array.from({ length: 40 }, (_, n) => ({ ...b.reply, id: `00000000-0000-4000-8000-0000000001${String(n).padStart(2, "0")}`, take: null, text: `Note ${n}`, at: new Date(Date.parse("2026-12-25T20:00:00.000Z") + n * 1000).toISOString() }));
-    appendFileSync(join(b.repliesDir, `${placeKey(ORPHEUS)}.jsonl`), later.map((one) => `${JSON.stringify(one)}\n`).join(""));
-    for (const who of [ADA, HEDY]) {
-      assert.deepEqual(await older(`reply:${b.reply.id}`, who), { message: `reply:${b.reply.id}`, at: b.reply.at });
-      assert.deepEqual(await older("take:261225140100", who), { message: "take:261225140100", at: "2026-12-25T19:01:00.000Z" });
-      assert.equal(await older(`reply:${later[0].id}`, who), undefined, "the page shows it");
-      for (const none of ["reply:00000000-0000-4000-8000-000000000999", "take:261225140200", "anything", ""]) assert.equal(await older(none, who), undefined, `${none} is not in this conversation`);
-    }
-    // Through Miadi the limit set for them holds: of what was said before, nothing is told.
-    assert.ok(await older("take:261225135900", relayed("ada@tail.example")));
-    assert.ok(await older("take:261225140100", relayed("hedy@github")));
-    assert.equal(await older("take:261225135900", relayed("hedy@github")), undefined);
-  });
-});
-
 test("the guests' door asks Miadi for the named logins alone", async () => {
   process.env.MIADI_PHONE_CAPTURE_GUEST_LOGINS = "hedy@github";
   try {
@@ -377,6 +357,46 @@ function moreSaid(b) {
 }
 const AFTER = ["To Orpheus, after.", "An answer", "About the second mark.", "Walked after."], ALL = 9;
 const seated = (more = can()) => miadi(more, SEAT, { seat_from: SINCE });
+
+/** Ninety notes after all that was said, so that nothing of it is among the last forty. */
+function ninetyMore(b) {
+  const note = (n) => ({ ...b.reply, id: `00000000-0000-4000-8000-0000000001${String(n).padStart(2, "0")}`, take: null, text: `Note ${n}`, at: new Date(Date.parse("2026-12-25T20:00:00.000Z") + n * 1000).toISOString() });
+  const notes = Array.from({ length: 90 }, (_, n) => note(n));
+  appendFileSync(join(b.repliesDir, `${placeKey(ORPHEUS)}.jsonl`), notes.map((one) => `${JSON.stringify(one)}\n`).join(""));
+  return notes.map((one) => one.text);
+}
+
+test("whoever asks for earlier messages is given those they may read, line by line, and is not told of another", async () => {
+  await within({ says: { "hedy@github": seated(), "mary@tail.example": miadi(can(), {}) } }, async (b) => {
+    const { before, late, after } = moreSaid(b), notes = ninetyMore(b);
+    invitePerson(join(b.chronicleRoot, ORPHEUS), { login: "mary@tail.example", name: "Mary", since: SINCE });
+    const ask = async (who, more = {}) => (await b.ask(`/api/thread?${new URLSearchParams({ episode: ORPHEUS, ...more })}`, who)).body;
+    const texts = (answer) => [...(answer.earlier?.items ?? []), ...answer.items].map((one) => one.text);
+    // As the page does, one part further back each time, until nothing more is offered.
+    const toTheFirst = async (who) => {
+      let answer = await ask(who), touches = 0;
+      assert.deepEqual(texts(answer), notes.slice(-40));
+      for (; answer.more; touches += 1) answer = await ask(who, { more: "1", ...(answer.earlier ? { from: answer.earlier.from } : {}) });
+      return { said: texts(answer), touches };
+    };
+    const whole = await toTheFirst(ADA);
+    assert.deepEqual([whole.said.length, whole.said.slice(-90)], [ALL - 1 + 90, notes], "the host's person reads it whole");
+    // A guest whose seat begins at a moment, one invited by name from a moment, and one who comes through Miadi.
+    for (const [name, who] of Object.entries({ seat: HEDY, name: MARY, relayed: { ...relayed("hedy@github"), "x-miadi-since": SINCE } })) {
+      assert.deepEqual(await toTheFirst(who), { said: [...AFTER, ...notes], touches: 2 }, name);
+      // An hour from before theirs, asked for by hand, brings no more, and the answer does not say that there is more.
+      const early = await ask(who, { from: "2026-12-25T00:00:00.000Z", more: "1" });
+      assert.deepEqual([texts(early), early.more, early.earlier.from], [[...AFTER, ...notes], undefined, "2026-12-25T19:01:00.000Z"], name);
+      // The link to a message they are not shown is answered as the link to one that does not exist.
+      const { presence: _, ...none } = await ask(who, { message: "reply:00000000-0000-4000-8000-000000000999" });
+      for (const message of ["take:261225135900", ...[...before, late].map((id) => `reply:${id}`)]) {
+        const { presence: __, ...answer } = await ask(who, { message });
+        assert.deepEqual(answer, none, `${name}, ${message}`);
+      }
+      assert.deepEqual(texts(await ask(who, { message: `reply:${after}` })), [...AFTER, ...notes], `${name}: a link to one they are shown opens there, from their first message`);
+    }
+  });
+});
 
 test("a seat reads from the moment Miadi gives, in every door", async () => {
   await within({ says: { "hedy@github": seated(can("start", "start")) } }, async (b) => {
