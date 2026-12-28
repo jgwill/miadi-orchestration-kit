@@ -36,6 +36,19 @@ test("a reply that says what was made, or speaks of the agreement, goes through"
   ]) assert.equal(asksPermission(says, ["Ada", "Ben"]), null, says);
 });
 
+test("a question about the work goes through, and a permission asked inside one does not", () => {
+  for (const says of [
+    "Should I keep the slow verse or use the fast one?", "Shall we play the second part tonight or tomorrow?", "Which part should we play first?",
+    "How should I change the bridge: shorter, or in another key?", "Could we add a third voice, or is two enough?",
+    "Are you comfortable with the key, or is it too high for you to sing?", "Est-ce que je peux monter la voix d'un ton, ou c'est trop haut pour toi ?",
+    "Quelle partie est-ce que je peux jouer en premier ?",
+  ]) assert.equal(asksPermission(says, ["Ada", "Ben"]), null, says);
+  for (const asks of [
+    "Should I use your melody or not?", "Can I share the sheet with Ben or Cleo?", "What I wrote is ready, may I use your melody in it?",
+    "Should I stop or go on, since I need your permission?", "Puis-je continuer ta mélodie, ou pas ?",
+  ]) assert.ok(asksPermission(asks, ["Ada", "Ben"]), asks);
+});
+
 test("the reply is read from a heredoc and from a file", () => {
   const dir = folder(CEREMONY);
   try {

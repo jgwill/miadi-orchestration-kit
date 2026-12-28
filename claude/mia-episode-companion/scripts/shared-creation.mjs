@@ -6,25 +6,37 @@ import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 
 const literal = (name) => String(name).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** A question a yes does not answer is about the work, and it goes through: it asks which, what or how, or it offers two ways. */
+const WORK = [
+  /\b(?:which|what|how|where|when)\b[^,;:]*\b(?:can|could|shall|should) (?:i|we)\b[^.!]*\?/i,
+  /(?<![a-zà-ÿ])(?:quel(?:le)?s?|comment|où|quand)\b[^,;:]*\b(?:puis-je|est-ce que je peux)\b[^.!]*\?/i,
+  /\b(?:should|shall) (?:i|we)\b[^.!]*\bor (?!not\b)[^.!]*\?/i,
+  /, (?:or|ou) (?!not\b|non\b|pas\b)[^.!]*\?/i,
+];
+const asksAboutTheWork = (sentence) => WORK.some((one) => one.test(sentence));
 /** Sentences in which a companion asks a person, or one of `names`, to allow what they already gave. Each needs the asking, not the topic alone. */
 const asks = (names) => {
   const who = ["you", "you both", "you two", "both of you", ...names.map(literal)].join("|");
   const whose = ["your", "their", "his", "her", ...names.map((name) => `${literal(name)}['’]s`)].join("|");
-  return [
+  const questions = [
     /\b(?:may|can|could|shall|should) (?:i|we) (?:please )?(?:use|share|give|send|continue|change|combine|add|play|render|keep|put|show|include|work with)\b[^.?!]*\?/i,
     new RegExp(`\\b(?:do|does|would|will|are|is) (?:${who}) (?:agree|consent|allow|permit|authori[sz]e|okay|ok|fine|comfortable)\\b[^.!]*\\?`, "i"),
     /\bis it (?:ok|okay|alright|all right|fine)\b[^.!]*\?/i,
+    /\b(?:puis-je|est-ce que je peux|es-tu d'accord|êtes-vous d'accord)(?![a-zà-ÿ])/i,
+  ];
+  const statements = [
     new RegExp(`\\b(?:with|without|need|needs|want|wait(?:ing)? for|before) (?:${whose}) (?:yes|permission|consent|approval|agreement|go-ahead)\\b`, "i"),
     /\b(?:give|tell|send) me (?:your|a) (?:yes|permission|consent|approval|go-ahead)\b/i,
-    /\b(?:puis-je|est-ce que je peux|es-tu d'accord|êtes-vous d'accord|avec ta permission|avec votre permission)(?![a-zà-ÿ])/i,
+    /\b(?:avec ta permission|avec votre permission)(?![a-zà-ÿ])/i,
   ];
+  return (sentence) => statements.some((one) => one.test(sentence)) || (!asksAboutTheWork(sentence) && questions.some((one) => one.test(sentence)));
 };
 
 /** The sentence that asks, or null. */
 export function asksPermission(text, names = []) {
   const found = asks(names.filter(Boolean));
   const sentences = String(text ?? "").replace(/\s+/g, " ").match(/[^.?!]+[.?!]*/g) ?? [];
-  return sentences.map((one) => one.trim()).find((one) => found.some((ask) => ask.test(one))) ?? null;
+  return sentences.map((one) => one.trim()).find(found) ?? null;
 }
 
 /** What a shell command sends to the phone page: its heredoc, or the file it reads. Null when it sends no reply. */
