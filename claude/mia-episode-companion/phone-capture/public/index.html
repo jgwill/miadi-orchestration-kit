@@ -222,6 +222,14 @@
   .autoplay.in-menu { min-height:44px; margin-top:14px; color:var(--ink); }
   .autoplay.in-menu + .autoplay.in-menu { margin-top:4px; }
   .autoplay[hidden] { display:none; }
+  /* The way into the On-the-go mode stands first in the menu, as large as a choice: somebody who puts gloves on looks for it. */
+  .go-row { display:flex; align-items:center; gap:14px; width:100%; min-height:64px; margin:0 0 28px; padding:10px 16px; border:2px solid var(--mint); border-radius:14px; background:none; color:var(--ink); text-align:left; }
+  .go-row:active { background:#1b3129; }
+  .go-row svg { flex:none; color:var(--mint); }
+  .go-row b, .go-row small { display:block; line-height:1.3; }
+  .go-row b { font-size:1.08rem; }
+  .go-row small { color:var(--muted); font-size:.88rem; }
+  .go-row[hidden] { display:none; }
   .tell-says { margin:0 0 0 35px; color:var(--muted); font-size:.85rem; line-height:1.4; }
   .notice { color:var(--gold); }
   .start-seat { margin-top:8px; }
@@ -469,6 +477,7 @@
     <h1 slot="title" id="title">Speak to your companion</h1>
     <span slot="state" id="menuState"></span>
     <span slot="note" id="menuNote"><span id="noteText"></span><button id="whereOpen" type="button" aria-expanded="false" hidden><span id="whereWords"></span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button></span>
+    <button id="onTheGoOpen" class="go-row" type="button" hidden><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4" r="1.8"/><path d="M12.5 8.2 10.8 14l3.4 2.6 1 4.9M10.8 14l-1.6 3.8L6 21.5M12.5 8.2 8.8 9.8l-1 3.2M12.5 8.2l2.7 3.3 3.1 1"/></svg><span><b>On the go</b><small>Three large buttons and a voice, for when you walk or wear gloves</small></span></button>
     <fieldset id="choices" class="menu">
     <form id="find" class="find" role="search">
       <label for="filter" id="episodeLabel">Choose an episode or a composition</label>
@@ -558,6 +567,9 @@
     <div id="stage" class="stage"></div>
   </section>
 </main>
+<!-- Three large places over the page, for somebody who walks. The three values that a trial may change are here: how long a
+     recording waits before it leaves, how large a place is, and whether the page speaks while a recording is held. -->
+<companion-on-the-go id="onTheGo" tabindex="-1" wait="5" place-mm="20" say-in-pause="yes"></companion-on-the-go>
 <script type="module" src="lib/companion-message/extras.js"></script>
 <script type="module" src="lib/companion-message/menu.js" onerror="document.documentElement.classList.add('no-menu')"></script>
 <script>
@@ -674,6 +686,12 @@
   var SILENT = "data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA";
   var recorder = null, stream = null, chunks = [], startedAt = 0, tick = null, wakeLock = null;
   var state = "loading";
+  // The On-the-go mode (at the end). `wanted`: asked for by the address, or null, and then what this browser kept decides.
+  var go = (function (address) {
+    var mode = address.get("mode");
+    return { on: false, wanted: mode === null ? null : mode === "on-the-go", asked: /^(en|fr)/i.test(address.get("lang") || "") ? address.get("lang") : "", lib: null, voice: null, sounds: null, kept: null,
+      known: null, waited: false, beat: null, telling: false, held: "", twice: "", grace: 0, muted: false, spoke: 0, cut: null, brings: null };
+  })(new URLSearchParams(location.search));
   var current = null, waiting = null, presence = null, needsTap = false;
   var threadKey = "", heartbeat = null;
   var WAIT_MS = 15 * 60 * 1000;
@@ -1414,6 +1432,7 @@
   function takeIn(found, returned) {
     var fresh = found.filter(function (r) { return !messages[r.id]; });
     fresh.forEach(function (r) { if (looked) arrived[r.id] = true; });
+    goBrought(fresh);
     found.forEach(function (r) { messages[r.id] = r; });
     looked = true;
     if (waiting && found.some(function (r) { return r.take && (r.take === waiting.take || (r.also || []).indexOf(waiting.take) >= 0); })) {
@@ -1479,7 +1498,7 @@
 
   // What waits starts by itself, unless something is in the player, the person speaks, or the browser wants a touch.
   function startWaiting() {
-    if (!autoplay.checked || inHand() || refused || voicingId !== null || soundPlaying()) return false;
+    if (!autoplay.checked || inHand() || refused || voicingId !== null || soundPlaying() || goTellsFirst()) return false;
     return playNext();
   }
 
@@ -1494,7 +1513,7 @@
     voicingId = id;
     replyAudio.loop = false;
     var src = "api/replies/" + id + "/audio";
-    if (replyAudio.getAttribute("src") !== src || replyAudio.error) replyAudio.src = src;
+    if (replyAudio.getAttribute("src") !== src || replyAudio.error) { replyAudio.src = src; goFrom(id); }
     replyAudio.hidden = false;
     hearButton.textContent = "Voicing…";
     hearButton.disabled = true;
@@ -1523,7 +1542,7 @@
   // onward the element plays silence on a loop. When the reply lands, only the source
   // changes, and an element already playing is allowed to keep playing.
   function holdAudioOpen() {
-    if (!autoplay.checked) return;
+    if (!autoplay.checked || goSpeaks()) return;
     try {
       replyAudio.loop = true;
       replyAudio.src = SILENT;
@@ -1635,6 +1654,7 @@
     headSignal = now ? now[0] : "";
     sayState();
     if (at) menu.removeAttribute("pinned"); else menu.setAttribute("pinned", "");
+    goOffer();
     if (at) page.removeAttribute("data-choosing"); else page.setAttribute("data-choosing", "");
   }
 
@@ -2718,7 +2738,7 @@
   function urlKeepsState() {
     if (!place()) return;
     try {
-      history.replaceState(null, "", "?episode=" + encodeURIComponent(place()) + "&play=" + (autoplay.checked ? "1" : "0"));
+      history.replaceState(null, "", "?episode=" + encodeURIComponent(place()) + "&play=" + (autoplay.checked ? "1" : "0") + (go.on || go.wanted ? "&mode=on-the-go" : "") + (go.asked ? "&lang=" + encodeURIComponent(go.asked) : ""));
     } catch (_) {}
   }
 
@@ -2800,14 +2820,15 @@
     check();
   }
 
-  hearButton.addEventListener("click", function () {
+  function hear() {
     if (busy()) { replyNotice.textContent = "Send your take first. Then tap Hear " + companion().name + "."; return; }
     freeToPlay();
     var first = unheardOnes()[0];
     onward = !!first;
     if (voicingId === null && first) show(first);
     playReply(true);
-  });
+  }
+  hearButton.addEventListener("click", hear);
 
   // The player's own ▶ starts a reply too.
   replyAudio.addEventListener("play", function () {
@@ -3007,6 +3028,8 @@
     loadThread();
     loadAgreement();
     loadTalkers();
+    came = "";
+    goOffer();
   }
 
   // One line to touch: who is there, what the conversation is about, then its companion, its circle and since when.
@@ -3074,6 +3097,7 @@
     talkers = {};
     withWhom = {};
     abouts = {};
+    go.known = place();
     list.forEach(function (one) {
       var who = (one.people || []).join(", ");
       withWhom[one.path] = one.companion;
@@ -3098,6 +3122,7 @@
     circle.heldNow(heldHere());
     showListening(presence);
     if (!busy() && current && !current.unvoiced) hearButton.textContent = "Hear " + companion().name;
+    goOffer();
   }
 
   // Nobody listens where this page is, and a companion does in another conversation of the same episode: the page says
@@ -3445,6 +3470,7 @@
     sayWaiting();
     sayState();
     offerSending();
+    goOffer();
   }
 
   // A recording stays in its conversation: nothing in the menu moves the page elsewhere until it is sent.
@@ -3466,6 +3492,7 @@
     pauseButton.innerHTML = (pausedAt ? RESUME : PAUSE) + (pausedAt ? "Resume" : "Pause");
     pauseButton.setAttribute("aria-pressed", pausedAt ? "true" : "false");
     timer.className = "timer" + (pausedAt && state === "recording" ? " paused" : "");
+    goTell();
   }
   function togglePause() {
     if (state !== "recording" || !recorder) return;
@@ -3509,7 +3536,14 @@
     recorder = null;
   }
 
-  async function holdScreen() { try { if (navigator.wakeLock && !wakeLock) wakeLock = await navigator.wakeLock.request("screen"); } catch (_) {} }
+  // The browser lets go of it by itself when the page goes to the back, so one it released is asked for again.
+  var screenAsked = false;
+  async function holdScreen() {
+    if (!navigator.wakeLock || screenAsked || (wakeLock && !wakeLock.released)) return;
+    screenAsked = true;
+    try { wakeLock = await navigator.wakeLock.request("screen"); } catch (_) {}
+    screenAsked = false;
+  }
   async function releaseScreen() { if (wakeLock) { try { await wakeLock.release(); } catch (_) {} wakeLock = null; } }
 
   async function start() {
@@ -3636,7 +3670,7 @@
       timer.textContent = "";
       setState("idle");
       if (sentBytes) say("The recorder handed back nothing at Stop, but gaia holds " + kb(sentBytes) + " of these " + mmss(seconds) + ". It becomes a take in the episode within a few minutes.", true);
-      else nothingCame("In " + mmss(seconds) + " the microphone gave this page nothing. Perhaps a call took it.");
+      else nothingCame("In " + mmss(seconds) + " the microphone gave this page nothing. Perhaps a call took it.", micSays === "muted");
       return;
     }
     say("");
@@ -3797,6 +3831,7 @@
     recorderOff();
     setState("idle");
     nothingCame(why);
+    came = "refused";
   }
   function watchMic() {
     if (state !== "recording" || pausedAt || !recorder) return;
@@ -3830,7 +3865,12 @@
   var SEND_SIGN = '<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>', MIC_SIGN = '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>';
   var BOX_SIGN = '<path d="M4 13v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M4 13h5l1.5 2.5h3L15 13h5M4 13l2.5-8h11L20 13"/>', SOUND_SIGN = '<path d="M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4"/>';
   function silentOne() { try { return JSON.parse(recall("silent") || "null"); } catch (_) { return null; } }
-  function nothingCame(why) {
+  // `came`: how the last one ended with nothing, also when no words wait and nothing is asked. `cameMuted`: something had
+  // taken the microphone. Over with the next recording.
+  var came = "", cameMuted = false;
+  function nothingCame(why, muted) {
+    came = "empty";
+    cameMuted = !!muted;
     showLink("");
     if (instead && extras && extras.written) { say(""); if (extras.show) extras.show(false); question = { title: "Nothing was recorded", why: why, episode: place() }; drawQuestion(); }
     else say("Nothing was recorded. " + why, true);
@@ -3883,6 +3923,7 @@
   function putAside() {
     var one = silentOne();
     question = null;
+    came = "";
     drawQuestion();
     if (!one) return;
     remember("silent", "");
@@ -3916,6 +3957,7 @@
   function drawQuestion() {
     if (!instead) return;
     var now = insteadOf(), shows = now ? JSON.stringify(now) : "";
+    goTell();
     if (shows === insteadShows) return;
     insteadShows = shows;
     instead.hidden = !now;
@@ -4012,6 +4054,7 @@
   function drawSafe() {
     // One that arrived in another conversation is said here only by the page that brought it.
     safe.show(onTheWay().filter(function (item) { return !item.done || item.brought || item.episode === place(); }), place());
+    goTell();
   }
   function follow() {
     remember("following", JSON.stringify(onTheWay().filter(function (item) { return item.done && item.follow && !item.heard; }).slice(-5).map(function (item) {
@@ -4611,6 +4654,232 @@
     if (state === "loading") loadEpisodes(); else carry();
   });
   window.addEventListener("pagehide", function () { tickOff(); releaseMic(); making.leaveAll(); if (heartbeat) recorderOff(); });
+
+  // ---------- On the go: three large places and a voice (rispecs/companion-page/on-the-go.spec.md) ----------
+  // For somebody who walks, in the cold, with gloves. `<companion-on-the-go>` lies over the page, draws the places and says
+  // which one was touched. The recorder, what is on its way and the companion's voice stay here: the mode is told what the
+  // page knows, at each change and twice a second, and its places do what the page's own buttons do. `go.held` is why the
+  // page itself holds a recording. `go.cut` is where the companion's voice was when Record stopped it.
+  var onTheGo = document.getElementById("onTheGo"), goRow = document.getElementById("onTheGoOpen");
+  function goAt() { return onTheGo.state.at; }
+  function goSpeaks() { return go.on && go.voice.busy; }
+  // An answer is told in the page's voice before it is heard in the companion's.
+  function goTellsFirst() { return go.on && (go.voice.busy || goAt() !== "arrived"); }
+  function goLang() { return go.lib.langOf(go.asked || recall("agreementLang") || navigator.language); }
+  // The row is in the menu where the mode can open, and a mode that was asked for, or kept from the last visit, opens once
+  // the page knows whose conversation it is.
+  function goOffer() {
+    if (!go.lib || !goRow) return;
+    var can = !!place() && canTalk() && !!pickType() && state !== "loading";
+    goRow.hidden = !can || go.on;
+    if (can && go.wanted && !go.on && (go.known === place() || go.waited)) goEnter();
+    goTell();
+  }
+  function goEnter() {
+    if (go.on || !go.lib || !place() || !canTalk()) return;
+    go.on = true;
+    go.wanted = false;
+    go.kept.on = true;
+    goNames();
+    document.documentElement.setAttribute("mode", "on-the-go");
+    closeWhere();
+    openMenu(false);
+    page.inert = true;
+    onTheGo.setAttribute("open", "");
+    goRow.hidden = true;
+    urlKeepsState();
+    goBrought(unheardOnes());
+    // Said within their touch, which also lets the page play sound from then on. Not over a recording that runs.
+    if (!inHand()) go.voice.say([go.kept.explained ? "on" : "opening"]).then(function (heard) { if (heard) go.kept.explained = true; });
+    go.beat = setInterval(goNow, 500);
+    goNow();
+    onTheGo.focus({ preventScroll: true });
+  }
+  // The person wants their page again: what runs goes on, and it opens at what came for them.
+  function goLeave() {
+    if (!go.on) return;
+    var spoke = go.voice.busy, at = go.brings && thread.querySelector('[data-key="reply:' + go.brings.id + '"]');
+    go.voice.stop();
+    go.on = false;
+    go.kept.on = false;
+    clearInterval(go.beat);
+    onTheGo.removeAttribute("open"); // what was about to leave leaves now
+    document.documentElement.removeAttribute("mode");
+    page.inert = false;
+    if (spoke) {
+      try { replyAudio.pause(); } catch (_) {}
+      replyAudio.removeAttribute("src");
+      if (waiting || state === "sending") holdAudioOpen();
+    }
+    if (!inHand()) releaseScreen();
+    go.brings = null;
+    urlKeepsState();
+    goOffer();
+    if (at) at.scrollIntoView({ block: "start" });
+    words.focus({ preventScroll: true });
+  }
+  function goNames() {
+    var id = (withWhom[place()] || {}).id || "mia", lang = goLang();
+    var names = { name: companion().name, companion: id, place: lang === "fr" ? nameHere().replace(/^Episode /, "Épisode ") : nameHere(), lang: lang };
+    Object.keys(names).forEach(function (key) { if (onTheGo.getAttribute(key) !== names[key]) onTheGo.setAttribute(key, names[key]); });
+    if (go.sounds && go.sounds.of === lang + id) return;
+    go.sounds = go.lib.loadSounds("lib/companion-message/sounds", { lang: lang, companion: id });
+    go.sounds.of = lang + id;
+  }
+
+  // What an answer brought beside its words, for what is said and for where the whole page opens. A piece is a film once
+  // Miadi has said so to this page.
+  function goBrought(replies) {
+    if (!go.on) return;
+    replies.filter(isUnheard).sort(function (a, b) { return new Date(a.at) - new Date(b.at); }).forEach(function (reply) {
+      var cards = reply.related || [];
+      if (cards.some(function (card) { return /^(diagram|piece|artifact|sound)$/.test(card.kind); })) go.brings = { id: reply.id, cards: cards };
+    });
+  }
+  function goBrings() {
+    if (!go.brings) return "";
+    var id = go.brings.id, cards = go.brings.cards;
+    if (cards.some(function (card) { return card.kind === "diagram"; })) return "drawing";
+    return cards.some(function (card) { var box = sounds[id + " " + card.href]; return card.kind === "piece" && box && /^video$/i.test(box.player.tagName); }) ? "film" : "more";
+  }
+  // Sent: gaia has it whole, and it is a take. What gaia refused, or could not take, is kept here, and the page says why.
+  function goWay(item) {
+    if (!item) return "";
+    if (item.done || (item.landed && item.words)) return "sent";
+    if (unkept[item.rec] && (item.away || item.trouble || item.refused)) return "fragile";
+    return item.refused || item.trouble ? "refused" : item.away ? "kept" : "sending";
+  }
+  function goFacts() {
+    var item = onTheWay().filter(function (one) { return one.episode === place() && (!one.done || one.brought); }).pop();
+    var asks = question && insteadOf(), voice = voicingId !== null && !!inPlayer();
+    return {
+      recorder: state === "loading" || !place() ? "loading" : state === "idle" && (!canTalk() || !pickType()) ? "closed" : state === "recording" && pausedAt ? "paused" : state,
+      seconds: state === "sending" && front ? front.seconds : elapsed(),
+      mic: state === "recording" && pausedAt ? go.held : "", network: !linkLost,
+      rec: item ? item.rec : "", way: goWay(item),
+      nothing: state !== "idle" ? "" : asks && question.rec ? "silent" : came, taken: cameMuted,
+      words: !!asks && !!extras && !!extras.written, pictures: (extras && extras.pictures) || 0, asIs: !!asks && !!question.rec && !!question.sound,
+      unheard: unheardOnes().filter(function (reply) { return reply.id !== voicingId && !silent[reply.id]; }).length,
+      last: !!current && !current.unvoiced && !silent[current.id], brings: goBrings(),
+      answering: waiting ? (presence && presence.state === "answering" ? "answering" : "waiting") : "",
+      voice: voice ? { playing: !replyAudio.paused, at: replyAudio.currentTime || 0, total: isFinite(replyAudio.duration) ? replyAudio.duration : 0 } : null,
+    };
+  }
+  // Told once what the page is doing is done, so the mode never reads it halfway.
+  function goTell() {
+    if (!go.on || go.telling) return;
+    go.telling = true;
+    Promise.resolve().then(function () { go.telling = false; goNow(); });
+  }
+  function goNow() {
+    if (!go.on) return;
+    goMic();
+    if (!go.on) return;
+    goNames();
+    var facts = goFacts();
+    onTheGo.tell(facts);
+    if (inHand() || (facts.voice && facts.voice.playing)) holdScreen(); else if (wakeLock) releaseScreen();
+    startWaiting();
+  }
+
+  // Nobody looks at the screen, so a microphone that gives nothing is held first, and said then (G7). Seen on two beats, so
+  // a moment's silence of the track is not one. When there is nothing at all to keep, the recording ends and that is said.
+  function goMic() {
+    if (state !== "recording") { go.held = go.twice = ""; return; }
+    var tracks = stream && stream.getAudioTracks ? stream.getAudioTracks() : [];
+    if (pausedAt) {
+      // Held, with the microphone open and perhaps the page speaking: gaia keeps what the phone did to it.
+      if (go.held !== "stopped" && ((recorder && recorder.state === "inactive") || tracks.some(function (track) { return track.readyState === "ended"; }))) {
+        go.held = "stopped";
+        diagnose("held-recorder-stopped", { seconds: elapsed(), held: sentBytes, spoke: go.spoke });
+      } else if (!go.muted && tracks.some(function (track) { return track.muted; })) {
+        go.muted = true;
+        diagnose("held-track-muted", { seconds: elapsed(), held: sentBytes, spoke: go.spoke });
+      }
+      return;
+    }
+    if (Date.now() < go.grace) return;
+    var why = !chunks.length && /^(muted|nothing)$/.test(micSays) ? (elapsed() >= MIC_EMPTY_S ? "nothing" : "") : micSays || (silence ? "silent" : "");
+    if (why === "nothing") { stop(); return; }
+    if (why === go.twice) { if (why) goHold(why); } else go.twice = why;
+  }
+  function goHold(why) {
+    if (state !== "recording") return;
+    if (!pausedAt && why === "stopped") { pausedAt = Date.now(); go.held = why; drawPause(); clock(); } // there is no recorder to hold any more
+    else if (!pausedAt) { go.held = why; go.muted = why === "muted"; go.spoke = 0; togglePause(); }
+  }
+  function goOn() {
+    if (state !== "recording" || !pausedAt) return;
+    go.held = go.twice = micSays = "";
+    silence = false;
+    go.grace = Date.now() + 1500; // the microphone has a moment to come back
+    if (!linkLost) showLink("");
+    togglePause();
+  }
+  // The note ends before the recorder begins. Where the browser gives no sound, the recorder does not wait for it.
+  function goNote(then) {
+    var once = function () { if (!then) return; var run = then; then = null; go.voice.stop(); run(); };
+    go.voice.say(["up"]).then(once);
+    setTimeout(once, 900);
+  }
+
+  function goTouched(name, act) { if (onTheGo.addEventListener) onTheGo.addEventListener("companion-" + name, act); }
+  if (onTheGo) {
+    goTouched("record", function (event) {
+      go.voice.stop();
+      if (event.detail.goOn) { if (onTheGo.saysInPause) goNote(goOn); else goOn(); return; }
+      if (voicingId !== null) {
+        // The answer they stop to speak was not heard to its end: it stays new, and goes on from there.
+        if (replyAudio.currentTime > 0) go.cut = { id: voicingId, at: replyAudio.currentTime };
+        voicingId = null;
+        quiet(null);
+      }
+      goNote(function () { if (state === "idle") start(); });
+    });
+    goTouched("hold", function (event) {
+      goHold("");
+      if (event.detail.leaving && state === "recording" && !pausedAt) stop(); // a recorder that cannot be held
+    });
+    goTouched("send", function (event) {
+      if (event.detail.what === "recording") { if (state === "recording") stop(); return; }
+      var asks = insteadOf(), answer = asks && asks.answers.filter(function (one) { return one.id === (event.detail.what === "words" ? "words" : "sound"); })[0];
+      go.voice.stop();
+      if (answer) answer.run();
+    });
+    goTouched("hear", function (event) {
+      var act = event.detail.act;
+      if (act === "hear") {
+        go.voice.stop();
+        if (voicingId === null && go.cut && messages[go.cut.id]) show(messages[go.cut.id]);
+        hear();
+      } else if (act === "hold-voice") replyAudio.pause();
+      else if (act === "back") replyAudio.currentTime = Math.max(0, replyAudio.currentTime - go.lib.ON_THE_GO.backSeconds);
+      else { if (act === "again") replyAudio.currentTime = 0; playReply(true); }
+      goNow();
+    });
+    goTouched("whole-page", goLeave);
+    ["play", "pause", "ended"].forEach(function (name) { replyAudio.addEventListener(name, goTell); });
+    if (goRow) goRow.addEventListener("click", goEnter);
+    setTimeout(function () { go.waited = true; goOffer(); }, 4000);
+    import("./lib/companion-message/on-the-go.js").then(function (lib) {
+      go.kept = lib.rememberMode(localStorage);
+      go.wanted = go.wanted === null ? go.kept.on : go.wanted;
+      go.voice = onTheGo.voice = lib.sayWhenFree(replyAudio, function () { return state === "starting" ? { state: "recording" } : recorder; }, {
+        url: function (sound) { return go.sounds.url(sound); },
+        before: function () { replyAudio.hidden = true; if (pausedAt) go.spoke += 1; },
+        after: function () { if (!inHand() && (waiting || onTheWay().some(function (item) { return !item.done; }))) holdAudioOpen(); goTell(); },
+      });
+      go.lib = lib;
+      goOffer();
+    }).catch(function () {}); // without it the page is as it was, and the menu does not offer the mode
+  }
+  // Record stopped the companion's voice: it goes on a little before that place.
+  function goFrom(id) {
+    if (!go.cut || go.cut.id !== id) return;
+    var at = go.cut.at - 2;
+    go.cut = null;
+    if (at > 0) replyAudio.addEventListener("loadedmetadata", function () { if (inPlayer() === id) replyAudio.currentTime = at; }, { once: true });
+  }
 
   loadEpisodes();
 })();
