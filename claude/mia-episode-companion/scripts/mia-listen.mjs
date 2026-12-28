@@ -31,7 +31,7 @@ import { contextLine, join as takePlace, tmuxSeat } from "./companion-participat
 import { accountPlace, answeredBy, dropBeat, isAccountName, myAccount, readMove, runs, shareBeat, writeMove } from "./companion-account.mjs";
 import { CONVERSATION_FILE, homeOf, invitePerson, peopleOf, personOf, placeKey, readComposition, readConversation } from "./companion-place.mjs";
 import { answeredElsewhere, ceremonyOf, drawingAt, drawingHomes, drawingLines, drawingsPage } from "./companion-drawings.mjs";
-import { formatEvents, markHeard, renew, settled, subscribe, subscriptionLines, unsubscribe, waitingEvents } from "./companion-events.mjs";
+import { ANNOUNCED, TOLD_AT_ONCE, formatEvents, keepLastWake, lastTold, markHeard, putBack, renew, settled, subscribe, subscriptionLines, unsubscribe, waitingEvents } from "./companion-events.mjs";
 import { companionOf, companionOfSession, nodeOf } from "./companions.mjs";
 import { keepPostedAtWake, loadRecord, saveRecord, takeNeedsNoReply } from "./keep-posted.mjs";
 import { sendNow } from "./seat-box.mjs";
@@ -1853,13 +1853,20 @@ function spokenLately(episode, scan) {
   });
 }
 
+// console.log says nothing when its output is closed or full. A wake that reaches nobody must be known.
+const writeOut = (text) => new Promise((done, failed) => {
+  process.stdout.once("error", failed);
+  process.stdout.write(`${text}\n`, (error) => (error ? failed(error) : done()));
+});
+
 // What this seat asked to be told of besides people (companion-events.mjs). Nothing when it asked for nothing.
 function eventStatusLines(episode) {
   try {
     const lines = subscriptionLines(episode);
     const { events, problems } = waitingEvents(episode);
-    if (!lines.length && !events.length && !problems.length) return [];
-    return [`events: ${events.length ? `${events.length} not heard yet` : "none waiting"}`, ...lines.map((line) => `  hears ${line}`), ...problems.map((problem) => `warning: ${problem}`)];
+    const told = lastTold(episode);
+    if (!lines.length && !events.length && !problems.length && !told) return [];
+    return [`events: ${events.length ? `${events.length} not heard yet` : "none waiting"}${told ? ` · ${told}` : ""}`, ...lines.map((line) => `  hears ${line}`), ...problems.map((problem) => `warning: ${problem}`)];
   } catch (error) {
     return [`warning: events not read: ${message(error)}`];
   }
@@ -1970,10 +1977,11 @@ const USAGE = `usage: mia-listen.mjs <command> [--episode <dir>] [--no-fetch]
                       let another person read this conversation on the phone page and record in it, from now on
                       unless said otherwise. The login is the one their phone shows. Only when the person this
                       conversation belongs to wants it: everything said in it from then on is theirs to read
-  subscribe pull-requests --about <owner/name>... --by <account>... [--ceremony <id>]
+  subscribe pull-requests --about <owner/name> --by <account> [--ceremony <id>]
                       hear, from now on, a pull request that is opened, changed, marked ready or closed by one of
                       these accounts, in this ceremony's work (the conversation's, or the one the seat takes part
-                      in). --about takes one pull request too, owner/name#12. Other events by their full names, with
+                      in). --about takes one pull request too, owner/name#12, or its page. Give --about and --by again
+                      for each other one. Other events by their full names, with
                       accounts written provider:name. Name the accounts of the other side: one that sessions of
                       this host share wakes the seat for its own acts
   subscriptions       what this seat hears, and in which ceremony
@@ -2571,9 +2579,15 @@ function changeSubscriptions(episode, command, args) {
       console.log(`mia-listen: ${ended.id} ended`);
       return 0;
     }
-    const ceremony = args.ceremony || episode.conversation?.ceremony || cachedParticipation(episode)?.ceremony_id || "";
-    const { line, already } = subscribe(episode, { what: args._.slice(1), about: args.about, accounts: args.by, ceremony });
+    // The place that an earlier session took in a ceremony is not this one's.
+    const place = cachedParticipation(episode);
+    const session = process.env.CLAUDE_CODE_SESSION_ID;
+    const another = !args.ceremony && !episode.conversation?.ceremony && place && session && place.session_id !== session;
+    if (another) throw new Error(`name the ceremony this is for with --ceremony: an earlier session of this seat took part in miadi-ceremony://${place.ceremony_id}, and this one has taken no place`);
+    const ceremony = (args.ceremony || episode.conversation?.ceremony || place?.ceremony_id || "").replace(/^miadi-ceremony:\/{0,2}/, "");
+    const { line, already, unheard } = subscribe(episode, { what: args._.slice(1), about: args.about, accounts: args.by, ceremony });
     console.log(`mia-listen: ${already ? "heard already" : "heard from now on"}\n  ${subscriptionLines(episode).find((one) => one.startsWith(`${line.id} `))}`);
+    if (unheard.length) console.error(`mia-listen: no source here is known to say ${unheard.join(", ")}. Known: ${ANNOUNCED.join(", ")}`);
     return 0;
   } catch (error) {
     console.error(`mia-listen: ${message(error)}`);
@@ -2930,19 +2944,34 @@ async function main() {
     // recorded before the seat listens again is given to it by the capture service.
     if (!unsettled && !marks.length && !spokenLately(episode, scan)) {
       let told = [];
+      let wake = () => "";
       try {
         const { events, problems } = waitingEvents(episode);
         for (const problem of problems) console.error(`mia-listen: ${problem}`);
-        if (settled(events)) told = markHeard(episode, events);
+        if (settled(events)) {
+          const batch = events.slice(0, TOLD_AT_ONCE);
+          const people = peopleOf(episode);
+          const words = { label: episodeLabel(episode), person: people.length ? namesOf(people) : Person(), script: SCRIPT, more: events.length - batch.length, now: Date.now() };
+          wake = (some) => formatEvents(episode, some, words);
+          const keep = (some) => { try { keepLastWake(episode, wake(some)); } catch (error) { console.error(`mia-listen: this wake is not kept for later: ${message(error)}`); } };
+          keep(batch);
+          told = markHeard(episode, batch);
+          if (told.length && told.length < batch.length) keep(told);
+        }
       } catch (error) {
         const problem = `events not read: ${message(error)}`;
         if (problem !== lastEventProblem) console.error(`mia-listen: ${problem}`);
         lastEventProblem = problem;
       }
       if (told.length) {
-        const people = peopleOf(episode);
-        console.log(formatEvents(episode, told, { label: episodeLabel(episode), person: people.length ? namesOf(people) : Person(), script: SCRIPT }));
-        return 0;
+        try {
+          await writeOut(wake(told));
+          return 0;
+        } catch (error) {
+          putBack(episode, told);
+          console.error(`mia-listen: the wake could not be written, so ${told.length === 1 ? "its event waits" : `its ${told.length} events wait`} again: ${message(error)}`);
+          return EXIT_UNDELIVERED;
+        }
       }
     }
     if (Date.now() >= deadline) {
