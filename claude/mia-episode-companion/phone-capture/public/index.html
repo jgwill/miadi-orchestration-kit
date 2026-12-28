@@ -1560,8 +1560,7 @@
         start.disabled = false;
         return;
       }
-      threadKey = "";
-      loadThread();
+      drawAgain(start);
     });
     return start;
   }
@@ -1985,10 +1984,10 @@
     button.innerHTML = TACK;
     button.setAttribute("aria-label", !pin ? "Pin this message for everybody here" : pin.unpin ? "Unpin this message" : pinnedBy(pin));
     button.disabled = Boolean(pin && !pin.unpin);
-    button.addEventListener("click", function () { button.disabled = true; setPin(item, !pin); });
+    button.addEventListener("click", function () { button.disabled = true; setPin(item, !pin, button); });
     return button;
   }
-  async function setPin(item, wanted) {
+  async function setPin(item, wanted, button) {
     var episode = place(), off = "";
     try {
       var response = await asking("api/pins", {
@@ -2000,13 +1999,11 @@
     } catch (_) { off = "gaia did not answer. Try again."; }
     if (episode !== place()) return;
     if (off) say((wanted ? "Not pinned. " : "Still pinned. ") + off, true);
-    threadKey = "";
-    await loadThread();
+    await drawAgain(button);
   }
 
   function renderThread(items, several, pinned) {
-    var at = words.scrollTop; // emptied, the words go back to their top in WebKit, and stay there when they are full again
-    thread.textContent = "";
+    var at = words.scrollTop; // with less in them for a moment, the words may go back to their top in WebKit, and stay there
     var marks = {};
     items.forEach(function (item) { if (item.kind === "mark") marks[item.id] = item; });
     // The takes after her last reply wait for a seat to hear them.
@@ -2016,21 +2013,55 @@
       else if (item.kind === "take") waitingTakes[item.take] = true;
     });
     renderPins(pinned, several, marks);
+    // A message keeps its place on the page until something it shows changes: five hundred of them drawn again for a new
+    // one held the page up for seconds, under the finger of whoever read further back. `shows` is all that a message is
+    // drawn from. What is added to its drawing goes in there too, or it stays as it was.
+    var everywhere = [place(), several, companion().name, readsHere, bases, new Date().toDateString()];
+    var stands = {}, wanted = [];
+    Array.prototype.forEach.call(thread.children, function (entry) { stands[entry.getAttribute("data-key")] = entry; });
     items.slice().reverse().forEach(function (item) {
-      if (item.kind === "mark") { thread.appendChild(markEntry(item)); return; }
-      if (item.kind !== "reply" && item.kind !== "take") return; // a kind this page does not know yet
-      thread.appendChild(messageEntry(item, several, marks, waitingTakes, false));
+      if (item.kind !== "mark" && item.kind !== "reply" && item.kind !== "take") return; // a kind this page does not know yet
+      var key = keyOf(item), entry = stands[key], related = item.related || [];
+      var shows = JSON.stringify([everywhere, item, key === broughtBy, item.kind === "reply" && isUnheard(item), item.kind === "take" && mayCall(item, waitingTakes),
+        item.kind === "reply" && item.mark ? markPlace(marks[item.mark.id] || null, item.mark.doc) : "",
+        related.map(function (card) { return (card.readers || []).map(function (reader) { return reaching[card.open + " " + reader.to] || 0; }); })]);
+      if (entry && entry.shows === shows) {
+        delete stands[key];
+        related.forEach(function (card) { if (card.kind === "piece") pieceCard(item.id + " " + card.href, card.href); }); // Miadi may know them by now
+      } else {
+        entry = item.kind === "mark" ? markEntry(item) : messageEntry(item, several, marks, waitingTakes, false);
+        entry.shows = shows;
+      }
+      wanted.push(entry);
     });
+    Object.keys(stands).forEach(function (key) { thread.removeChild(stands[key]); }); // changed, or gone
+    var next = thread.firstChild;
+    wanted.forEach(function (entry) {
+      if (entry === next) next = next.nextSibling;
+      else thread.insertBefore(entry, next);
+    });
+    for (var left = next; left; left = next) { next = left.nextSibling; thread.removeChild(left); }
     thread.hidden = items.length === 0;
     if (at > 0) words.scrollTop = at;
     holdPlace();
+  }
+
+  // Whether a take waits for a seat that this person may start.
+  function mayCall(take, waitingTakes) { return !!waitingTakes[take.take] && nobodyThere(presence) && !readsHere && mayStart(presence); }
+  function keyOf(item) { return item.kind + ":" + (item.kind === "take" ? item.take : item.id); }
+  // After a touch on a message, it is drawn again also when gaia says the same of it as before: its button is off.
+  function drawAgain(touched) {
+    var entry = touched.closest("[data-key]");
+    if (entry) entry.shows = "";
+    threadKey = "";
+    return loadThread();
   }
 
   // One take or one reply. `top`: the copy that stands among the pinned ones, with players of its own.
   function messageEntry(item, several, marks, waitingTakes, top) {
     var mia = item.kind === "reply";
     var entry = document.createElement("div");
-    var key = mia ? "reply:" + item.id : "take:" + item.take;
+    var key = keyOf(item);
     entry.className = "entry " + (mia ? "mia" : "take") + (mia && isUnheard(item) ? " unheard" : "") + (key === broughtBy ? " linked" : "");
     entry.setAttribute("data-key", (top ? "pin:" : "") + key);
     var who = document.createElement("div");
@@ -2147,7 +2178,7 @@
     if (!mia && item.message) sentWith(entry, item);
     if (!mia && !item.text) entry.appendChild(transcriptRow(item));
     if (!mia && item.recovered) entry.appendChild(recoveryNote(item.recovered));
-    if (!mia && waitingTakes[item.take] && nobodyThere(presence) && !readsHere && mayStart(presence)) entry.appendChild(startButton(item.take));
+    if (!mia && mayCall(item, waitingTakes)) entry.appendChild(startButton(item.take));
     return entry;
   }
 
@@ -2242,12 +2273,12 @@
         piece(button, "span", one[1]);
         button.addEventListener("click", function () {
           acts.querySelectorAll("button").forEach(function (other) { other.disabled = true; });
-          answerFor(key, card, reader, one[2]);
+          answerFor(key, card, reader, one[2], row);
         });
       });
     });
   }
-  async function answerFor(key, card, reader, say) {
+  async function answerFor(key, card, reader, say, row) {
     if ((reaching[key] || {}).sending) return;
     reaching[key] = { sending: true };
     var off = "";
@@ -2256,8 +2287,7 @@
       if (!response.ok) off = ((await response.json().catch(function () { return {}; })).error) || "Nothing changed. Try again.";
     } catch (_) { off = "gaia did not answer. Nothing changed. Try again."; }
     reaching[key] = { off: off };
-    threadKey = "";
-    await loadThread();
+    await drawAgain(row);
   }
 
   // A piece of music or any sound the reply names, played where it was asked for. Each keeps its player, so a
@@ -2423,8 +2453,7 @@
       });
       var answer = await response.json();
       if (!answer.success) throw new Error(answer.error || ("HTTP " + response.status));
-      threadKey = "";
-      loadThread();
+      drawAgain(again);
       // Her reply to it plays when it comes, as after a take sent with its words.
       if (!busy()) waitForReply(episode, take);
     } catch (error) {
@@ -2648,6 +2677,7 @@
   function markStep() {
     var src = replyAudio.getAttribute("src") || "";
     var list = current ? thread.querySelector('ol.steps[data-reply="' + current.id + '"]') : null;
+    thread.querySelectorAll("ol.steps .here").forEach(function (li) { if (li.parentNode !== list) li.classList.remove("here"); }); // of the one before
     if (!list) return;
     var here = -1;
     if (src.indexOf("api/replies/" + current.id) === 0 && !replyAudio.paused && stepEnds.id === current.id && stepEnds.ends.length) {

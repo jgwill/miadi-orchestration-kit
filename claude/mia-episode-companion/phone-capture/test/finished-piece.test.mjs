@@ -164,6 +164,26 @@ test("a file that does not play gives its place back to the link", { skip }, asy
   });
 });
 
+// The messages that stand are not drawn again when another comes, and their films with them.
+test("a film goes on while a new message comes, and one that was a link plays once Miadi knows the person", { skip }, async () => {
+  thread = [reply("eight", [card("The day", FILM)])];
+  const comes = (page, id) => { thread = [...thread, reply(id)]; return page.evaluate(() => { dispatchEvent(new Event("online")); }).then(() => page.locator(`[data-key="reply:${id}"]`).waitFor()); };
+  await phone("", async (page) => {
+    await until(() => pieces().length === 1);
+    await page.context().addCookies([{ name: "miadi_identity", value: "ada", url: room, sameSite: "Lax", httpOnly: true }]);
+    await comes(page, "nine");
+    assert.equal(pieces().length, 1, "Miadi is asked again a minute later, and not for each message");
+    await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 61_000; });
+    await comes(page, "ten");
+    const film = page.locator("#thread video");
+    await film.waitFor();
+    await film.evaluate((v) => { v.loop = v.muted = true; v.stops = 0; v.addEventListener("pause", () => { v.stops += 1; }); v.play().catch(() => {}); });
+    await page.waitForFunction(() => document.querySelector("#thread video").played.length > 0);
+    await comes(page, "eleven");
+    assert.deepEqual(await film.evaluate((v) => [v.stops, v.paused]), [0, false]);
+  });
+});
+
 for (const name of ["WebKit", "Chrome"]) {
   const here = { timeout: 180_000, skip: skip || (name === "Chrome" && !CHROME ? "no Chrome here" : false) };
   const on = () => (name === "Chrome" ? chrome : browser);

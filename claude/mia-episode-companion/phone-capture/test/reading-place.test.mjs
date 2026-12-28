@@ -47,7 +47,7 @@ async function open(work) {
       const lib = /^\/lib\/companion-message\/(\w+\.js)$/.exec(pathname);
       if (lib) return route.fulfill({ status: 200, contentType: "text/javascript", body: readFileSync(join(LIB, lib[1]), "utf8") });
       if (pathname === "/api/episodes") return route.fulfill(json({ success: true, episodes: [{ path: EPISODE, number: 900, title: "Page fixture" }] }));
-      if (pathname === "/api/thread") return route.fulfill(json({ success: true, episode: EPISODE, items: gaia.items, presence: gaia.presence, recorder: { recording: false } }));
+      if (pathname === "/api/thread") return route.fulfill(json({ success: true, episode: EPISODE, items: gaia.items, presence: gaia.presence, recorder: { recording: false }, ...gaia.more }));
       if (pathname === "/api/replies") return route.fulfill(json({ success: true, presence: gaia.presence, replies: gaia.items.filter((i) => i.kind === "reply").reverse() }));
       if (pathname === "/api/links") return route.fulfill(json({ success: true, loom: "", room: "" }));
       return route.fulfill(json({ success: true, rulings: [], conversations: [], companions: [] }));
@@ -178,5 +178,44 @@ test("someone who has not scrolled still sees a reply brought into view when it 
     const seen = await page.evaluate(() => ({ entry: document.querySelector('[data-key="reply:new2"]').getBoundingClientRect().top, height: window.innerHeight }));
     assert.ok(seen.entry >= 0 && seen.entry < seen.height, "the new reply is on the screen");
     assert.equal(await page.isVisible("#newer"), false);
+  });
+});
+
+// A new message drew the whole conversation again: with 488 in it, the page took no touch for about five seconds on a busy
+// host (jgwill/miadi-orchestration-kit#374). What did not change stays, and the page is what it would be drawn from nothing.
+test("a new message leaves the others as they stand, and each change draws again the messages it is on", { skip }, async () => {
+  await open(async ({ page, gaia }) => {
+    const all = 'document.querySelectorAll("#thread .entry")';
+    const changes = async (what, change, seen, anew) => {
+      await page.evaluate(`${all}.forEach((entry) => { entry.stood = true; })`);
+      change();
+      await page.waitForFunction(seen);
+      const drawn = await page.evaluate(() => [...document.querySelectorAll("#thread .entry")].filter((entry) => !entry.stood).map((entry) => entry.dataset.key));
+      if (anew) assert.deepEqual(drawn, anew, `${what}: these are drawn, and no other`);
+      const [kept, session] = [await page.evaluate(() => document.getElementById("thread").innerHTML), `s${Math.random()}`];
+      const presence = gaia.presence;
+      await page.evaluate(() => { document.getElementById("thread").textContent = ""; });
+      gaia.presence = { ...presence, start: { state: session } }; // it is asked to draw, and shows nothing of this
+      await page.waitForFunction(() => document.querySelectorAll("#thread .entry").length > 0);
+      assert.equal(await page.evaluate(() => document.getElementById("thread").innerHTML), kept, `${what}: the page is what it is when all of it is drawn`);
+    };
+    const put = (id, more) => { gaia.items = gaia.items.map((item) => ((item.id ?? item.take) === id ? { ...item, ...more } : item)); };
+    const take = { kind: "take", take: "261207200000", text: "", at: ago(1) }, mark = { kind: "mark", id: "m1", doc: "a.smdf.json", title: "The path", text: "Here?", at: ago(0.5), status: "open", author: { role: "person" }, elements: [] };
+    const there = (key) => `document.querySelector('[data-key="${key}"]')`;
+
+    await changes("a take and a reply", () => { gaia.items = [...gaia.items, take, { kind: "reply", id: "new", take: take.take, text: LONG, at: ago(0.8) }]; }, there("reply:new"), ["reply:new", "take:261207200000"]);
+    await changes("the words of a take, and a thumb", () => { put(take.take, { text: "Its words." }); put("r3", { feedback: "up" }); }, `/Its words/.test(${there("take:261207200000")}.textContent)`, ["take:261207200000", "reply:r3"]);
+    await changes("a pin", () => put("r5", { pinned: { by: "Ada", you: true, at: ago(0), unpin: true } }), `${there("reply:r5")}.querySelector(".tack.on")`, ["reply:r5"]);
+    await changes("a mark, and the reply to it", () => { gaia.items = [...gaia.items, mark, { kind: "reply", id: "to-mark", take: null, text: "There.", at: ago(0.3), mark: { id: "m1", doc: mark.doc } }]; }, there("reply:to-mark"), ["reply:to-mark", "mark:m1"]);
+    await changes("a mark is resolved, and its drawing has another name", () => put("m1", { title: "The bridge", status: "resolved" }), `/The bridge/.test(${there("mark:m1")}.textContent)`, ["reply:to-mark", "mark:m1"]);
+    await changes("a message withdrawn", () => { gaia.items = gaia.items.filter((item) => item.id !== "r8"); }, `!${there("reply:r8")}`, []);
+    await changes("one that comes before them all", () => { gaia.items = [{ kind: "take", take: "261207180000", text: "The first.", at: ago(60) }, ...gaia.items]; }, there("take:261207180000"), ["take:261207180000"]);
+    await changes("a take nobody hears", () => { gaia.items = [...gaia.items, { ...take, take: "261207210000", text: "Anyone?", at: ago(0.1) }]; gaia.presence = { state: "away" }; }, '/Start companion/.test(document.getElementById("thread").textContent)', ["take:261207210000"]);
+    await changes("a seat that came", () => { gaia.presence = { state: "listening" }; }, '!/Start companion/.test(document.getElementById("thread").textContent)', ["take:261207210000"]);
+    await changes("one they have not heard", () => { gaia.items = [...gaia.items, { kind: "reply", id: "late", take: null, text: "Late.", at: ago(-0.05) }]; }, `${there("reply:late")}?.matches(".unheard")`, ["reply:late"]);
+    await page.evaluate(() => { const heard = JSON.parse(localStorage.getItem("heard")); heard.ids.late = new Date().toISOString(); localStorage.setItem("heard", JSON.stringify(heard)); });
+    await changes("another tab played it", () => page.evaluate(() => { document.dispatchEvent(new Event("visibilitychange")); }), `!${there("reply:late")}.matches(".unheard")`, ["reply:late"]);
+    await changes("somebody else speaks here", () => { gaia.more = { several: true }; }, '/Not named/.test(document.getElementById("thread").textContent)');
+    await changes("this reader may only read", () => { gaia.more = { several: true, talk: false, why: "You read this one." }; }, '!document.querySelector("#thread .thumbs .thumb:not(.tack)")');
   });
 });

@@ -87,6 +87,9 @@ describe("who has the file of a card", { skip, concurrency: 3 }, () => {
       await score.getByRole("button", { name: "Give this one" }).click();
       await score.getByText("This device is not signed in as you.").waitFor();
       assert.ok(await score.getByRole("button", { name: "Give this one" }).isEnabled());
+      await score.getByRole("button", { name: "Give this one" }).click();
+      await score.getByRole("button", { name: "Give this one", disabled: false }).waitFor(); // refused the same way twice, it can still be touched
+      assert.equal(p.sent.length, 2);
       assert.ok(await p.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       const heights = await p.page.locator(".reach button").evaluateAll((all) => all.map((one) => one.getBoundingClientRect().height));
       assert.ok(heights.length === 5 && heights.every((height) => height >= 44), String(heights));
