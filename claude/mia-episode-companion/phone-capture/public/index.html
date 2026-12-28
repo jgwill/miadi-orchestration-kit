@@ -2350,7 +2350,7 @@
     var at = 0, tried = 0, again = false;
     player.addEventListener("play", function () {
       if (fresh) player.currentTime = at = 0;
-      // Pressed before anything of it was here, WebKit goes to its picture when it comes, and played from there.
+      // Pressed before anything of it was here, the browser goes to its picture when it comes, and played from there.
       if (fresh && player.readyState === 0) player.addEventListener("loadeddata", function () { player.currentTime = 0; }, { once: true });
       fresh = false;
       quiet(player);
