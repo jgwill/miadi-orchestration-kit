@@ -5,13 +5,15 @@ import { homedir } from "node:os";
 import { basename, resolve, sep } from "node:path";
 import { sha256 } from "./lock.mjs";
 import { validate } from "./schema.mjs";
-import { readersForm } from "./reader.mjs";
-import { decide, readRule } from "./decision.mjs";
+import { opensToAll, readersForm } from "./reader.mjs";
+import { readRule } from "./decision.mjs";
 import { CUE_FORMATS, digestOf, measuredSeconds } from "./film.mjs";
 
 const SCHEMA = JSON.parse(readFileSync(new URL("../schema/companion.schema.json", import.meta.url), "utf8"));
 const SCHEMES = ["https", "rise", ...["chronicle", "circle", "ceremony", "review", "foundation", "notebook", "prototype", "tracing", "media"].map((k) => `miadi-${k}`)];
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+/** The most ways to choose the facts of one table that the lint reads. The largest table of a book had 49,152. */
+const MOST_ANSWERS = 200_000;
 const list = (v) => (Array.isArray(v) ? v : []);
 const result = (code, name, refused, reason) => ({ code, name, state: reason ? "not_taken" : refused.length ? "refused" : "passed", say: reason ? [reason] : refused });
 
@@ -27,12 +29,17 @@ function unanswered({ id, sources, decision: d }) {
   for (const one of d.rules) if (!d.outcomes.some((o) => o.name === one.then)) out.push(`${at}.rules: ${one.then} is not one of its outcomes`);
   if (d.rules.at(-1).if !== "otherwise") out.push(`${at}.rules: the last rule is not "otherwise"`);
   if (out.length) return out;
-  // Each rule is read with each choice of each fact, the others as they were on the day.
-  const values = (choices) => Object.fromEntries([...d.bars.map((b) => [b.name, b.value]), ...d.facts.map((f, i) => [f.name, f.choices[choices[i]].value])]), day = d.facts.map((f) => f.on_the_day);
+  // What a reader can choose, whole: a rule stops reading at its first part that settles it, so a fault can hide behind it.
+  const chosen = d.facts.map(() => 0);
+  let left = d.facts.reduce((n, f) => n * f.choices.length, 1);
+  if (left > MOST_ANSWERS) return [`${at}: its facts can be chosen in ${left} ways, and ${MOST_ANSWERS} are read`];
   try {
     const rules = d.rules.map((one) => readRule(one.if));
-    d.facts.forEach((f, i) => f.choices.forEach((_, n) => rules.forEach((holds) => holds(values(day.with(i, n))))));
-    decide(d, day);
+    for (; left; left -= 1) {
+      const values = Object.fromEntries([...d.bars.map((b) => [b.name, b.value]), ...d.facts.map((f, i) => [f.name, f.choices[chosen[i]].value])]);
+      for (const holds of rules) holds(values);
+      for (let i = 0; i < chosen.length && ++chosen[i] === d.facts[i].choices.length; i += 1) chosen[i] = 0;
+    }
   } catch (e) { out.push(`${at}.rules: ${e.message}`); }
   return out;
 }
@@ -126,8 +133,11 @@ export async function checks(text, m, { film = null, media = null, answer = null
     ...["said", "now"].filter((k) => p.claim[k]).flatMap((k) => ["status", "source", "read_at"].filter((f) => !p.claim[k][f]).map((f) => `passages[${p.id}].claim.${k} lacks ${f}`)),
     ...(p.claim.said ? [] : [`passages[${p.id}].claim.said is missing`]), ...(p.claim.now === null && !p.next_inquiry ? [`passages[${p.id}]: nobody looked since the film, and no question is left`] : []),
   ]));
-  if (!answer) add("C11", "audience_too_wide", [], "nobody was asked who may open its sources");
-  else {
+  if (!answer) {
+    // A source that a page rests on stays in the book, with its title and its address.
+    const fewer = readersForm(m).form.sources.map(({ id }) => m.sources.find((s) => s.id === id)).filter((s) => !opensToAll(s, m)).map((s) => `${s.id} (${s.audience})`);
+    add("C11", "audience_too_wide", [], `nobody was asked who may open its sources${fewer.length ? `, and it holds sources for fewer people: ${fewer.join(", ")}. Ask before you send it` : ""}`);
+  } else {
     const open = new Map(answer.sources.map((s) => [s.id, s.open])), age = now - Date.parse(answer.asked_at);
     add("C11", "audience_too_wide", [
       ...expected("the manifest of the answer", answer.manifest_sha256, sha256(text)), ...expected("the film of the answer", answer.film_sha256, m.film.sha256), ...expected("the audience of the answer", answer.audience, m.access.audience),

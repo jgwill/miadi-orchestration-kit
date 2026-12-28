@@ -84,6 +84,33 @@ for (const [code, change] of Object.entries({ ...LINT, ...CHECKS })) test(`${cod
   const text = JSON.stringify(m), found = refusedBy(code.startsWith("L") ? lint(text, m) : await checks(text, m, { film: FILM }));
   assert.ok(found.includes(code), `refused by ${found.join(", ") || "none"}`);
 });
+test("LN9 refuses a rule that fails only for some of the choices a reader can make", () => {
+  const read = (rule) => {
+    const m = example();
+    m.passages.find((p) => p.decision).decision.rules[0].if = rule;
+    return lint(JSON.stringify(m), m).find((r) => r.code === "LN9");
+  };
+  const { rules } = example().passages.find((p) => p.decision).decision;
+  assert.equal(read(rules[0].if).state, "passed");
+  // The two facts before it are not as on the day, so no single change of a choice reaches the name that is misspelt.
+  const hidden = read('hall_open == "no" and packets_left == 0 and wil_return.yes < yes_at');
+  assert.equal(hidden.state, "refused");
+  assert.match(hidden.say[0], /wil_return has no value/);
+});
+test("C11: when nobody was asked, it names the sources a book holds for fewer people than its own readers", async () => {
+  const say = async (audience, change = () => {}) => {
+    const m = example();
+    m.access.audience = audience;
+    change(m);
+    const found = (await checks(JSON.stringify(m), m)).find((r) => r.code === "C11");
+    assert.equal(found.state, "not_taken");
+    return found.say[0];
+  };
+  const rests = example().passages.find((p) => p.sources.length).sources[0];
+  const forNamed = (m) => (m.sources.find((s) => s.id === rests).audience = "named");
+  assert.doesNotMatch(await say("community", (m) => m.sources.forEach((s) => (s.audience = "community"))), /fewer people/);
+  assert.match(await say("public", forNamed), new RegExp(`fewer people: .*${rests} \\(named\\)`));
+});
 test("C11: an answer that is old, or closes a source a passage rests on, is refused", async () => {
   const m = example(), text = JSON.stringify(m), now = Date.parse("2026-12-26T12:00:00Z");
   const answer = (change = {}) => ({ manifest_sha256: sha256(text), film_sha256: m.film.sha256, audience: m.access.audience, asked_at: "2026-12-26T11:00:00Z", episode: "yes", film: "yes", sources: m.sources.map((s) => ({ id: s.id, open: "yes" })), ...change });

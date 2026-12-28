@@ -5,12 +5,14 @@ export function canonical(value) {
   return JSON.stringify(value);
 }
 
+/** Whether everyone who may read the book may open this source too, as its own `audience` says. */
+export const opensToAll = (source, manifest) => source.audience === "public" || (source.audience === "community" && manifest.access.audience === "community");
+
 /** `answer` is the audience answer, or null when nobody was asked. Returns the form and how many sources were left out. */
 export function readersForm(manifest, answer = null) {
   const m = structuredClone(manifest);
   const answered = new Map((answer?.sources ?? []).map((s) => [s.id, s.open === "yes"]));
-  const wide = (s) => s.audience === "public" || (s.audience === "community" && m.access.audience === "community");
-  const opens = (s) => (answer ? answered.get(s.id) === true : wide(s));
+  const opens = (s) => (answer ? answered.get(s.id) === true : opensToAll(s, m));
   const restedOn = new Set(m.passages.flatMap((p) => p.sources));
   const kept = m.sources.filter((s) => opens(s) || (!answer && restedOn.has(s.id)));
   const ids = new Set(kept.map((s) => s.id));
