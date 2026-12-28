@@ -4863,7 +4863,9 @@
     if (goRow) goRow.addEventListener("click", goEnter);
     setTimeout(function () { go.waited = true; goOffer(); }, 4000);
     import("./lib/companion-message/on-the-go.js").then(function (lib) {
-      go.kept = lib.rememberMode(localStorage);
+      var storage = null;
+      try { storage = localStorage; } catch (_) { /* this browser keeps nothing, and the mode opens all the same */ }
+      go.kept = lib.rememberMode(storage);
       go.wanted = go.wanted === null ? go.kept.on : go.wanted;
       go.voice = onTheGo.voice = lib.sayWhenFree(replyAudio, function () { return state === "starting" ? { state: "recording" } : recorder; }, {
         url: function (sound) { return go.sounds.url(sound); },
