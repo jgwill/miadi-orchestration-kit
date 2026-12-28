@@ -76,13 +76,16 @@ This is O4, the recommended page. "·" is a place that keeps its spot and does n
 | An answer arrived | Mia answered. A drawing waits | Record | · | **Hear Mia, 1 new** |
 | The answer plays | Mia speaks, the time | Record | Pause | Back 10 s |
 | The answer is paused | Voice paused, the time | Record | Go on | From the start |
-| No sound from the start | No sound. Nothing was recorded | **Record again** | Send my words, when words or pictures wait | Hear Mia |
+| No sound from the start, seen within four seconds or at Stop | No sound. Nothing was recorded. When the microphone is muted: Mic is taken, perhaps by a call | **Record again** | Send my words, when words wait. Pictures go with them | Hear Mia |
+| The recording is there and holds no sound, found at Stop | No sound. The recording is kept | **Record again** | Send my words, when words wait. Otherwise, with a companion that hears sound, Send it as it is | Hear Mia |
 | The sound stopped while recording | No sound. What you said is kept | Stop and send, in outline | **Go on** | · |
 | In a call, or another app took the microphone | Mic is taken, perhaps by a call | Stop and send, in outline | **Go on** | · |
 | No network, recording | Recording. Kept on this phone | **Stop and send** | Pause | · |
 | No network, after Stop | Kept on this phone. It leaves by itself | **Record** | · | Hear Mia |
 
 Record while the companion speaks stops the voice and begins. The answer stays marked as new.
+
+**When there is no sound, the answers are those of the whole page.** The whole page asks one question with three answers: send what I wrote, record again, leave it in the box. Here the left place sends, the large place records again, and touching nothing leaves the words where they are, to go with the next recording. A picture with no words is not offered alone. A silent recording that nobody answers for is not lost: after the time the host already waits for a stopped recording, it reaches the companion like any other.
 
 ## What is said aloud
 
