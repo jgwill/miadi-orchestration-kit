@@ -401,14 +401,26 @@ pinned takes it down, and the host's person takes down any. For a person who cam
 their hour is not shown, and nothing says that one exists. The rules are in
 [`rispecs/pin-and-tell/`](../../../rispecs/pin-and-tell/pin-and-tell.spec.md) (jgwill/miadi-orchestration-kit#337).
 
+## Earlier messages
+
+The page shows the last 40 messages, newest first. Under the oldest one, "Earlier messages" brings the 40 before it, and again,
+until the first one. They come below what is read, so nothing moves.
+
+`GET /api/thread` answers with `more: true` when this reader has messages before those it holds. `more=1` asks for one part
+further back, `from=<time>` for everything since that moment, and `message=<kind>:<id>` for everything since a little before that
+message. What is before the last ones comes in `earlier: {from, hash, items}`. The page asks every ten seconds with the
+`from` and the `hash` it has (`known=<hash>`), and `items` is left out while that part is the same. All of it is cut from what
+the reader is shown, line by line, so asking for an earlier hour gives nobody more. A take, a reply or a mark withdrawn with
+`mia-listen exchange retract` is in none of it, nor in `/api/replies`.
+
 ## A person told by mail
 
 A person ticks "Tell me by mail" in the menu, for the conversation they are in. When something is there for them and the
 conversation was not in front of them for two minutes, one mail leaves from the factory's address. It says from whom, and has a
 link to the message. No other leaves until they come back. They untick it in the same place.
 
-The page shows the last 40 messages. When the message of a link is further back and not pinned, the page says when it was
-sent and that it is older than what the page shows. Of a message the reader is not shown, it says nothing.
+A link to a message further back than the last 40 opens the conversation there, with ten messages before it and all that
+came after. Of a message the reader is not shown, nothing is said.
 
 Miadi sends the mail and holds the address. This service names the person, with `MIADI_ACCOUNT_TOKEN`, which needs
 `manage_people`. `MIADI_COMPANION_TELL` says whom this page offers it to:
@@ -576,6 +588,9 @@ read stays at the same pixel when the lines above change and when a reply arrive
 new message is there (jgwill/miadi-orchestration-kit#280). It reads the place in each painted frame and waits no
 fixed time, so a busy host gives the same answer. `test/page.test.mjs` runs the page on a clock the test holds, for
 the same reason.
+
+`test/older-messages.test.mjs` asks the service for earlier messages, and runs the page in WebKit against it: what is read stays
+at the same pixel when earlier messages come and when somebody speaks. `OLDER_SHOTS=<folder>` keeps the pictures.
 
 `test/unheard.test.mjs` runs the page in WebKit with a player the test moves: what was missed plays oldest first, and
 what was heard, or was there before, stays silent. `test/widths.test.mjs` gives every place that shows words a long one,

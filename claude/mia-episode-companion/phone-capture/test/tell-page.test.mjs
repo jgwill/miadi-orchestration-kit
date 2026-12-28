@@ -24,8 +24,8 @@ const at = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
 const reply = (n, more = {}) => ({ kind: "reply", id: id(n), at: at(200 - n * 10), text: `Answer ${n}. ${"The upper path stays dry all day, and the lower one is under water in the afternoon. ".repeat(3)}`, ...more });
 const ITEMS = Array.from({ length: 10 }, (_, n) => reply(n));
 
-async function open(screen, work, { tell = { on: false }, query = "", pinned = [], older = null } = {}) {
-  const gaia = { items: [...ITEMS], tell, asked: [], here: 0, refuse: "", named: [] };
+async function open(screen, work, { tell = { on: false }, query = "" } = {}) {
+  const gaia = { items: [...ITEMS], tell, asked: [], here: 0, refuse: "" };
   const browser = await pw.webkit.launch();
   try {
     const context = await browser.newContext({ ...pw.devices["iPhone 13"], viewport: { width: screen.width, height: screen.height }, screen: { width: screen.width, height: screen.height } });
@@ -41,9 +41,7 @@ async function open(screen, work, { tell = { on: false }, query = "", pinned = [
       if (path === "/api/episodes") return json({ success: true, defaultEpisode: "", episodes: [{ path: EPISODE, number: 907, title: "Tell" }], compositions: [] });
       if (path === "/api/thread") {
         gaia.here += url.searchParams.get("here") === "1" ? 1 : 0;
-        const named = url.searchParams.get("message");
-        gaia.named.push(named);
-        return json({ success: true, episode: EPISODE, presence: { state: "listening" }, recorder: { recording: false }, ...(older && older.message === named ? { older } : {}), ...(gaia.tell ? { tell: gaia.tell } : {}), ...(pinned.length ? { pinned } : {}), items: gaia.items });
+        return json({ success: true, episode: EPISODE, presence: { state: "listening" }, recorder: { recording: false }, ...(gaia.tell ? { tell: gaia.tell } : {}), items: gaia.items });
       }
       if (path === "/api/replies") return json({ success: true, presence: { state: "listening" }, replies: [...gaia.items].reverse() });
       if (path === "/api/links") return json({ success: true, loom: "", room: "" });
@@ -123,41 +121,12 @@ for (const screen of SCREENS) {
   });
 }
 
-test("phone: a linked message further back than the conversation shows is opened among the pinned ones, and nothing is offered where the host offers nothing", { skip }, async () => {
-  const old = reply(60, { at: at(90_000), pinned: { by: "Ada", at: at(1) } });
-  await open(SCREENS[0], async ({ page, shot }) => {
-    await page.locator(`#pinsList .entry.linked[data-key="pin:reply:${id(60)}"]`).waitFor();
-    assert.equal(await page.locator("#pinsList").isVisible(), true);
-    const [list, stands] = await page.evaluate(() => ["#pinsList", "#pinsList .linked"].map((one) => document.querySelector(one).getBoundingClientRect().top));
-    assert.ok(stands >= list, "it is whole at its top");
-    await shot("linked-pin");
+test("phone: a linked message that is nowhere in the conversation leaves the page at its newest, and nothing is offered where the host offers nothing", { skip }, async () => {
+  await open(SCREENS[0], async ({ page, box }) => {
+    const words = await box("#words"), newest = await box("#thread .entry");
+    assert.ok(newest.top >= words.top && newest.top < words.bottom, "the newest message is in sight");
+    assert.equal(await page.locator(".entry.linked").count(), 0);
     assert.equal(await page.locator("#tellRow").isHidden(), true);
     assert.equal(await page.locator("#tellSays").isHidden(), true);
-  }, { query: `&message=reply:${id(60)}`, tell: null, pinned: [old] });
-});
-
-for (const screen of SCREENS) {
-  test(`${screen.name}: a linked message that is older than what the page shows is said to be, and stays said`, { skip }, async () => {
-    const message = `reply:${id(61)}`;
-    await open(screen, async ({ page, gaia, box, shot }) => {
-      const says = page.locator("#older");
-      await says.waitFor();
-      assert.match(await says.innerText(), /^The message of this link was sent on .+ at .+\. It is older than what this page shows\.$/);
-      const words = await box("#words"), line = await box("#older"), first = await box("#thread .entry");
-      assert.ok(line.top >= words.top && line.bottom <= first.top, "it stands over the newest message, in sight");
-      assert.equal(await page.locator(".entry.linked").count(), 0);
-      await shot("linked-older");
-      const asked = gaia.named.length;
-      gaia.items = [...gaia.items, reply(11, { at: at(0) })];
-      await page.waitForFunction((n) => document.querySelectorAll("#thread .entry").length === n, ITEMS.length + 1);
-      assert.equal(await says.isVisible(), true);
-      assert.deepEqual([gaia.named[0], gaia.named.slice(asked).filter(Boolean)], [message, []], "gaia is asked about it once, when they arrive");
-    }, { query: `&message=${message}`, tell: null, older: { message, at: at(90_000) } });
-  });
-}
-
-test("phone: a linked message that is nowhere in the conversation says nothing", { skip }, async () => {
-  await open(SCREENS[0], async ({ page }) => {
-    assert.equal(await page.locator("#older").isHidden(), true);
   }, { query: `&message=reply:${id(62)}`, tell: null });
 });

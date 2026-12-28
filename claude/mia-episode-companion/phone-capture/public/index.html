@@ -115,10 +115,9 @@
   .there { flex:none; align-self:flex-start; width:9px; height:9px; margin-top:.38em; border-radius:50%; box-shadow:inset 0 0 0 2px var(--gold); }
   .there.on { background:var(--mint); box-shadow:none; }
   .there.busy { background:var(--gold); box-shadow:none; }
-  .elsewhere, .older { margin-top:12px; }
+  .elsewhere { margin-top:12px; }
   .elsewhere[hidden] { display:none; }
   .elsewhere p { margin:0 0 8px; color:var(--gold); font-size:.9rem; line-height:1.35; }
-  .older { margin-bottom:0; color:var(--gold); font-size:.9rem; line-height:1.35; }
   .elsewhere .talks button { border-color:#477b65; }
   .talks button:disabled, .match > button:disabled { opacity:.5; }
   .talks .start-one { border-style:dashed; background:none; color:var(--mint); font-weight:700; }
@@ -222,6 +221,9 @@
   .start-companion:disabled { opacity:.5; }
   .thread { display:flex; flex-direction:column; gap:10px; }
   .thread[hidden] { display:none; }
+  .earlier { display:flex; align-items:center; justify-content:center; gap:6px; width:100%; min-height:44px; margin-top:10px; padding:0 14px; border:0; background:none; color:var(--muted); font:inherit; font-size:.9rem; }
+  .earlier[hidden] { display:none; }
+  .earlier:disabled { opacity:.5; }
   .entry { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:11px 13px; }
   .entry.mia { border-color:#477b65; }
   .entry.unheard { border-color:var(--gold); }
@@ -517,8 +519,8 @@
     </fieldset>
     <label id="startSeatRow" class="autoplay start-seat" hidden><input id="startSeat" type="checkbox" checked> Start my companion seat when I finish my recording</label>
     <a id="ask" class="ask" target="_blank" rel="noopener" hidden>Ask Mia to listen in the room →</a>
-    <p id="older" class="older" role="status" hidden></p>
     <section id="thread" class="thread" hidden aria-live="polite"></section>
+    <button id="earlier" class="earlier" type="button" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg><span id="earlierSays">Earlier messages</span></button>
     <details id="rulings" class="rulings" hidden><summary><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg><span id="rulingsHead"></span></summary><div id="rulingsList"></div></details>
     <small>Recorded on this phone and stored on gaia with the episode or the composition. Its sound is sent to Groq, a service outside the factory, which writes the words. The session listening there reads them. Your takes, your marks on the episode's drawings and the companion's replies stay here as one conversation, newest first. A reply that arrives while you record waits, silent, until you have sent your take. Keep the screen on while you speak.</small>
   </div></section>
@@ -1315,7 +1317,7 @@
     head.appendChild(document.createTextNode(" marked " + markPlace(item, item.doc)));
     who.appendChild(head);
     var meta = document.createElement("span");
-    meta.textContent = when(item.at);
+    meta.textContent = moment(item.at);
     who.appendChild(meta);
     entry.appendChild(who);
     var text = document.createElement("div");
@@ -1361,7 +1363,15 @@
 
   function when(iso) {
     var d = new Date(iso);
-    return isNaN(d) ? "" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return isNaN(d) ? "" : HOUR.format(d);
+  }
+
+  // When a message was sent: its hour, and its day when that is not today. One format serves all the messages: a new one
+  // for each is a third of a second for five hundred.
+  var HOUR = new Intl.DateTimeFormat([], { hour: "2-digit", minute: "2-digit" }), DAY = new Intl.DateTimeFormat([], { month: "short", day: "numeric" });
+  function moment(iso) {
+    var d = new Date(iso);
+    return isNaN(d) || d.toDateString() === new Date().toDateString() ? when(iso) : DAY.format(d) + ", " + when(iso);
   }
 
   // The words live in the thread; the controls for the latest reply sit in the dock.
@@ -1737,24 +1747,50 @@
     return fetch(url, Object.assign(stop ? { signal: stop.signal } : {}, options));
   }
 
-  async function loadThread() {
+  // The messages before the last ones, as far back as they asked for. gaia says each time what this reader may read, and
+  // sends the earlier part again only when something in it changed: `hash` names the one held here.
+  var before = { place: "", from: "", hash: "", items: [] };
+  var earlier = document.getElementById("earlier"), earlierSays = document.getElementById("earlierSays");
+  function forgetEarlier(episode) { before = { place: episode, from: "", hash: "", items: [] }; earlier.hidden = true; }
+  // Whether what this answer says of the earlier part can be shown. One asked for before a later one came is left.
+  function takeEarlier(part, from) {
+    if (from !== before.from) return false;
+    if (!part) { if (from) forgetEarlier(before.place); return true; }
+    if (!part.items && part.hash !== before.hash) { before.hash = ""; return false; }
+    before = { place: before.place, from: part.from, hash: part.hash, items: part.items || before.items };
+    return true;
+  }
+  earlier.addEventListener("click", async function () {
+    var episode = place(), from = before.from;
+    earlier.disabled = true;
+    earlierSays.textContent = "Earlier messages…";
+    await loadThread(true);
+    earlier.disabled = false;
+    earlierSays.textContent = episode === place() && from === before.from && !earlier.hidden ? "gaia did not answer. Touch to ask again." : "Earlier messages";
+  });
+
+  async function loadThread(further) {
     var episode = place();
-    if (episode !== linkedIn) olderSays.hidden = true;
+    if (before.place !== episode) forgetEarlier(episode);
     if (!episode) { thread.hidden = true; return; }
+    var from = before.from;
     try {
-      var asked = await asking("api/thread?episode=" + encodeURIComponent(episode) + "&include=marks" + (linked && episode === linkedIn ? "&message=" + encodeURIComponent(linked) : "") + (document.visibilityState === "visible" ? "&here=1" : "")).catch(function () { return null; });
+      var asked = await asking("api/thread?episode=" + encodeURIComponent(episode) + "&include=marks" + (linked && episode === linkedIn ? "&message=" + encodeURIComponent(linked) : "")
+        + (from ? "&from=" + encodeURIComponent(from) + "&known=" + before.hash : "") + (further === true ? "&more=1" : "") + (document.visibilityState === "visible" ? "&here=1" : "")).catch(function () { return null; });
       if (episode !== place()) return;
       reached(!!asked);
       if (!asked) return;
       var answer = await asked.json();
       if (episode !== place()) return;
-      if (asked.status === 403) { thread.hidden = true; threadKey = ""; renderPins([]); showTell(null); closeHere(answer.error); return; }
-      if (!answer.success) return;
+      if (asked.status === 403) { thread.hidden = true; threadKey = ""; forgetEarlier(episode); renderPins([]); showTell(null); closeHere(answer.error); return; }
+      if (!answer.success || !takeEarlier(answer.earlier, from)) return;
+      earlier.hidden = !answer.more;
       closeHere("");
       readHere(answer.talk === false ? answer.why : "");
       showTell(answer.tell);
       if (answer.presence) showListening(answer.presence);
-      var items = answer.items || [];
+      var items = before.items.concat(answer.items || []);
+      if (before.items.length) items.sort(function (a, b) { return (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0); }); // a mark may stand among them
       var there = answer.presence ? answer.presence.state + ":" + answer.presence.seat + ":" + (answer.presence.start ? answer.presence.start.state : "") : "";
       var pinned = answer.pinned || [];
       var key = episode + "|" + there + "|" + !!readsHere + "|" + !!answer.several + "|" + pinned.concat(items).map(function (item) {
@@ -1768,7 +1804,7 @@
       if (key === threadKey) return;
       threadKey = key;
       renderThread(items, answer.several, pinned);
-      openLinked(answer.older);
+      openLinked();
     } catch (_) {}
   }
 
@@ -1802,33 +1838,23 @@
   });
 
   // The link of a mail names one message. It is brought into sight once, when the conversation is first drawn, and stays
-  // there when something newer comes. One that is further back than the conversation shows is among the pinned ones, or
-  // else the page says so, while they are in that conversation.
+  // there when something newer comes. For one that is further back than the last messages, gaia sends the conversation from
+  // a little before it.
   var linked = new URLSearchParams(location.search).get("message") || "", linkedIn = new URLSearchParams(location.search).get("episode") || "";
-  var olderSays = document.getElementById("older"), broughtBy = ""; // the message they came for, which keeps its outline while they are here
-  function openLinked(further) {
+  var broughtBy = ""; // the message they came for, which keeps its outline while they are here
+  function openLinked() {
     if (!linked) return;
     var key = linked;
     linked = "";
     if (place() !== linkedIn) return;
     broughtBy = key;
-    var find = function (list, name) { return [].filter.call(list.children || [], function (one) { return one.getAttribute("data-key") === name; })[0]; };
-    var entry = find(thread, key);
-    if (entry) {
-      // With something newer above it, the button that says so has its room, and does not stand over it.
-      words.scrollTop += entry.getBoundingClientRect().top - sight().top - underPins() - (entry === thread.firstChild ? 8 : 52);
-      reading = words.scrollTop > 0;
-      rememberPlace();
-    } else if (pinsNow) {
-      unfoldPins(true);
-      entry = find(pinsList, "pin:" + key);
-      if (entry) entry.scrollIntoView({ block: "nearest" }); else unfoldPins(false);
-    }
-    if (entry) entry.classList.add("linked");
-    else if (further && further.message === key) {
-      olderSays.textContent = "The message of this link was sent " + onDay(further.at) + ". It is older than what this page shows.";
-      olderSays.hidden = false;
-    }
+    var entry = [].filter.call(thread.children || [], function (one) { return one.getAttribute("data-key") === key; })[0];
+    if (!entry) return;
+    // With something newer above it, the button that says so has its room, and does not stand over it.
+    words.scrollTop += entry.getBoundingClientRect().top - sight().top - underPins() - (entry === thread.firstChild ? 8 : 52);
+    reading = words.scrollTop > 0;
+    rememberPlace();
+    entry.classList.add("linked");
   }
 
   // While the person reads further down, nothing they read moves: not when a status line changes, not when
@@ -2018,7 +2044,7 @@
       from.appendChild(to);
     }
     var meta = document.createElement("span");
-    meta.textContent = (mia ? "" : "take " + item.take + " · ") + when(item.at) + (item.account ? " · from the " + item.account + " account" : "");
+    meta.textContent = (mia ? "" : "take " + item.take + " · ") + moment(item.at) + (item.account ? " · from the " + item.account + " account" : "");
     from.appendChild(meta);
     if (mia && !item.unvoiced) {
       var hear = document.createElement("button");

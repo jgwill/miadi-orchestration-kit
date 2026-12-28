@@ -148,7 +148,8 @@ test("the root ceremony's thread is what its exchange holds, and what its seat h
     const elsewhere = thread.items.find((one) => one.id === "20261204T100200Z-elsewhere");
     assert.deepEqual([elsewhere.audio, elsewhere.take, elsewhere.also, elsewhere.text], [null, "261204100000", ["261206100000"], "Said from another host."]);
     assert.match(elsewhere.unvoiced, /another host/);
-    assert.equal((await b.thread()).items.length, 7, "the episode's own thread still holds everything on this host");
+    assert.equal((await b.thread()).items.length, 6, "the episode's own thread holds everything on this host but the line that was withdrawn");
+    assert.ok(!said(await b.thread()).includes("take 261204110000"));
     assert.ok(said(await b.thread()).includes(`reply ${outside.id}`));
   } finally { await b.close(); }
 });
