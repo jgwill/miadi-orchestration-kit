@@ -68,6 +68,13 @@ try {
   const second = data.passages[Math.min(3, data.passages.length - 1)].id;
   await page.evaluate((id) => window.go(id), second);
   if (film) {
+    await step("the film's button keeps its size under the pointer", async () => {
+      const button = page.locator("a.miadi-film"), size = async () => { const { width, height } = await button.boundingBox(); return [Math.round(width), Math.round(height)]; };
+      await button.waitFor(); await page.mouse.move(0, 0); await page.waitForTimeout(600); // the fade has ended
+      const before = await size(), box = await button.boundingBox(); await page.mouse.move(box.x + 20, box.y + box.height / 2); await page.waitForTimeout(300);
+      assert.ok(await button.evaluate((e) => e.matches(":hover")), "the pointer is on it"); assert.deepEqual(await size(), before);
+      return `${before.join(" by ")} px`;
+    });
     await step("the film opens in another tab, at the scene", async () => {
       const [tab] = await Promise.all([context.waitForEvent("page"), page.locator("a.miadi-film").click()]);
       await tab.waitForLoadState();
