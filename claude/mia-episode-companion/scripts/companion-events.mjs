@@ -65,13 +65,26 @@ const seatPaths = (episode, env) => {
   return { root, seat, file: join(root, "subscriptions", `${seat}.json`), inbox: join(root, "inbox", seat) };
 };
 
+const words = (value) => Array.isArray(value) && value.every((one) => typeof one === "string");
+const isLine = (line) => typeof line?.id === "string" && typeof line.ceremony === "string" && words(line.events) && words(line.about) && words(line.accounts) && !Number.isNaN(Date.parse(line.since));
+
+/**
+ * What this seat asked for, or null when it never asked. A file that is there and does not read is not the same: it throws,
+ * so that nothing says "hears people only", writes over the lines in it, or refuses the events that wait for them.
+ */
 function readRecord(episode, env) {
+  const { file } = seatPaths(episode, env);
+  let text;
   try {
-    const record = JSON.parse(readFileSync(seatPaths(episode, env).file, "utf8"));
-    return record?.schema === SUBSCRIPTIONS_SCHEMA && Array.isArray(record.hears) ? record : null;
-  } catch {
-    return null;
+    text = readFileSync(file, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
   }
+  let record = null;
+  try { record = JSON.parse(text); } catch { /* said below */ }
+  if (record?.schema === SUBSCRIPTIONS_SCHEMA && Array.isArray(record.hears) && record.hears.every(isLine)) return record;
+  throw new Error(`this seat's subscriptions do not read, and are kept as they are: ${file}. Repair the file, or move it away and subscribe again`);
 }
 
 // The site and the seats run in several accounts of one group: each folder and file is theirs, whatever the umask.
@@ -199,7 +212,10 @@ export function waitingEvents(episode, { env = process.env } = {}) {
       if (existsSync(join(inbox, "done", file))) renameSync(path, join(inbox, "done", file));
       else events.push({ file, ...readFact(path, record.hears) });
     } catch (error) {
+      if (error?.code === "ENOENT") continue; // another listener took it
       problems.push(`event ${file.slice(0, 16)} not read: ${clean(error?.message, 120)}`);
+      // The host could not open it now: that says nothing of what it holds, and the next pass tries again.
+      if (error?.code) continue;
       try { renameSync(path, join(inbox, "rejected", file)); } catch { /* it is named again at the next pass */ }
     }
   }
