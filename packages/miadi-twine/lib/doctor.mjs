@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "./book.mjs";
-import { addressOf, belongings } from "./install.mjs";
+import { addressOf, belongings, looksThere } from "./install.mjs";
 import { pin, sha256, unmeasured } from "./lock.mjs";
 import { lockInUse, lockInUsePath, placed, root } from "./tools.mjs";
 
@@ -42,10 +42,22 @@ export async function doctor({ baseline } = {}) {
   say("DR4", process.env.TWEEGO_PATH ? "differs" : "ok", process.env.TWEEGO_PATH ? `TWEEGO_PATH is ${process.env.TWEEGO_PATH} in this shell. It changes every other story built from it, and not a companion's` : "TWEEGO_PATH is not set in this shell");
 
   const file = baseline || join(root(), "baseline.json");
-  let before = null;
-  try { before = JSON.parse(readFileSync(file, "utf8")); } catch { /* said below */ }
+  let before = null, badBaseline = false;
+  try {
+    const candidate = JSON.parse(readFileSync(file, "utf8"));
+    if (candidate?.schema === "miadi.companion-baseline/1" && typeof candidate.taken_at === "string" &&
+        candidate.files && typeof candidate.files === "object" && !Array.isArray(candidate.files) &&
+        Object.values(candidate.files).every((entry) => typeof entry?.sha256 === "string")) {
+      before = { ...candidate, files: Object.fromEntries(Object.entries(candidate.files).filter(([path]) => looksThere(path))) };
+    } else {
+      badBaseline = true;
+    }
+  } catch (error) {
+    badBaseline = Boolean(baseline) || error.code !== "ENOENT";
+  }
   const now = belongings(), moved = before && Object.entries(before.files).filter(([path, b]) => existsSync(path) && now[path]?.sha256 !== b.sha256 || !existsSync(path)).map(([path]) => path);
   const compare = (code, what, mine) => {
+    if (badBaseline) return say(code, "not_looked", `the baseline at ${file} is unreadable or invalid`);
     const here = Object.keys(now).filter(mine);
     if (!before && here.length) return say(code, "not_looked", `${here.length} ${what} here, and no baseline to compare with. companion doctor --write-baseline <file> writes one`);
     const known = Object.keys(before?.files ?? {}).filter(mine), changed = (moved ?? []).filter(mine);
