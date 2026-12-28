@@ -84,10 +84,16 @@ const whoRead = (jamai) => ({ name: "jamai-core", version: jamai.version, ...(ja
 async function partsOf(path, { from = 0, to = null, words = join(dirname(path), "transcription.json") } = {}) {
   const { rfft, irfft } = await miadi(MEASURE, "fft.js");
   const samples = decoded(path, { from, to, rate: RATE, channels: 1 });
+  if (!samples.length && from > 0) throw new Error(`${basename(path)} lasts ${round(decoded(path, { rate: RATE, channels: 1 }).length / RATE)} s, and the part asked for starts at ${from} s`);
   return readRecording(samples, RATE, { rfft, irfft }, { spoken: timed(words), asMusic: from > 0 || to !== null, offset: from });
 }
-function decoded(path, { from, to, rate, channels }) {
-  const pcm = execFileSync("ffmpeg", ["-v", "error", "-i", path, "-ss", String(from), ...(to === null ? [] : ["-to", String(to)]), "-ac", String(channels), "-ar", String(rate), "-f", "f32le", "-"], { maxBuffer: 2 ** 30 });
+/** The samples of a recording, or of a part of it. When it cannot be read, the reason is one sentence for a person, not the words of ffmpeg. */
+function decoded(path, { from = 0, to = null, rate, channels }) {
+  const { error, status, stdout: pcm, stderr } = spawnSync("ffmpeg", ["-v", "error", "-i", path, "-ss", String(from), ...(to === null ? [] : ["-to", String(to)]), "-ac", String(channels), "-ar", String(rate), "-f", "f32le", "-"], { maxBuffer: 2 ** 30 });
+  if (error?.code === "ENOENT") throw new Error("ffmpeg is not installed on this host, and no recording is read without it");
+  if (error?.code === "ENOBUFS") throw new Error(`${basename(path)} is too long to read at once: name a part of it with --from and --to`);
+  if (status !== 0) throw new Error(`${basename(path)} cannot be read as a sound`);
+  process.stderr.write(stderr); // it was read, with a remark
   return new Float32Array(pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + (pcm.byteLength & ~3)));
 }
 
@@ -170,6 +176,12 @@ export function pulls({ notes, division, timeSignatures = [] }, pitchName = note
   return { together, pulling: [...met.values()] };
 }
 
+/** Which tune abc2midi makes of a file that holds several: the first one. Null when there is no choice to speak of. */
+function tuneOf(abc) {
+  const [, first = "", ...others] = abc.split(/^X:/m);
+  return others.length ? { number: 1, of: others.length + 1, title: /^T:(.*)$/m.exec(first)?.[1].trim() ?? "" } : null;
+}
+
 /** Score to MIDI to MP3, then the rendered MIDI read back. A step that fails throws with the tool's own words. */
 export async function render(score, { leaveEmpty = null } = {}) {
   const { abcToMidiFile, encodeAudio, findSoundfont, midiToAudio } = await miadi("jeremyai", "index.js");
@@ -183,9 +195,9 @@ export async function render(score, { leaveEmpty = null } = {}) {
   rmSync(logDir, { recursive: true, force: true });
   const midi = read(readFileSync(made.path), made.path);
   const pitched = midi.notes.filter((note) => note.channel !== 9);
-  const pitches = pitched.map((note) => note.pitch);
+  const pitches = pitched.map((note) => note.pitch), tune = tuneOf(readFileSync(score, "utf8"));
   return {
-    midi: made.path, audio: mp3.path, soundfont: basename(sound.soundfont), warnings: made.warnings,
+    ...(tune ? { tune } : {}), midi: made.path, audio: mp3.path, soundfont: basename(sound.soundfont), warnings: made.warnings,
     notes: midi.notes.length, drums: midi.notes.length - pitched.length,
     range: pitches.length ? { low: pitchName(Math.min(...pitches)), high: pitchName(Math.max(...pitches)) } : null,
     voices: pulls(midi, pitchName),
@@ -318,6 +330,7 @@ async function main(argv) {
   if (json) console.log(JSON.stringify(made, null, 2));
   else {
     console.log(`${made.midi}\n${made.audio}`);
+    if (made.tune) console.log(`The file holds ${made.tune.of} tunes, and this is only the first one${made.tune.title ? `, "${made.tune.title}"` : ""}. To render another, put it alone in a file.`);
     console.log(`Read from the rendered MIDI: ${made.notes} notes (${made.drums} of drums)${made.range ? `, ${made.range.low} to ${made.range.high}` : ""}. Tempo: ${made.tempos.map((tempo) => `${tempo.bpm} at tick ${tempo.tick}`).join(", ") || "none written"}.`);
     if (made.voices.together) console.log(made.voices.pulling.length ? `Notes of two voices that pull against each other (bar.beat):` : "No notes of two voices pull against each other.");
     for (const one of made.voices.pulling) console.log(`  ${one.high} over ${one.low}: ${one.apart}, ${one.semitones} semitones, up to ${one.beats} beats together, ${one.at.length} times: ${one.at.slice(0, 8).join(", ")}${one.at.length > 8 ? ", ..." : ""}`);

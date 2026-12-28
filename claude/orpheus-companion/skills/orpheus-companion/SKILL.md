@@ -126,7 +126,8 @@ node "${CLAUDE_PLUGIN_ROOT}/music/music.mjs" render made/<name>/<name>.abc [--le
 It writes the MIDI and an MP3 beside the score, then reads the **rendered** MIDI back: the number of notes, the range,
 the tempo changes, how many notes fall in the band that was to stay empty, and which notes of two voices pull against
 each other while they sound together, by bar and beat. Move those that you did not mean. It refuses when the renderer
-reported an error. What you tell the person about the piece comes from this reading, not from the score you wrote.
+reported an error. Of a file with several tunes it renders the first one only, and says so. What you tell the person
+about the piece comes from this reading, not from the score you wrote.
 
 Start the score with three kinds of comment lines, so anyone can undo a choice:
 
