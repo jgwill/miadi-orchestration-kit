@@ -34,14 +34,34 @@ one_at_a_time() {  # <session dir> <seconds>
     exec 9>"$1/.ceremony.lock" && flock -w "$2" 9
 }
 
+# Keep the whole retry record even if a hook is stopped while replacing it.
+keep_pending() {  # <session dir> <start instant> <start input> [said]
+    local temp
+    temp=$(mktemp "$1/.pending-XXXXXXXX") || return 1
+    if printf '%s\n' "$2" "$3" "${4:-}" > "$temp" && mv -f "$temp" "$1/.ceremony-pending"; then return 0; fi
+    rm -f "$temp"
+    return 1
+}
+
 # Takes the session's places and prints what the session reads. The marker holds the instant of the start, then its
 # input, then `said` once the log has its line about a door that did not answer. The script answers in lines, so
 # this starts no jq of its own: each one costs 0.15 s when the machine is busy.
-take_places() {  # <session id> <session dir> <context|words>
+take_places() {  # <session id> <session dir> <context|words> [ask|retry]
     local session_id="$1" dir="$2" since input logged="" source="" cwd tmux_session team line places=() outcome="" why="" error=""
-    { IFS= read -r since && IFS= read -r input && { IFS= read -r logged || :; }; } < "$dir/.ceremony-pending" || return 0
+    { IFS= read -r since; IFS= read -r input; IFS= read -r logged || :; } < "$dir/.ceremony-pending" || return 0
+    if [ -z "$since" ] || ! cwd=$(jq -er --arg id "$session_id" 'select(.session_id == $id) | .cwd // ""' <<< "$input" 2>/dev/null); then
+        # Earlier versions could leave a torn marker. The session's binding line keeps its start.
+        input=$(jq -Rrc --arg id "$session_id" 'fromjson? | select(.session_id == $id and .event == "session.start" and (.at | type == "string"))'             "$dir/_terminal_binding.jsonl" 2>/dev/null | tail -n 1)
+        [ -n "$input" ] || return 0
+        since=$(jq -r '.at' <<< "$input")
+        cwd=$(jq -r '.cwd // empty' <<< "$input")
+    fi
+    if [ "${4:-}" = "retry" ] && [ -z "$logged" ]; then
+        note "$dir" "not answered: the start was cut before Miadi answered. Asked again now"
+        logged=said
+        keep_pending "$dir" "$since" "$input" "$logged" || return 0
+    fi
     [[ $input =~ $SOURCE_OF ]] && source="${BASH_REMATCH[1]}"
-    cwd=$(jq -r '.cwd // empty' <<< "$input" 2>/dev/null)
     tmux_session=$(_tb_tmux_json | jq -r '.session? // empty' 2>/dev/null)
     team=$(_tb_team_json "$cwd" "$tmux_session" "" "$session_id")
     [[ $team =~ \"id\":\"([^\"]*)\" ]] && team="${BASH_REMATCH[1]}"
@@ -67,7 +87,7 @@ take_places() {  # <session id> <session dir> <context|words>
     else
         why="${error:-${why:-it gave no reason}}"
         [ -n "$outcome$logged" ] || note "$dir" "not answered: its script failed, ${why:0:300}. Asked again at the next prompt"
-        printf '%s\n%s\nsaid\n' "$since" "$input" > "$dir/.ceremony-pending"
+        keep_pending "$dir" "$since" "$input" said
     fi
     # One line per place, written once: a compaction, or a second resume, adds none.
     for line in "${places[@]}"; do
@@ -106,7 +126,7 @@ case "${1:-}" in
         _tb_print_run "$_TB_ARGV_JSON" && exit 0
         dir="$CLAUDE_SESSIONDATA_ROOT/$session_id"
         mkdir -p "$dir"
-        printf '%s\n%s\n' "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" "$input" > "$dir/.ceremony-pending"
+        keep_pending "$dir" "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" "$input" || exit 0
         rm -f "$dir/.ceremony-said"
         if [ "$(_tb_given_ceremonies_json)" = "[]" ] && ! grep -qsE '"ceremony": ?\{' "$dir/_terminal_binding.jsonl"; then
             claude_detach env _TB_FROM_PID="$PPID" bash "${BASH_SOURCE[0]}" ask "$session_id"
@@ -121,11 +141,7 @@ case "${1:-}" in
         one_at_a_time "$dir" 60 || exit 0
         # The start, or an earlier prompt's try, had its answer while this one waited.
         [ -f "$dir/.ceremony-pending" ] || exit 0
-        if [ "$1" = "retry" ] && [ -z "$(sed -n 3p "$dir/.ceremony-pending")" ]; then
-            note "$dir" "not answered: the start was cut before Miadi answered. Asked again now"
-            printf 'said\n' >> "$dir/.ceremony-pending"
-        fi
-        said=$(take_places "$2" "$dir" words)
+        said=$(take_places "$2" "$dir" words "$1")
         if [ ! -f "$dir/.ceremony-pending" ]; then
             [ -z "$said" ] || printf '%s\n' "$said" > "$dir/.ceremony-said"
             # The prompt that asked again is its first: its work has begun. A start's own try comes before any prompt.
