@@ -14,7 +14,8 @@ import { personAt } from "../touch.mjs";
 
 const stateDir = mkdtempSync(join(tmpdir(), "cards-state-"));
 const ADA = "ada@tail.example", GRACE = "grace@tail.example", HEDY = "hedy@tail.example";
-Object.assign(process.env, { MIADI_MIA_COMPANION_STATE_DIR: stateDir, MIADI_MIA_COMPANION_PERSON_NAME: "Ada", MIADI_MIA_COMPANION_PERSON_LOGIN: ADA });
+// This host asks Miadi, with an account of its own that is invented too.
+Object.assign(process.env, { MIADI_ACCOUNT_TOKEN: "invented", MIADI_MIA_COMPANION_STATE_DIR: stateDir, MIADI_MIA_COMPANION_PERSON_NAME: "Ada", MIADI_MIA_COMPANION_PERSON_LOGIN: ADA });
 const bases = [stateDir];
 after(() => bases.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
 
@@ -209,7 +210,7 @@ test("with Miadi stopped, a guest opens nothing they did not already open", asyn
     assert.deepEqual([await t.opens(GRACE), await t.opens(HEDY)], [[], ["river.abc"]]);
     stopped = "all";
     assert.deepEqual(await t.opens(HEDY), ["river.abc"], "a rule is this host's own record");
-    assert.equal((await t.thread(phone(GRACE))).status, 403);
+    assert.equal((await t.thread(phone(GRACE))).status, 503);
   } finally { await t.close(); }
 });
 

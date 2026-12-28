@@ -1220,6 +1220,7 @@ export function createApp({
   function listHomes(guest = null) {
     const [episodes, compositions] = [listEpisodes(chronicleRoot), listCompositions(chronicleRoot)];
     if (!guest) return { success: true, defaultEpisode, episodes, compositions };
+    if (guest.unknown && !placesOf(guest).length) throw notKnown();
     const open = new Set(placesOf(guest).map(homeId));
     const theirs = (list) => list.filter(({ path }) => open.has(path));
     return { success: true, defaultEpisode: open.has(homeId(defaultEpisode)) ? defaultEpisode : "", episodes: theirs(episodes), compositions: theirs(compositions), yours: placesOf(guest), closed: closedWords() };
@@ -1228,6 +1229,10 @@ export function createApp({
   // ---------- who reads what (./readers.mjs) ----------
   const closedWords = () => `This conversation is private. Ask ${String(process.env.MIADI_MIA_COMPANION_PERSON_NAME ?? "").trim() || "the person it belongs to"} to invite you.`;
   const closed = () => new Refusal(403, closedWords());
+  // What a seat opens is Miadi's to say. While Miadi does not answer, it is not known: nothing opens, and nobody is told
+  // that it is not theirs. The page asks again, and a recording on its way is sent again.
+  const notKnown = () => new Refusal(503, "Miadi does not answer now, so gaia cannot tell yet if this is open to you.");
+  const shutTo = (guest) => (guest.unknown ? notKnown() : closed());
   // What opens a place to a guest: their name there, from the hour it says, or else their seat in Miadi, from the moment
   // Miadi gives for every seat. A limit set by name holds for whoever is seated too.
   function opening(guest, place) {
@@ -1410,7 +1415,7 @@ export function createApp({
     const reads = req.method === "GET" || req.method === "HEAD", sends = req.method === "POST";
     const at = (place) => {
       const open = opening(guest, place);
-      if (!open) throw closed();
+      if (!open) throw shutTo(guest);
       return { ...guest, ...open, place };
     };
     // To say something there. Where its companion is away, only somebody who may start it brings it.
@@ -1435,7 +1440,7 @@ export function createApp({
     if (!guest.login && !pathname.startsWith("/t/")) throw closed();
     if (reads && pathname === "/api/conversations") return guest;
     if (pathname.startsWith("/api/messages/")) {
-      if (!placesOf(guest).some((place) => mayTalk(guest, place))) throw closed();
+      if (!placesOf(guest).some((place) => mayTalk(guest, place))) throw shutTo(guest);
       return guest;
     }
     if (reads && ["/api/handoff", "/api/thread", "/api/replies", "/api/recorder", "/api/agreement"].includes(pathname)) return named();
@@ -1954,10 +1959,8 @@ export function createApp({
     return { success: true, audio: `api/replies/${id}/audio` };
   }
 
-  // The take pipeline for audio already on disk: import, finalize, transcribe, assign.
-  // Runs inside serial(): the capture service holds a single recorder.
-  async function storeFile({ path, bytes, episode, ceremony = "", purpose = "", from = {}, canvas = null, by = "upload", message = "", start = "" }) {
-    const actor = await nameActor(from, episode);
+  // Audio already on disk, copied into the take library under an id of its own.
+  async function intoLibrary(path, episode, actor) {
     // A take's id is its time to the second. Two people who send at once would get one id, and the second take would
     // replace the first: it waits for the next second.
     while (Math.floor(Date.now() / 1000) <= storedIn) await new Promise((done) => setTimeout(done, 1005 - (Date.now() % 1000)));
@@ -1968,12 +1971,26 @@ export function createApp({
       ...(actor ? { recorded_by: actor.id } : {}),
     });
     storedIn = Math.floor(Date.now() / 1000);
-    let stopped;
     try {
-      stopped = await service.stop({ episode_path: episode });
+      return await service.stop({ episode_path: episode });
     } catch (error) {
+      // Its recorder stays in a take it could not write (a full disk), and refuses every take after it: this one is
+      // over, and the next one gets a recorder of its own.
+      service.recorder = null;
       throw new Refusal(500, `the take did not finalize: ${error instanceof Error ? error.message : error}`);
     }
+  }
+
+  // The take pipeline for audio already on disk: import, finalize, transcribe, assign.
+  // Runs inside serial(): the capture service holds a single recorder.
+  async function storeFile({ path, bytes, episode, ceremony = "", purpose = "", from = {}, canvas = null, by = "upload", message = "", start = "", rec = "" }) {
+    const actor = await nameActor(from, episode);
+    // The service can stop once a recording is a take and before its record says so, while its words are written or the
+    // wheel is told of it. The take begun then is finished. A second one would be heard twice, and answered twice.
+    const begun = rec ? readPartMeta(rec)?.storing : null;
+    const stopped = begun?.bytes === bytes && existsSync(service.store.takePath(begun.filename)) ? begun : await intoLibrary(path, episode, actor);
+    const storing = (one) => { const meta = rec ? readPartMeta(rec) : null; if (meta) writePartMeta({ ...meta, storing: one }); };
+    storing({ tlid: stopped.tlid, filename: stopped.filename, bytes });
 
     let english = "";
     let transcriptError = "", away = false;
@@ -2008,6 +2025,7 @@ export function createApp({
     } catch (error) {
       // Nothing was stored, and the phone sends the recording again: leave no folder without a take.
       if (!existsSync(join(folder, "capture.json"))) rmSync(folder, { recursive: true, force: true });
+      storing(undefined);
       throw error;
     }
     sent = nameTranscript(folder, stopped.tlid) ?? sent;
@@ -2244,7 +2262,7 @@ export function createApp({
   }
   async function closePart(rec, fields) {
     const meta = readPartMeta(rec);
-    if (meta) writePartMeta({ ...meta, ...fields, closedAt: new Date().toISOString() });
+    if (meta) writePartMeta({ ...meta, storing: undefined, ...fields, closedAt: new Date().toISOString() });
     await rm(partPath(rec), { force: true });
   }
   // A stored recording that may still have an end: gaia stored what it held while no part came, or a page sent it as
@@ -2404,20 +2422,27 @@ export function createApp({
         let file = "";
         try {
           file = await playable(partPath(rec), fresh.extension);
-          const stored = await storeFile({ path: file, bytes: fresh.bytes, episode: fresh.episode, ceremony: fresh.ceremony ?? "", purpose: fresh.purpose, from: fresh.from ?? { login: fresh.recordedBy ?? "" }, canvas: fresh.canvas ?? null, by: "recovery", message: fresh.message ?? "", start: fresh.start });
+          const stored = await storeFile({ path: file, bytes: fresh.bytes, episode: fresh.episode, ceremony: fresh.ceremony ?? "", purpose: fresh.purpose, from: fresh.from ?? { login: fresh.recordedBy ?? "" }, canvas: fresh.canvas ?? null, by: "recovery", message: fresh.message ?? "", start: fresh.start, rec });
           const lastPartAt = fresh.updatedAt ?? fresh.startedAt;
           const supersedes = fresh.recoveredTake;
+          // The network can come back while the words are written: what came then is not in this take. The recording stays
+          // open with all gaia holds of it, and is stored too, as for a start stored before the phone came back.
+          const held = readPartMeta(rec) ?? fresh;
+          const more = held.bytes > fresh.bytes;
+          const whole = fresh.whole === true || (held.whole === true && held.bytes === fresh.bytes);
           // Whole, its end is not missing, and the page has nothing to say about it.
-          if (!fresh.whole || supersedes) noteRecovery(fresh.episode, stored.take, { rec, bytes: fresh.bytes, ...(fresh.whole ? {} : { lastPartAt }), recoveredAt: new Date().toISOString(), ...(supersedes ? { supersedes } : {}) });
+          if (!whole || supersedes) noteRecovery(fresh.episode, stored.take, { rec, bytes: fresh.bytes, ...(whole ? {} : { lastPartAt }), recoveredAt: new Date().toISOString(), ...(supersedes ? { supersedes } : {}) });
           if (supersedes) noteRecovery(fresh.episode, supersedes, { supersededBy: stored.take });
-          await closePart(rec, { state: fresh.whole ? "stored" : "recovered", take: stored.take, ...(supersedes ? { supersedes } : {}) });
-          log(`recording ${rec}: recovered ${fresh.bytes} bytes as take ${stored.take} in ${fresh.episode}; ${fresh.whole ? "it had arrived whole" : `no part reached gaia after ${lastPartAt}`}${supersedes ? `; it holds more than take ${supersedes}` : ""}`);
+          if (more) writePartMeta({ ...held, storing: undefined, recoveredTake: stored.take });
+          else await closePart(rec, { state: whole ? "stored" : "recovered", take: stored.take, ...(supersedes ? { supersedes } : {}) });
+          log(`recording ${rec}: recovered ${fresh.bytes} bytes as take ${stored.take} in ${fresh.episode}; ${whole ? "it had arrived whole" : `no part reached gaia after ${lastPartAt}`}${supersedes ? `; it holds more than take ${supersedes}` : ""}${more ? `; ${held.bytes} bytes are here now, and are stored next` : ""}`);
           if (fresh.start === "0") alone.add(stored.take);
           if (!stored.transcriptError) await bringCompanion({ episode: fresh.episode, take: stored.take, purpose: fresh.purpose });
           return stored;
         } catch (error) {
           const why = error instanceof Error ? error.message : String(error);
-          writePartMeta({ ...fresh, attempts: (fresh.attempts ?? 0) + 1, lastError: why });
+          // Its record as it is now: what came meanwhile is in the file, and stays counted.
+          writePartMeta({ ...(readPartMeta(rec) ?? fresh), attempts: (fresh.attempts ?? 0) + 1, lastError: why });
           log(`recording ${rec}: recovery failed: ${why}`);
           return null;
         } finally {
@@ -2470,7 +2495,7 @@ export function createApp({
         const longer = cutShort(earlier) && upload.bytes > (earlier.bytes ?? 0);
         if (earlier && earlier.state !== "open" && earlier.take && !longer) return doneAnswer(earlier);
         const canvas = given ?? earlier?.canvas ?? null;
-        const answer = await storeFile({ path: upload.path, bytes: upload.bytes, episode, ceremony, purpose, from, canvas, message, start });
+        const answer = await storeFile({ path: upload.path, bytes: upload.bytes, episode, ceremony, purpose, from, canvas, message, start, rec });
         const partial = longer ? earlier.take : earlier?.recoveredTake;
         if (partial) {
           noteRecovery(earlier.episode || episode, partial, { supersededBy: answer.take });
@@ -2573,7 +2598,9 @@ export function createApp({
         }
       }
       if (req.method === "POST" && url.pathname === "/api/agreement") { await postAgreement(req, res, asker); return; }
-      const guest = asker.kind === "guest" ? await admit(req, url, { login: asker.login, access: asker.seat ? await askAccess(asker.login) : null }) : null;
+      const access = asker.kind === "guest" && asker.seat ? await askAccess(asker.login) : null;
+      const unknown = asker.kind === "guest" && asker.seat === true && !access && Boolean(String(process.env.MIADI_ACCOUNT_TOKEN ?? "").trim());
+      const guest = asker.kind === "guest" ? await admit(req, url, { login: asker.login, access, ...(unknown ? { unknown } : {}) }) : null;
       if (!guest) admitRelayed(url, requester(req.headers));
       if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });

@@ -294,6 +294,7 @@
   /* What the people of a ceremony make together, met once (jgwill/Miadi#1440). */
   .agreement { border:1px solid #477b65; border-radius:14px; background:var(--panel); padding:4px 14px 14px; }
   .agreement[hidden], .agreement [hidden] { display:none; }
+  .agreement.shut { border-color:var(--line); background:none; padding:0; }
   .agreement header { display:flex; align-items:center; gap:8px; }
   .agreement h2 { flex:1; min-width:0; margin:0; font-size:1.05rem; }
   .agreement p { margin:10px 0 0; }
@@ -311,6 +312,13 @@
   .agreement button.yes:active { background:#a5edcd; }
   .agreement button.yes:disabled { background:#2a4a3e; border-color:#2a4a3e; color:#b9cbc2; }
   .agreement .acts { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  /* Its one line: the title, who accepted, and the sign that it opens. Open, it is the card's heading. */
+  .agreement button.line { width:100%; min-width:0; justify-content:flex-start; padding:4px 0; border:0; border-radius:14px; font:inherit; }
+  .agreement.shut button.line { gap:6px; padding:4px 12px; font-size:.95rem; }
+  .agreement .line .title { flex:none; font-weight:700; }
+  .agreement:not(.shut) .line .title { flex:0 1 auto; }
+  .agreement .line .who { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:.88rem; font-weight:400; }
+  .agreement .line svg { margin-left:auto; color:var(--muted); }
   .where p { margin:0; overflow-wrap:anywhere; }
   .where .circle { font-size:1.05rem; font-weight:700; }
   .where > div > .links-row { margin-top:12px; }
@@ -957,15 +965,20 @@
       });
       row.hidden = !row.lastChild;
     }
-    var mine = agreed && agreed.answer.ceremony === held.ceremony ? agreed.answer.you : null;
-    if (mine) {
-      var together = piece(where, "div");
-      piece(together, "h2", agreed.answer.text.title.en);
-      if (mine.holds) stateLine(together, "closed", ended("You accepted " + onDay(mine.accepted.at)), "");
-      else piece(together, "p", mine.stopped_at ? ended("You stopped " + onDay(mine.stopped_at)) : "You have not accepted it yet.");
-      var toIt = piece(piece(together, "div", "", "links-row"), "button", "Read the six points");
-      toIt.type = "button";
-      toIt.addEventListener("click", callAgreement);
+    var shared = agreed && agreed.answer.ceremony === held.ceremony ? agreed.answer : null, mine = shared && shared.you;
+    if (mine || (shared && shared.unknown)) {
+      var together = piece(where, "div"), said = AGREE[agreed.lang];
+      together.setAttribute("lang", agreed.lang);
+      piece(together, "h2", shared.text.title[agreed.lang]);
+      // Somebody Miadi cannot tell reads why no button is here.
+      if (!mine) stateLine(together, "outside", said.why[shared.unknown.code] || shared.unknown.why, "");
+      else {
+        if (mine.holds) stateLine(together, "closed", said.accepted(onDate(mine.accepted.at, agreed.lang)), "");
+        else piece(together, "p", mine.stopped_at ? said.stopped(onDate(mine.stopped_at, agreed.lang)) : said.notYet);
+        var toIt = piece(piece(together, "div", "", "links-row"), "button", said.read);
+        toIt.type = "button";
+        toIt.addEventListener("click", callAgreement);
+      }
     }
     // Who is seated stands before the intention, which can fill the screen.
     if (read) {
@@ -1015,20 +1028,22 @@
   }
 
   // ---------- a ceremony is a shared creation (../shared-creation.mjs, jgwill/Miadi#1440) ----------
-  // The six points and one button, at the top of the words until the person has accepted. Then it leaves, and "Where
-  // this conversation is held" keeps the way back to it. gaia knows them by the login of their own device: this page
-  // sends no name. Nothing here asks again, and nothing waits for it.
+  // The six points and one button. "Where this conversation is held" always keeps the way to them. Among the words they
+  // are one closed line, and only where somebody holds the agreement and this person does not: a conversation where
+  // nobody makes a piece together shows nothing of it. gaia knows them by the login of their own device: this page sends
+  // no name. Nothing here asks again, and nothing waits for it.
   var agreement = document.getElementById("agreement");
-  var agreed = null; // { place, answer, lang, open, called, stopping, sending, said, off }
+  var asked = location.hash === "#agreement"; // the page writes its own address over it
+  var agreed = null; // { place, answer, lang, open, called, stopping, sending, said, off }; called: the card is open, open: its points too
   var AGREE = {
     en: { read: "Read the six points", hide: "Hide the six points", other: "Lire en français", tongue: "Français", once: "You accept once, for this ceremony. Nobody asks again.", onceMore: "You accept again, for this ceremony.", onceNew: function (version, before) { return "You accept version " + version + ", for this ceremony. It takes the place of version " + before + "."; }, lawyer: "A lawyer has not read this text.", sending: "Keeping it…",
       accepted: function (at) { return ended("You accepted " + at); }, stopped: function (at) { return ended("You stopped " + at) + " What was made before stays shared."; }, version: function (text, day) { return "Version " + text.version + ", " + day; },
       waits: "A new version of the text waits for you.", holds: function (version) { return "Version " + version + ", which you accepted, holds until then."; }, earlier: function (version) { return "Read version " + version + ", which you accepted"; }, latest: "Back to the new version",
-      who: "Accepted by ", stopping: "How to stop", stop: "Stop for what comes after", plan: ["What you add from now on will not be part of the shared creation.", "What we already made stays shared."], cancel: "Cancel", close: "Close", why: {}, lost: "gaia did not answer. Touch it again in a moment." },
+      who: "Accepted by ", stopping: "How to stop", stop: "Stop for what comes after", plan: ["What you add from now on will not be part of the shared creation.", "What we already made stays shared."], cancel: "Cancel", close: "Close", notYet: "You have not accepted it yet.", newer: "a new version to read", have: function (names, more) { return (more ? names[0] + " and " + more + " others" : names.join(" and ")) + " accepted"; }, why: {}, lost: "gaia did not answer. Touch it again in a moment." },
     fr: { read: "Lire les six points", hide: "Cacher les six points", other: "Read in English", tongue: "English", once: "Vous acceptez une fois, pour cette cérémonie. Personne ne redemande.", onceMore: "Vous acceptez à nouveau, pour cette cérémonie.", onceNew: function (version, before) { return "Vous acceptez la version " + version + ", pour cette cérémonie. Elle prend la place de la version " + before + "."; }, lawyer: "Aucun avocat n'a lu ce texte.", sending: "On le garde…",
       accepted: function (at) { return ended("Vous avez accepté " + at); }, stopped: function (at) { return ended("Vous avez arrêté " + at) + " Ce qui était déjà fait reste partagé."; }, version: function (text, day) { return "Version " + text.version + ", " + day; },
       waits: "Une nouvelle version du texte vous attend.", holds: function (version) { return "La version " + version + ", que vous avez acceptée, tient jusque-là."; }, earlier: function (version) { return "Lire la version " + version + ", que vous avez acceptée"; }, latest: "Revenir à la nouvelle version",
-      who: "Accepté par ", stopping: "Comment arrêter", stop: "Arrêter pour la suite", plan: ["Ce que vous ajouterez à partir de maintenant ne fera pas partie de la création partagée.", "Ce que nous avons déjà fait reste partagé."], cancel: "Annuler", close: "Fermer",
+      who: "Accepté par ", stopping: "Comment arrêter", stop: "Arrêter pour la suite", plan: ["Ce que vous ajouterez à partir de maintenant ne fera pas partie de la création partagée.", "Ce que nous avons déjà fait reste partagé."], cancel: "Annuler", close: "Fermer", notYet: "Vous ne l'avez pas encore accepté.", newer: "nouvelle version", have: function (names, more) { return (more ? names[0] + " et " + more + " autres" : names.join(" et ")) + (names.length > 1 ? " ont accepté" : " a accepté"); },
       why: { login: "Seul votre propre compte, sur le réseau de cette page, peut accepter. Touchez le bouton sur votre téléphone ou votre tablette.", device: "Des agents travaillent sur ce genre d'ordinateur, il ne peut donc pas dire que c'est vous. Touchez le bouton sur votre téléphone ou votre tablette.", network: "Le réseau n'a pas dit de quel appareil il s'agit. Essayez encore dans un moment.", guest: "Cet hôte ne demande pas encore à Miadi qui sont les personnes de votre réseau.", away: "Miadi n'a pas répondu, rien n'a été gardé. Touchez encore dans un moment.", nobody: "Miadi ne connaît personne par votre compte, rien n'a été gardé.", unknown: "Miadi ne connaît pas le compte de cet appareil : on ne peut pas accepter « On crée ceci ensemble » d'ici. Dites-le à la personne qui vous a invité.", seat: "Vous n'avez pas de place dans cette cérémonie, rien n'a été gardé. La personne qui l'anime peut vous en donner une.", changed: "Le texte a changé depuis que vous l'avez lu. Relisez-le, puis touchez le bouton." }, lost: "gaia n'a pas répondu. Touchez encore dans un moment." },
   };
   var SIGNS = {
@@ -1056,8 +1071,8 @@
       var response = await asking("api/agreement?episode=" + encodeURIComponent(at));
       var answer = await response.json();
       if (at !== place() || !response.ok || !answer.text) return;
-      agreed = Object.assign({ lang: recall("agreementLang") || (/^fr/i.test(navigator.language || "") ? "fr" : "en"), open: false, called: false, stopping: false, sending: false, said: "", off: "" }, before, { place: at, answer: answer });
-      drawAgreement();
+      agreed = Object.assign({ lang: recall("agreementLang") || (/^fr/i.test(navigator.language || "") ? "fr" : "en"), open: false, called: false, stopping: false, sending: false, said: "", off: "" }, agreed || before, { place: at, answer: answer });
+      if (asked) { asked = false; callAgreement(); } else drawAgreement();
     } catch (_) {}
   }
   async function touchAgreement(act) {
@@ -1075,7 +1090,8 @@
     drawAgreement();
     if (!mine.off) { await loadAgreement(); agreement.focus({ preventScroll: true }); }
   }
-  // Called from "Where this conversation is held": it stands at the top of the words, open.
+  // Called from "Where this conversation is held", or by an address that ends in #agreement: it stands at the top of the
+  // words, open.
   function callAgreement() {
     if (!agreed) return;
     agreed.called = agreed.open = true;
@@ -1084,16 +1100,26 @@
     words.scrollTop = 0;
     agreement.focus({ preventScroll: true });
   }
+  window.addEventListener("hashchange", function () { if (location.hash === "#agreement") callAgreement(); });
+  // The line opens the card where it stands, and closes it. The focus stays on the line, or goes to the words when it leaves.
+  function turnAgreement(open) {
+    agreed.called = agreed.open = open;
+    agreed.stopping = agreed.older = false;
+    if (!open) agreed.off = "";
+    drawAgreement();
+    if (agreement.hidden) return words.focus({ preventScroll: true });
+    agreement.querySelector(".line").focus({ preventScroll: true });
+    if (!open) agreement.scrollIntoView({ block: "nearest" });
+  }
   function drawAgreement() {
-    var mine = agreed && agreed.answer.you, answer = agreed && agreed.answer;
+    var answer = agreed && agreed.answer, mine = answer && answer.you, unknown = answer && !mine && answer.unknown;
     var waits = !!mine && mine.seat && !(mine.holds && mine.accepted && mine.accepted.current);
-    var shows = !!mine && (waits || agreed.called);
-    var unknown = !mine && answer && answer.unknown;
-    agreement.hidden = !shows && !unknown;
+    agreement.hidden = !(mine ? agreed.called || (waits && answer.shared_creation) : unknown && agreed.called);
     agreement.textContent = "";
-    if (shows) drawMeeting(mine, answer, waits);
-    // Somebody Miadi cannot tell reads why no button is here, in one line.
-    else if (unknown) { agreement.setAttribute("lang", agreed.lang); stateLine(agreement, "outside", AGREE[agreed.lang].why[unknown.code] || unknown.why, ""); }
+    agreement.classList.toggle("shut", !!mine && !agreed.called);
+    if (!agreement.hidden && mine) drawMeeting(mine, answer, waits);
+    // Somebody Miadi cannot tell, who asked for it by its address, reads why no button is here.
+    else if (!agreement.hidden) { agreement.setAttribute("lang", agreed.lang); stateLine(agreement, "outside", AGREE[agreed.lang].why[unknown.code] || unknown.why, ""); }
     circle.heldNow(heldHere());
   }
   function drawMeeting(mine, answer, waits) {
@@ -1108,15 +1134,27 @@
       button.addEventListener("click", act);
       return button;
     };
-    var top = piece(agreement, "header");
-    piece(top, "h2", text.title[lang]).id = "agreementHead";
+    var others = answer.people.filter(function (one) { return one.holds && one.name !== mine.name; }).map(function (one) { return one.name; });
+    var top = piece(agreement, "header"), head = piece(top, "h2"), line = piece(head, "button", "", "line");
+    head.id = "agreementHead";
+    line.type = "button";
+    line.setAttribute("aria-expanded", String(agreed.called));
+    piece(line, "span", text.title[lang], "title");
+    line.addEventListener("click", function () { turnAgreement(!agreed.called); });
+    if (!agreed.called) {
+      piece(line, "span", "· " + (mine.holds ? said.newer : said.have(others, others.length > 2 ? others.length - 1 : 0)), "who");
+      line.insertAdjacentHTML("beforeend", sign("down", 16));
+      return;
+    }
+    // The button that accepts carries the same words, so this one says what it does.
+    line.setAttribute("aria-label", said.close + ": " + text.title[lang]);
+    line.insertAdjacentHTML("beforeend", sign("up", 16));
     press(top, "tongue", said.tongue, function () { agreed.lang = lang === "en" ? "fr" : "en"; remember("agreementLang", agreed.lang); drawAgreement(); }).setAttribute("aria-label", said.other);
     var older = waits && mine.holds ? (answer.earlier || []).find(function (one) { return one.sha256 === mine.accepted.sha256; }) : null;
     if (waits && mine.holds) { stateLine(agreement, "", said.waits, ""); piece(agreement, "p", said.holds(mine.accepted.version), "aside"); }
     else if (mine.holds) stateLine(agreement, "closed", said.accepted(onDate(mine.accepted.at, lang)), "");
     if (mine.stopped_at) stateLine(agreement, "", said.stopped(onDate(mine.stopped_at, lang)), "");
     var once = waits && mine.holds ? said.onceNew(text.version, mine.accepted.version) : mine.accepted ? said.onceMore : said.once;
-    var others = answer.people.filter(function (one) { return one.holds && one.name !== mine.name; }).map(function (one) { return one.name; });
     if (others.length) piece(agreement, "p", said.who + others.join(", ") + ".", "aside");
     var points = piece(agreement, "ol", "");
     var shown = agreed.older && older ? older : text;
@@ -1140,13 +1178,16 @@
       press(acts, "close", said.cancel, function () { agreed.stopping = false; drawAgreement(); });
       return;
     }
-    var reads = press(acts, agreed.open ? "up" : "down", agreed.open ? said.hide : said.read, function () { agreed.open = !agreed.open; drawAgreement(); });
-    reads.setAttribute("aria-expanded", String(agreed.open));
-    reads.setAttribute("aria-controls", "agreementPoints");
+    // While the text waits for this person, the points are the card: closing it is what hides them.
+    if (!waits || !agreed.open) {
+      var reads = press(acts, agreed.open ? "up" : "down", agreed.open ? said.hide : said.read, function () { agreed.open = !agreed.open; drawAgreement(); });
+      reads.setAttribute("aria-expanded", String(agreed.open));
+      reads.setAttribute("aria-controls", "agreementPoints");
+    }
     if (mine.holds && agreed.open && answer.touch.ok) press(acts, "pause", said.stopping, function () { agreed.stopping = true; drawAgreement(); }).setAttribute("aria-expanded", "false");
     if (mine.holds && agreed.open && !waits && !answer.touch.ok) stateLine(agreement, "outside", said.why[answer.touch.code] || answer.touch.why, "aside");
     if (older && agreed.open) press(acts, agreed.older ? "up" : "down", agreed.older ? said.latest : said.earlier(older.version), function () { agreed.older = !agreed.older; drawAgreement(); });
-    if (!waits) press(acts, "close", said.close, function () { agreed.called = agreed.open = false; drawAgreement(); });
+    press(acts, "close", said.close, function () { turnAgreement(false); });
   }
 
   // Its place today: the second line of the top opens it in the menu's panel, over the page.
@@ -3004,6 +3045,7 @@
   async function readEpisodes(alone) {
     var open = alone ? {} : readOpen();
     var answer = await (await fetch("api/episodes")).json();
+    if (answer.success === false) throw Object.assign(new Error(answer.error), { said: true }); // gaia answered: it cannot tell yet
     guests = answer.closed ? answer : null;
     hold(answer.episodes.concat(answer.compositions || []), await open);
   }
@@ -3115,6 +3157,7 @@
       else if (guests && (lost || !(guests.yours || []).length)) say(guests.closed, true);
       else if (lost) say("gaia holds no episode at this address. Choose one above.", true);
       else if (!place()) say("Choose the episode or the composition this take belongs to.");
+      else say(""); // what an earlier try said is no longer so
       remember("episode", place());
       var asked = askedToPlay(); // the link wins over what this browser remembers
       autoplay.checked = asked === null ? recall("autoplay") !== "0" : asked;
@@ -3130,7 +3173,7 @@
       drawSafe();
       carry();
     } catch (error) {
-      say("Could not reach gaia: " + error.message + " Trying again in 10 s.", true);
+      say((error.said ? "" : "Could not reach gaia: ") + error.message + " Trying again in 10 s.", true);
       carry(); // what this phone keeps is said all the same
       setTimeout(function () { if (state === "loading") loadEpisodes(); }, 10000);
     }
@@ -3151,6 +3194,7 @@
     drawPause();
     sayWaiting();
     sayState();
+    if (next === "idle") giveWordsBack();
   }
 
   // A recording stays in its conversation: nothing in the menu moves the page elsewhere until it is sent.
@@ -3635,8 +3679,9 @@
     drawSafe();
     var watched = watch(item, stop);
     try {
-      // The pictures and typed words reach gaia before the recording they go with.
-      if (item.message && extras && extras.flush) await extras.flush(item.message);
+      // The pictures and typed words reach gaia before the recording they go with. What gaia refuses of them, such as more
+      // words than one message takes, never holds the recording: it goes without, and says so.
+      if (item.message && extras && extras.flush) await extras.flush(item.message).catch(function (error) { goWithout(item, error); });
       item.sent = item.posted = true;
       var response = await fetch("api/takes?episode=" + encodeURIComponent(item.episode) + "&rec=" + item.rec
         + (item.message ? "&message=" + item.message : "") + (item.start ? "" : "&start=0"), {
@@ -3661,6 +3706,23 @@
     if (!item.done) { letGo(item); releaseAudioHold(); making.leave(item.rec); }
     watched();
     drawSafe();
+  }
+
+  // The words that did not go come back to the box once it is empty and nothing is being recorded, so the person can shorten
+  // them. No answer, or a fault of gaia, is not a refusal: that is tried again.
+  var wordsBack = [];
+  function goWithout(item, error) {
+    if (!/ \(4\d\d\)$/.test(error.message)) throw error;
+    diagnose("sent-without", { message: error.message }, item);
+    if (error.message.indexOf("the typed words") !== 0) { item.without = "Not every picture went with it: " + error.message + "."; return; }
+    item.without = "The words you typed did not go with it: " + (/413/.test(error.message) ? "they are longer than gaia takes in one message" : "gaia did not take them") + ". They come back to the box.";
+    if (wordsBack.indexOf(item.message) < 0) wordsBack.push(item.message);
+    giveWordsBack();
+  }
+  function giveWordsBack() {
+    if (!wordsBack.length || state !== "idle" || !extras.empty || !extras.restore) return;
+    remember("companion-extras:" + extras.getAttribute("base"), wordsBack.shift());
+    extras.restore();
   }
 
   // While a recording is being sent, what gaia says of it: how much came, that it is whole, that it is a take. The answer
@@ -3700,9 +3762,10 @@
       ? { state: answer.transcriptRetryAt ? "waiting" : "stopped", error: answer.transcriptError, nextAt: answer.transcriptRetryAt, unreached: answer.transcriptUnreached, limited: answer.transcriptLimited }
       : { state: "here" });
     finished(item.rec);
-    if (item.message && extras && extras.forget) extras.forget(item.message);
+    var back = wordsBack.indexOf(item.message) >= 0; // refused words are kept until they are in the box again
+    if (item.message && !back && extras && extras.forget) extras.forget(item.message);
     // Its pictures and typed words went with it, so they do not wait for the next recording.
-    else if (asked && item.cut && answer.message && extras && extras.forget) extras.forget(extras.seal(answer.message) || answer.message);
+    else if (!back && asked && item.cut && answer.message && extras && extras.forget) extras.forget(extras.seal(answer.message) || answer.message);
     item.blob = null;
     if (answer.heard) heardOf(item);
     follow();
@@ -3866,11 +3929,14 @@
         // Recordings of which the same is true stand together, and what may be lost stands first.
         var groups = [];
         items.forEach(function (item) {
-          var now = where([Object.assign({}, item, { take: "" })], here), same = now.says + "|" + now.may + "|" + item.episode;
+          var now = where([Object.assign({}, item, { take: "" })], here), same = now.says + "|" + now.may + "|" + item.episode + "|" + (item.without || "");
           var group = !now.again && !now.came && groups.filter(function (g) { return g.same === same; })[0];
           if (group) group.items.push(item); else groups.push({ same: same, items: [item] });
         });
-        groups.forEach(function (g) { g.now = where(g.items, here); });
+        groups.forEach(function (g) {
+          g.now = where(g.items, here);
+          if (g.items[0].without) g.now.may = [g.now.may, g.items[0].without].filter(Boolean).join(" ");
+        });
         groups.sort(function (a, b) { return RANK[a.now.tone] - RANK[b.now.tone]; });
         var head = groups[0], more = items.length - (head ? head.items.length : 0);
         top = head ? { tone: head.now.tone, drawing: drawing(head.now.sign), title: titled(head.items, here) + (more ? " and " + more + " more" : ""), brief: head.now.brief,

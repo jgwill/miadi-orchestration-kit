@@ -61,6 +61,31 @@ test("the page of somebody nobody invited says whom to ask, and offers no record
   } finally { await p.close(); }
 });
 
+test("while Miadi does not answer, a guest's page says so and asks again, and an open one keeps what it shows", { skip }, async () => {
+  const AWAY = "Miadi does not answer now, so gaia cannot tell yet if this is open to you.";
+  let away = true, refused = 0;
+  const p = await phone((url) => {
+    if (away && ["/api/episodes", "/api/thread"].includes(url.pathname)) { refused += 1; return [{ success: false, error: AWAY }, 503]; }
+    if (url.pathname === "/api/episodes") return [{ success: true, defaultEpisode: "", episodes: [{ path: EPISODE, number: 906 }], compositions: [], yours: [EPISODE], closed: CLOSED }];
+    if (url.pathname === "/api/thread") return [{ success: true, episode: EPISODE, presence: { state: "listening" }, items: [{ kind: "take", take: "261225140100", at: "2026-12-25T19:01:00.000Z", text: "Hello.", by: { name: "Grace", you: true } }] }];
+    return null;
+  });
+  const record = () => p.page.locator("#record");
+  try {
+    await p.page.goto(`http://phone.test/?episode=${EPISODE}`);
+    await p.page.waitForFunction((words) => document.getElementById("status").textContent === words, `${AWAY} Trying again in 10 s.`);
+    assert.equal(await record().isDisabled(), true);
+    away = false;
+    await p.page.waitForSelector("#thread .entry");
+    assert.deepEqual([await record().isDisabled(), await shown(p.page, "status")], [false, ""]);
+    // The app is built again while the page is open.
+    away = true;
+    refused = 0;
+    while (refused < 2) await p.page.waitForTimeout(100);
+    assert.deepEqual([await p.page.locator("#thread .entry").count(), await record().isDisabled()], [1, false]);
+  } finally { await p.close(); }
+});
+
 test("an episode's address brings a guest to the conversation that is theirs there", { skip }, async () => {
   const asked = [];
   let quiet = 6;

@@ -15,6 +15,7 @@ import { invitePerson, peopleIn, placeKey } from "../../scripts/companion-place.
 
 const stateDir = mkdtempSync(join(tmpdir(), "readers-state-"));
 Object.assign(process.env, { MIADI_MIA_COMPANION_STATE_DIR: stateDir, MIADI_MIA_COMPANION_PERSON_NAME: "Ada", MIADI_MIA_COMPANION_PERSON_LOGIN: "ada@tail.example" });
+delete process.env.MIADI_ACCOUNT_TOKEN; // the host these tests run on may have one
 
 const EPISODE = "2026-12-25-episode-906-readers-fixture", OTHER = "2026-12-25-episode-907-other-fixture";
 const CEREMONY = "102cc0f1-d313-461e-878f-ca67ee592513", ID = "2612251335-orpheus";
