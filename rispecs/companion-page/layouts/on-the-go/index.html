@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1512">
+<title>On the go, three pages to compare</title>
+<style>
+:root { --bg:#0b1512; --panel:#12211c; --line:#2a4a3e; --edge:#477b65; --ink:#e8f1ec; --muted:#9fb3a9; --mint:#7fe0b4; --gold:#e8c46a; color-scheme:dark; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:1.06rem/1.45 -apple-system, system-ui, "Inter", "Noto Sans", sans-serif; }
+main { max-width:74rem; margin:0 auto; padding:max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left)); }
+h1 { margin:0 0 8px; font-size:1.5rem; } h2 { margin:0; font-size:1.2rem; } p { margin:8px 0; max-width:44rem; }
+.three { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap:16px; margin-top:18px; }
+article { display:flex; flex-direction:column; padding:16px; border:1px solid var(--line); border-radius:18px; background:var(--panel); }
+.mark { margin:4px 0 0; color:var(--gold); font-weight:700; }
+.open { display:grid; place-items:center; min-height:56px; margin:10px 0 6px; border-radius:16px; background:var(--mint); color:#062117; font-weight:800; text-decoration:none; }
+details { margin-top:4px; } summary { padding:11px 0; color:var(--muted); cursor:pointer; }
+.states a { display:flex; align-items:center; min-height:44px; color:var(--mint); }
+</style>
+</head>
+<body>
+<main>
+<h1>On the go, three pages to compare</h1>
+<p>Each page answers the same specification in another way. The conversation is invented, nothing is recorded and nothing is sent. Touch Record, speak, and send: an answer comes after nine seconds and plays.</p>
+<p>Try each one while walking, with the gloves you wear, and with one hand. The device speaks the sentences here.</p>
+<div class="three">
+<article>
+<h2>O4. One large and two half</h2>
+<p class="mark">Recommended</p>
+<p>Record takes the width. Pause and the companion’s voice stand under it, always in the same place. After Stop, the recording waits five seconds before it leaves, and the same button goes on with it.</p>
+<a class="open" href="o4-one-large-two-half.html">Open O4</a>
+<details class="states"><summary>Open it in one state</summary>
+<a href="o4-one-large-two-half.html?state=rest">Nothing recorded</a>
+<a href="o4-one-large-two-half.html?state=recording">Recording</a>
+<a href="o4-one-large-two-half.html?state=paused">Paused</a>
+<a href="o4-one-large-two-half.html?state=leaving">About to leave</a>
+<a href="o4-one-large-two-half.html?state=sending">Sending</a>
+<a href="o4-one-large-two-half.html?state=waiting">Sent</a>
+<a href="o4-one-large-two-half.html?state=arrived">An answer arrived</a>
+<a href="o4-one-large-two-half.html?state=playing">The answer plays</a>
+<a href="o4-one-large-two-half.html?state=held">The answer is paused</a>
+<a href="o4-one-large-two-half.html?state=nonetwork">Recording, no network</a>
+<a href="o4-one-large-two-half.html?state=kept">Kept on the phone</a>
+<a href="o4-one-large-two-half.html?state=silence">The sound stopped</a>
+<a href="o4-one-large-two-half.html?state=call">A call took the microphone</a>
+<a href="o4-one-large-two-half.html?state=nosound">Nothing recorded, no sound</a>
+<a href="o4-one-large-two-half.html?state=words">No sound, words wait</a>
+</details>
+</article>
+<article>
+<h2>O5. Three bands</h2>
+<p>Three buttons of the same height. Record is in the first and Send in the last, so two touches in one place never start and send. Send sends at once.</p>
+<a class="open" href="o5-three-bands.html">Open O5</a>
+<details class="states"><summary>Open it in one state</summary>
+<a href="o5-three-bands.html?state=rest">Nothing recorded</a>
+<a href="o5-three-bands.html?state=recording">Recording</a>
+<a href="o5-three-bands.html?state=paused">Paused</a>
+<a href="o5-three-bands.html?state=sending">Sending</a>
+<a href="o5-three-bands.html?state=waiting">Sent</a>
+<a href="o5-three-bands.html?state=arrived">An answer arrived</a>
+<a href="o5-three-bands.html?state=playing">The answer plays</a>
+<a href="o5-three-bands.html?state=held">The answer is paused</a>
+<a href="o5-three-bands.html?state=nonetwork">Recording, no network</a>
+<a href="o5-three-bands.html?state=kept">Kept on the phone</a>
+<a href="o5-three-bands.html?state=silence">The sound stopped</a>
+<a href="o5-three-bands.html?state=call">A call took the microphone</a>
+<a href="o5-three-bands.html?state=nosound">Nothing recorded, no sound</a>
+<a href="o5-three-bands.html?state=words">No sound, words wait</a>
+</details>
+</article>
+<article>
+<h2>O6. The whole screen</h2>
+<p>While a recording or a voice runs, a touch anywhere holds it. Then there are two buttons, Go on and Send. There is no separate Pause.</p>
+<a class="open" href="o6-the-whole-screen.html">Open O6</a>
+<details class="states"><summary>Open it in one state</summary>
+<a href="o6-the-whole-screen.html?state=rest">Nothing recorded</a>
+<a href="o6-the-whole-screen.html?state=recording">Recording</a>
+<a href="o6-the-whole-screen.html?state=paused">Paused</a>
+<a href="o6-the-whole-screen.html?state=sending">Sending</a>
+<a href="o6-the-whole-screen.html?state=waiting">Sent</a>
+<a href="o6-the-whole-screen.html?state=arrived">An answer arrived</a>
+<a href="o6-the-whole-screen.html?state=playing">The answer plays</a>
+<a href="o6-the-whole-screen.html?state=held">The answer is paused</a>
+<a href="o6-the-whole-screen.html?state=nonetwork">Recording, no network</a>
+<a href="o6-the-whole-screen.html?state=kept">Kept on the phone</a>
+<a href="o6-the-whole-screen.html?state=silence">The sound stopped</a>
+<a href="o6-the-whole-screen.html?state=call">A call took the microphone</a>
+<a href="o6-the-whole-screen.html?state=nosound">Nothing recorded, no sound</a>
+<a href="o6-the-whole-screen.html?state=words">No sound, words wait</a>
+</details>
+</article>
+</div>
+</main>
+</body>
+</html>

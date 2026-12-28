@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1512">
+<title>O6, the whole screen</title>
+<link rel="stylesheet" href="on-the-go.css">
+<style>
+  /* O6. While something runs, a recording or the companion's voice, the screen is one place, and a touch anywhere holds it.
+     When nothing runs there are two places, never more. To send is two touches: hold, then Send, at the bottom. */
+  #page { grid-template:"head" auto "strip" min(6.8rem, 118px) "top" minmax(121px, 1fr) "low" minmax(121px, 1fr) / 100%; }
+  #page[data-parts="all"] { grid-template:"head" auto "all" minmax(0, 1fr) / 100%; }
+  [data-place="top"] { grid-area:top; } [data-place="low"] { grid-area:low; } [data-place="all"] { grid-area:all; gap:16px; }
+  .place b { font-size:min(2.15rem, 9.4vw); } .place .sign svg { width:84px; height:84px; } .place small { font-size:min(1.3rem, 24px); line-height:1.3; white-space:pre-line; }
+  [data-place="all"] .sign svg { width:120px; height:120px; } [data-place="all"] b { font-size:min(2.6rem, 10.7vw); }
+</style>
+</head>
+<body>
+<main id="page"></main>
+<script src="../conversation.js"></script>
+<script>
+window.ANSWER = { places: function (S, name, see, mmss) {
+  var is = function () { return [].indexOf.call(arguments, S.at) !== -1; };
+  if (is("recording")) return { strip: false, places: [{ k: "all", act: "hold", sign: "dot", words: "Recording " + mmss(S.secs), small: (S.network ? "" : "No network. Kept on this phone.\n") + "Touch anywhere to pause", tone: "live" }] };
+  if (is("playing")) return { strip: false, places: [{ k: "all", act: "holdVoice", sign: "voice", words: name + " speaks", small: mmss(S.voice.at) + " of " + mmss(S.voice.total) + "\n" + (S.drawing ? "A drawing waits in the whole page.\n" : "") + "Touch anywhere to pause" }] };
+  if (is("sending")) return { strip: false, places: [{ k: "all", sign: "send", words: "Sending", small: "" }] };
+  var two = is("paused") ? [{ act: "goOn", sign: "mic", words: "Go on", tone: "mint" }, { act: "send", sign: "send", words: "Send", tone: "gold" }]
+    : is("held") ? [{ act: "record", sign: "mic", words: "Record", tone: "mint" }, { act: "goOnVoice", sign: "play", words: "Go on hearing" }]
+    : is("nosound") ? [{ act: "record", sign: "mic", words: "Record again", tone: "mint" }, S.typed ? { act: "wordsAlone", sign: "send", words: "Send my words" } : { act: "hear", sign: "play", words: "Hear " + name }]
+    : [{ act: "record", sign: "mic", words: "Record", tone: "mint" }, { act: "hear", sign: "play", words: "Hear " + name, small: S.unheard ? "1 new" : "", tone: S.unheard ? "gold" : "" }];
+  two[0].k = "top"; two[1].k = "low";
+  return { places: two };
+} };
+</script>
+<script src="on-the-go.js"></script>
+</body>
+</html>

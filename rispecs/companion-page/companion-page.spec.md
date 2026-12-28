@@ -33,6 +33,8 @@ The page's own size decides, in `rem`, so a larger text set on the device change
 
 With nothing chosen, the choices stand in the page and the page scrolls.
 
+For a person who is moving, with gloves or one hand, a mode with three large places is specified in `on-the-go.spec.md`. It is not built yet.
+
 ## Rules
 
 - R1. Record keeps its place through a recording, a pause, the menu, a drawing opened or closed, and a message that arrives. Nothing covers it while a recording is in hand.

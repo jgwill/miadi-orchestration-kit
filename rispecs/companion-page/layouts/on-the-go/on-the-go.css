@@ -1,0 +1,65 @@
+/* What the three pages share: the companion's page's own colours and signs, the head, the strip and a place to touch.
+   Where the places stand, and how many there are, is each page's own. */
+:root { --bg:#0b1512; --panel:#12211c; --lift:#1b3129; --line:#2a4a3e; --edge:#477b65; --ink:#e8f1ec; --muted:#9fb3a9; --mint:#7fe0b4; --on-mint:#062117; --live:#ff8a7a; --on-live:#2b0906; --gold:#e8c46a; --on-gold:#241a02;
+  /* 3 mm on an iPhone: 1170 pixels in 64.6 mm, 3 of them to one of these. */
+  --between:18px; color-scheme:dark; }
+* { box-sizing:border-box; }
+html { height:100%; overflow:hidden; overscroll-behavior:none; -webkit-text-size-adjust:100%; }
+@supports (-webkit-touch-callout:none) { html { font:-apple-system-body; } }
+body { margin:0; height:100%; background:var(--bg); color:var(--ink); font-family:-apple-system, system-ui, "Inter", "Noto Sans", sans-serif; line-height:1.25; overflow:hidden; }
+/* Nothing scrolls and nothing is selected: a finger that slips on a place is still a touch of that place. */
+#page { position:relative; height:100%; display:grid; gap:var(--between); overflow:hidden; touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
+  padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 14px) max(14px, env(safe-area-inset-bottom)) calc(env(safe-area-inset-left) + 14px); }
+#page > * { min-width:0; min-height:0; }
+h1, p { margin:0; }
+[hidden] { display:none !important; }
+button { font:inherit; color:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+button:focus-visible { outline:3px solid var(--ink); outline-offset:3px; }
+svg { display:block; flex:none; }
+
+/* Whom the person speaks with, and the one small way out, at the top, where a thumb does not rest. */
+.head { grid-area:head; display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:-6px; }
+.head h1 { font-size:1.35rem; line-height:1.15; }
+.head small { display:block; color:var(--muted); font-size:.95rem; font-weight:400; }
+.whole { flex:none; display:flex; align-items:center; gap:9px; min-height:56px; padding:0 16px; border:1px solid var(--edge); border-radius:18px; background:none; font-size:1.05rem; font-weight:700; }
+.whole:active { background:var(--lift); }
+
+/* What happens now, in a word that is read at a glance. The same words are said aloud. */
+.strip { grid-area:strip; display:grid; grid-template-columns:38px minmax(0, 1fr) auto; align-content:center; align-items:center; gap:3px 14px; padding:8px 16px; border-radius:20px; border:2px solid transparent; }
+.strip .sign { grid-row:1 / span 2; }
+.strip b { font-size:min(1.7rem, 6.8vw); line-height:1.12; white-space:nowrap; }
+.strip.short b { grid-column:2 / -1; }
+.strip p { grid-column:2 / -1; font-size:min(1.12rem, 21px); line-height:1.25; color:var(--ink); }
+.strip time { font:700 min(2rem, 7.4vw)/1 ui-monospace, "SF Mono", Menlo, monospace; font-variant-numeric:tabular-nums; }
+.strip.live { color:var(--live); border-color:var(--live); }
+.strip.gold { background:var(--gold); color:var(--on-gold); }
+.strip.mint { color:var(--mint); border-color:var(--edge); }
+/* Trouble is the lightest thing on the screen, with a sign: it is not told from a recording by its colour alone. */
+.strip.trouble { background:var(--ink); color:#0b1512; }
+.strip.gold p, .strip.trouble p { color:inherit; }
+
+/* A place: one large thing to touch. Its sign, one or two words, and at most one line more. The letters begin large and
+   follow the size set on the device, up to what a place can hold. */
+.place { position:relative; overflow:hidden; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; width:100%; padding:10px; border:2px solid var(--edge); border-radius:30px; background:var(--lift); color:var(--ink); text-align:center; }
+.place > * { position:relative; }
+.place b { font-size:min(1.5rem, 7vw); line-height:1.12; font-weight:800; }
+.place small { font-size:min(1.1rem, 21px); line-height:1.2; }
+.place.mint { background:var(--mint); border-color:var(--mint); color:var(--on-mint); }
+.place.live { background:var(--live); border-color:var(--live); color:var(--on-live); }
+.place.gold { background:var(--gold); border-color:var(--gold); color:var(--on-gold); }
+.place.live-line { background:var(--panel); border-color:var(--live); color:var(--live); }
+/* It keeps its place when there is nothing for it to do, and it says so by its lines. */
+.place.off { background:none; border-color:var(--line); color:var(--muted); cursor:default; }
+/* A touch is seen at once, and during the second when another touch does nothing. */
+.place.touched, .place.settling { box-shadow:inset 0 0 0 7px rgba(255,255,255,.42); }
+.place .wait { position:absolute; inset:0 auto 0 0; width:0; background:rgba(0,0,0,.17); }
+@media (prefers-reduced-motion:no-preference) { .place .wait { transition:width .25s linear; } }
+
+/* The whole page, in a few words: here it is a stand-in. */
+.stand-in { position:absolute; inset:0; z-index:5; display:none; flex-direction:column; gap:16px; padding:calc(env(safe-area-inset-top) + 20px) 20px max(20px, env(safe-area-inset-bottom)); background:var(--bg); }
+.stand-in.open { display:flex; }
+.stand-in h2 { margin:0; font-size:1.4rem; }
+.stand-in p { font-size:1.05rem; line-height:1.4; }
+.stand-in .goes { padding:12px 14px; border:2px solid var(--live); border-radius:14px; color:var(--live); font-weight:700; }
+.stand-in .goes:empty { display:none; }
+.stand-in button { min-height:64px; margin-top:auto; border:0; border-radius:20px; background:var(--mint); color:var(--on-mint); font-size:1.25rem; font-weight:800; }
