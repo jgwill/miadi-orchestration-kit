@@ -1,7 +1,7 @@
 // node --test check.test.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -127,4 +127,21 @@ test("a request says what is wanted, in the person's words", () => {
   assert.match(checkRequest(changed(request, (one) => { one.scenes[1].feel = ""; })).join(), /Waiting does not say what Noor wants to feel/);
   assert.match(checkRequest(changed(request, (one) => { delete one.asked_of; })).join(), /no asked_of/);
   assert.match(checkRequest(changed(request, (one) => { one.speech[0].to_s = 20; })).join(), /not inside its scene/);
+});
+
+test("two scenes of one name, or a scene after the end of the film, do not hold", () => {
+  assert.match(checkRequest(changed(request, (one) => { one.scenes[1].scene = one.scenes[0].scene; })).join("\n"), /two scenes are named/);
+  const last = request().scenes.at(-1);
+  assert.match(checkRequest(changed(request, (one) => { one.length_s = last.start_s - 1; })).join("\n"), new RegExp(`${last.scene} starts at ${last.start_s}, and the film ends at ${last.start_s - 1}`));
+  assert.match(checkRequest(changed(request, (one) => { one.length_s = last.start_s; })).join("\n"), /and the film ends at/);
+});
+
+test("called through a link, the check still answers", () => {
+  const folder = mkdtempSync(join(tmpdir(), "music-for-a-film-"));
+  try {
+    symlinkSync(join(here, "check.mjs"), join(folder, "cues"));
+    const run = (...files) => spawnSync(process.execPath, [join(folder, "cues"), ...files], { encoding: "utf8" });
+    assert.match(run(join(example, "cue-sheet.json"), join(example, "request.json")).stdout, /everything holds/);
+    assert.equal(run(join(folder, "none.json")).status, 2);
+  } finally { rmSync(folder, { recursive: true, force: true }); }
 });
