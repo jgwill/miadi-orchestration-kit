@@ -272,6 +272,16 @@ test("sheet engraves a picture and pages to print, and writes nothing for a scor
   assert.ok(!existsSync(join(dir, "bad.png")) && !existsSync(join(dir, "bad.pdf")));
 });
 
+test("sheet engraves a score whose name has accents, a space and a sign", { skip: engraves ? false : "needs abcm2ps, rsvg-convert and ps2pdf" }, () => {
+  const score = join(dir, "L'été à deux & <vif>.abc");
+  writeFileSync(score, "X:1\nT:L’été à deux\nM:4/4\nL:1/4\nK:C\nCDEF|]\n");
+  const answer = run("sheet", score, "--json");
+  assert.equal(answer.status, 0, answer.stderr);
+  const made = JSON.parse(answer.stdout);
+  assert.equal(readFileSync(made.pictures[0]).subarray(1, 4).toString(), "PNG");
+  assert.equal(readFileSync(made.pdf).subarray(0, 4).toString(), "%PDF");
+});
+
 test("usage", () => {
   assert.equal(run("sing").status, 2);
   assert.equal(run("render", "x.abc", "--leave-empty", "high").status, 2);
