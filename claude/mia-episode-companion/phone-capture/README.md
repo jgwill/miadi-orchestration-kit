@@ -436,9 +436,11 @@ creation made together. They accept it once, in words they read, and no companio
 and the answer "who accepted" are Miadi's: `GET /api/ceremony/<id>/agreement`, specified there in
 `rispecs/shared-creation/SPEC.md`. The touch is this page's.
 
-- Whoever has a seat in the ceremony of the open conversation, and has not accepted its present text, meets the card at the
-  top of the words: the six points in English or in French, then one button. It blocks nothing. Once accepted it leaves, and
-  "Where this conversation is held" keeps the way back to it, to read it again or to stop for what comes after.
+- "Where this conversation is held" always has it: the six points in English or in French, then one button, and later the way
+  to read it again or to stop for what comes after. Where nobody holds the agreement, nothing of it is among the words.
+- Where somebody holds it, whoever has a seat in the ceremony and has not accepted its present text finds one closed line at
+  the top of the words: its title and who accepted. A touch opens the card there, and closes it. It blocks nothing. Once
+  accepted it leaves. An address that ends in `#agreement` opens the card.
 - `GET /api/agreement?episode=<the conversation's folder>` is what the card reads. `POST /api/agreement` is the touch.
 - Only a person's own touch accepts. The login is the one their network gives to their device, and the device is a phone, a
   tablet or a computer of theirs. A token accepts nothing, whoever it answers as, and neither does a program of this machine,
@@ -450,7 +452,7 @@ and the answer "who accepted" are Miadi's: `GET /api/ceremony/<id>/agreement`, s
 - Miadi may not hold the login the host's person has here. `MIADI_MIA_COMPANION_PERSON_ID` then says who they are in Miadi.
   It counts for them alone, on this host's own network: the same login by a gateway or at the guests' port is nobody's. The
   line kept still names the login of the touch.
-- Somebody else whose login Miadi does not hold reads it in one line, in place of the card. So does a person of another
+- Somebody else whose login Miadi does not hold reads why in that menu, in place of the button. So does a person of another
   network whom `MIADI_PHONE_CAPTURE_GUEST_LOGINS` does not name.
 - An act is one line added to `agreements.jsonl`: the person, their login, the ceremony, the version of the text and its
   checksum, the language they read, the time. It is never written in an episode, and nothing is kept when Miadi does not answer.
