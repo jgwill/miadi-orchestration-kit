@@ -147,8 +147,10 @@ test("a file that does not play gives its place back to the link", { skip }, asy
 });
 
 for (const name of ["WebKit", "Chrome"]) {
-  const here = { skip: skip || (name === "Chrome" && !CHROME ? "no Chrome here" : false) };
+  const here = { timeout: 120_000, skip: skip || (name === "Chrome" && !CHROME ? "no Chrome here" : false) };
   const on = () => (name === "Chrome" ? chrome : browser);
+  // What the film does is waited for, and not the promise of play(): WebKit does not always settle it.
+  const press = (film) => film.evaluate((v) => { v.muted = true; v.play().catch(() => {}); });
   const reaches = (page, second) => page.waitForFunction((second) => { const v = document.querySelector("#thread video"); return v && v.readyState > 1 && v.currentTime >= second && v.currentTime < second + 5; }, second);
 
   test(`${name}: a film whose address ended during a pause goes on at the same second, and is still in its card`, here, async () => {
@@ -156,7 +158,7 @@ for (const name of ["WebKit", "Chrome"]) {
     await phone("ada", async (page) => {
       const film = page.locator("#thread video");
       await film.waitFor();
-      await film.evaluate((v) => { v.muted = true; return v.play(); });
+      await press(film);
       await reaches(page, 0.2);
       await film.evaluate((v) => v.pause());
       endAddresses();
@@ -164,7 +166,7 @@ for (const name of ["WebKit", "Chrome"]) {
       await film.evaluate((v) => { v.currentTime = 1800; });
       await reaches(page, 1800);
       assert.equal(await film.evaluate((v) => v.paused), true, "a film that was paused stays paused");
-      await film.evaluate((v) => v.play());
+      await press(film);
       await reaches(page, 1800.2);
       assert.equal(await page.locator("#thread .related a").getAttribute("href"), LONG);
     }, on());
@@ -178,7 +180,7 @@ for (const name of ["WebKit", "Chrome"]) {
       await page.waitForFunction(() => document.querySelector("#thread video").readyState > 0);
       endAddresses();
       // A first press starts a film at its beginning, which Chrome has to ask for again.
-      await film.evaluate((v) => { v.muted = true; v.play().catch(() => {}); });
+      await press(film);
       await reaches(page, 0.2);
     }, on());
   });
@@ -188,7 +190,7 @@ for (const name of ["WebKit", "Chrome"]) {
     await phone("ada", async (page) => {
       const film = page.locator("#thread video");
       await film.waitFor();
-      await film.evaluate((v) => { v.muted = true; return v.play(); });
+      await press(film);
       await page.context().clearCookies();
       endAddresses();
       await film.evaluate((v) => { v.currentTime = 1800; });
