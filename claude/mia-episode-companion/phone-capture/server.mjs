@@ -14,7 +14,7 @@
 import { execFile, execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
-  appendFileSync, createReadStream, createWriteStream, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync,
+  appendFileSync, closeSync, createReadStream, createWriteStream, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync,
 } from "node:fs";
 import { copyFile, rm } from "node:fs/promises";
 import { promisify } from "node:util";
@@ -142,6 +142,23 @@ async function playable(partFile, extension) {
   }
   await copyFile(partFile, out);
   return out;
+}
+
+// Whether `file` holds, from its first byte, all of the shorter `start`.
+function beginsWith(file, start) {
+  const files = [openSync(file, "r"), openSync(start, "r")];
+  const [held, wanted] = [Buffer.alloc(1024 * 1024), Buffer.alloc(1024 * 1024)];
+  try {
+    for (;;) {
+      const bytes = readSync(files[1], wanted);
+      if (!bytes) return true;
+      let read = 0;
+      for (let more; read < bytes && (more = readSync(files[0], held, read, bytes - read, null)); read += more);
+      if (read < bytes || held.compare(wanted, 0, bytes, 0, bytes)) return false;
+    }
+  } finally {
+    files.forEach(closeSync);
+  }
 }
 
 class Refusal extends Error {
@@ -2295,6 +2312,10 @@ export function createApp({
   const UNTRIED = { storing: undefined, attempts: undefined, triedAt: undefined, lastError: undefined, told: undefined };
   async function closePart(rec, fields) {
     const meta = readPartMeta(rec);
+    // The parts it is held beside are a take too, or will be one: that take names this one.
+    const parts = meta?.beside && fields.take ? readPartMeta(meta.beside) : null;
+    if (parts) keepPartMeta({ ...parts, beside: fields.take });
+    if (parts?.take) noteRecovery(parts.episode, parts.take, { beside: fields.take });
     if (meta) writePartMeta({ ...meta, ...UNTRIED, ...fields, closedAt: new Date().toISOString() });
     await rm(partPath(rec), { force: true });
   }
@@ -2309,9 +2330,18 @@ export function createApp({
   // The whole recording is on gaia's disk. Said from this moment, while the answer to the phone still waits for the words,
   // and kept in the place of its parts, so a service that stops here stores it when it is back (recoverParts). A
   // recording of a few seconds sent no part: it had no record, and sent again after a lost answer it became two takes.
+  // Answers the recording it is held as. A phone whose storage refused some slices, or that was closed as it wrote the
+  // last one, sends less than the parts gaia has. When gaia has all of it, what gaia has is the whole recording. When it
+  // does not, the parts stay as they are, and what the phone sent is held beside them as a recording of its own.
   function holdWhole(rec, upload, fields) {
     const meta = readPartMeta(rec);
-    if (meta && meta.state !== "open") return;
+    if (meta && meta.state !== "open") return rec;
+    if (meta?.bytes > upload.bytes) {
+      if (!beginsWith(partPath(rec), upload.path)) return holdWhole(`${rec}-${upload.bytes}`, upload, { ...fields, beside: rec });
+      rmSync(upload.path, { force: true });
+      linkSync(partPath(rec), upload.path);
+      upload.bytes = meta.bytes;
+    }
     const now = new Date().toISOString();
     rmSync(`${partPath(rec)}.whole`, { force: true });
     linkSync(upload.path, `${partPath(rec)}.whole`);
@@ -2320,6 +2350,7 @@ export function createApp({
       state: "open", startedAt: now, diagnostics: [], ...meta, rec, ...Object.fromEntries(Object.entries(fields).filter(([, value]) => value)),
       bytes: upload.bytes, whole: true, paused: false, updatedAt: now,
     });
+    return rec;
   }
 
   // Where the words of a stored take are: here, being written, waiting for gaia's next try, or given up until someone asks.
@@ -2483,7 +2514,7 @@ export function createApp({
           const more = held.bytes > fresh.bytes;
           const whole = fresh.whole === true || (held.whole === true && held.bytes === fresh.bytes);
           // Whole, its end is not missing, and the page has nothing to say about it.
-          if (!whole || supersedes) noteRecovery(fresh.episode, stored.take, { rec, bytes: fresh.bytes, ...(whole ? {} : { lastPartAt }), recoveredAt: new Date().toISOString(), ...(supersedes ? { supersedes } : {}) });
+          if (!whole || supersedes) noteRecovery(fresh.episode, stored.take, { rec, bytes: fresh.bytes, ...(whole ? {} : { lastPartAt }), recoveredAt: new Date().toISOString(), ...(supersedes ? { supersedes } : {}), ...(TAKE_ID.test(held.beside) ? { beside: held.beside } : {}) });
           if (supersedes) noteRecovery(fresh.episode, supersedes, { supersededBy: stored.take });
           if (more) writePartMeta({ ...held, ...UNTRIED, recoveredTake: stored.take });
           else await closePart(rec, { state: whole ? "stored" : "recovered", take: stored.take, ...(supersedes ? { supersedes } : {}) });
@@ -2538,10 +2569,10 @@ export function createApp({
       .catch((error) => { coming.delete(rec); throw error; });
     const from = requester(req.headers);
     try {
-      if (rec) holdWhole(rec, upload, { episode, ceremony, type, extension, purpose, canvas: given, start, message, from });
+      const held = rec ? holdWhole(rec, upload, { episode, ceremony, type, extension, purpose, canvas: given, start, message, from }) : "";
       const answer = await serial(async () => {
         // Sent again after gaia already stored its parts: answer with that take, never a second one.
-        const earlier = rec ? readPartMeta(rec) : null;
+        const earlier = held ? readPartMeta(held) : null;
         // Unless gaia recovered only the start: the phone sends more than gaia held, and that is the
         // end the recovered take is missing. It is stored too, and the partial take names it.
         // Or unless more of it comes than what was stored as the whole: a second page of the phone once sent what the
@@ -2549,7 +2580,7 @@ export function createApp({
         const longer = cutShort(earlier) && upload.bytes > (earlier.bytes ?? 0);
         if (earlier && earlier.state !== "open" && earlier.take && !longer) return doneAnswer(earlier);
         const canvas = given ?? earlier?.canvas ?? null;
-        const answer = await storeFile({ path: upload.path, bytes: upload.bytes, episode, ceremony, purpose, from, canvas, message, start, rec });
+        const answer = await storeFile({ path: upload.path, bytes: upload.bytes, episode, ceremony, purpose, from, canvas, message, start, rec: held });
         const partial = longer ? earlier.take : earlier?.recoveredTake;
         if (partial) {
           noteRecovery(earlier.episode || episode, partial, { supersededBy: answer.take });
@@ -2557,7 +2588,7 @@ export function createApp({
           answer.supersedes = partial;
           log(`recording ${rec}: the whole recording, ${upload.bytes} bytes, is take ${answer.take}; take ${partial} held the first ${earlier.bytes || "?"} bytes gaia received`);
         }
-        if (rec) await closePart(rec, { state: "stored", take: answer.take, bytes: upload.bytes, whole: true, ...(partial ? { supersedes: partial } : {}) });
+        if (held) await closePart(held, { state: "stored", take: answer.take, bytes: upload.bytes, whole: true, ...(partial ? { supersedes: partial } : {}) });
         return answer;
       });
       // Once the transcript is ready. A take sent again (already stored) starts nothing. One without a

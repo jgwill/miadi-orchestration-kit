@@ -530,8 +530,10 @@ words are "(26 seconds without sound: …)": the words service is not asked, bec
 - **What gaia holds is said from its last byte.** `GET /api/takes/part?rec=` answers `whole: true` as soon as the whole
   recording is on gaia's disk, while the words are still being written, and `words` and `heard` once it is a take. A
   recording sent twice is one take, a short one too. One that comes longer than what was stored is stored as well and
-  names the shorter in `recovery.json`: it is never answered "already stored". A service that stops before it stored a
-  whole recording stores it when it is back.
+  names the shorter in `recovery.json`: it is never answered "already stored". One that comes shorter than the parts
+  gaia holds never replaces them: when it is their beginning, what gaia holds is the take, and when it is not, both are
+  takes and the wake says so (`beside` in `recovery.json`). A service that stops before it stored a whole recording stores
+  it when it is back.
 - **A recording gaia cannot store is tried again, and its companion is told.** After three tries, one a minute, gaia tries
   once an hour and once after each start of the service, for as long as it holds the recording. The third failure puts one
   line in the seat of that conversation, once, through tide's queue (the wake loop, so not with `MIADI_COMPANION_WAKE=0`,

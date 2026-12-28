@@ -12,7 +12,7 @@ import { cleanContext, cleanMark, cleanSteps, createApp, followSeat, listenerSta
 
 import { startCompanion } from "../companion-start.mjs";
 import { createConversation } from "../../scripts/companion-place.mjs";
-import { recoveryLines, scanWorktree } from "../../scripts/mia-listen.mjs";
+import { foldStarts, recoveryLines, scanWorktree } from "../../scripts/mia-listen.mjs";
 
 const LISTENER = fileURLToPath(new URL("../../scripts/mia-listen.mjs", import.meta.url));
 // Hermetic: the listener these tests run never reads the live stateloom hub.
@@ -1807,6 +1807,61 @@ test("a disk that refuses the record of a recording keeps the one there is, and 
     assert.equal((await b.recover({ now: Date.now() + 61 * MINUTES })).length, 2);
   } finally {
     chmodSync(uploads, 0o755);
+    b.close();
+  }
+});
+
+test("a whole recording shorter than what gaia holds of it never replaces it", async () => {
+  const b = await bridge({ transcriber: stubTranscriber });
+  const captures = () => readdirSync(join(b.chronicleRoot, EPISODE, "captures")).filter((name) => /^\d{12}$/.test(name));
+  const sound = (take) => readFileSync(join(b.base, "takes", `${take}.m4a`), "utf8");
+  const send = async (rec, words) => (await fetch(`${b.url}/api/takes?episode=${EPISODE}&rec=${rec}`, { method: "POST", headers: { "content-type": "audio/mp4" }, body: Buffer.from(words) })).json();
+  try {
+    // The phone was closed before it kept the last slice, which gaia has: what gaia holds is the whole recording.
+    const closed = "rec-test-0501";
+    await part(b, closed, 0, Buffer.from("one, two, three, four"));
+    const one = await send(closed, "one, two, three");
+    assert.deepEqual([one.success, one.bytes, sound(one.take)], [true, 21, "one, two, three, four"]);
+    assert.deepEqual([(await send(closed, "one, two, three")).take, (await b.recover({ now: Date.now() + 10 * MINUTES })).length, captures()], [one.take, 0, [one.take]]);
+
+    // The phone's storage refused slices in the middle, and has an end that gaia never had: both are takes.
+    const holes = "rec-test-0502";
+    await nextSecond();
+    await part(b, holes, 0, Buffer.from("one, two, three, four"));
+    const sent = await send(holes, "one, five");
+    assert.deepEqual([sent.success, sound(sent.take)], [true, "one, five"]);
+    assert.equal((await whereOf(b, holes)).bytes, 21, "gaia still holds the longer start");
+    assert.deepEqual([(await send(holes, "one, five")).take, captures().length], [sent.take, 2], "sent again after a lost answer, it is the same take");
+    await nextSecond();
+    const [start] = await b.recover({ now: Date.now() + 10 * MINUTES });
+    assert.equal(sound(start.take), "one, two, three, four");
+    assert.deepEqual([captures().length, await b.recover({ now: Date.now() + 10 * MINUTES })], [3, []]);
+    const lines = (take) => recoveryLines({ root: join(b.chronicleRoot, EPISODE) }, { takeId: take, source: "worktree" }).join("\n");
+    assert.match(lines(start.take), new RegExp(`take ${sent.take} is what the phone sent of the same recording`));
+    assert.equal(foldStarts({ root: join(b.chronicleRoot, EPISODE) }, [start, sent].map(({ take }) => ({ takeId: take, source: "worktree" })), [start, sent].map(({ take }) => ({ takeId: take }))).answer.length, 2, "the companion hears both");
+  } finally {
+    b.close();
+  }
+});
+
+test("a shorter whole recording is kept beside the start when the service ends before it stored either", async () => {
+  const rec = "rec-test-0503", gone = new AbortController();
+  let asked;
+  const writing = new Promise((done) => { asked = done; });
+  let b = await bridge({ transcriber: { name: "stub", transcribe: () => { asked(); return new Promise(() => {}); } } });
+  try {
+    await part(b, rec, 0, Buffer.from("one, two, three, four"));
+    const lost = fetch(`${b.url}/api/takes?episode=${EPISODE}&rec=${rec}`, { method: "POST", headers: { "content-type": "audio/mp4" }, body: Buffer.from("one, five"), signal: gone.signal }).catch(() => null);
+    await writing;
+    gone.abort();
+    await lost;
+    b.close();
+    b = await bridge({ transcriber: stubTranscriber, base: b.base });
+    await nextSecond();
+    await b.recover({ now: Date.now() + 10 * MINUTES });
+    assert.deepEqual(libraryOf(b).map((name) => readFileSync(join(b.base, "takes", name), "utf8")).sort(), ["one, five", "one, two, three, four"]);
+    assert.deepEqual((await thread(b)).filter((entry) => entry.kind === "take").length, 2);
+  } finally {
     b.close();
   }
 });

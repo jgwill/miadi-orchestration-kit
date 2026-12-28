@@ -1096,6 +1096,7 @@ export function recoveryLines(episode, take) {
     }
     if (id(seen.supersededBy)) lines.push(`  the whole recording is take ${id(seen.supersededBy)}: answer that one.`);
     if (id(seen.supersedes)) lines.push(`  this is the whole recording; take ${id(seen.supersedes)} held only its start.`);
+    if (id(seen.beside)) lines.push(`  take ${id(seen.beside)} is what the phone sent of the same recording: some of the words may be in both.`);
     return lines.length ? [...lines, ""] : [];
   } catch {
     return [];
