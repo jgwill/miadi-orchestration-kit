@@ -282,6 +282,38 @@ test("sheet engraves a score whose name has accents, a space and a sign", { skip
   assert.equal(readFileSync(made.pdf).subarray(0, 4).toString(), "%PDF");
 });
 
+test("hear says in one sentence why a recording cannot be read", { skip }, () => {
+  const note = join(dir, "note.wav"), written = join(dir, "written.wav");
+  writeFileSync(note, phrase([60]));
+  writeFileSync(written, "These are words in a file with the name of a sound.\n");
+  const said = (args) => {
+    const answer = run("hear", ...args, "--json");
+    assert.equal(answer.status, 2, answer.stdout);
+    return answer.stderr;
+  };
+  assert.equal(said([note, "--from", "10"]), "note.wav lasts 0.72 s, and the part asked for starts at 10 s\n");
+  assert.equal(said([written]), "written.wav cannot be read as a sound\n");
+
+  const { PATH: _, ...env } = process.env;
+  const alone = spawnSync(process.execPath, [TOOL, "hear", note], { encoding: "utf8", env: { ...env, PATH: dir, MIADI_JAMAI_CORE_ROOT: "", MIADI_ETC: dir } });
+  assert.equal(alone.status, 2, alone.stdout);
+  assert.equal(alone.stderr, "ffmpeg is not installed on this host, and no recording is read without it\n");
+});
+
+test("render of a file with several tunes says which one it made", { skip }, () => {
+  const file = join(dir, "book.abc"), tune = (number, title, music) => `X:${number}\nT:${title}\nM:4/4\nL:1/4\nQ:1/4=96\nK:C\n${music}\n\n`;
+  writeFileSync(file, tune(1, "First", "CDEF|]") + tune(2, "Second", "CDEF|GABc|]") + tune(3, "Third", "c4|]"));
+  const answer = run("render", file);
+  assert.equal(answer.status, 0, answer.stderr);
+  assert.match(answer.stdout, /Read from the rendered MIDI: 4 notes/, "what was made is the first tune");
+  assert.match(answer.stdout, /The file holds 3 tunes, and this is only the first one, "First"\. To render another, put it alone in a file\./);
+  assert.deepEqual(JSON.parse(run("render", file, "--json").stdout).tune, { number: 1, of: 3, title: "First" });
+
+  const one = join(dir, "one.abc");
+  writeFileSync(one, tune(1, "Alone", "CDEF|]"));
+  assert.doesNotMatch(run("render", one).stdout, /The file holds/);
+});
+
 test("usage", () => {
   assert.equal(run("sing").status, 2);
   assert.equal(run("render", "x.abc", "--leave-empty", "high").status, 2);
