@@ -197,7 +197,7 @@ function userText(e) {
 export function isPersonRequest(e) {
   const t = userText(e);
   if (!t || !t.trim()) return false;
-  return !/^\s*(<command-name>|<local-command-|<command-message>|Caveat:|Stop hook feedback|\[Request interrupted)/.test(t);
+  return !/^\s*(<command-name>|<local-command-|<command-message>|Caveat:|Stop hook feedback|\[Request interrupted|Tide woke this session, and no person typed|A message from another agent's session is waiting in this session's inbox\.)/.test(t);
 }
 function toolLine(b) {
   const i = b.input ?? {};
