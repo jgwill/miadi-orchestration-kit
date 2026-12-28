@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1512">
+<title>O4, one large and two half</title>
+<link rel="stylesheet" href="on-the-go.css">
+<style>
+  /* O4. One place takes the whole width, for the recording. Two half as wide stand under it: what runs is held at the left,
+     and the companion's voice is at the right. The three never move. A touch on Stop holds the recording for five seconds
+     before it leaves, and in those seconds the same place goes on with it. */
+  #page { grid-template:"head head" auto "strip strip" min(6.8rem, 118px) "big big" minmax(121px, 1.4fr) "left right" minmax(121px, 1fr) / 1fr 1fr; }
+  /* The phone on its side: the three stand beside one another. */
+  @media (max-height:480px) and (min-width:560px) { #page { grid-template:"head strip strip" minmax(84px, auto) "big left right" minmax(121px, 1fr) / 1.5fr 1fr 1fr; } }
+  [data-place="big"] { grid-area:big; } [data-place="left"] { grid-area:left; } [data-place="right"] { grid-area:right; }
+  [data-place="big"] b { font-size:min(2.15rem, 9.4vw); } [data-place="big"] .sign svg { width:78px; height:78px; }
+  [data-place="left"] .sign svg, [data-place="right"] .sign svg { width:54px; height:54px; }
+</style>
+</head>
+<body>
+<main id="page"></main>
+<script src="../conversation.js"></script>
+<script>
+window.ANSWER = { places: function (S, name) {
+  var is = function () { return [].indexOf.call(arguments, S.at) !== -1; };
+  var big = is("recording") ? { act: "stop", sign: "stop", words: "Stop and send", tone: "live" }
+    : is("paused") ? { act: "stop", sign: "stop", words: "Stop and send", tone: "live-line" }
+    : is("leaving") ? { act: "takeBack", sign: "mic", words: "Go on recording", tone: "gold", done: 1 - S.left / 5 }
+    : is("sending") ? { sign: "send", words: "Sending" }
+    : is("nosound") ? { act: "record", sign: "mic", words: "Record again", tone: "mint" }
+    : { act: "record", sign: "mic", words: "Record", tone: "mint" };
+  var left = is("recording", "leaving") ? { act: "hold", sign: "hold", words: "Pause" }
+    : is("paused") ? { act: "goOn", sign: "mic", words: "Go on", tone: "mint" }
+    : is("playing") ? { act: "holdVoice", sign: "hold", words: "Pause" }
+    : is("held") ? { act: "goOnVoice", sign: "play", words: "Go on" }
+    : is("nosound") && S.typed ? { act: "wordsAlone", sign: "send", words: "Send my words" }
+    : { sign: "hold", words: "Pause" };
+  var right = is("recording", "paused", "leaving", "sending") ? { sign: "play", words: "Hear " + name, small: S.unheard ? "1 waits" : "" }
+    : is("playing") ? { act: "back", sign: "back", words: "Back 10 s" }
+    : is("held") ? { act: "again", sign: "start", words: "From the start" }
+    : { act: "hear", sign: "play", words: "Hear " + name, small: S.unheard ? "1 new" : "", tone: S.unheard ? "gold" : "" };
+  big.k = "big"; left.k = "left"; right.k = "right";
+  return { places: [big, left, right] };
+} };
+</script>
+<script src="on-the-go.js"></script>
+</body>
+</html>
