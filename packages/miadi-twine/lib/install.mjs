@@ -14,14 +14,22 @@ const LOCK = "companion-toolchain.lock.json";
 const digest = (path) => (existsSync(path) ? sha256(readFileSync(path)) : null);
 export const addressOf = (lock) => pathToFileURL(placed(lock).format).href;
 
+const names = ["storyformats", ".storyformats", "story-formats", "storyFormats", "targets"];
+const shelf = () => join(homedir(), "Documents", "Twine", "Stories");
+/** The folders this account looks in: formats beside a compiler of its path or in its home, and its Twine books. */
+function folders() {
+  const beside = (process.env.PATH || "").split(":").filter((d) => d && existsSync(join(d, "tweego")));
+  return [...[...new Set(beside), homedir()].flatMap((d) => names.map((n) => join(d, n))), ...(process.env.TWEEGO_PATH || "").split(":").filter(Boolean)];
+}
+/** Whether this account looks where that file is. A baseline of the host may hold another account's books. */
+export const looksThere = (path) => [...folders(), shelf()].some((folder) => path.startsWith(join(folder, "/")));
+
 /** The formats a compiler of this host could read, and the caller's own books. Another person's folders are not read. */
 export function belongings({ books } = {}) {
   const seen = {}, note = (path) => { try { const s = statSync(path); if (s.isFile()) seen[path] = { sha256: digest(path), modified: s.mtime.toISOString() }; } catch { /* not readable: not seen */ } };
   const list = (path) => { try { return readdirSync(path); } catch { return []; } };
-  const beside = (process.env.PATH || "").split(":").filter((d) => d && existsSync(join(d, "tweego"))), names = ["storyformats", ".storyformats", "story-formats", "storyFormats", "targets"];
-  const folders = [...[...new Set(beside), homedir()].flatMap((d) => names.map((n) => join(d, n))), ...(process.env.TWEEGO_PATH || "").split(":").filter(Boolean)];
-  for (const folder of folders) for (const name of list(folder)) note(join(folder, name, "format.js"));
-  const library = books || join(homedir(), "Documents", "Twine", "Stories");
+  for (const folder of folders()) for (const name of list(folder)) note(join(folder, name, "format.js"));
+  const library = books || shelf();
   for (const name of list(library)) if (name.endsWith(".html")) note(join(library, name));
   return seen;
 }

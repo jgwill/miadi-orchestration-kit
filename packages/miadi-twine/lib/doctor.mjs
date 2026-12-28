@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "./book.mjs";
-import { addressOf, belongings } from "./install.mjs";
+import { addressOf, belongings, looksThere } from "./install.mjs";
 import { pin, sha256, unmeasured } from "./lock.mjs";
 import { lockInUse, lockInUsePath, placed, root } from "./tools.mjs";
 
@@ -48,7 +48,7 @@ export async function doctor({ baseline } = {}) {
     if (candidate?.schema === "miadi.companion-baseline/1" && typeof candidate.taken_at === "string" &&
         candidate.files && typeof candidate.files === "object" && !Array.isArray(candidate.files) &&
         Object.values(candidate.files).every((entry) => typeof entry?.sha256 === "string")) {
-      before = candidate;
+      before = { ...candidate, files: Object.fromEntries(Object.entries(candidate.files).filter(([path]) => looksThere(path))) };
     } else {
       badBaseline = true;
     }

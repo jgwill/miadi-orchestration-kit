@@ -209,6 +209,20 @@ test("doctor: a book or a format that moved since the baseline is named", async 
     assert.equal(row.state, "differs"); assert.equal(row.say.length, 1); assert.match(row.say[0], /two\.html/);
   } finally { process.env.HOME = was; }
 });
+test("doctor: a baseline that holds another account's books compares only this account's", async () => {
+  const at = join(work, "baseline-of-two.json"), mine = join(work, "home-of-mine"), theirs = join(work, "home-of-theirs"), was = process.env.HOME, files = {};
+  for (const home of [mine, theirs]) {
+    const book = join(home, "Documents", "Twine", "Stories", "one.html");
+    mkdirSync(join(home, "Documents", "Twine", "Stories"), { recursive: true }); writeFileSync(book, home);
+    files[book] = { sha256: sha256(home === mine ? home : "what it was"), modified: "2026-12-26T00:00:00.000Z" };
+  }
+  writeFileSync(at, JSON.stringify({ schema: "miadi.companion-baseline/1", taken_at: "2026-12-26T00:00:00.000Z", files }));
+  process.env.HOME = mine;
+  try {
+    const row = (await doctor({ baseline: at })).find((r) => r.code === "DR6");
+    assert.equal(row.state, "ok"); assert.match(row.say[0], /^1 books as they were/);
+  } finally { process.env.HOME = was; }
+});
 test("doctor reports a damaged baseline and still checks the toolchain", async () => {
   const at = join(work, "damaged-baseline.json");
   for (const text of ['{"files":', '{}', '{"files":{"one.html":null}}']) {
