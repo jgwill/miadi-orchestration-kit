@@ -17,7 +17,8 @@ python3 "$S" <episode>/film/<folder> --by "<who>"   # the version in force, or -
 1. **On gaia.** The storage is reached there, by `miadi-media`. When the film was rendered on another host, copy
    the render to gaia and give it with `--file`. The script refuses a file whose sha256 is not the one
    `film.json` holds under `made[]` for that version.
-2. **Only a checked version.** A version whose `state` is not `checked` is refused. Finish the check first.
+2. **Only a checked version.** A version whose `state` is not `checked` is refused. Finish the check first. So is a film
+   whose `name` cannot be an address (lowercase letters without accents, digits, hyphens): the script says which name can.
 3. **One place for the address.** The script writes `versions[].media` in `film.json` and nothing else. A film has
    no entry under `media:` in `episode.yaml`: the episode's page, the media door and the connector read `film.json`.
 4. **Commit and push** `film.json`, by the command the script prints. The film's address is read from the record,

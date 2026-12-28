@@ -73,6 +73,19 @@ test("nothing is stored for a version that was not checked, a file that is not t
   }
 });
 
+test("a film whose name cannot be an address is refused before anything is stored, with a name that can", (t) => {
+  for (const [name, says] of [["un-été", /"un-été", .*Write "name": "un-ete" there/], ["Le Cœur, 2e", /Write "name": "le-coeur-2e" there/], [`${"a".repeat(80)}-b`, /Write "name": "a{80}" there/], ["日本", /Give it such a name there/]]) {
+    const e = episode(t, { change: (film) => ({ ...film, name }) });
+    for (const args of [[], ["--dry-run"]]) {
+      const r = e.run(...args);
+      assert.equal(r.status, 1, r.stdout);
+      assert.match(r.stderr, says);
+    }
+    assert.equal(e.asked(), null, "miadi-media was not called");
+    assert.equal(readFileSync(e.record, "utf8"), e.before);
+  }
+});
+
 test("film.json is left as it was when it is laid out otherwise, when the storage refuses, and in a dry run", (t) => {
   const other = episode(t, { layout: (film) => JSON.stringify(film, null, 2) });
   assert.match(other.run().stderr, /would change more than one line/);

@@ -6,7 +6,7 @@
 WORKSPACE is film/<folder>/ of an episode, with its film.json (schema miadi.film.v1). Without --version, the
 version in force. The step after a version is checked, and before its episode is said to hold it:
 
-  1. the version is in film.json, its state is "checked", and it is not stored yet
+  1. the film's name can be an address, the version is in film.json, its state is "checked", and it is not stored yet
   2. the render's sha256 is the one film.json holds for it under made[]
   3. `miadi-media put --nature rendering` stores the file (its host is the one that keeps the media door: gaia)
   4. versions[].media in film.json takes the miadi-media: address, and nothing else in the file changes
@@ -22,8 +22,11 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 
 DOOR = "https://media.sanctuaireagentique.com"
+# What the media door, the site and the connector read as a name in an address (PIECE_NAME in jgwill/Miadi).
+NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,79}")
 
 
 class Refused(Exception):
@@ -43,6 +46,13 @@ def sha256(path):
     return h.hexdigest()
 
 
+def plain(name):
+    """The nearest name an address can hold, or an empty text when nothing of it can."""
+    letters = unicodedata.normalize("NFD", name.lower().replace("œ", "oe").replace("æ", "ae"))
+    letters = "".join(c for c in letters if not unicodedata.combining(c))
+    return re.sub("[^a-z0-9]+", "-", letters).strip("-")[:80].rstrip("-")
+
+
 def store(args):
     workspace = os.path.realpath(args.workspace)
     record_path = os.path.join(workspace, "film.json")
@@ -59,6 +69,11 @@ def store(args):
     number = re.search(r"episode-(\d+)", episode)
     if not number:
         raise Refused(f"{workspace} is not film/<folder>/ of an episode.")
+
+    if not NAME.fullmatch(film["name"]):
+        nearest = plain(film["name"])
+        raise Refused(f'film.json names this film "{film["name"]}", and an address cannot hold that name. It holds lowercase letters without accents, digits and hyphens, 80 at most. '
+                      + (f'Write "name": "{nearest}" there' if nearest else "Give it such a name there") + ", then run this again. Nothing was stored.")
 
     name = args.version or (film.get("in_force") or {}).get("version")
     version = next((v for v in film.get("versions", []) if v.get("version") == name), None)
