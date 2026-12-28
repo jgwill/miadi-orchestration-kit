@@ -167,6 +167,8 @@ node …/mia-listen.mjs unsubscribe h1 --episode <dir>
   have lines for several.
 - `--about` takes a page or a clone address of GitHub, and a folder of the shared folder, as they are pasted. An event
   name that no source here announces is kept, and said.
+- A subscriptions file that does not read is said by `status` and kept as it is: nothing writes over it, and the events
+  that came for it wait.
 - `--by` is required: only the accounts named wake it. Accounts that sessions of this host share wake it for its own acts.
 - The factory writes each fact once in `.companion-events/inbox/<seat>/`, beside the chronicle root
   (`MIADI_SEAT_EVENTS_DIR` names another folder). `await` moves it to `done/` before it prints the wake, and puts it

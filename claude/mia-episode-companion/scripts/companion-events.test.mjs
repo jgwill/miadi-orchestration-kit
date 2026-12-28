@@ -332,6 +332,28 @@ test("an event that cannot be opened for a moment is heard once it can, and its 
   assert.match(listen(fx).stdout, /^EVENT, no person wrote this/);
 });
 
+test("subscriptions that do not read are said to be so, and nothing in them or for them is lost", () => {
+  const fx = world();
+  hear(fx);
+  const path = join(fx.events, "subscriptions", `${fx.seat}.json`);
+  const whole = readFileSync(path, "utf8");
+  arrive(fx);
+  const noTime = JSON.stringify({ ...JSON.parse(whole), hears: JSON.parse(whole).hears.map(({ since, ...line }) => line) });
+  for (const broken of ["{", noTime]) {
+    writeFileSync(path, broken);
+    const listed = run(fx, ["subscriptions"]);
+    assert.equal(listed.code, 2, listed.stdout);
+    assert.match(listed.stderr, /^mia-listen: this seat's subscriptions do not read, and are kept as they are: /);
+    assert.match(run(fx, ["status"]).stdout, /warning: events not read: this seat's subscriptions do not read/);
+    assert.equal(run(fx, ["subscribe", "pull-requests", "--about", "octo-org/other", "--by", "octocat"]).code, 2);
+    assert.equal(listen(fx).code, 4);
+    assert.equal(readFileSync(path, "utf8"), broken);
+    assert.deepEqual([fx.files().length, fx.files("rejected").length], [1, 0]);
+  }
+  writeFileSync(path, whole);
+  assert.match(listen(fx).stdout, /^EVENT, no person wrote this/);
+});
+
 test("a folder that cannot be read never stops the listener", () => {
   const fx = world();
   hear(fx);

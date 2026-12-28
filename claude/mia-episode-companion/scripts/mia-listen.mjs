@@ -2563,9 +2563,14 @@ function moveTo(episode, args) {
 // that does not answer this conversation cannot change it.
 function changeSubscriptions(episode, command, args) {
   if (command === "subscriptions") {
-    const lines = subscriptionLines(episode);
-    console.log(lines.length ? lines.join("\n") : `mia-listen: ${episodeLabel(episode)} hears people only`);
-    return 0;
+    try {
+      const lines = subscriptionLines(episode);
+      console.log(lines.length ? lines.join("\n") : `mia-listen: ${episodeLabel(episode)} hears people only`);
+      return 0;
+    } catch (error) {
+      console.error(`mia-listen: ${message(error)}`);
+      return EXIT_NO_EPISODE;
+    }
   }
   const away = answeredBy(accountPlace(episode));
   if (away) {
