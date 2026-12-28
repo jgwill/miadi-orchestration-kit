@@ -309,8 +309,9 @@ test("on a tablet the other conversations are one touch away, and they wait whil
     await stop();
     await other.tap();
     await page.waitForFunction((path) => new URL(location.href).searchParams.get("episode") === path, FURTHER);
-    assert.match(await page.locator('#talksHereList [aria-current="true"]').innerText(), /Who carries the rope/);
-  });
+    // The list is drawn again once gaia has named the conversations, which comes after the address has changed.
+    await page.locator('#talksHereList [aria-current="true"]', { hasText: "Who carries the rope" }).waitFor();
+  }, { late: 700 });
 });
 
 test("while the keyboard is up, Record and the words that go with it stand above it", { skip }, async () => {
