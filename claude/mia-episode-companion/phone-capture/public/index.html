@@ -3651,11 +3651,12 @@
     if (!said) return false;
     var all = said.bytes >= item.blob.size;
     item.held = said.bytes || 0;
+    item.stuck = said.state === "open" ? said.stuck || "" : "";
+    item.nextTry = said.nextTry || "";
     // Stored and shorter than what this phone kept, it is not whole: another page had sent it while it was still recorded.
     if (said.take && (all || (said.state === "stored" && !said.whole))) { stored(item, said, true); return true; }
     item.landed = said.state === "open" && said.whole === true && all;
     if (!item.landed && !item.sending) item.sent = false; // what was sent before did not arrive
-    item.stuck = item.landed ? said.stuck || "" : "";
     if (item.landed) letGo(item);
     return item.landed;
   }
@@ -3860,7 +3861,7 @@
         var words = item.words || (item.done ? {} : { state: "writing" }), closes = "You can close this page.";
         var takes = items.map(function (one) { return one.take; }).filter(Boolean);
         var says = (item.cut ? cut + "Arrived on gaia" : "Arrived whole on gaia") + (takes.length ? " as take" + (takes.length > 1 ? "s " : " ") + takes.join(" and ") : "");
-        if (item.stuck) return { tone: "wait", sign: "trouble", brief: "Arrived on gaia, where a repair is needed.", says: says + ". gaia could not put " + it + " in the conversation: " + stopped(item.stuck) + ".", may: "Somebody has to repair this on gaia, where " + (many ? "they are" : "it is") + " safe. " + closes };
+        if (item.stuck) return { tone: "wait", sign: "trouble", brief: "Arrived on gaia, not in the conversation yet.", says: says + ". gaia could not put " + it + " in the conversation: " + stopped(item.stuck) + ".", may: (many ? "They are" : "It is") + " safe there, and gaia tries again at " + when(item.nextTry) + ". " + closes };
         if (item.away) says += ". gaia does not answer now, so this page cannot say if " + (words.state === "here" ? name + " has heard " + it + "." : its + " words are written.");
         else if (words.state === "here") says += ", with " + its + " words. " + name + " has not heard " + it + " yet.";
         else if (words.state === "writing") says += ". " + Its + " words are being written.";

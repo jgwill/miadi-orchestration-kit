@@ -47,7 +47,7 @@ async function bridge({ transcriber, voice = null, language = "fr", locate, link
   const server = createServer(app);
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   const url = `http://127.0.0.1:${server.address().port}`;
-  return { base, chronicleRoot, url, registrations, logged, opened, readGateLedger, recover: (options) => app.recoverParts(options), retry: (options) => app.retryTranscripts(options), close: () => server.close() };
+  return { base, chronicleRoot, url, registrations, logged, opened, readGateLedger, recover: (options) => app.recoverParts(options), retry: (options) => app.retryTranscripts(options), untold: () => app.untold(EPISODE), toldSeat: app.toldSeat, close: () => server.close() };
 }
 
 const stubTranscriber = {
@@ -1691,6 +1691,123 @@ test("a service stopped after a recording became a take, and before its record s
         back.close();
       }
     }
+  }
+});
+
+// ---------- a recording gaia holds and cannot store (jgwill/miadi-orchestration-kit#374) ----------
+
+const MINUTES = 60_000;
+const libraryOf = (b) => { try { return readdirSync(join(b.base, "takes")).filter((name) => name.endsWith(".m4a")); } catch { return []; } };
+const whereOf = async (b, rec) => (await fetch(`${b.url}/api/takes/part?rec=${rec}`)).json();
+const recordOf = (b, rec) => JSON.parse(readFileSync(join(b.base, "uploads", `rec-${rec}.json`), "utf8"));
+
+test("a recording that failed three times is tried again every hour and after a start, its seat is told once, and it leaves one copy", async () => {
+  const rec = "rec-test-0401";
+  let b = await bridge({ transcriber: stubTranscriber });
+  const captures = join(b.chronicleRoot, EPISODE, "captures"), assign = CaptureService.prototype.assign;
+  const tries = () => recordOf(b, rec).attempts;
+  const sweep = (minutes) => b.recover({ now: Date.now() + minutes * MINUTES });
+  try {
+    CaptureService.prototype.assign = async () => { throw new Error("EACCES: permission denied, open 'capture.json'"); };
+    await part(b, rec, 0, Buffer.from("what gaia holds"));
+    for (let n = 1; n <= 3; n += 1) {
+      assert.equal(b.untold().length, 0, "nobody is told before the third try");
+      await nextSecond();
+      assert.deepEqual(await sweep(10), []);
+      assert.equal(tries(), n);
+    }
+    assert.equal(libraryOf(b).length, 1, "every try takes the copy of the one before");
+    assert.equal(b.registrations.filter((one) => one.filename?.endsWith(".m4a")).length, 1, "the wheel is told of one copy");
+    const [said, ...more] = b.untold();
+    assert.deepEqual([said.rec, more], [rec, []]);
+    assert.match(said.line, /^A RECORDING WAITS ON GAIA in Episode 901, no person wrote this\. .*rec-test-0401.* tries again every hour and after each start/);
+    assert.doesNotMatch(said.line, /\n/, "one line");
+    b.toldSeat(rec);
+    assert.deepEqual(b.untold(), []);
+
+    await sweep(50);
+    assert.equal(tries(), 3, "not before an hour has gone");
+    const held = await whereOf(b, rec);
+    assert.ok(held.stuck && Math.abs(Date.parse(held.nextTry) - Date.now() - 60 * MINUTES) < MINUTES, "the page can say when gaia tries again");
+    await sweep(61);
+    assert.equal(tries(), 4, "tried again after an hour");
+
+    // The service starts again: one try, then an hour as before. The seat is not told twice.
+    b.close();
+    b = await bridge({ transcriber: stubTranscriber, base: b.base });
+    await nextSecond();
+    await sweep(10);
+    await sweep(10);
+    assert.deepEqual([tries(), b.untold(), libraryOf(b).length], [5, [], 1]);
+
+    // What stopped it is repaired: the next try stores it, once.
+    CaptureService.prototype.assign = assign;
+    const [stored] = await sweep(61);
+    assert.deepEqual([readdirSync(captures), libraryOf(b)], [[stored.take], [`${stored.take}.m4a`]]);
+    assert.equal(readFileSync(join(b.base, "takes", `${stored.take}.m4a`), "utf8"), "what gaia holds");
+    const { state, stuck } = await whereOf(b, rec);
+    assert.deepEqual([state, stuck, recordOf(b, rec).attempts], ["recovered", undefined, undefined]);
+    assert.deepEqual(await sweep(200), []);
+  } finally {
+    CaptureService.prototype.assign = assign;
+    b.close();
+  }
+});
+
+test("a copy that is cut short leaves nothing in the library: the disk was full, or the service ended while it copied", async () => {
+  const stop = FileImportDriver.prototype.stop;
+  const half = (then) => async function () {
+    writeFileSync(this.active.filepath, "what ga");
+    this.active = null;
+    return then();
+  };
+  const rec = "rec-test-0402";
+  let b = await bridge({ transcriber: stubTranscriber });
+  try {
+    await part(b, rec, 0, Buffer.from("what gaia holds"));
+    FileImportDriver.prototype.stop = half(() => { throw Object.assign(new Error("ENOSPC: no space left on device, copyfile"), { code: "ENOSPC" }); });
+    for (let n = 0; n < 4; n += 1) { await nextSecond(); await b.recover({ now: Date.now() + (10 + 61 * n) * MINUTES }); }
+    assert.deepEqual([recordOf(b, rec).attempts, libraryOf(b)], [4, []]);
+    assert.match(b.untold()[0].line, /ENOSPC/);
+
+    // The service ends in the middle of the copy, and starts again.
+    let copying;
+    const begun = new Promise((done) => { copying = done; });
+    FileImportDriver.prototype.stop = half(() => { copying(); return new Promise(() => {}); });
+    await nextSecond();
+    b.recover({ now: Date.now() + 500 * MINUTES });
+    await begun;
+    assert.equal(libraryOf(b).length, 1);
+    b.close();
+    FileImportDriver.prototype.stop = stop;
+    b = await bridge({ transcriber: stubTranscriber, base: b.base });
+    await nextSecond();
+    const [stored] = await b.recover({ now: Date.now() + 10 * MINUTES });
+    assert.deepEqual(libraryOf(b), [`${stored.take}.m4a`]);
+    assert.equal(readFileSync(join(b.base, "takes", `${stored.take}.m4a`), "utf8"), "what gaia holds");
+  } finally {
+    FileImportDriver.prototype.stop = stop;
+    b.close();
+  }
+});
+
+test("a disk that refuses the record of a recording keeps the one there is, and the recordings after it are still tried", { skip: process.getuid?.() === 0 && "root writes anywhere" }, async () => {
+  const b = await bridge({ transcriber: stubTranscriber });
+  const uploads = join(b.base, "uploads");
+  try {
+    await part(b, "rec-test-0403", 0, Buffer.from("the first"));
+    await part(b, "rec-test-0404", 0, Buffer.from("the second"));
+    chmodSync(uploads, 0o555);
+    for (let n = 0; n < 3; n += 1) assert.deepEqual(await b.recover({ now: Date.now() + 10 * MINUTES }), []);
+    assert.deepEqual([recordOf(b, "rec-test-0403").bytes, recordOf(b, "rec-test-0403").attempts], [9, undefined], "its record on disk is as it was");
+    assert.deepEqual(b.untold().map((one) => one.rec).sort(), ["rec-test-0403", "rec-test-0404"], "the tries count all the same");
+    b.toldSeat("rec-test-0403");
+    assert.deepEqual(b.untold().map((one) => one.rec), ["rec-test-0404"]);
+    chmodSync(uploads, 0o755);
+    assert.equal((await b.recover({ now: Date.now() + 61 * MINUTES })).length, 2);
+  } finally {
+    chmodSync(uploads, 0o755);
+    b.close();
   }
 });
 

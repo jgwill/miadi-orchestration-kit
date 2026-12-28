@@ -532,6 +532,12 @@ words are "(26 seconds without sound: …)": the words service is not asked, bec
   recording sent twice is one take, a short one too. One that comes longer than what was stored is stored as well and
   names the shorter in `recovery.json`: it is never answered "already stored". A service that stops before it stored a
   whole recording stores it when it is back.
+- **A recording gaia cannot store is tried again, and its companion is told.** After three tries, one a minute, gaia tries
+  once an hour and once after each start of the service, for as long as it holds the recording. The third failure puts one
+  line in the seat of that conversation, once, through tide's queue (the wake loop, so not with `MIADI_COMPANION_WAKE=0`,
+  nor for a conversation answered from another account). The page says that the recording is safe and when the next try
+  is. All the tries share one copy in the take library: a copy is whole when the library's `.take.json` beside it names its
+  size, and one that was cut short is removed and made anew.
 - **Who recorded** is the `Tailscale-User-Login` header that `tailscale serve` adds. It is
   kept as `recorded_by` in the take's context, and with their name as `actor` in `message.json`
   (see "Two people in one conversation").

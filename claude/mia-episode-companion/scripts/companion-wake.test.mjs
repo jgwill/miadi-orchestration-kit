@@ -436,3 +436,30 @@ test("a take answered while tide took its wake is not typed again", async () => 
   assert.deepEqual(cancelled, ["job902"]);
   assert.equal(JSON.parse(readFileSync(file, "utf8")).state, "closed:answered");
 });
+
+test("a recording the capture service holds and cannot store is one line to the seat, once, whether or not a listener runs", async () => {
+  const waiting = new Map([["rec-a", "A RECORDING WAITS ON GAIA, the first."], ["rec-b", "A RECORDING WAITS ON GAIA, the second."]]);
+  const typed = [];
+  let refuses = true;
+  const options = {
+    root: ROOT, panes: [seat("episode-900-mia-companion", join(ROOT, FOLDER))], folders: new Set([FOLDER]),
+    compose: async () => ({ reason: "a listener runs on this episode" }), listening: () => true,
+    untold: (folder) => (folder === FOLDER ? [...waiting].map(([rec, line]) => ({ rec, line })) : []), told: (rec) => waiting.delete(rec),
+    schedule: (target, text) => {
+      if (refuses && text.includes("second")) throw new Error("no matching live binding");
+      typed.push([target.session, text]);
+      return `job-${typed.length}`;
+    },
+  };
+  const lines = [];
+  const record = wakeLogger((line) => lines.push(line));
+  const pass = async () => { const records = await wakeTick(options); record(records); return records; };
+  const [first, second] = await pass();
+  assert.deepEqual([first.told, second.held], ["job-1", "the seat is not told yet: no matching live binding"]);
+  await pass();
+  refuses = false;
+  await pass();
+  await pass();
+  assert.deepEqual(typed, [["episode-900-mia-companion", "A RECORDING WAITS ON GAIA, the first."], ["episode-900-mia-companion", "A RECORDING WAITS ON GAIA, the second."]]);
+  assert.equal(lines.length, 3, "the journal names each line once, and its hold once");
+});
