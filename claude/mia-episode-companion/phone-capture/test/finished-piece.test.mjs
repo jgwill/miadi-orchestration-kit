@@ -40,7 +40,7 @@ const store = { given: 0, ended: 0, held: new Set(), refused: new Set() };
 // waited for another that no browser had to make (jgwill/miadi-orchestration-kit#374).
 const films = [];
 function longFilm(refuses = 0) {
-  const n = String(films.length + 1), film = { address: `${DOOR}/906/long-${n}`, digest: n.padStart(64, "c"), asked: 0, refuses };
+  const n = String(films.length + 1), film = { address: `${DOOR}/906/long-${n}`, digest: n.padStart(64, "c"), asked: 0, refuses, opens: Promise.resolve() };
   digest[film.address] = film.digest;
   films.push(film);
   return film;
@@ -75,7 +75,8 @@ before(async () => {
     if (long) {
       store.given += 1;
       if (++long.asked === long.refuses) store.refused.add(store.given);
-      return res.writeHead(302, { location: `/store/${store.given}`, "cache-control": "no-store" }).end();
+      const location = `/store/${store.given}`;
+      return void long.opens.then(() => res.writeHead(302, { location, "cache-control": "no-store" }).end());
     }
     const address = Number(/^\/store\/(\d+)$/.exec(at.pathname)?.[1] ?? 0);
     if (address && (address <= store.ended || store.refused.has(address))) return res.writeHead(403).end();
@@ -228,6 +229,46 @@ for (const name of ["WebKit", "Chrome"]) {
       // A first press starts a film at its beginning, which Chrome has to ask for again.
       await press(film);
       await playsFromItsStart(page);
+    }, on());
+  });
+
+  test(`${name}: a film pressed before anything of it is here plays from its start`, here, async () => {
+    const long = longFilm();
+    let open;
+    long.opens = new Promise((done) => { open = done; });
+    thread = [reply("nothing-yet", [card("The long day", long.address)])];
+    await phone("ada", async (page) => {
+      const film = page.locator("#thread video");
+      await film.waitFor();
+      await press(film);
+      assert.equal(await film.evaluate((v) => v.readyState), 0);
+      open();
+      await playsFromItsStart(page);
+    }, on());
+  });
+
+  // Seen once in a whole run at a load of about 40: the film they had paused went on by itself. Here the browser tells the
+  // page of the pause only when the address has ended, each time.
+  test(`${name}: a film paused just before its address ended stays paused, also when the page is told of the pause late`, here, async () => {
+    const long = longFilm();
+    thread = [reply("late-pause", [card("The long day", long.address)])];
+    await phone("ada", async (page) => {
+      const film = page.locator("#thread video");
+      await film.waitFor();
+      await press(film);
+      await reaches(page, 0.2);
+      await page.evaluate(() => {
+        let kept = false;
+        document.addEventListener("pause", (event) => { if (kept) return; kept = true; event.stopPropagation(); }, true);
+        document.addEventListener("error", (event) => { if (kept && event.target.error) event.target.dispatchEvent(new Event("pause")); window.ended = kept; }, true);
+      });
+      await film.evaluate((v) => v.pause());
+      if (name === "WebKit") long.refuses = long.asked + 1; // it asks for another address by itself, which has ended too
+      endAddresses();
+      await film.evaluate((v) => { v.currentTime = 1800; });
+      await page.waitForFunction(() => window.ended);
+      await reaches(page, 1800);
+      assert.equal(await film.evaluate((v) => v.paused), true);
     }, on());
   });
 

@@ -2347,19 +2347,20 @@
     // The file plays from an address that lasts a few minutes. When it ends before the first press, also while the first
     // picture is still loading, or during a pause, a new one is asked for, once, and the player goes on at the same second.
     // When that fails too, the card is a link again.
-    var at = 0, playing = false, tried = 0, again = false;
+    var at = 0, tried = 0, again = false;
     player.addEventListener("play", function () {
       if (fresh) player.currentTime = at = 0;
+      // Pressed before anything of it was here, WebKit goes to its picture when it comes, and played from there.
+      if (fresh && player.readyState === 0) player.addEventListener("loadeddata", function () { player.currentTime = 0; }, { once: true });
       fresh = false;
-      playing = true;
       quiet(player);
     });
     ["timeupdate", "seeking"].forEach(function (name) { player.addEventListener(name, function () { if (!again && player.readyState > 0) at = player.currentTime; }); });
-    player.addEventListener("pause", function () { if (!player.error) playing = false; });
     player.addEventListener("error", function () {
       if (again || Date.now() - tried < 30000) { delete sounds[key]; fillCard(card.box, "", [card.link]); return; }
-      // A press just before the error may not have been told yet.
-      var goesOn = playing || !player.paused;
+      // Asked of the player, and not remembered from its events: on a busy phone a press or a pause just before the error is
+      // told late, and a film they had paused went on by itself.
+      var goesOn = !player.paused;
       tried = Date.now();
       again = true;
       player.addEventListener("loadedmetadata", function () {
