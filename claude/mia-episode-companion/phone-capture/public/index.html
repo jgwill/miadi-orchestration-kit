@@ -3232,7 +3232,6 @@
     drawPause();
     sayWaiting();
     sayState();
-    if (next === "idle") giveWordsBack();
   }
 
   // A recording stays in its conversation: nothing in the menu moves the page elsewhere until it is sent.
@@ -3275,6 +3274,10 @@
     recMessage = extras && extras.seal ? extras.seal() : "";
     // Written beside the recording this phone keeps, so a reload still knows what goes with it.
     if (keptRecord && keptRecord.rec === recId) { keptRecord.message = recMessage; keptRecord.stopped = true; keep.begin(keptRecord); }
+  }
+  // Asked when a message was just closed: words that are too long for one stay in the box.
+  function wordsStayed() {
+    return extras && extras.empty === false ? "The words you typed did not go with it: they are longer than gaia takes in one message. They are still in the box." : "";
   }
   function extrasReady() {
     if (!extras || typeof customElements === "undefined") return Promise.resolve();
@@ -3571,7 +3574,7 @@
   function handOver(blob, seconds) {
     var item = {
       rec: recId, episode: keptRecord.episode, name: companion().name, at: keptRecord.startedAt, seconds: seconds, message: recMessage,
-      blob: blob, held: sentBytes, start: startSeatRow.hidden || startSeat.checked, ask: !!linkLost,
+      blob: blob, held: sentBytes, start: startSeatRow.hidden || startSeat.checked, ask: !!linkLost, without: wordsStayed(),
     };
     item.freed = new Promise(function (done) { item.free = done; });
     onTheWay().forEach(function (one) { if (one.done && (one.heard || !one.follow)) delete waysOff[one.rec]; });
@@ -3666,6 +3669,7 @@
         message: typeof record.message === "string" ? record.message : (!opened && extras && extras.seal ? extras.seal() : ""),
         blob: new Blob(got.blobs, { type: record.mime || "audio/mp4" }), held: 0, start: true, ask: true, kept: true, cut: !record.stopped && typeof record.message !== "string",
       };
+      if (waysOff[rec].cut && !opened) waysOff[rec].without = wordsStayed();
       if (!place() && state !== "loading") { stand(record.episode); drawMatches(); loadTalkers(); }
     }
     opened = true;
@@ -3747,21 +3751,12 @@
     drawSafe();
   }
 
-  // The words that did not go come back to the box once it is empty and nothing is being recorded, so the person can shorten
-  // them. No answer, or a fault of gaia, is not a refusal: that is tried again.
-  var wordsBack = [];
+  // What gaia refuses of the pictures and the typed words does not hold the recording. No answer, or a fault of gaia, is not a
+  // refusal: that is tried again.
   function goWithout(item, error) {
     if (!/ \(4\d\d\)$/.test(error.message)) throw error;
     diagnose("sent-without", { message: error.message }, item);
-    if (error.message.indexOf("the typed words") !== 0) { item.without = "Not every picture went with it: " + error.message + "."; return; }
-    item.without = "The words you typed did not go with it: " + (/413/.test(error.message) ? "they are longer than gaia takes in one message" : "gaia did not take them") + ". They come back to the box.";
-    if (wordsBack.indexOf(item.message) < 0) wordsBack.push(item.message);
-    giveWordsBack();
-  }
-  function giveWordsBack() {
-    if (!wordsBack.length || state !== "idle" || !extras.empty || !extras.restore) return;
-    remember("companion-extras:" + extras.getAttribute("base"), wordsBack.shift());
-    extras.restore();
+    item.without = "Not all you added went with it: " + error.message + ".";
   }
 
   // While a recording is being sent, what gaia says of it: how much came, that it is whole, that it is a take. The answer
@@ -3801,10 +3796,9 @@
       ? { state: answer.transcriptRetryAt ? "waiting" : "stopped", error: answer.transcriptError, nextAt: answer.transcriptRetryAt, unreached: answer.transcriptUnreached, limited: answer.transcriptLimited }
       : { state: "here" });
     finished(item.rec);
-    var back = wordsBack.indexOf(item.message) >= 0; // refused words are kept until they are in the box again
-    if (item.message && !back && extras && extras.forget) extras.forget(item.message);
+    if (item.message && extras && extras.forget) extras.forget(item.message);
     // Its pictures and typed words went with it, so they do not wait for the next recording.
-    else if (!back && asked && item.cut && answer.message && extras && extras.forget) extras.forget(extras.seal(answer.message) || answer.message);
+    else if (asked && item.cut && answer.message && extras && extras.forget) extras.forget(extras.seal(answer.message) || answer.message);
     item.blob = null;
     if (answer.heard) heardOf(item);
     follow();
