@@ -187,11 +187,12 @@ folder. gaia then types the line in the seat itself.
 
 ### A sound file made elsewhere
 
-**Add a sound file** takes an m4a, mp3, wav, ogg or webm of 100 MB at most, and then asks how it goes:
+**Add a sound file** takes an m4a, mp3, wav, ogg or webm of 100 MB at most. The file waits for no answer: it goes with what the
+person records or writes next, as a picture does. While nothing is recorded, one button sends it alone instead:
 
-- **As if I had just said it**: it is a take, `POST /api/takes?…&file=<name>`. Its sound is `captures/<take>/<take>.<ext>`,
+- **Send it now, as if I had just said it**: it is a take, `POST /api/takes?…&file=<name>`. Its sound is `captures/<take>/<take>.<ext>`,
   the same bytes, and `message.json` keeps the name it had (`voice.file.name`). It is transcribed and answered as a recording is.
-- **With my message**: it goes with what the person writes or records next, at most three, as `captures/<take>/sounds/<n>.<ext>`.
+- **With the recording or the words**, when that button is not touched: at most three, as `captures/<take>/sounds/<n>.<ext>`.
   Its words are written in `sounds/<n>_<LANGUAGE>.txt`, apart from the person's own. When they could not be written,
   `message.json` holds the reason (`transcript_error`), and gaia does not try that file again by itself.
 
@@ -511,8 +512,8 @@ Otherwise the file does not go. The reply comes without its card, its address an
 is told nothing of it. The person of a file is whoever recorded the take that holds it, else whoever the conversation was
 opened for. When Miadi does not answer, no agreement is known, and the lines of this host still hold.
 
-- Under a card, the host's person reads who does not have it: "Give this one", "Give every written file of this piece" or
-  "Keep it", for the files they answer for. Somebody there by a seat is named once they accepted the agreement or came to a
+- Under a card, the host's person reads who does not have it: "Give it to <name>", "Give <name> every written file of this
+  piece" or "Do not give it" ("Stop giving it" once they have it), for the files they answer for. Somebody there by a seat is named once they accepted the agreement or came to a
   card. The answer is their own touch, by the rules of the agreement's button: no token, no program and no Linux computer.
 - `POST /api/replies/<id>/files/<n>/sharing` with `{ "to", "say": "this" | "piece" | "keep" }` is that touch. A later answer
   about the same thing replaces the earlier one.

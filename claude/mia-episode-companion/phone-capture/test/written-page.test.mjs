@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { CaptureService, ConcatSegmentJoiner, FileImportDriver, resolveConfig } from "@miadi/capture-service";
 import { createApp, SoundCheckTranscriber } from "../server.mjs";
 import { createConversation, placeKey } from "../../scripts/companion-place.mjs";
+import { messageLines, takeMessage } from "../../scripts/take-message.mjs";
 
 process.env.MIADI_DECISIONS_DIR = mkdtempSync(join(tmpdir(), "written-decisions-"));
 Object.assign(process.env, { MIADI_MIA_DECIDE: "0", MIADI_KEEP_POSTED: "off", MIADI_ETC: "/nonexistent", MIADI_LAND_FILES: "off" });
@@ -61,6 +62,7 @@ async function gaia() {
     orpheus, takesOf, app, uploadsDir, url: `http://localhost:${server.address().port}`,
     leave: (yes) => { away = yes; if (yes) server.closeAllConnections(); },
     message: (take, place = EPISODE) => JSON.parse(readFileSync(join(chronicleRoot, place, "captures", take, "message.json"), "utf8")).payload,
+    wake: (take, place = EPISODE) => messageLines(takeMessage(join(chronicleRoot, place), take), { hearsSound: place === orpheus }).join("\n"),
     has: (take, file, place = EPISODE) => existsSync(join(chronicleRoot, place, "captures", take, file)),
     told: () => {
       const lines = (name) => { try { return readFileSync(join(uploadsDir, name), "utf8"); } catch { return ""; } };
@@ -130,8 +132,10 @@ async function phone(g, { place = EPISODE, mic = "sound", wide = false } = {}) {
     open: async () => { if (!(await box.locator(".panel").isVisible())) await box.locator(".plus").click(); },
     write: async (text) => { await box.locator("textarea").fill(text); await go(1); },
     picture: async (name) => { await box.locator("input.pictured").setInputFiles({ name, buffer: PNG, mimeType: "image/png" }); await go(1); },
-    file: async (name, buffer, mimeType) => { await box.locator("input.heard").setInputFiles({ name, buffer, mimeType }); await box.locator(".ways button").first().waitFor(); },
-    way: (label) => box.locator(".ways button", { hasText: label }).click(),
+    file: async (name, buffer, mimeType) => { await box.locator("input.heard").setInputFiles({ name, buffer, mimeType }); await box.locator(".sound .name", { hasText: name }).waitFor(); },
+    sendNow: () => box.locator(".ways button", { hasText: "Send it now, as if I had just said it" }).click(),
+    added: () => box.locator(".plus span").textContent(),
+    note: () => box.locator(".note").textContent(),
     send: () => box.locator(".send").click(),
     typed: () => box.locator("textarea").inputValue(),
     answers: () => page.locator("#instead .acts button").allTextContents(),
@@ -387,6 +391,40 @@ test("a phone that never answers for the microphone does not hold the page: it s
   } finally { g.close(); }
 });
 
+// What happened on a phone on December 28: the file had stayed in the box, and nothing said so.
+test("a sound file is chosen, a recording is made and sent: the file goes with it, to Mia and to Orpheus", { skip, timeout: 240_000 }, async () => {
+  const g = await gaia(), file = sound("said.m4a", TONE);
+  try {
+    for (const place of [EPISODE, g.orpheus]) {
+      const p = await phone(g, { place }), name = place === EPISODE ? "Mia" : "Orpheus";
+      await p.open();
+      await p.file("the melody.m4a", file, "audio/mp4");
+      assert.equal(await p.added(), "1 added");
+      await p.stands();
+      await p.shot(`10-a-file-in-the-box-${name}`);
+      // The page is closed and opened again before the recording.
+      await p.go(2);
+      await p.page.reload();
+      await p.until(async () => (await p.seen()).record === "Record" && await p.added() === "1 added", "the file is still in the box");
+      await p.record();
+      await p.live();
+      await p.go(2);
+      await p.record();
+      await p.until(() => g.takesOf(place).length === 1, "the recording is a take");
+      const [take] = g.takesOf(place), kept = g.message(take, place);
+      assert.deepEqual([kept.sounds.map((one) => [one.path, one.name]), g.has(take, `${take}.m4a`, place), g.has(take, "sounds/1.m4a", place)], [[["sounds/1.m4a", "the melody.m4a"]], true, true]);
+      assert.match(g.wake(take, place), /the melody\.m4a/);
+      assert.match(g.wake(take, place), /sounds\/1\.m4a/);
+      assert.equal(await p.added(), "Add", "nothing of it stays in the box");
+      await p.until(async () => /is in the (?:episode|conversation), with 1 sound file\./.test(await p.page.locator("#resultHead").textContent()), "the page says that the file went with it");
+      const card = p.page.locator(`[data-key="take:${take}"]`);
+      await p.until(async () => /♪ the melody\.m4a.*Heard in this file/s.test(await card.textContent().catch(() => "")), "their message shows the file");
+      await p.shot(`11-a-file-with-a-recording-${name}`);
+      await p.close();
+    }
+  } finally { g.close(); }
+});
+
 test("a sound file goes as if it had just been said, or with the message, to Mia and to Orpheus", { skip, timeout: 240_000 }, async () => {
   const g = await gaia(), song = sound("A song.mp3", TONE), memo = sound("memo.wav", TONE);
   try {
@@ -394,16 +432,17 @@ test("a sound file goes as if it had just been said, or with the message, to Mia
       const p = await phone(g, { place }), name = place === EPISODE ? "Mia" : "Orpheus";
       await p.open();
       await p.file("A song.mp3", song, "audio/mpeg");
-      await p.shot(`8-a-file-asks-${name}`);
-      await p.way("As if I had just said it");
+      await p.shot(`8-a-file-${name}`);
+      await p.go(2); // gaia has it with the message by now, and it must not go twice
+      await p.sendNow();
       await p.until(() => g.takesOf(place).length === 1, "it is a take");
       const [take] = g.takesOf(place);
+      assert.deepEqual([g.message(take, place).sounds ?? [], g.has(take, "sounds", place), await p.added()], [[], false, "Add"]);
       assert.deepEqual([g.has(take, `${take}.mp3`, place), g.has(take, `transcription_${take}_EN.txt`, place), g.message(take, place).voice.file.name], [true, true, "A song.mp3"]);
       await p.says(new RegExp(`Your sound file A song\\.mp3.*${name} has not heard it yet`));
 
       await p.open();
       await p.file("memo.wav", memo, "audio/wav");
-      await p.way("With my message");
       await p.write("Is it the same melody?");
       await p.send();
       await p.until(() => g.takesOf(place).length === 2, "the message is there");
@@ -426,7 +465,13 @@ test("a file without sound is refused in words, and what was typed is in the box
     await p.open();
     await p.write(said);
     await p.file("empty.m4a", sound("silent.m4a", NOTHING), "audio/mp4");
-    await p.way("As if I had just said it");
+    await p.until(async () => /^empty\.m4a was not taken: this file holds 7 seconds without sound\.$/.test(await p.note()), "the box says why");
+    assert.deepEqual([g.takesOf(), await p.typed(), await p.added()], [[], said, "1 added"]);
+    // Sent now, before gaia could look at it.
+    g.leave(true);
+    await p.file("empty.m4a", sound("silent.m4a", NOTHING), "audio/mp4");
+    await p.sendNow();
+    g.leave(false);
     await p.says(/empty\.m4a was not sent: this file holds 7 seconds without sound\. What you wrote is in the box again\./);
     assert.deepEqual([g.takesOf(), await p.typed()], [[], said]);
     await p.close();

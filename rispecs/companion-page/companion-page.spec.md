@@ -56,7 +56,7 @@ A person can write to a companion where they cannot speak, and a recording that 
 | what happens | what the page shows |
 |---|---|
 | Nothing is recorded, and the box holds words | **Send** in the box. A picture alone cannot be sent |
-| The person adds a sound file (m4a, mp3, wav, ogg or webm, 100 MB at most) | the file's name and size, and two ways: **As if I had just said it** makes it a take, **With my message** puts it beside the words and the pictures |
+| The person adds a sound file (m4a, mp3, wav, ogg or webm, 100 MB at most) | the file's name and size, and a line that says what it goes with. It goes with the next recording or the next words by itself, like a picture. **Send it now, as if I had just said it** makes it a take instead |
 | The recording ended and holds no sound | "No sound", how long it lasts, and the question |
 | The recording could not begin, or gave nothing | "Nothing was recorded", the reason the browser gave, and the question when words wait |
 | The microphone gives nothing while recording | "No sound" after four seconds, or "Mic is taken" when its track is muted. Stop & send stays where it is |
