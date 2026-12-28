@@ -16,6 +16,7 @@ import { invitePerson, placeKey } from "../../scripts/companion-place.mjs";
 
 const stateDir = mkdtempSync(join(tmpdir(), "access-state-"));
 Object.assign(process.env, { MIADI_MIA_COMPANION_STATE_DIR: stateDir, MIADI_MIA_COMPANION_PERSON_NAME: "Ada", MIADI_MIA_COMPANION_PERSON_LOGIN: "ada@tail.example" });
+delete process.env.MIADI_ACCOUNT_TOKEN; // the host these tests run on may have one
 const bases = [stateDir];
 after(() => bases.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
 
@@ -195,14 +196,28 @@ test("a limit set by name narrows what the seat opens, whichever account comes",
   });
 });
 
-test("when Miadi does not answer, only the invitations in the files count", async () => {
-  await within({}, async (b) => {
-    invitePerson(join(b.chronicleRoot, ORPHEUS), { login: "grace@tail.example", name: "Grace" });
-    assert.equal(await b.texts(EPISODE, HEDY), 403);
-    assert.equal((await b.texts(ORPHEUS, GRACE)).length, 3);
-    assert.equal((await b.part(ORPHEUS, GRACE, "rec-grace-0001")).status, 200, "and she answers there");
-    assert.equal((await b.post("/api/companion/start", GRACE, { episode: ORPHEUS, take: "261225140100" })).status, 403);
-  });
+// The Miadi app is built again several times a day, and a minute without it told a seated person to ask for an invitation.
+test("when Miadi does not answer, only the invitations in the files count, and whoever it may have seated is told that it is not known yet", async () => {
+  const nobody = { person: null, administrator: false, companions: [], episodes: {} };
+  process.env.MIADI_ACCOUNT_TOKEN = "invented"; // this host asks Miadi
+  try {
+    await within({ says: { "mary@tail.example": nobody } }, async (b) => {
+      invitePerson(join(b.chronicleRoot, ORPHEUS), { login: "grace@tail.example", name: "Grace" });
+      const away = [await b.ask(`/api/thread?${at(EPISODE)}`, HEDY), await b.ask("/api/episodes", HEDY), await b.record(EPISODE, HEDY, "&rec=rec-hedy-0101"), await b.part(EPISODE, HEDY, "rec-hedy-0101"), await b.ask("/api/messages/drafts-01", HEDY)];
+      for (const { status, body } of away) assert.deepEqual([status, body], [503, { success: false, error: "Miadi does not answer now, so gaia cannot tell yet if this is open to you." }]);
+      assert.equal((await b.texts(ORPHEUS, GRACE)).length, 3);
+      assert.equal((await b.part(ORPHEUS, GRACE, "rec-grace-0001")).status, 200, "and she answers there");
+      assert.equal((await b.post("/api/companion/start", GRACE, { episode: ORPHEUS, take: "261225140100" })).status, 403);
+      assert.equal(await b.texts(EPISODE, MARY), 403, "Miadi answers that it knows nobody by that login");
+      assert.equal((await b.ask("/api/episodes", MARY)).body.closed, "This conversation is private. Ask Ada to invite you.");
+      b.says["hedy@github"] = miadi(can("use"));
+      assert.deepEqual(await b.texts(EPISODE, HEDY), ["To Mia, before."]);
+      assert.equal((await b.record(EPISODE, HEDY, "&rec=rec-hedy-0101")).status, 200, "and what was refused is taken");
+    });
+  } finally {
+    delete process.env.MIADI_ACCOUNT_TOKEN;
+  }
+  await within({}, async (b) => assert.equal(await b.texts(EPISODE, HEDY), 403, "a host that does not ask Miadi knows no seat"));
 });
 
 test("a seat reads. It answers with the permission to talk with that companion", async () => {

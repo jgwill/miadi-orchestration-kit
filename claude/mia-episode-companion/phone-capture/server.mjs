@@ -1220,6 +1220,7 @@ export function createApp({
   function listHomes(guest = null) {
     const [episodes, compositions] = [listEpisodes(chronicleRoot), listCompositions(chronicleRoot)];
     if (!guest) return { success: true, defaultEpisode, episodes, compositions };
+    if (guest.unknown && !placesOf(guest).length) throw notKnown();
     const open = new Set(placesOf(guest).map(homeId));
     const theirs = (list) => list.filter(({ path }) => open.has(path));
     return { success: true, defaultEpisode: open.has(homeId(defaultEpisode)) ? defaultEpisode : "", episodes: theirs(episodes), compositions: theirs(compositions), yours: placesOf(guest), closed: closedWords() };
@@ -1228,6 +1229,10 @@ export function createApp({
   // ---------- who reads what (./readers.mjs) ----------
   const closedWords = () => `This conversation is private. Ask ${String(process.env.MIADI_MIA_COMPANION_PERSON_NAME ?? "").trim() || "the person it belongs to"} to invite you.`;
   const closed = () => new Refusal(403, closedWords());
+  // What a seat opens is Miadi's to say. While Miadi does not answer, it is not known: nothing opens, and nobody is told
+  // that it is not theirs. The page asks again, and a recording on its way is sent again.
+  const notKnown = () => new Refusal(503, "Miadi does not answer now, so gaia cannot tell yet if this is open to you.");
+  const shutTo = (guest) => (guest.unknown ? notKnown() : closed());
   // What opens a place to a guest: their name there, from the hour it says, or else their seat in Miadi, from the moment
   // Miadi gives for every seat. A limit set by name holds for whoever is seated too.
   function opening(guest, place) {
@@ -1410,7 +1415,7 @@ export function createApp({
     const reads = req.method === "GET" || req.method === "HEAD", sends = req.method === "POST";
     const at = (place) => {
       const open = opening(guest, place);
-      if (!open) throw closed();
+      if (!open) throw shutTo(guest);
       return { ...guest, ...open, place };
     };
     // To say something there. Where its companion is away, only somebody who may start it brings it.
@@ -1435,7 +1440,7 @@ export function createApp({
     if (!guest.login && !pathname.startsWith("/t/")) throw closed();
     if (reads && pathname === "/api/conversations") return guest;
     if (pathname.startsWith("/api/messages/")) {
-      if (!placesOf(guest).some((place) => mayTalk(guest, place))) throw closed();
+      if (!placesOf(guest).some((place) => mayTalk(guest, place))) throw shutTo(guest);
       return guest;
     }
     if (reads && ["/api/handoff", "/api/thread", "/api/replies", "/api/recorder", "/api/agreement"].includes(pathname)) return named();
@@ -2593,7 +2598,9 @@ export function createApp({
         }
       }
       if (req.method === "POST" && url.pathname === "/api/agreement") { await postAgreement(req, res, asker); return; }
-      const guest = asker.kind === "guest" ? await admit(req, url, { login: asker.login, access: asker.seat ? await askAccess(asker.login) : null }) : null;
+      const access = asker.kind === "guest" && asker.seat ? await askAccess(asker.login) : null;
+      const unknown = asker.kind === "guest" && asker.seat === true && !access && Boolean(String(process.env.MIADI_ACCOUNT_TOKEN ?? "").trim());
+      const guest = asker.kind === "guest" ? await admit(req, url, { login: asker.login, access, ...(unknown ? { unknown } : {}) }) : null;
       if (!guest) admitRelayed(url, requester(req.headers));
       if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });

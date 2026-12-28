@@ -2989,6 +2989,7 @@
   async function readEpisodes(alone) {
     var open = alone ? {} : readOpen();
     var answer = await (await fetch("api/episodes")).json();
+    if (answer.success === false) throw Object.assign(new Error(answer.error), { said: true }); // gaia answered: it cannot tell yet
     guests = answer.closed ? answer : null;
     hold(answer.episodes.concat(answer.compositions || []), await open);
   }
@@ -3100,6 +3101,7 @@
       else if (guests && (lost || !(guests.yours || []).length)) say(guests.closed, true);
       else if (lost) say("gaia holds no episode at this address. Choose one above.", true);
       else if (!place()) say("Choose the episode or the composition this take belongs to.");
+      else say(""); // what an earlier try said is no longer so
       remember("episode", place());
       var asked = askedToPlay(); // the link wins over what this browser remembers
       autoplay.checked = asked === null ? recall("autoplay") !== "0" : asked;
@@ -3115,7 +3117,7 @@
       drawSafe();
       carry();
     } catch (error) {
-      say("Could not reach gaia: " + error.message + " Trying again in 10 s.", true);
+      say((error.said ? "" : "Could not reach gaia: ") + error.message + " Trying again in 10 s.", true);
       carry(); // what this phone keeps is said all the same
       setTimeout(function () { if (state === "loading") loadEpisodes(); }, 10000);
     }
