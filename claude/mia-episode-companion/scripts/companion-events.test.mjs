@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -317,6 +317,19 @@ test("a seat that listens renews what it asked for, and one that asked for nothi
   writeFileSync(file, JSON.stringify(old));
   listen(fx);
   assert.ok(Date.now() - Date.parse(JSON.parse(readFileSync(file, "utf8")).renewed_at) < 60_000);
+});
+
+test("an event that cannot be opened for a moment is heard once it can, and its problem is said once", () => {
+  const fx = world();
+  hear(fx);
+  const path = join(fx.inbox, arrive(fx));
+  chmodSync(path, 0o000);
+  const out = run(fx, ["await", "--timeout", "2", "--interval", "5"]);
+  assert.equal(out.code, 4, out.stderr);
+  assert.equal(out.stderr.split("not read: EACCES").length - 1, 1, out.stderr);
+  assert.deepEqual(fx.files("rejected"), []);
+  chmodSync(path, 0o660);
+  assert.match(listen(fx).stdout, /^EVENT, no person wrote this/);
 });
 
 test("a folder that cannot be read never stops the listener", () => {

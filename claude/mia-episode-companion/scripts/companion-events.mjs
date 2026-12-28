@@ -199,7 +199,10 @@ export function waitingEvents(episode, { env = process.env } = {}) {
       if (existsSync(join(inbox, "done", file))) renameSync(path, join(inbox, "done", file));
       else events.push({ file, ...readFact(path, record.hears) });
     } catch (error) {
+      if (error?.code === "ENOENT") continue; // another listener took it
       problems.push(`event ${file.slice(0, 16)} not read: ${clean(error?.message, 120)}`);
+      // The host could not open it now: that says nothing of what it holds, and the next pass tries again.
+      if (error?.code) continue;
       try { renameSync(path, join(inbox, "rejected", file)); } catch { /* it is named again at the next pass */ }
     }
   }

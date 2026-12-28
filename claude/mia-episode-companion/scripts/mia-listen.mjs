@@ -2833,6 +2833,7 @@ async function main() {
   let firstPoll = true;
   let lastWarning = "";
   let lastEventProblem = "";
+  let saidOfEvents = new Set();
   const listeningSince = new Date().toISOString();
   let woke = false; // a wake leaves the answering beat for the seat's turn
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
@@ -2947,7 +2948,8 @@ async function main() {
       let wake = () => "";
       try {
         const { events, problems } = waitingEvents(episode);
-        for (const problem of problems) console.error(`mia-listen: ${problem}`);
+        for (const problem of problems) if (!saidOfEvents.has(problem)) console.error(`mia-listen: ${problem}`);
+        saidOfEvents = new Set(problems);
         if (settled(events)) {
           const batch = events.slice(0, TOLD_AT_ONCE);
           const people = peopleOf(episode);
