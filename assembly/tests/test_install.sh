@@ -29,7 +29,7 @@ grep -q '^## A2 · ' "$HOME/.config/assembly/README.md" \
   && ok "the personal words are seeded from the example" || bad "words seed"
 [ "$(readlink -f "$HOME/.local/bin/asgo-watch")" = "$here/bin/asgo-watch" ] && ok "asgo-watch links the checkout" || bad "asgo-watch link"
 ls "$HOME/.local/bin/"asgo-watch.bak-* >/dev/null 2>&1 && ok "the stale copy is kept" || bad "copy backup"
-for c in asgo-notify asco-launch email-notify sugi-notify assembly-manifest assembly-launch asgo-hermes-mcp; do
+for c in asgo-notify asgo-studio asco-launch email-notify sugi-notify assembly-manifest assembly-launch asgo-hermes-mcp; do
   [ -L "$HOME/.local/bin/$c" ] || bad "$c not linked"
 done
 ok "every command is linked"

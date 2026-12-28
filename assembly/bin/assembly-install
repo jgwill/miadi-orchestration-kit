@@ -75,7 +75,7 @@ link() {  # link <target> <link path>
   [ $dry -eq 1 ] || say "link: $path -> $target"
 }
 do_ mkdir -p "$bin"
-for cmd in asgo-notify asgo-watch asgo-trace asco-launch email-notify assembly-manifest assembly-launch asgo-hermes-mcp; do
+for cmd in asgo-notify asgo-watch asgo-trace asgo-studio asco-launch email-notify assembly-manifest assembly-launch asgo-hermes-mcp; do
   link "$here/bin/$cmd" "$bin/$cmd"
 done
 link "$here/bin/email-notify" "$bin/sugi-notify"   # the name it had until 2026-11-29
