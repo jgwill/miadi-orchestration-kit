@@ -2886,7 +2886,8 @@ async function main() {
   // Not waited for: a Miadi that is slow to answer never delays hearing a take.
   joinWhenKnown(episode).then((result) => { if (result) console.error(`mia-listen: ${contextLine(result, episode)}`); }, () => {});
   const seat = seatProcess();
-  let renewed = false; // what this seat subscribed to holds while it listens
+  let renewed = false; // what this seat subscribed to holds while it listens, however long that is
+  let notRenewed = "";
 
   for (;;) {
     if (seatEnded(seat)) {
@@ -2899,9 +2900,13 @@ async function main() {
       return EXIT_ELSEWHERE;
     }
     beat(episode, listeningSince);
-    if (!renewed) {
+    try {
+      renew(episode, { daily: renewed });
       renewed = true;
-      try { renew(episode); } catch (error) { console.error(`mia-listen: subscriptions not renewed: ${message(error)}`); }
+      notRenewed = "";
+    } catch (error) {
+      if (message(error) !== notRenewed) console.error(`mia-listen: subscriptions not renewed: ${message(error)}`);
+      notRenewed = message(error);
     }
     const scan = scanAll(episode, { fetch: args.fetch });
     const { state, created } = ensureState(episode, scan.takes);

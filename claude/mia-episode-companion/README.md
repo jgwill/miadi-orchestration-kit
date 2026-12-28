@@ -174,7 +174,7 @@ node …/mia-listen.mjs unsubscribe h1 --episode <dir>
   (`MIADI_SEAT_EVENTS_DIR` names another folder). `await` moves it to `done/` before it prints the wake, and puts it
   back when the wake cannot be written. The last wake is kept in `last-wake.txt` there, and `status` names it: a session
   that ended before it read its wake reads it again. A seat that was closed finds what it missed as one list, for 30 days
-  after it last began to listen. After that no event comes, and `status` says so.
+  after it last listened. After that no event comes, and `status` says so.
 - `unsubscribe` ends what is asked from then on. What came before is still told, and it says how many wait.
 - A person goes first. An event waits while a take or a mark waits, and while the words of a recording made in the last
   ten minutes are being written. Events that come together make one wake: `await` waits for 30 seconds with no new one,

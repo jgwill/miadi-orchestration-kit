@@ -328,6 +328,24 @@ test("status says that a seat's 30 days have ended, until a listener starts agai
   assert.doesNotMatch(run(fx, ["status"]).stdout, /no event comes since/);
 });
 
+test("a listener that runs for longer than 30 days goes on hearing events", async () => {
+  const fx = world();
+  hear(fx);
+  const path = join(fx.events, "subscriptions", `${fx.seat}.json`);
+  const read = () => JSON.parse(readFileSync(path, "utf8"));
+  const [began, old] = [new Date().toISOString(), new Date(Date.now() - 31 * 24 * 60 * 60_000).toISOString()];
+  const listener = start(fx, [SCRIPT, "await", "--timeout", "40", "--interval", "5", "--episode", fx.place, "--no-fetch"]);
+  while (read().renewed_at < began) await sleep(100);
+  const first = read().renewed_at;
+  await sleep(6000);
+  assert.equal(read().renewed_at, first, "written once a day at most");
+  writeFileSync(path, JSON.stringify({ ...read(), renewed_at: old }));
+  for (const until = Date.now() + 15_000; read().renewed_at === old && Date.now() < until;) await sleep(100);
+  assert.ok(read().renewed_at > began, "renewed while it listens");
+  arrive(fx);
+  assert.match((await listener).stdout, /^EVENT, no person wrote this/);
+});
+
 test("changes of subscriptions in the same instant are all kept", async () => {
   const fx = world();
   hear(fx);

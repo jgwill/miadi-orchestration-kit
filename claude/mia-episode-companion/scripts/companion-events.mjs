@@ -209,9 +209,12 @@ export function unsubscribe(episode, id, { env = process.env, at = new Date() } 
   return line;
 }
 
-/** The seat listens: what it asked for holds for thirty more days. A seat that asked for nothing writes nothing. */
-export function renew(episode, { env = process.env, at = new Date() } = {}) {
-  const due = (record) => record?.hears.some((line) => !line.ended_at);
+/**
+ * The seat listens: what it asked for holds for thirty more days. A seat that asked for nothing writes nothing. A
+ * listener calls it at each look: with `daily`, nothing is written before a day has passed since the last time.
+ */
+export function renew(episode, { env = process.env, at = new Date(), daily = false } = {}) {
+  const due = (record) => record?.hears.some((line) => !line.ended_at) && !(daily && Math.abs(at - Date.parse(record.renewed_at)) < DAY_MS);
   if (due(readRecord(episode, env))) change(episode, env, (record) => due(record) && { ...record, account: myAccount(env), renewed_at: at.toISOString() });
 }
 
