@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { clean, seatNameOf, settled, subscribe, subscriptionsOf } from "./companion-events.mjs";
+import { placeKey } from "./companion-place.mjs";
 import { findEpisode } from "./mia-listen.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./mia-listen.mjs", import.meta.url));
@@ -20,7 +21,7 @@ const OPENED = "github.repositories.pull_request.opened";
 const ENV = {
   PATH: process.env.PATH, HOME: "/nonexistent", MIADI_API_URL: "http://127.0.0.1:9", MIADI_ETC: "/nonexistent", MIADI_MIA_COMPANION_PERSON_NAME: "Ada",
   MIADI_MIA_DECIDE: "0", MIADI_KEEP_POSTED: "0", MIADI_SEAT_BOX: "0", MIADI_LAND_FILES: "off", STATELOOM_BRIDGE_URL: "http://127.0.0.1:9", MIADI_PHONE_CAPTURE_PORT: "1",
-  MIADI_EVENTS_SETTLE_S: "0",
+  MIADI_EVENTS_SETTLE_S: "0", MIADI_SHARED_ROOT: "/nonexistent",
 };
 delete process.env.MIADI_SEAT_EVENTS_DIR;
 process.env.MIADI_ETC = "/nonexistent";
@@ -165,6 +166,41 @@ test("a wake that nobody could read is not lost: status says what was told last,
   const path = /events: none waiting · last told \d{4}-\d\d-\d\d \d\d:\d\d UTC, 1 event: (\S+)/.exec(status)?.[1];
   assert.ok(path, status);
   assert.equal(readFileSync(path, "utf8"), wake.stdout);
+});
+
+test("subscribe takes what a person pastes, and never says that it hears what it cannot", () => {
+  const fx = world();
+  const shared = join(fx.base, "shared");
+  const decomposed = "Matinée".normalize("NFD");
+  mkdirSync(join(shared, "from-studio", decomposed), { recursive: true });
+  const env = { MIADI_SHARED_ROOT: shared };
+  const about = (what, one) => {
+    const asked = run(fx, ["subscribe", what, "--about", one, "--by", "studio:ben"], { env });
+    assert.equal(asked.code, 0, asked.stderr);
+    return subscriptionsOf(findEpisode(fx.place), fx.env).at(-1).about[0];
+  };
+  for (const [typed, heard] of [
+    ["https://github.com/octo-org/hello", "octo-org/hello"], ["https://github.com/octo-org/hello/pull/12/files", "octo-org/hello#12"], ["git@github.com:octo-org/other.git", "octo-org/other"], ["octo-org/third/", "octo-org/third"],
+  ]) assert.equal(about("pull-requests", typed), heard);
+  const ARRIVED = "miadi.shared-files.file.arrived";
+  for (const [typed, heard] of [["morning-walk/", "morning-walk"], ["from-studio/evening", "evening"], [join(shared, "from-studio", "noon"), "noon"], ["Matinée", decomposed], ["from-studio", "from-studio"], ["morning-walk/v2.mid", "morning-walk/v2.mid"]]) {
+    assert.equal(about(ARRIVED, typed), heard);
+  }
+  const unknown = run(fx, ["subscribe", "miadi.shared-file.file.arrived", "--about", "morning-walk", "--by", "studio:ben"]);
+  assert.match(unknown.stderr, /no source here is known to say miadi\.shared-file\.file\.arrived/);
+  assert.match(unknown.stderr, /miadi\.shared-files\.file\.arrived/);
+  assert.equal(run(fx, ["subscribe", "pull-requests", "--about", "octo-org/fourth", "--by", "octocat", "--ceremony", `miadi-ceremony://${CEREMONY}`]).code, 0);
+});
+
+test("a subscription is for the ceremony of this session, and never for the one of a session before it", () => {
+  const fx = world();
+  const old = "99999999-2222-4333-8444-555555555555";
+  mkdirSync(join(fx.base, "state"), { recursive: true });
+  writeFileSync(join(fx.base, "state", `${placeKey(findEpisode(fx.episode).folder)}.participation.json`), JSON.stringify({ session_id: "an-earlier-session", ceremony_id: old, participation_id: `${old}/p1` }));
+  const asked = run(fx, ["subscribe", "pull-requests", "--about", "octo-org/hello", "--by", "octocat"], { root: fx.episode, env: { CLAUDE_CODE_SESSION_ID: "this-session" } });
+  assert.equal(asked.code, 2, asked.stdout);
+  assert.match(asked.stderr, /--ceremony/);
+  assert.match(asked.stderr, new RegExp(old));
 });
 
 test("a person goes first: the take wakes alone, and the event comes after", () => {

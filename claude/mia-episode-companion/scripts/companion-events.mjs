@@ -14,7 +14,7 @@
 // events are never a reason to stop listening: whatever goes wrong here is a pass without events.
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, relative } from "node:path";
 import { accountPlace, myAccount } from "./companion-account.mjs";
 import { companionOf, hostValue } from "./companions.mjs";
 import { placeKey } from "./companion-place.mjs";
@@ -28,6 +28,9 @@ export const KINDS = Object.freeze({
     events: Object.freeze(["opened", "reopened", "edited", "synchronize", "ready_for_review", "converted_to_draft", "closed"].map((action) => `github.repositories.pull_request.${action}`)),
   }),
 });
+/** What a door of the factory announces today. Another name is kept, since a new source needs no change here, and it is said. */
+export const ANNOUNCED = Object.freeze([...KINDS["pull-requests"].events, "miadi.shared-files.file.arrived"]);
+
 const EVENT_NAME = /^[a-z0-9_-]+(\.[a-z0-9_-]+){1,9}$/;
 const ACCOUNT = /^[a-z][a-z0-9-]{0,39}:[^\s:]{1,120}$/;
 const CEREMONY = /^[0-9A-Za-z][0-9A-Za-z-]{7,99}$/;
@@ -94,6 +97,28 @@ export const subscriptionsOf = (episode, env = process.env) => (readRecord(episo
 const unique = (values) => [...new Set(values.map((value) => String(value).trim()).filter(Boolean))];
 const same = (a, b) => JSON.stringify([...a].map((one) => one.toLowerCase()).sort()) === JSON.stringify([...b].map((one) => one.toLowerCase()).sort());
 
+const GITHUB = /^(?:https?:\/\/(?:www\.)?github\.com\/|git@github\.com:)([^/\s]+\/[^/\s#?]+?)(?:\.git)?(?:\/(?:pull|issues)\/(\d+))?(?:[/?#].*)?$/i;
+const foldersIn = (path) => {
+  try { return readdirSync(path, { withFileTypes: true }).filter((one) => one.isDirectory()).map((one) => one.name); } catch { return []; }
+};
+
+/**
+ * What a person types or pastes for `--about`, as the facts say it: a page or a clone address of GitHub is its repository or its pull
+ * request, and a folder of the shared folder is the piece, without the studio's folder before it. An accented name takes the letters that
+ * the folder's own name has: the same word can be written in two ways that look alike.
+ */
+function subjectOf(value, env) {
+  const github = GITHUB.exec(value);
+  if (github) return `${github[1]}${github[2] ? `#${github[2]}` : ""}`;
+  const root = hostValue("MIADI_SHARED_ROOT", env) || "/srv/miadi/shared";
+  const inside = isAbsolute(value) && !relative(root, value).startsWith("..") ? relative(root, value) : value;
+  const [first, ...rest] = inside.replace(/\/+$/, "").split("/");
+  const studios = foldersIn(root);
+  const path = rest.length && studios.includes(first) ? rest : [first, ...rest];
+  const piece = studios.flatMap((studio) => foldersIn(join(root, studio))).find((name) => name.normalize("NFC") === path[0].normalize("NFC"));
+  return [piece ?? path[0], ...path.slice(1)].join("/");
+}
+
 /**
  * The seat hears these events from now on: `what` is a kind or full event names, `about` what they are about (a
  * repository, one pull request, a conversation), `accounts` who may wake it. Throws with the reason when one of them is
@@ -104,7 +129,7 @@ export function subscribe(episode, { what = [], about = [], accounts = [], cerem
   const events = unique(kinds.flatMap((one) => (Object.hasOwn(KINDS, one) ? KINDS[one].events : [one])));
   const unknown = events.filter((name) => !EVENT_NAME.test(name));
   if (!events.length || unknown.length) throw new Error(`say what to hear: ${Object.keys(KINDS).join(", ")}, or events by their full names${unknown.length ? ` (not one: ${unknown.map((name) => clean(name, 60)).join(", ")})` : ""}`);
-  const subjects = unique(about).map((one) => clean(one, 200));
+  const subjects = unique(unique(about).map((one) => subjectOf(clean(one, 200), env)));
   if (!subjects.length) throw new Error("say what it is about with --about: a repository such as owner/name, or one pull request such as owner/name#12");
   const provider = kinds.map((one) => (Object.hasOwn(KINDS, one) ? KINDS[one].provider : "")).find(Boolean) ?? "";
   const who = unique(accounts).map((one) => (one.includes(":") || !provider ? one : `${provider}:${one.replace(/^@/, "")}`));
@@ -120,7 +145,7 @@ export function subscribe(episode, { what = [], about = [], accounts = [], cerem
     ...record, place: episode.folder, companion: companionOf(episode).id, account: myAccount(env), renewed_at: at.toISOString(),
     hears: known ? record.hears : [...record.hears, line],
   }, env);
-  return { line, already: Boolean(known) };
+  return { line, already: Boolean(known), unheard: events.filter((name) => !ANNOUNCED.includes(name)) };
 }
 
 /** Ends one line of this seat, or returns null when it has no such line. What arrived before stays to be heard. */

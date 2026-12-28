@@ -214,7 +214,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/mia-listen.mjs" subscribe miadi.shared-files
   --about <the piece's folder> --by studio:<name> --episode <dir>
 ```
 
-Name your own piece only: another conversation may have its own Orpheus. The wake lists the files that
+Name your own piece only: another conversation may have its own Orpheus. A conversation about a composition is in no
+ceremony, so there the command asks for `--ceremony <id>`: the one this work belongs to. The wake lists the files that
 arrived together, each with its size, its SHA-256 and its path. When the studio wrote a notice beside them, the wake
 quotes the first 300 characters of what it says and of what it asks. Open the notice for the rest. Then:
 
