@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Walks a built book in one browser, without the network: the film opened at a scene, the way back, the kept place, each
-// scene pressed once by mouse and by finger, a fade the browser drops, and the same story in the frame of a
-// companion's page, under that frame's policy (I2 to I6 of the Film Companion family).
+// scene pressed once by mouse and by finger, a newer book at the same address, a storage with no room left, a long word,
+// a fade the browser drops, and the same story in the frame of a companion's page, under that frame's policy (I2 to I6
+// of the Film Companion family).
 //   node tests/walk.mjs <book.html> [--browser chromium|firefox|webkit] [--shots <folder>] [--width 400]
 // Playwright is a tool of the test and not of the package: PLAYWRIGHT_CORE names its folder when Node does not find it.
 import assert from "node:assert/strict";
@@ -21,8 +22,14 @@ const POLICY = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsaf
 const framed = html.replace("<head>", `<head><meta http-equiv="Content-Security-Policy" content="${POLICY}">`);
 const attribute = framed.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
 const pages = {
-  "/book.html": html,
+  "/book.html": html, "/empty.html": "<title>nothing</title>",
   "/page.html": `<!doctype html><meta charset="utf-8"><title>page</title><style>iframe{width:100%;height:1500px;border:0}</style><script>window.got=[];addEventListener("message",e=>{if(e.source===document.querySelector("iframe").contentWindow)got.push(e.data)})</script><iframe sandbox="allow-scripts" srcdoc="${attribute}"></iframe>`,
+};
+// The same book, told otherwise: `change` is given what the inserts read, and `inPages` the text of the pages.
+const storyAt = html.lastIndexOf("<tw-storydata"), asText = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const told = (change, inPages = (part) => part) => {
+  const form = structuredClone(data); change(form);
+  return html.slice(0, storyAt) + inPages(html.slice(storyAt)).replace(/(<tw-passagedata[^>]*name="companion-data"[^>]*>)[\s\S]*?(?=<\/tw-passagedata>)/, (_, tag) => tag + asText(JSON.stringify(form)));
 };
 const server = createServer((q, r) => { const body = pages[q.url.split("?")[0]]; r.writeHead(body ? 200 : 404, { "content-type": "text/html; charset=utf-8" }); r.end(body ?? ""); });
 await new Promise((done) => server.listen(0, "127.0.0.1", done));
@@ -143,6 +150,61 @@ try {
       return `${count} links`;
     } finally { await hand.close(); }
   });
+  // Each in a browser of its own, so nothing it keeps reaches another step.
+  const apart = async (run) => {
+    const own = await browser.newContext({ viewport: { width: Number(o.width), height: 780 } });
+    await answered(own); own.setDefaultTimeout(patience);
+    try {
+      const at = watch(await own.newPage()), box = at.getByText("An unexpected error has occurred");
+      const shows = async (id) => { await at.locator("#page .miadi-label", { hasText: label(id) }).or(box).first().waitFor(); assert.equal(await box.count(), 0, "an error covers the page"); assert.equal(await at.locator("#page .miadi-label").innerText(), label(id)); };
+      const turn = async (id) => { await at.evaluate((to) => window.go(to), id); await shows(id); };
+      return await run(at, shows, turn);
+    } finally { await own.close(); }
+  };
+  const other = data.passages.find((p) => p.id !== start && p.id !== second).id;
+  await step("a newer book at the same address, where the page they stopped at has another name: it opens on its first page, and so does a reload", () => apart(async (late, shows, turn) => {
+    await late.goto(`${origin}/book.html`); await shows(start); await turn(other); await turn(second);
+    const named = new RegExp(`(?<![\\w-])${second}(?![\\w-])`, "g");
+    pages["/book.html"] = html.slice(0, storyAt) + html.slice(storyAt).replace(named, `${second}-again`);
+    try {
+      for (let time = 0; time < 2; time++) { await late.reload(); await shows(start); }
+      await late.locator(".miadi-scenes > summary").click();
+      assert.equal(await late.locator(`.miadi-scenes li:has(> passage-link[to="${other}"]) .miadi-read`).count(), 1, "what they read and is still there stays read");
+      await turn(other); await late.reload(); await shows(other);
+    } finally { pages["/book.html"] = html; }
+  }));
+  // The storage of this address is really filled. With a little room left, a short write passes and the reader's place does not.
+  for (const room of [0, 60]) await step(`a storage with ${room ? `${room} characters` : "nothing"} left: the book opens and plays, with no word about an error`, () => apart(async (full, shows, turn) => {
+    await full.goto(`${origin}/empty.html`);
+    await full.evaluate((room) => {
+      let n = 1 << 22, i = 0;
+      while (n) try { localStorage.setItem(`f${i}`, "x".repeat(n)); i += 1; } catch { n >>= 1; }
+      if (room) localStorage.setItem("f0", localStorage.getItem("f0").slice(room));
+    }, room);
+    await full.goto(`${origin}/book.html`); await shows(start); await turn(other); await turn(second); await full.reload();
+    await full.locator("#page .miadi-label").waitFor(); await turn(other);
+    await full.locator(".miadi-scenes > summary").click(); await full.locator("restart-link").click(); await shows(start);
+  }));
+  await step("a long word: no page is wider than the window", () => apart(async (wide) => {
+    const word = "Anticonstitutionnellement", put = (list, key) => { for (const one of list) if (one[key]) one[key] = `${word} ${one[key]}`; };
+    pages["/long.html"] = told((m) => { put(m.concepts, "label"); put(m.windows, "title"); put(m.sources, "title"); put(m.passages, "next_inquiry"); for (const { decision: d } of m.passages) if (d) { put([d], "asks"); put(d.facts, "label"); put(d.outcomes, "label"); for (const f of d.facts) put(f.choices, "label"); } },
+      (part) => data.passages.reduce((all, p) => all.replace(new RegExp(`<tw-passagedata[^>]*name="${p.id}"[^>]*>`), (tag) => `${tag}${word} `), part));
+    await wide.goto(`${origin}/long.html`); await wide.locator("#page .miadi-label", { hasText: word }).waitFor();
+    for (const p of data.passages) {
+      await wide.evaluate((to) => window.go(to), p.id);
+      await wide.locator("#page .miadi-label", { hasText: `${word} ${label(p.id)}` }).waitFor();
+      for (let left = await wide.locator("#page details:not([open]) > summary").count(); left > 0; left--) await wide.locator("#page details:not([open]) > summary").first().click();
+      const over = await wide.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      assert.ok(over <= 0, `${p.id} is ${over} px wider`);
+    }
+    await shot(wide, "5-long-word");
+  }));
+  await step("a page whose words come after the last scene's end is in the list of scenes, under the last one", () => apart(async (tail, shows) => {
+    const last = data.concepts.at(-1), end = data.windows.at(-1).end_s - .4;
+    pages["/tail.html"] = told((m) => { m.windows.at(-1).end_s = end; for (const p of m.phrases) if (last.cues.includes(p.id)) Object.assign(p, { start_s: end + .1, end_s: end + .3 }); });
+    await tail.goto(`${origin}/tail.html`); await shows(start); await tail.locator(".miadi-scenes > summary").click();
+    assert.equal(await tail.locator(`.miadi-scenes > ol > li:last-child passage-link[to="${last.passage}"]`).count(), 1);
+  }));
   await step("a browser that drops every fade: the next page is there, with no word about an error", async () => {
     const quick = watch(await context.newPage()), next = data.passages.find((p) => p.id !== start).id;
     await quick.addInitScript(() => { const fade = Document.prototype.startViewTransition; window.dropped = 0; if (fade) Document.prototype.startViewTransition = function (...a) { const one = fade.apply(this, a); one.skipTransition(); window.dropped += 1; return one; }; });

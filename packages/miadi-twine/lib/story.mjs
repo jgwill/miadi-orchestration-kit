@@ -31,7 +31,8 @@ export function linkLines(form, conceptId) {
 }
 
 export function twee(form, format, title = null) {
-  const reading = order(form), windowOf = (at) => form.windows.findIndex((w) => w.start_s <= at && at < w.end_s);
+  // The last scene goes on to the film's end, which may come a little after its own.
+  const reading = order(form), windowOf = (at) => form.windows.findIndex((w, i) => w.start_s <= at && (at < w.end_s || i === form.windows.length - 1));
   const phrase = new Map(form.phrases.map((p) => [p.id, p])), passage = new Map(form.passages.map((p) => [p.id, p]));
   const column = new Map(), blocks = [];
   for (const c of reading) {

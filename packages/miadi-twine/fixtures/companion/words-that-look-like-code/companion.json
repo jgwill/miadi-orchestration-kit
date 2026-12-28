@@ -237,7 +237,7 @@
     {
       "id": "p-loan",
       "concept": "loan",
-      "text": "1. un nombre au début, et https://exemple.example ou www.exemple.example dans la phrase.",
+      "text": "1. un nombre au début, et https://exemple.example ou www.exemple.example dans la phrase.\n\n2) un autre, avec une parenthèse.",
       "sources": [
         "s-film-4"
       ]
