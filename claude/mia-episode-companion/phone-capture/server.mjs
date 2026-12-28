@@ -1954,10 +1954,8 @@ export function createApp({
     return { success: true, audio: `api/replies/${id}/audio` };
   }
 
-  // The take pipeline for audio already on disk: import, finalize, transcribe, assign.
-  // Runs inside serial(): the capture service holds a single recorder.
-  async function storeFile({ path, bytes, episode, ceremony = "", purpose = "", from = {}, canvas = null, by = "upload", message = "", start = "" }) {
-    const actor = await nameActor(from, episode);
+  // Audio already on disk, copied into the take library under an id of its own.
+  async function intoLibrary(path, episode, actor) {
     // A take's id is its time to the second. Two people who send at once would get one id, and the second take would
     // replace the first: it waits for the next second.
     while (Math.floor(Date.now() / 1000) <= storedIn) await new Promise((done) => setTimeout(done, 1005 - (Date.now() % 1000)));
@@ -1968,15 +1966,26 @@ export function createApp({
       ...(actor ? { recorded_by: actor.id } : {}),
     });
     storedIn = Math.floor(Date.now() / 1000);
-    let stopped;
     try {
-      stopped = await service.stop({ episode_path: episode });
+      return await service.stop({ episode_path: episode });
     } catch (error) {
       // Its recorder stays in a take it could not write (a full disk), and refuses every take after it: this one is
       // over, and the next one gets a recorder of its own.
       service.recorder = null;
       throw new Refusal(500, `the take did not finalize: ${error instanceof Error ? error.message : error}`);
     }
+  }
+
+  // The take pipeline for audio already on disk: import, finalize, transcribe, assign.
+  // Runs inside serial(): the capture service holds a single recorder.
+  async function storeFile({ path, bytes, episode, ceremony = "", purpose = "", from = {}, canvas = null, by = "upload", message = "", start = "", rec = "" }) {
+    const actor = await nameActor(from, episode);
+    // The service can stop once a recording is a take and before its record says so, while its words are written or the
+    // wheel is told of it. The take begun then is finished. A second one would be heard twice, and answered twice.
+    const begun = rec ? readPartMeta(rec)?.storing : null;
+    const stopped = begun?.bytes === bytes && existsSync(service.store.takePath(begun.filename)) ? begun : await intoLibrary(path, episode, actor);
+    const storing = (one) => { const meta = rec ? readPartMeta(rec) : null; if (meta) writePartMeta({ ...meta, storing: one }); };
+    storing({ tlid: stopped.tlid, filename: stopped.filename, bytes });
 
     let english = "";
     let transcriptError = "", away = false;
@@ -2011,6 +2020,7 @@ export function createApp({
     } catch (error) {
       // Nothing was stored, and the phone sends the recording again: leave no folder without a take.
       if (!existsSync(join(folder, "capture.json"))) rmSync(folder, { recursive: true, force: true });
+      storing(undefined);
       throw error;
     }
     sent = nameTranscript(folder, stopped.tlid) ?? sent;
@@ -2247,7 +2257,7 @@ export function createApp({
   }
   async function closePart(rec, fields) {
     const meta = readPartMeta(rec);
-    if (meta) writePartMeta({ ...meta, ...fields, closedAt: new Date().toISOString() });
+    if (meta) writePartMeta({ ...meta, storing: undefined, ...fields, closedAt: new Date().toISOString() });
     await rm(partPath(rec), { force: true });
   }
   // A stored recording that may still have an end: gaia stored what it held while no part came, or a page sent it as
@@ -2407,7 +2417,7 @@ export function createApp({
         let file = "";
         try {
           file = await playable(partPath(rec), fresh.extension);
-          const stored = await storeFile({ path: file, bytes: fresh.bytes, episode: fresh.episode, ceremony: fresh.ceremony ?? "", purpose: fresh.purpose, from: fresh.from ?? { login: fresh.recordedBy ?? "" }, canvas: fresh.canvas ?? null, by: "recovery", message: fresh.message ?? "", start: fresh.start });
+          const stored = await storeFile({ path: file, bytes: fresh.bytes, episode: fresh.episode, ceremony: fresh.ceremony ?? "", purpose: fresh.purpose, from: fresh.from ?? { login: fresh.recordedBy ?? "" }, canvas: fresh.canvas ?? null, by: "recovery", message: fresh.message ?? "", start: fresh.start, rec });
           const lastPartAt = fresh.updatedAt ?? fresh.startedAt;
           const supersedes = fresh.recoveredTake;
           // The network can come back while the words are written: what came then is not in this take. The recording stays
@@ -2418,7 +2428,7 @@ export function createApp({
           // Whole, its end is not missing, and the page has nothing to say about it.
           if (!whole || supersedes) noteRecovery(fresh.episode, stored.take, { rec, bytes: fresh.bytes, ...(whole ? {} : { lastPartAt }), recoveredAt: new Date().toISOString(), ...(supersedes ? { supersedes } : {}) });
           if (supersedes) noteRecovery(fresh.episode, supersedes, { supersededBy: stored.take });
-          if (more) writePartMeta({ ...held, recoveredTake: stored.take });
+          if (more) writePartMeta({ ...held, storing: undefined, recoveredTake: stored.take });
           else await closePart(rec, { state: whole ? "stored" : "recovered", take: stored.take, ...(supersedes ? { supersedes } : {}) });
           log(`recording ${rec}: recovered ${fresh.bytes} bytes as take ${stored.take} in ${fresh.episode}; ${whole ? "it had arrived whole" : `no part reached gaia after ${lastPartAt}`}${supersedes ? `; it holds more than take ${supersedes}` : ""}${more ? `; ${held.bytes} bytes are here now, and are stored next` : ""}`);
           if (fresh.start === "0") alone.add(stored.take);
@@ -2480,7 +2490,7 @@ export function createApp({
         const longer = cutShort(earlier) && upload.bytes > (earlier.bytes ?? 0);
         if (earlier && earlier.state !== "open" && earlier.take && !longer) return doneAnswer(earlier);
         const canvas = given ?? earlier?.canvas ?? null;
-        const answer = await storeFile({ path: upload.path, bytes: upload.bytes, episode, ceremony, purpose, from, canvas, message, start });
+        const answer = await storeFile({ path: upload.path, bytes: upload.bytes, episode, ceremony, purpose, from, canvas, message, start, rec });
         const partial = longer ? earlier.take : earlier?.recoveredTake;
         if (partial) {
           noteRecovery(earlier.episode || episode, partial, { supersededBy: answer.take });

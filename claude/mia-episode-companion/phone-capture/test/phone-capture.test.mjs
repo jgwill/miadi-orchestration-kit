@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,11 +22,10 @@ delete process.env.SMCRAFT_BRIDGE_URL;
 process.env.MIADI_MIA_COMPANION_PERSON_LOGIN = "jgi@example";
 const EPISODE = "2026-09-20-episode-901-phone-fixture";
 
-async function bridge({ transcriber, voice = null, language = "fr", locate, links, publicBaseUrl = "https://gaia.example:8443", cancelWake, transcriptRetryMs, openCompanion, ...more } = {}) {
+async function bridge({ transcriber, voice = null, language = "fr", locate, links, publicBaseUrl = "https://gaia.example:8443", cancelWake, transcriptRetryMs, openCompanion, base = mkdtempSync(join(tmpdir(), "phone-capture-")), register = null, ...more } = {}) {
   // A take with nobody there opens Mia's seat through tide: no test may open a real one.
   const opened = [];
   const stubOpen = async ({ folder, takes }) => { opened.push({ folder, takes }); return { state: "starting", takes }; };
-  const base = mkdtempSync(join(tmpdir(), "phone-capture-"));
   const chronicleRoot = join(base, "chronicle");
   mkdirSync(join(chronicleRoot, EPISODE), { recursive: true });
   writeFileSync(join(chronicleRoot, EPISODE, "episode.yaml"), "episode: 901\n");
@@ -40,7 +39,7 @@ async function bridge({ transcriber, voice = null, language = "fr", locate, link
     driver: new FileImportDriver(),
     joiner: new ConcatSegmentJoiner(),
     transcriber,
-    registryClient: { register: async (record) => { registrations.push(record); return { success: true, id: record.id ?? "capture:stub" }; } },
+    registryClient: { register: async (record) => { registrations.push(record); await register?.(registrations.length); return { success: true, id: record.id ?? "capture:stub" }; } },
   });
   const logged = [];
   const readGateLedger = join(base, "decisions", "read-gate.jsonl");
@@ -1658,6 +1657,40 @@ test("one take whose copy fails is refused alone: the same recording sent again 
   } finally {
     chmodSync(takes, 0o755);
     b.close();
+  }
+});
+
+// The wheel can take ten seconds to answer, and the service is restarted many times a day.
+test("a service stopped after a recording became a take, and before its record said so, finishes that take: it is never heard twice", async () => {
+  const captures = (b) => { try { return readdirSync(join(b.chronicleRoot, EPISODE, "captures")); } catch { return []; } };
+  const library = (b) => readdirSync(join(b.base, "takes")).filter((name) => /^\d{12}\.m4a$/.test(name));
+  const send = async (b, rec, signal) => (await fetch(`${b.url}/api/takes?episode=${EPISODE}&rec=${rec}`, { method: "POST", headers: { "content-type": "audio/mp4" }, body: Buffer.from("all of it"), signal })).json();
+  const never = () => new Promise(() => {});
+  // Stopped while the wheel is told of it, and while its words are written. Then the sweep finds it, or the phone sends it again.
+  for (const [what, stops] of [["wheel", { transcriber: stubTranscriber, register: (n) => (n > 1 ? never() : null) }], ["words", { transcriber: { name: "stub", transcribe: never } }]]) {
+    for (const again of ["sweep", "phone"]) {
+      const rec = `rec-test-${what}-${again}`, gone = new AbortController();
+      const first = await bridge(stops);
+      const lost = send(first, rec, gone.signal).catch(() => null);
+      const ready = () => (what === "wheel" ? captures(first).some((take) => existsSync(join(first.chronicleRoot, EPISODE, "captures", take, "capture.json"))) : first.registrations.length === 1);
+      for (let turn = 0; turn < 200 && !ready(); turn += 1) await new Promise((done) => setTimeout(done, 20));
+      await new Promise((done) => setTimeout(done, 50));
+      gone.abort();
+      await lost;
+      first.close();
+
+      await nextSecond();
+      const back = await bridge({ transcriber: stubTranscriber, base: first.base });
+      try {
+        const take = again === "sweep" ? (await back.recover())[0].take : (await send(back, rec)).take;
+        assert.deepEqual([captures(back), library(back)], [[take], [`${take}.m4a`]], `${what}, ${again}`);
+        assert.equal((await thread(back)).filter((entry) => entry.kind === "take")[0].text, "Mia, I am speaking from the iPhone.");
+        const said = await send(back, rec);
+        assert.deepEqual([said.take, said.already], [take, "stored"]);
+      } finally {
+        back.close();
+      }
+    }
   }
 });
 
