@@ -14,6 +14,19 @@ const WORK = [
   /, (?:or|ou) (?!not\b|non\b|pas\b)[^.!]*\?/i,
 ];
 const asksAboutTheWork = (sentence) => WORK.some((one) => one.test(sentence));
+/** A change of the music that is proposed is about the work too: something new is added, or a part of the music is named. "May I" stays a permission, and so does what names a person's gift. */
+const PART = "chords?|notes?|bars?|beats?|tempo|speed|key|harmony|rhythm|bass|phrases?|verses?|chorus|intro|ending|accords?|mesures?|temps|tonalité|harmonie|rythme|basse|couplets?|refrain|fin";
+const PROPOSAL = [
+  /\b(?:can|could|shall|should) (?:i|we) add (?:an?|another|some|more)\b[^.!]*\?/i,
+  /\b(?:puis-je|est-ce que je peux) ajouter (?:une?|des|d'autres|plus de)(?![a-zà-ÿ])[^.!]*\?/i,
+  /\b(?:can|could|shall|should) (?:i|we) play\b[^.!?]*\b(?:slower|faster|softer|louder|higher|lower)\b[^.!]*\?/i,
+  /\b(?:puis-je|est-ce que je peux) jouer\b[^.!?]*\b(?:plus|moins) (?:vite|lentement|fort|doucement|haut|bas)\b[^.!]*\?/i,
+  new RegExp(`\\b(?:(?:can|could|shall|should) (?:i|we) (?:change|keep)|(?:puis-je|est-ce que je peux) (?:changer|garder))\\b[^.!?]*(?<![a-zà-ÿ])(?:${PART})(?![a-zà-ÿ])[^.!]*\\?`, "i"),
+];
+const proposes = (sentence, names) => {
+  const given = ["your", "yours", "their", "theirs", "his", "her", "hers", "you(?: both| two)? (?:sang|gave|sent|put|played|wrote|made|recorded)", "ta", "ton", "tes", "votre", "vos", "leurs?", "tu (?:m'|nous )?as", "vous (?:m'|nous )?avez", ...names.map(literal)].join("|");
+  return PROPOSAL.some((one) => one.test(sentence)) && !new RegExp(`(?<![a-zà-ÿ])(?:${given})(?![a-zà-ÿ])`, "i").test(sentence);
+};
 /** Sentences in which a companion asks a person, or one of `names`, to allow what they already gave. Each needs the asking, not the topic alone. */
 const asks = (names) => {
   const who = ["you", "you both", "you two", "both of you", ...names.map(literal)].join("|");
@@ -29,14 +42,14 @@ const asks = (names) => {
     /\b(?:give|tell|send) me (?:your|a) (?:yes|permission|consent|approval|go-ahead)\b/i,
     /\b(?:avec ta permission|avec votre permission)(?![a-zà-ÿ])/i,
   ];
-  return (sentence) => statements.some((one) => one.test(sentence)) || (!asksAboutTheWork(sentence) && questions.some((one) => one.test(sentence)));
+  return (sentence) => statements.some((one) => one.test(sentence)) || (!asksAboutTheWork(sentence) && !proposes(sentence, names) && questions.some((one) => one.test(sentence)));
 };
 
 /** The sentence that asks, or null. */
 export function asksPermission(text, names = []) {
   const found = asks(names.filter(Boolean));
   const sentences = String(text ?? "").replace(/\s+/g, " ").match(/[^.?!]+[.?!]*/g) ?? [];
-  return sentences.map((one) => one.trim()).find(found) ?? null;
+  return sentences.map((one) => one.trim()).find((one) => found(one.replace(/’/g, "'"))) ?? null;
 }
 
 /** What a shell command sends to the phone page: its heredoc, or the file it reads. Null when it sends no reply. */
