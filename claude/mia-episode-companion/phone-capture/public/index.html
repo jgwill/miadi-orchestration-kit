@@ -2341,7 +2341,7 @@
     player.setAttribute("playsinline", "");
     player.setAttribute("preload", "metadata");
     player.setAttribute("aria-label", piece.title);
-    // A film shows a moment of itself before it plays, and plays from its start.
+    // A film shows a moment of itself before it plays, and plays from its start, or from the place it was moved to before.
     player.setAttribute("src", bases.room + file + (film ? "#t=2" : ""));
     var fresh = film;
     // The file plays from an address that lasts a few minutes. When it ends before the first press, also while the first
@@ -2356,6 +2356,10 @@
       quiet(player);
     });
     ["timeupdate", "seeking"].forEach(function (name) { player.addEventListener(name, function () { if (!again && player.readyState > 0) at = player.currentTime; }); });
+    // The browser goes to the film's picture by itself. When it stands anywhere else, the person moved it there.
+    player.addEventListener("seeking", function () {
+      if (!again && player.readyState > 0 && Math.abs(player.currentTime - Math.min(2, player.duration)) > 0.25) fresh = false;
+    });
     player.addEventListener("error", function () {
       if (again || Date.now() - tried < 30000) { delete sounds[key]; fillCard(card.box, "", [card.link]); return; }
       // Asked of the player, and not remembered from its events: on a busy phone a press or a pause just before the error is

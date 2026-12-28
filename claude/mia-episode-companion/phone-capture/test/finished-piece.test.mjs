@@ -247,6 +247,25 @@ for (const name of ["WebKit", "Chrome"]) {
     }, on());
   });
 
+  for (const ended of [false, true]) {
+    test(`${name}: a film moved to a place before its first press starts at that place${ended ? ", also when its address had ended" : ""}`, here, async () => {
+      const long = longFilm();
+      thread = [reply(ended ? "moved-late" : "moved", [card("The long day", long.address)])];
+      await phone("ada", async (page) => {
+        const film = page.locator("#thread video");
+        await film.waitFor();
+        await reaches(page, 2); // its picture, where the browser goes by itself
+        if (ended) endAddresses();
+        await film.evaluate((v) => { v.currentTime = 1200; });
+        await reaches(page, 1200);
+        assert.equal(await film.evaluate((v) => v.paused), true, "a move is not a press");
+        await press(film);
+        await reaches(page, 1201);
+        assert.ok((await film.evaluate((v) => v.played.start(0))) >= 1199, "nothing of it is heard before that place");
+      }, on());
+    });
+  }
+
   // Seen once in a whole run at a load of about 40: the film they had paused went on by itself. Here the browser tells the
   // page of the pause only when the address has ended, each time.
   test(`${name}: a film paused just before its address ended stays paused, also when the page is told of the pause late`, here, async () => {
