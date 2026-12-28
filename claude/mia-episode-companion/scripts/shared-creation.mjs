@@ -14,10 +14,14 @@ const WORK = [
   /, (?:or|ou) (?!not\b|non\b|pas\b)[^.!]*\?/i,
 ];
 const asksAboutTheWork = (sentence) => WORK.some((one) => one.test(sentence));
-/** A change of the music that is proposed, "Should I change the last chord?", is about the work too, unless it names what a person gave. "May I" stays a permission. */
+/** A change of the music that is proposed is about the work too: something new is added, or a part of the music is named. "May I" stays a permission, and so does what names a person's gift. */
+const PART = "chords?|notes?|bars?|beats?|tempo|speed|key|harmony|rhythm|bass|phrases?|verses?|chorus|intro|ending|accords?|mesures?|temps|tonalité|harmonie|rythme|basse|couplets?|refrain|fin";
 const PROPOSAL = [
-  /\b(?:can|could|shall|should) (?:i|we) (?:add|change|play|keep)\b(?! (?:it|them|this|that|these)(?: please)?\s*[?,])[^.!]*\?/i,
-  /\b(?:puis-je|est-ce que je peux) (?:ajouter|changer|jouer|garder|monter|baisser|ralentir)\b[^.!]*\?/i,
+  /\b(?:can|could|shall|should) (?:i|we) add (?:an?|another|some|more)\b[^.!]*\?/i,
+  /\b(?:puis-je|est-ce que je peux) ajouter (?:une?|des|d'autres|plus de)(?![a-zà-ÿ])[^.!]*\?/i,
+  /\b(?:can|could|shall|should) (?:i|we) play\b[^.!?]*\b(?:slower|faster|softer|louder|higher|lower)\b[^.!]*\?/i,
+  /\b(?:puis-je|est-ce que je peux) jouer\b[^.!?]*\b(?:plus|moins) (?:vite|lentement|fort|doucement|haut|bas)\b[^.!]*\?/i,
+  new RegExp(`\\b(?:(?:can|could|shall|should) (?:i|we) (?:change|keep)|(?:puis-je|est-ce que je peux) (?:changer|garder))\\b[^.!?]*(?<![a-zà-ÿ])(?:${PART})(?![a-zà-ÿ])[^.!]*\\?`, "i"),
 ];
 const proposes = (sentence, names) => {
   const given = ["your", "yours", "their", "theirs", "his", "her", "hers", "you(?: both| two)? (?:sang|gave|sent|put|played|wrote|made|recorded)", "ta", "ton", "tes", "votre", "vos", "leurs?", "tu (?:m'|nous )?as", "vous (?:m'|nous )?avez", ...names.map(literal)].join("|");
