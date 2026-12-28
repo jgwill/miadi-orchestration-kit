@@ -4,10 +4,10 @@
 
 | piece | where | state |
 |---|---|---|
-| the record of a day, from its repositories | `claude/miadi-film/scripts/day.mjs` | a trial script was used on December 24. It is not in the plugin |
+| the record of a day, from its repositories | `claude/miadi-film/scripts/film-of-the-day/film.mjs`, `record` | written on 2026-12-28. It gave the 175 merged changes of the week of December 21. It does not say which of them is live |
 | the decision | [`film-today.dmdf.json`](./film-today.dmdf.json), run with `smcx decide`, ledger `~/.miadi/decisions/film-today.jsonl` | valid, tried, no ruling |
-| the timetable, the drawing, the joining, the captions and the page | `claude/miadi-film/`, from the scripts of the first film, with the story and the pictures given from outside | the scripts serve one film today |
-| the skill | `skills/film-of-the-day/SKILL.md`, linked by the plugin | not written |
+| the timetable, the drawing, the joining, the captions and the page | `claude/miadi-film/scripts/film-of-the-day/film.mjs`: `plan`, `voice`, `music`, `stills`, `draw`, `join`, `check`. The words, the drawing, the score and the pictures are in the film's folder | written, and one film was made with it (2026-12-28). Its page is the film and its captions. The page where each scene opens what it shows is made by hand |
+| the skill | `claude/miadi-film/skills/film-of-the-day/SKILL.md`, beside the scripts it calls, and `/film-of-the-day` | written |
 | the act at the end of a day | `claude/mia-episode-companion/`, beside the phase that ends the companion's evening | not written |
 
 ## Order
@@ -15,7 +15,7 @@
 | | slice | what a person sees when it is there |
 |---|---|---|
 | L1 | the record of a day, by code, and the decision run each evening. No film is made | each evening, one line: there would have been a film, or not, and why. They answer yes or no |
-| L2 | the scripts made general, in `miadi-film`, tried on a second day | a second film, when they ask for one |
+| L2 | the scripts made general, in `miadi-film`, tried on a second day | a second film, when they ask for one. Done on December 28: the third film, of a week |
 | L3 | the companion proposes a film and makes it once the person says yes | one sentence, then a card |
 | L4 | the version that was checked is stored, and has its address | the film opens on any of their devices |
 | L5 | the companion makes a film without asking, if H1 says so | a card in the morning |

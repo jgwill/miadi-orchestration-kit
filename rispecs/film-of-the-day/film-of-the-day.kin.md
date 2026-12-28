@@ -32,3 +32,4 @@ The specification of a short private film that a companion makes at the end of a
 ## Harmony
 
 - **2026-12-24** Written from the making of one film, in the same evening and by the agent that made it. It is a draft until Guillaume has watched the film.
+- **2026-12-28** The film of a week was asked for, and the way to make one became the skill `film-of-the-day` in `miadi-film`. The scripts of the first two films had to be rewritten by hand for the third, so they became one command that reads the film's folder.

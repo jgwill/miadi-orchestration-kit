@@ -3,7 +3,7 @@
 > At the end of a day, a companion makes a short private film of what changed for a person, or says why there is none.
 
 **Issue**: jgwill/miadi-orchestration-kit#314.
-**Status**: draft of 2026-12-24. One film was made by hand and no person had watched it when this was written ([`STATUS.md`](./STATUS.md)).
+**Status**: draft of 2026-12-24, with its skill and its command since 2026-12-28 ([`STATUS.md`](./STATUS.md)).
 **Framework**: RISE 2.5.1 [S1].
 **Interface**: a film, and one HTML page that holds it. The first page is `film-of-the-day/261224/heard.html` in Episode 587 (miadi-chronicle://587). It is private to that episode, so this folder names it and does not carry it.
 

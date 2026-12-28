@@ -1,6 +1,6 @@
 # Status
 
-As of 2026-12-24. **A draft. One film was made by hand. Nothing here runs by itself.**
+As of 2026-12-28. **A draft. Three films exist, and the third was made with the command of the skill `film-of-the-day`. Nothing here starts by itself.**
 
 ## By phase
 
@@ -19,8 +19,13 @@ As of 2026-12-24. **A draft. One film was made by hand. Nothing here runs by its
 | `film-today` 0.1.0 on twelve past days | it never answered `film`, so the model was changed |
 | `film-today` 0.2.0 on six cases, and their replay through 0.2.1 | film twice, page once, sent back once, nothing twice |
 | the system check | no error and no warning. The evening and its three alternatives replay to their end |
+| the film of a week, 1 minute 53 seconds, by the command | its length, its loudness and its texts hold, its frames were read, and its page played in Chrome at a phone's size. No person had watched it when this was written |
 | the first page, as a card serves it | plays in Chrome and in WebKit on a computer. Not opened on a real iPhone |
+
+## Built on 2026-12-28
+
+The skill `film-of-the-day`, its command `/film-of-the-day`, and `claude/miadi-film/scripts/film-of-the-day/film.mjs`, which takes a film from one folder to the finished file. Its tests are beside it.
 
 ## Not built
 
-The record of a day as a command, the skill, the general scripts, the companion's act at the end of a day, and the storing of a film of the day.
+The companion's act at the end of a day, the page where each scene opens what it shows, and which of the day's changes is live.

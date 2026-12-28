@@ -4,7 +4,7 @@
 > Drawings: data [`film-of-the-day.erdf.json`](./film-of-the-day.erdf.json) · machine [`one-film.smdf.json`](./one-film.smdf.json) · decision [`film-today.dmdf.json`](./film-today.dmdf.json) · scenario [`a-day-ends-with-a-film.sqdf.json`](./a-day-ends-with-a-film.sqdf.json)
 > HTML mockup: the first page, `film-of-the-day/261224/heard.html` in Episode 587 (miadi-chronicle://587), private to that episode
 > Kin: [`film-of-the-day.kin.md`](./film-of-the-day.kin.md) · Export: [`03-export.md`](./03-export.md) · Status: [`STATUS.md`](./STATUS.md) · Issue: jgwill/miadi-orchestration-kit#314
-> RISE 2.5.1 [S1]. **Draft of 2026-12-24, written before any person had watched the first film.** Nothing here runs by itself.
+> RISE 2.5.1 [S1]. **Draft of 2026-12-24, written before any person had watched the first film.** Nothing here starts by itself.
 
 At the end of a day a companion reads what was made, looks for the one question that holds it, and decides whether there is a film. When there is one, it makes 60 to 120 seconds and a page beside it, keeps both private, and tells the person once. When there is none, it knows why.
 
@@ -14,11 +14,11 @@ At the end of a day a companion reads what was made, looks for the one question 
 
 A person comes back in the evening or the next morning, touches one card, and sees and hears in two minutes what changed for them that day. From the page they open any of it. They say what the film was worth, and the next evening's decision has learned from it.
 
-## Current reality (2026-12-24)
+## Current reality (2026-12-28)
 
-- One film and its page exist, made by hand in Episode 587, asked by a person [OB1] to [OB9].
+- Three films exist in Episode 587 (miadi-chronicle://587), each asked by a person. The first and its page were made by hand [OB1] to [OB9]. The third, of a week, was made with the command of the skill `film-of-the-day`.
 - The decision model is valid. It was tried on twelve past days, corrected, and tried again [OB10] [OB11]. No person has ruled on an answer.
-- No code reads the day, and no companion starts a film.
+- A command lists what was merged. No companion starts a film.
 
 ## What a companion does at the end of a day
 

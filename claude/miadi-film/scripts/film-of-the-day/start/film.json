@@ -1,0 +1,15 @@
+{
+  "title": "{{title}}",
+  "name": "{{name}}",
+  "line": "A film of the day, <date>",
+  "episode": "<ep587>",
+  "persona": "mia",
+  "lang": "en",
+  "bar_s": 2.25,
+  "fps": 24,
+  "never": [],
+  "scenes": [
+    { "id": "S1", "bars": 6, "lead": 1.6, "title": "{{title}}", "text": "<The question a person would ask.>" },
+    { "id": "S2", "bars": 6, "lead": 0.5, "title": "<What changed>", "text": "<One sentence for each thing that is seen.>" }
+  ]
+}
