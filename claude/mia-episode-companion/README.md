@@ -371,7 +371,7 @@ failed, the reason was dropped, and nothing tried again.
   whether it is still recording and what gaia holds, or that iOS stopped the recorder. A page
   reloaded or closed while recording sends what the phone kept when it opens again, after
   `GET /api/takes/part?rec=` says what gaia holds. A Stop & send that cannot reach gaia goes again
-  by itself after 5, 15, 30, 60 and 120 s, and at once when the phone is back online or the page
+  by itself every 3 s (30 s after gaia answered and refused it), and at once when the phone is back online or the page
   is back in front. A page that cannot reach gaia when it opens tries again every 10 s.
 
 A take that held only the start of a recording is not repeated (0.6.32, Q1 of Episode 587's

@@ -554,7 +554,9 @@ words are "(26 seconds without sound: …)": the words service is not asked, bec
 npm test
 ```
 
-Six hermetic tests with a temp chronicle, a stub transcriber, a stub wheel, and a stub voice layer:
+The tests are hermetic: a temp chronicle, a stub transcriber, a stub wheel and a stub voice layer. Those that run the page in
+WebKit find Playwright in the folder `PHONE_CAPTURE_PLAYWRIGHT` names. Without it they are skipped, and the run still passes:
+read the count of skipped tests. `test/phone-capture.test.mjs` began with these six:
 - an upload becomes a bundle that `mia-listen show` validates;
 - a failed transcription still stores the take;
 - the refusals: webm, an unknown episode, traversal, and an empty body;
