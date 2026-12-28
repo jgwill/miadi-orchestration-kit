@@ -2334,11 +2334,32 @@ export function stepProblems(steps) {
   return problems;
 }
 
+// While the phone service is restarted, its port refuses every connection for some seconds. A refused reply reached
+// nobody, so it is sent again until the service is back. One whose connection was lost on the way may have arrived: it is
+// never sent a second time, and the seat is told to look.
+const REPLY_WAIT_S = 20;
+async function sendOnce(url, request, env = process.env) {
+  const asked = env.MIADI_REPLY_WAIT_S === undefined || env.MIADI_REPLY_WAIT_S === "" ? Number.NaN : Number(env.MIADI_REPLY_WAIT_S);
+  const until = Date.now() + (asked >= 0 ? asked : REPLY_WAIT_S) * 1000;
+  for (let said = false; ; said = true) {
+    try {
+      return await fetch(url, request);
+    } catch (error) {
+      if (error?.cause?.code !== "ECONNREFUSED") {
+        throw error?.cause?.code ? new Error(`the connection was lost (${error.cause.code}), so it may be on the page. Look there before you send it again`) : error;
+      }
+      if (Date.now() >= until) throw new Error("the phone service refuses connections");
+      if (!said) console.error("mia-listen: the phone service does not answer, as when it restarts. The reply waits for it");
+      await sleep(1_000);
+    }
+  }
+}
+
 async function postReply(episode, takeId, text, related = [], steps = [], mark = null, pin = false, also = []) {
   const port = process.env.MIADI_PHONE_CAPTURE_PORT || "8771";
   const origin = currentOrigin();
   const posted = { origin, related, steps };
-  const response = await fetch(`http://127.0.0.1:${port}/api/replies`, {
+  const response = await sendOnce(`http://127.0.0.1:${port}/api/replies`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({

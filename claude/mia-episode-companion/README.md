@@ -403,6 +403,10 @@ A listener takes some seconds between hearing a take and giving it to its seat. 
 a reboot) has given it to nobody: the page stops saying that Mia answers, and the take is unheard again, for the next
 listener or for the capture service's own wake.
 
+`mia-listen reply` waits about 20 seconds for a phone service whose port refuses it, as during a restart, and sends the
+reply once. When the connection is lost while the reply is on its way, it is not sent again, and the seat is told to look at
+the page first.
+
 ## Cost of a turn
 
 The first live wake (Episode 349, take `260920235421`, 40 words) over-read. Mia explored

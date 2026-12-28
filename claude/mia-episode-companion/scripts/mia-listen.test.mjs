@@ -1698,3 +1698,41 @@ test("a take answered while its listener was giving it does not come back when t
     if (before === undefined) delete process.env.MIADI_MIA_COMPANION_STATE_DIR; else process.env.MIADI_MIA_COMPANION_STATE_DIR = before;
   }
 });
+
+// A restart of the phone service takes some seconds, and a reply posted then stayed in its seat (jgwill/miadi-orchestration-kit#374).
+test("a reply waits for a phone service that restarts, and is sent once; one whose connection is lost is not sent again", async () => {
+  const fx = fixture();
+  const first = await stubCapture();
+  const port = first.port;
+  await new Promise((done) => first.server.close(done));
+  const env = { MIADI_PHONE_CAPTURE_PORT: String(port) };
+
+  const never = await replyMark(fx, ["260101000001"], "Nobody is there.\n", { ...env, MIADI_REPLY_WAIT_S: "1" });
+  assert.equal(never.status, 3);
+  assert.match(never.stderr, /reply not delivered to phone-capture: the phone service refuses connections\. It stays in this conversation/);
+
+  const waiting = replyMark(fx, ["260101000001"], "It is answered.\n", env);
+  await new Promise((done) => setTimeout(done, 3_000));
+  const received = [];
+  let lose = false;
+  const back = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    received.push(JSON.parse(body).text);
+    if (lose) req.socket.destroy();
+    else res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ success: true, id: "r-1", voiced: true }));
+  });
+  await new Promise((done) => back.listen(port, "127.0.0.1", done));
+  try {
+    const sent = await waiting;
+    assert.equal(sent.status, 0, sent.stderr);
+    assert.match(sent.stdout, /reply to 260101000001 delivered/);
+    lose = true;
+    const lost = await replyMark(fx, ["260101000001"], "It may have arrived.\n", env);
+    assert.equal(lost.status, 3);
+    assert.match(lost.stderr, /the connection was lost \(.+\), so it may be on the page\. Look there before you send it again/);
+    assert.deepEqual(received, ["It is answered.", "It may have arrived."]);
+  } finally {
+    back.close();
+  }
+});
