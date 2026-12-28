@@ -13,7 +13,7 @@
 // A fact is no person's words. The wake says so, quotes what somebody outside wrote, and asks for nothing. Like marks,
 // events are never a reason to stop listening: whatever goes wrong here is a pass without events.
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { accountPlace, myAccount } from "./companion-account.mjs";
 import { companionOf, hostValue } from "./companions.mjs";
@@ -21,7 +21,9 @@ import { placeKey } from "./companion-place.mjs";
 
 export const EVENTS_FOLDER = ".companion-events";
 export const SUBSCRIPTIONS_SCHEMA = "miadi.seat-subscriptions.v1"; // the same in @miadi/hooks-gateway
+const DAY_MS = 24 * 60 * 60 * 1000;
 const LEASE_DAYS = 30; // SEAT_LEASE_DAYS in @miadi/hooks-gateway
+const LOCK_STALE_MS = 5000;
 /** Events a person names in two words. Any other source is asked for by its events' full names. */
 export const KINDS = Object.freeze({
   "pull-requests": Object.freeze({
@@ -95,24 +97,48 @@ function groupFolder(path) {
   chmodSync(path, 0o2770);
 }
 
-function writeRecord(episode, record, env) {
-  const { root, file, inbox } = seatPaths(episode, env);
+/**
+ * One change of what this seat asked for: `make` gets the record as it is and returns the next one, or nothing to leave
+ * it. One at a time, so that two sessions of the seat in the same instant are both kept: each holds a file beside the
+ * record while it reads and writes. One left by a session that ended there is taken away after five seconds.
+ */
+function change(episode, env, make) {
+  const { root, seat, file, inbox } = seatPaths(episode, env);
   for (const folder of [root, join(root, "subscriptions"), join(root, "inbox"), inbox, ...[".handed", "done", "rejected"].map((name) => join(inbox, name))]) groupFolder(folder);
   if (!existsSync(join(root, ".gitignore"))) writeFileSync(join(root, ".gitignore"), "*\n", { mode: 0o660 });
-  const tmp = join(root, "subscriptions", `.${process.pid}.tmp`);
-  writeFileSync(tmp, `${JSON.stringify(record, null, 2)}\n`);
-  chmodSync(tmp, 0o660);
-  renameSync(tmp, file);
+  const lock = join(root, "subscriptions", `.${seat}.lock`);
+  for (const began = Date.now(); ; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10 + Math.random() * 20)) {
+    try {
+      closeSync(openSync(lock, "wx", 0o660));
+      break;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      if (Date.now() - began > 4 * LOCK_STALE_MS) throw new Error(`another session of this seat is changing what it asked for, and does not end: ${lock}`);
+      try {
+        if (Math.abs(Date.now() - statSync(lock).mtimeMs) > LOCK_STALE_MS) rmSync(lock, { force: true });
+      } catch { /* it ended meanwhile */ }
+    }
+  }
+  try {
+    const record = make(readRecord(episode, env));
+    if (!record) return;
+    const tmp = join(root, "subscriptions", `.${process.pid}.tmp`);
+    writeFileSync(tmp, `${JSON.stringify(record, null, 2)}\n`);
+    chmodSync(tmp, 0o660);
+    renameSync(tmp, file);
+  } finally {
+    rmSync(lock, { force: true });
+  }
 }
 
-/** The lines of this seat that did not end. */
 /** When this seat's events stopped coming because no listener started for 30 days, or null while they come. */
 export function leaseEnded(episode, { env = process.env, now = Date.now() } = {}) {
   const record = readRecord(episode, env);
-  const ends = Date.parse(record?.renewed_at) + LEASE_DAYS * 24 * 60 * 60 * 1000;
+  const ends = Date.parse(record?.renewed_at) + LEASE_DAYS * DAY_MS;
   return record?.hears.some((line) => !line.ended_at) && now > ends ? minute(ends) : null;
 }
 
+/** The lines of this seat that did not end. */
 export const subscriptionsOf = (episode, env = process.env) => (readRecord(episode, env)?.hears ?? []).filter((line) => !line.ended_at);
 
 const unique = (values) => [...new Set(values.map((value) => String(value).trim()).filter(Boolean))];
@@ -159,29 +185,37 @@ export function subscribe(episode, { what = [], about = [], accounts = [], cerem
   if (wrong.length) throw new Error(`an account is written provider:name, such as github:octocat (not one: ${wrong.map((one) => clean(one, 60)).join(", ")})`);
   if (!CEREMONY.test(ceremony)) throw new Error("name the ceremony this is for with --ceremony: this conversation is held in none, and the seat takes part in none here");
 
-  const record = readRecord(episode, env) ?? { schema: SUBSCRIPTIONS_SCHEMA, seat: seatNameOf(episode), hears: [] };
-  const known = record.hears.find((line) => !line.ended_at && line.ceremony === ceremony && same(line.events, events) && same(line.about, subjects) && same(line.accounts, who));
-  const line = known ?? { id: `h${record.hears.reduce((max, one) => Math.max(max, Number(/^h(\d+)$/.exec(one.id)?.[1] ?? 0)), 0) + 1}`, ceremony, events, about: subjects, accounts: who, since: at.toISOString(), ended_at: null };
-  writeRecord(episode, {
-    ...record, place: episode.folder, companion: companionOf(episode).id, account: myAccount(env), renewed_at: at.toISOString(),
-    hears: known ? record.hears : [...record.hears, line],
-  }, env);
+  let [known, line] = [];
+  change(episode, env, (now) => {
+    const record = now ?? { schema: SUBSCRIPTIONS_SCHEMA, seat: seatNameOf(episode), hears: [] };
+    known = record.hears.find((line) => !line.ended_at && line.ceremony === ceremony && same(line.events, events) && same(line.about, subjects) && same(line.accounts, who));
+    line = known ?? { id: `h${record.hears.reduce((max, one) => Math.max(max, Number(/^h(\d+)$/.exec(one.id)?.[1] ?? 0)), 0) + 1}`, ceremony, events, about: subjects, accounts: who, since: at.toISOString(), ended_at: null };
+    return {
+      ...record, place: episode.folder, companion: companionOf(episode).id, account: myAccount(env), renewed_at: at.toISOString(),
+      hears: known ? record.hears : [...record.hears, line],
+    };
+  });
   return { line, already: Boolean(known), unheard: events.filter((name) => !ANNOUNCED.includes(name)) };
 }
 
 /** Ends one line of this seat, or returns null when it has no such line. What arrived before stays to be heard. */
 export function unsubscribe(episode, id, { env = process.env, at = new Date() } = {}) {
-  const record = readRecord(episode, env);
-  const line = record?.hears.find((one) => one.id === id && !one.ended_at);
-  if (!line) return null;
-  writeRecord(episode, { ...record, hears: record.hears.map((one) => (one === line ? { ...one, ended_at: at.toISOString() } : one)) }, env);
+  if (!readRecord(episode, env)) return null;
+  let line = null;
+  change(episode, env, (record) => {
+    line = record?.hears.find((one) => one.id === id && !one.ended_at) ?? null;
+    return line && { ...record, hears: record.hears.map((one) => (one === line ? { ...one, ended_at: at.toISOString() } : one)) };
+  });
   return line;
 }
 
-/** The seat listens: what it asked for holds for thirty more days. A seat that asked for nothing writes nothing. */
-export function renew(episode, { env = process.env, at = new Date() } = {}) {
-  const record = readRecord(episode, env);
-  if (record?.hears.some((line) => !line.ended_at)) writeRecord(episode, { ...record, account: myAccount(env), renewed_at: at.toISOString() }, env);
+/**
+ * The seat listens: what it asked for holds for thirty more days. A seat that asked for nothing writes nothing. A
+ * listener calls it at each look: with `daily`, nothing is written before a day has passed since the last time.
+ */
+export function renew(episode, { env = process.env, at = new Date(), daily = false } = {}) {
+  const due = (record) => record?.hears.some((line) => !line.ended_at) && !(daily && Math.abs(at - Date.parse(record.renewed_at)) < DAY_MS);
+  if (due(readRecord(episode, env))) change(episode, env, (record) => due(record) && { ...record, account: myAccount(env), renewed_at: at.toISOString() });
 }
 
 // One file of the inbox, as the wake says it, or the reason it is not one. Any account of the group can write here, so
@@ -229,6 +263,24 @@ export function waitingEvents(episode, { env = process.env } = {}) {
   }
   events.sort((a, b) => a.happened - b.happened || a.arrived - b.arrived);
   return { events, problems };
+}
+
+/** Why events that wait are not told, when the next looks will not change it: one line for each reason, or none. */
+export function heldBack(episode, events, { env = process.env, now = Date.now() } = {}) {
+  if (!events.length) return [];
+  const { inbox } = seatPaths(episode, env);
+  const held = [inbox, join(inbox, "done")].flatMap((folder) => {
+    try {
+      accessSync(folder, constants.W_OK | constants.X_OK);
+      return [];
+    } catch (error) {
+      return [`what waits is not told: ${folder} cannot be written (${error.code})`];
+    }
+  });
+  const arrivals = events.map((event) => event.arrived);
+  const then = Math.min(Math.max(...arrivals) + SETTLE_MS, Math.min(...arrivals) + SETTLE_AT_MOST_MS);
+  if (then > now + SETTLE_AT_MOST_MS) held.push(`what waits is not told before ${minute(then)}: its files in ${inbox} are dated later than this host's clock, which says ${minute(now)}`);
+  return held;
 }
 
 /** Whether they are told now: nothing new came for a while, or the first has waited long enough. */

@@ -4,8 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,6 +46,13 @@ const run = (fx, args, { script = SCRIPT, env = {}, root = fx.place } = {}) => {
   const out = spawnSync("node", [script, ...args, "--episode", root, "--no-fetch"], { encoding: "utf8", env: { ...fx.env, ...env }, timeout: 60_000 });
   return { code: out.status, stdout: out.stdout, stderr: out.stderr };
 };
+/** The same, while the test goes on. */
+const start = (fx, args, env = {}) => new Promise((done) => {
+  const child = spawn("node", args, { env: { ...fx.env, ...env }, timeout: 60_000 });
+  const out = { stdout: "", stderr: "" };
+  for (const name of ["stdout", "stderr"]) child[name].on("data", (data) => { out[name] += data; });
+  child.on("close", (code) => done({ code, ...out }));
+});
 const hear = (fx, options = {}) => run(fx, ["subscribe", "pull-requests", "--about", "octo-org/hello", "--by", "octocat"], options);
 const listen = (fx, options = {}) => run(fx, ["await", "--timeout", "1", "--interval", "5"], options);
 
@@ -318,6 +326,68 @@ test("status says that a seat's 30 days have ended, until a listener starts agai
   assert.match(run(fx, ["status"]).stdout, /warning: no event comes since \d{4}-\d\d-\d\d \d\d:\d\d UTC: no listener of this seat started in the 30 days before/);
   assert.equal(listen(fx).code, 4);
   assert.doesNotMatch(run(fx, ["status"]).stdout, /no event comes since/);
+});
+
+test("a listener that runs for longer than 30 days goes on hearing events", async () => {
+  const fx = world();
+  hear(fx);
+  const path = join(fx.events, "subscriptions", `${fx.seat}.json`);
+  const read = () => JSON.parse(readFileSync(path, "utf8"));
+  const [began, old] = [new Date().toISOString(), new Date(Date.now() - 31 * 24 * 60 * 60_000).toISOString()];
+  const listener = start(fx, [SCRIPT, "await", "--timeout", "40", "--interval", "5", "--episode", fx.place, "--no-fetch"]);
+  while (read().renewed_at < began) await sleep(100);
+  const first = read().renewed_at;
+  await sleep(6000);
+  assert.equal(read().renewed_at, first, "written once a day at most");
+  writeFileSync(path, JSON.stringify({ ...read(), renewed_at: old }));
+  for (const until = Date.now() + 15_000; read().renewed_at === old && Date.now() < until;) await sleep(100);
+  assert.ok(read().renewed_at > began, "renewed while it listens");
+  arrive(fx);
+  assert.match((await listener).stdout, /^EVENT, no person wrote this/);
+});
+
+test("changes of subscriptions in the same instant are all kept", async () => {
+  const fx = world();
+  hear(fx);
+  const at = Date.now() + 1500;
+  const code = `import { subscribe, unsubscribe } from ${JSON.stringify(new URL("./companion-events.mjs", import.meta.url).href)};
+    import { findEpisode } from ${JSON.stringify(new URL("./mia-listen.mjs", import.meta.url).href)};
+    const episode = findEpisode(${JSON.stringify(fx.place)});
+    while (Date.now() < ${at}) { /* all at once */ }
+    for (let i = 0; i < 10; i++) {
+      const { line } = subscribe(episode, { what: ["pull-requests"], about: [\`octo-org/r\${process.env.ONE}-\${i}\`], accounts: ["octocat"], ceremony: ${JSON.stringify(CEREMONY)} });
+      if (i % 2) unsubscribe(episode, line.id);
+    }`;
+  const out = await Promise.all([1, 2, 3, 4].map((n) => start(fx, ["--input-type=module", "-e", code], { ONE: String(n) })));
+  for (const one of out) assert.equal(one.code, 0, one.stderr);
+  const { hears } = JSON.parse(readFileSync(join(fx.events, "subscriptions", `${fx.seat}.json`), "utf8"));
+  assert.equal(hears.length, 41);
+  assert.equal(new Set(hears.map((line) => line.id)).size, 41);
+  assert.equal(hears.filter((line) => line.ended_at).length, 20);
+
+  // What a session that ended in the middle left behind stops nobody for long.
+  const lock = join(fx.events, "subscriptions", `.${fx.seat}.lock`);
+  writeFileSync(lock, "");
+  utimesSync(lock, new Date(), new Date(Date.now() - 60_000));
+  assert.equal(run(fx, ["unsubscribe", "h1"]).code, 0);
+  assert.equal(existsSync(lock), false);
+});
+
+test("status says why events that wait are not told", () => {
+  const fx = world();
+  hear(fx);
+  const file = join(fx.inbox, arrive(fx));
+  assert.doesNotMatch(run(fx, ["status"]).stdout, /warning/);
+  chmodSync(join(fx.inbox, "done"), 0o550);
+  assert.equal(listen(fx).code, 4);
+  assert.match(run(fx, ["status"]).stdout, /events: 1 not heard yet[^]*warning: what waits is not told: .*\/done cannot be written \(EACCES\)/);
+  chmodSync(join(fx.inbox, "done"), 0o770);
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60_000);
+  utimesSync(file, tomorrow, tomorrow);
+  assert.equal(listen(fx).code, 4);
+  assert.match(run(fx, ["status"]).stdout, new RegExp(`warning: what waits is not told before ${tomorrow.toISOString().slice(0, 10)}.* dated later than this host's clock`));
+  utimesSync(file, new Date(), new Date(Date.now() - 60_000));
+  assert.match(listen(fx).stdout, /^EVENT, no person wrote this/);
 });
 
 test("unsubscribe says how many events that came before are still to be told", () => {
