@@ -28,7 +28,7 @@ import {
   pinRecord, readExchange, readReplies, rememberSeat, replyRecord, retractRecord, seatParticipation, takeRecord,
 } from "./companion-exchange.mjs";
 import { contextLine, join as takePlace, tmuxSeat } from "./companion-participation.mjs";
-import { accountPlace, answeredBy, dropBeat, isAccountName, myAccount, readMove, runs, shareBeat, writeMove } from "./companion-account.mjs";
+import { accountPlace, answeredBy, dropBeat, hasEnded, isAccountName, myAccount, processAt, readMove, runs, shareBeat, thisProcess, writeMove } from "./companion-account.mjs";
 import { CONVERSATION_FILE, homeOf, invitePerson, peopleOf, personOf, placeKey, readComposition, readConversation } from "./companion-place.mjs";
 import { answeredElsewhere, ceremonyOf, drawingAt, drawingHomes, drawingLines, drawingsPage } from "./companion-drawings.mjs";
 import { ANNOUNCED, TOLD_AT_ONCE, formatEvents, keepLastWake, lastTold, markHeard, putBack, renew, settled, subscribe, subscriptionLines, unsubscribe, waitingEvents } from "./companion-events.mjs";
@@ -346,6 +346,8 @@ function statePath(episode) {
 //   answering  await woke on a take and exited; the seat is drafting. Written at the wake
 //              and left in place, so the page does not say "nobody is listening" while
 //              Mia is answering (the person, 2026-09-29). Stale after fifteen minutes.
+//              Until the wake is out it names its process, `giving`: when that one has ended,
+//              the wake reached nobody and nobody answers.
 //   answered   the reply to what the wake carried was posted; the seat re-arms next. Stale
 //              after two minutes. A note with no take id answers nothing: still answering.
 // The re-arm overwrites either of the last two with listening.
@@ -378,11 +380,6 @@ function stopBeating(episode) {
 // The Claude Code process a listener runs under, by its id and the moment it started, or null when there is none (a
 // person's terminal) or the host has no /proc. A companion that crashes leaves its listener running: it went on saying
 // "listening", every page repeated it, and the next take would have been heard by nobody (jgwill/Miadi#1197).
-function processAt(pid) {
-  const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
-  const after = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
-  return { name: stat.slice(stat.indexOf("(") + 1, stat.lastIndexOf(")")), state: after[0], parent: Number(after[1]), started: after[19] };
-}
 export function seatProcess(from = process.ppid) {
   try {
     for (let pid = from; pid > 1;) {
@@ -394,13 +391,7 @@ export function seatProcess(from = process.ppid) {
   return null;
 }
 export function seatEnded(seat) {
-  if (!seat) return false;
-  try {
-    const now = processAt(seat.pid);
-    return now.started !== seat.started || now.state === "Z";
-  } catch (error) {
-    return error?.code === "ENOENT" || error?.code === "ESRCH";
-  }
+  return Boolean(seat) && hasEnded(seat);
 }
 
 function loadState(episode) {
@@ -419,6 +410,27 @@ function saveState(episode, state) {
   renameSync(tmp, path);
 }
 
+// A listener writes down what it heard before it gives its wake, which takes some seconds. Until the wake is out the state
+// names it, in `giving`: its process, the keys it wrote down, and what was owed for them before. When that process has ended
+// (stopped, killed, or the machine), nobody has the wake, and what it wrote down is unheard again.
+function takeBack(episode, state) {
+  if (!state?.giving || !hasEnded(state.giving)) return state;
+  const { giving, ...rest } = state;
+  const [keys, marks] = [new Set(giving.keys), new Set(giving.marks)];
+  const back = {
+    ...rest, delivered: state.delivered.filter((key) => !keys.has(key)), marksHeard: heardMarks(state).filter((key) => !marks.has(key)),
+    owed: [...owedOf(state).filter((one) => !one.keys.some((key) => keys.has(key))), ...owedOf(giving)],
+  };
+  saveState(episode, back);
+  return back;
+}
+function wakeIsOut(episode) {
+  const state = loadState(episode);
+  if (state?.giving?.pid !== process.pid) return;
+  const { giving, ...rest } = state;
+  saveState(episode, rest);
+}
+
 // Takes already present when a seat first listens are its baseline: heard by
 // someone before, never a wake for this seat. Except a take from the last few
 // minutes: the person records, then starts the session in that episode, and that
@@ -426,7 +438,7 @@ function saveState(episode, state) {
 // In a conversation moved to this account, what was heard before the move is what the giving account said: a take
 // it answered never wakes this seat, and one it left unanswered does.
 function ensureState(episode, takes) {
-  const existing = loadState(episode);
+  const existing = takeBack(episode, loadState(episode));
   const move = readMove(accountPlace(episode));
   if (move?.heard && move.account === myAccount() && existing?.move !== move.id) {
     const state = {
@@ -466,7 +478,7 @@ export function listenerOf(episode) {
   try {
     const beat = JSON.parse(readFileSync(heartbeatPath(episode), "utf8"));
     const age = Date.now() - Date.parse(beat.at);
-    if (beat.state === "answering") return age > ANSWERING_STALE_MS ? null : beat;
+    if (beat.state === "answering") return age > ANSWERING_STALE_MS || (beat.giving && hasEnded(beat.giving)) ? null : beat;
     if (age > HEARTBEAT_STALE_MS) return null;
     if (beat.state === "answered") return beat;
     return runs(beat.pid) ? beat : null; // a heartbeat from a process that died is not a listener
@@ -1587,6 +1599,7 @@ function markTakesHeard(episode, takeIds, scan = scanAll(episode, { fetch: false
   if (!keys.length) return 0;
   const { state } = ensureState(episode, scan.takes);
   state.delivered = [...new Set([...state.delivered, ...keys])];
+  if (state.giving) state.giving.keys = state.giving.keys.filter((key) => !keys.includes(key)); // answered: it does not come back
   saveState(episode, state);
   return keys.length;
 }
@@ -2841,9 +2854,9 @@ async function main() {
   let lastEventProblem = "";
   let saidOfEvents = new Set();
   const listeningSince = new Date().toISOString();
-  let woke = false; // a wake leaves the answering beat for the seat's turn
+  let woke = false; // a wake that is out leaves the answering beat for the seat's turn
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
-    process.on(signal, () => { stopBeating(episode); process.exit(signal === "SIGINT" ? 130 : 143); });
+    process.on(signal, () => { if (!woke) stopBeating(episode); process.exit(signal === "SIGINT" ? 130 : 143); });
   }
   process.on("exit", () => { if (!woke) stopBeating(episode); });
   // Not waited for: a Miadi that is slow to answer never delays hearing a take.
@@ -2913,22 +2926,24 @@ async function main() {
     if (answer.length || (marks.length && !holdMarks)) {
       state.delivered = [...new Set([...state.delivered, ...ready.map((take) => take.key)])];
       const late = lateOf(state);
+      const [keys, giver] = [ready.map((take) => take.key), thisProcess()];
+      state.giving = { ...giver, keys, marks: marks.map((mark) => mark.key), owed: owedOf(state).filter((one) => one.keys.some((key) => keys.includes(key))) };
       if (answer.length) state.owed = owePeople(episode, state, answer, ready.map((take) => take.key), new Date().toISOString());
       state.marksHeard = [...new Set([...heardMarks(state), ...marks.map((mark) => mark.key)])];
       saveState(episode, state);
-      woke = true;
       // The capture service may hold a wake for the same takes (the seat was busy when it was handed): this
       // listener answers them, so that wake is withdrawn.
       try {
         const withdrawn = withdrawWake(episode, { takes: ready.map((take) => take.takeId), marks: marks.map((mark) => mark.id) });
         if (withdrawn?.error) console.error(`mia-listen: the capture service handed tide a wake for this (job ${withdrawn.job}) and it could not be withdrawn: ${withdrawn.error}. If it is typed into this seat, it is the same take: answer it once.`);
       } catch { /* the wake is the listener's, whatever the capture service holds */ }
-      writeBeat(episode, {
+      const answering = {
         state: "answering",
         takes: [...new Set(answer.map((take) => take.takeId))],
         ...(marks.length ? { marks: [...new Set(marks.map((mark) => mark.id))] } : {}),
         since: listeningSince,
-      });
+      };
+      writeBeat(episode, { ...answering, giving: giver });
       const canvas = await canvasContext(process.env, { skip: marks.map((mark) => mark.id), episode: episode.root, marksOnly: !answer.length });
       // The seat's participation names its exchange line, which keep-posted reads for what was already said.
       const participation = await seatParticipation(episode);
@@ -2944,7 +2959,15 @@ async function main() {
       const box = await sendNow({ pane: process.env.TMUX_PANE });
       const keepPosted = await keeping;
       landTakes(episode, [...answer, ...folded.map((start) => start.take)]);
-      console.log(formatWake(episode, answer, { marks, canvas, nextAct, keepPosted, participation, folded, late, box }));
+      try {
+        await writeOut(formatWake(episode, answer, { marks, canvas, nextAct, keepPosted, participation, folded, late, box }));
+      } catch (error) {
+        console.error(`mia-listen: the wake could not be written, so what it carried is unheard again: ${message(error)}`);
+        return EXIT_UNDELIVERED;
+      }
+      woke = true;
+      wakeIsOut(episode);
+      writeBeat(episode, answering);
       return 0;
     }
     // Events come after people: only when no take waits, settles or is being written down, and no mark. Their wake leaves no beat, so a take

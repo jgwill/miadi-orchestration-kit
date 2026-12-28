@@ -11,6 +11,7 @@ import { CaptureService, ConcatSegmentJoiner, FileImportDriver, resolveConfig } 
 import { cleanContext, cleanMark, cleanSteps, createApp, followSeat, listenerState, speakable, SpokenLanguageTranscriber, TrailingSilenceTranscriber, voiceParts, withWalk } from "../server.mjs";
 
 import { startCompanion } from "../companion-start.mjs";
+import { thisProcess } from "../../scripts/companion-account.mjs";
 import { createConversation } from "../../scripts/companion-place.mjs";
 import { foldStarts, recoveryLines, scanWorktree } from "../../scripts/mia-listen.mjs";
 
@@ -420,6 +421,23 @@ test("the page is told whether a seat is listening on the episode", async () => 
     assert.equal(listenerState(listeners, EPISODE).state, "answered");
     state({ state: "answered", takes: ["260929100901"], at: new Date(Date.now() - 3 * 60 * 1000).toISOString() });
     assert.equal(listenerState(listeners, EPISODE).state, "away", "a seat that answered and never re-armed has left");
+
+    // Until the wake is out, the listener names itself: when it has ended, nobody has the take and nobody answers it.
+    const seat = (fields) => writeFileSync(join(listeners, `${EPISODE}.json`), JSON.stringify({ version: 1, baseline: [], ...fields }));
+    const heardOf = async (rec) => { const said = await (await fetch(`${b.url}/api/takes/part?rec=${rec}`)).json(); return said.heard; };
+    const rec = "rec-test-0601", kept = (await (await fetch(`${b.url}/api/takes?episode=${EPISODE}&rec=${rec}`, { method: "POST", headers: { "content-type": "audio/mp4" }, body: Buffer.from("bytes") })).json()).take;
+    seat({ delivered: [`${kept}:abc`], giving: { ...thisProcess(), keys: [`${kept}:abc`], marks: [], owed: [] } });
+    state({ state: "answering", takes: [kept], giving: thisProcess(), at: new Date().toISOString() });
+    assert.equal(listenerState(listeners, EPISODE).state, "answering");
+    assert.equal(await heardOf(rec), false, "written down, and not with the seat yet");
+    for (const gone of [{ pid: 2147480000 }, { ...thisProcess(), started: "1" }]) {
+      state({ state: "answering", takes: [kept], giving: gone, at: new Date().toISOString() });
+      assert.equal(listenerState(listeners, EPISODE).state, "away", "its listener has ended, or its id is another process's now");
+    }
+    assert.equal(await heardOf(rec), false, "the page does not say that it was heard");
+    state({ state: "answering", takes: [kept], at: new Date().toISOString() });
+    seat({ delivered: [`${kept}:abc`] });
+    assert.equal(await heardOf(rec), true);
 
     // A seat woken by marks on the drawings says which, so a page can say "Mia is answering your mark".
     state({ state: "answering", takes: [], marks: ["m-0mvg4iw5pd4sg", "not a mark", 7, "m-2"], at: new Date().toISOString() });

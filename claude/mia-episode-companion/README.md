@@ -399,6 +399,10 @@ keep-posted advises, answers nothing the wake carried: `mia-listen status` keeps
 note turned the beat to answered, stale two minutes later, and the page said the companion seat ran
 with no listener while she drafted.
 
+A listener takes some seconds between hearing a take and giving it to its seat. One that ends in between (stopped, killed,
+a reboot) has given it to nobody: the page stops saying that Mia answers, and the take is unheard again, for the next
+listener or for the capture service's own wake.
+
 ## Cost of a turn
 
 The first live wake (Episode 349, take `260920235421`, 40 words) over-read. Mia explored

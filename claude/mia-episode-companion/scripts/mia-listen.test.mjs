@@ -5,6 +5,7 @@ import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { createServer } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1612,5 +1613,88 @@ test("a listener ends when the companion it runs under has crashed, and no longe
     assert.equal(existsSync(beat), false, "no page may read that somebody listens");
   } finally {
     try { process.kill(listener, "SIGKILL"); } catch { /* it ended */ }
+  }
+});
+
+// jgwill/miadi-orchestration-kit#374: what the listener heard was written down before its wake was out, and came back fifteen
+// minutes later. It is ended here while it asks the board what the canvas shows, in the middle of its wake.
+test("a take whose listener ended before it gave it is not being answered, and the next listener gives it at once", async () => {
+  let asked = () => {};
+  const board = createServer(() => asked());
+  await new Promise((done) => board.listen(0, "127.0.0.1", done));
+  const slow = { STATELOOM_BRIDGE_URL: `http://127.0.0.1:${board.address().port}` };
+  try {
+    for (const signal of ["SIGKILL", "SIGTERM"]) {
+      const fx = fixture(), TAKE = "260101000021", MARK = "m-21";
+      const env = { ...process.env, MIADI_MIA_COMPANION_STATE_DIR: fx.state };
+      const stateFile = join(fx.state, `${FOLDER}.json`), read = () => JSON.parse(readFileSync(stateFile, "utf8"));
+      run(fx, ["status", "--no-fetch"]);
+      writeTake(fx.episodeRoot, TAKE, "Who has this one?\n");
+      mkdirSync(join(fx.episodeRoot, "diagrams"), { recursive: true });
+      writeFileSync(join(fx.episodeRoot, "diagrams", "a.smdf.json"), "{}");
+      writeFileSync(join(fx.episodeRoot, "diagrams", "a.smdf.marks.json"), JSON.stringify({ marks: [{ id: MARK, at: "2026-01-01T00:00:00.000Z", author: { id: "ada", name: "Ada", role: "human" }, kind: "question", text: "And this?", elements: ["state:A"], status: "open", replies: [] }] }));
+      let listener = null;
+      // The one that is killed is first held where it is, however busy this host is, to look at what is said meanwhile.
+      const inTheMiddle = new Promise((done) => { asked = () => { listener.kill(signal === "SIGKILL" ? "SIGSTOP" : signal); done(); }; });
+      listener = spawn("node", [SCRIPT, "await", "--no-fetch", "--interval", "5", "--timeout", "60", "--episode", fx.episodeRoot], { env: { ...env, ...slow }, stdio: ["ignore", "pipe", "ignore"] });
+      let said = "";
+      listener.stdout.on("data", (text) => { said += text; });
+      const ended = new Promise((done) => listener.once("exit", done));
+      await inTheMiddle;
+      if (signal === "SIGKILL") {
+        const meanwhile = run(fx, ["status", "--no-fetch"]).stdout;
+        assert.match(meanwhile, new RegExp(`listening now: answering ${TAKE}`), "while it gives it, the page says so");
+        assert.match(meanwhile, /unheard: none/, "and no other wake takes it");
+        listener.kill(signal);
+      }
+      await ended;
+      assert.equal(said, "", "its wake reached nobody");
+
+      const status = run(fx, ["status", "--no-fetch"]).stdout;
+      assert.match(status, /listening now: no\n/, `${signal}: nobody answers it`);
+      assert.match(status, new RegExp(`unheard: ${TAKE} `));
+      assert.doesNotMatch(status, /heard, no reply yet/);
+      if (signal === "SIGTERM") continue; // a listener that starts again finds the same state
+      const again = run(fx, ["await", "--no-fetch", "--timeout", "30", "--interval", "5"]);
+      assert.equal(again.code, 0, again.stderr);
+      assert.match(again.stdout, /Who has this one\?/);
+      assert.match(again.stdout, /And this\?/, "the mark comes back too");
+      assert.match(run(fx, ["status", "--no-fetch"]).stdout, new RegExp(`listening now: answering ${TAKE}[^]*unheard: none[^]*heard, no reply yet: ${TAKE}`), "given: the seat answers it, and no listener gives it a third time");
+      assert.equal(read().giving, undefined);
+    }
+  } finally {
+    board.closeAllConnections();
+    board.close();
+  }
+});
+
+test("a take answered while its listener was giving it does not come back when that listener ends", async () => {
+  const fx = fixture(), TAKES = ["260101000022", "260101000023"];
+  for (const take of TAKES) writeTake(fx.episodeRoot, take, `Take ${take}.\n`);
+  run(fx, ["status", "--no-fetch"]);
+  const stateFile = join(fx.state, `${FOLDER}.json`);
+  const before = process.env.MIADI_MIA_COMPANION_STATE_DIR;
+  process.env.MIADI_MIA_COMPANION_STATE_DIR = fx.state;
+  try {
+    const { findEpisode, holdForSeat } = await import("./mia-listen.mjs");
+    holdForSeat(findEpisode(fx.episodeRoot), TAKES);
+    const state = JSON.parse(readFileSync(stateFile, "utf8"));
+    const scan = run(fx, ["status", "--no-fetch"]).stdout;
+    assert.match(scan, /unheard: 260101000022 .*260101000023/);
+    const { scanWorktree } = await import("./mia-listen.mjs");
+    const keys = scanWorktree(fx.episodeRoot, FOLDER).filter((one) => TAKES.includes(one.takeId)).map((one) => one.key);
+    const owedBefore = [{ takes: [TAKES[1]], keys: [keys[1]], at: "2026-01-01T00:00:00.000Z", first: "2026-01-01T00:00:00.000Z", returns: 2, back: "2026-01-01T01:00:00.000Z" }];
+    writeFileSync(stateFile, JSON.stringify({ ...state, delivered: keys, owed: [{ takes: TAKES, keys, at: "2026-01-01T02:00:00.000Z", first: "2026-01-01T00:00:00.000Z", returns: 2 }], giving: { pid: process.pid, keys, marks: [], owed: owedBefore } }));
+    const capture = await stubCapture();
+    try {
+      const reply = await replyMark(fx, [TAKES[0]], "Here is the answer.\n", { MIADI_PHONE_CAPTURE_PORT: String(capture.port) });
+      assert.equal(reply.status, 0, reply.stderr);
+    } finally { capture.server.close(); }
+    const now = JSON.parse(readFileSync(stateFile, "utf8"));
+    writeFileSync(stateFile, JSON.stringify({ ...now, giving: { ...now.giving, pid: 2147480000 } }));
+    assert.match(run(fx, ["status", "--no-fetch"]).stdout, /unheard: 260101000023 \(worktree\)\n/, "the one it did not answer comes back, the other does not");
+    assert.deepEqual(JSON.parse(readFileSync(stateFile, "utf8")).owed, owedBefore, "with what was known of it before");
+  } finally {
+    if (before === undefined) delete process.env.MIADI_MIA_COMPANION_STATE_DIR; else process.env.MIADI_MIA_COMPANION_STATE_DIR = before;
   }
 });

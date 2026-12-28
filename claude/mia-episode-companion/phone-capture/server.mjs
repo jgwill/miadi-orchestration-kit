@@ -34,7 +34,7 @@ import { ceremonyDrawings, ceremonyOf, drawingHomes, drawingsPage } from "../scr
 import { companionById, companionsFor, DEFAULT_COMPANION } from "../scripts/companions.mjs";
 import { takesAnswered } from "../scripts/companion-exchange.mjs";
 import { landFiles, takeRecords } from "../scripts/land-files.mjs";
-import { accountsDir, announceService, answeredBy, myAccount, runs } from "../scripts/companion-account.mjs";
+import { accountsDir, announceService, answeredBy, hasEnded, myAccount, runs } from "../scripts/companion-account.mjs";
 import { clean } from "../scripts/companion-events.mjs";
 import { companionSeen, seatSeen, wakeAnswered } from "../scripts/companion-wake.mjs";
 import { actorOf, miadiPeople, requester, speakerOf } from "../scripts/who-spoke.mjs";
@@ -375,7 +375,7 @@ export function listenerState(dir, episode) {
     const age = Date.now() - Date.parse(beat.at);
     const takes = Array.isArray(beat.takes) ? beat.takes.filter((take) => /^\d{12}$/.test(take)) : [];
     const marks = Array.isArray(beat.marks) ? beat.marks.filter((id) => typeof id === "string" && MARK_ID.test(id)).slice(0, 40) : [];
-    if (beat.state === "answering") return age > ANSWERING_STALE_MS ? AWAY : { state: "answering", takes, marks };
+    if (beat.state === "answering") return age > ANSWERING_STALE_MS || (beat.giving && hasEnded(beat.giving)) ? AWAY : { state: "answering", takes, marks };
     if (age > LISTENER_STALE_MS) return AWAY;
     if (beat.state === "answered") return { state: "answered", takes, marks };
     return runs(beat.pid) ? { state: "listening" } : AWAY;
@@ -2364,11 +2364,12 @@ export function createApp({
     return { state: "waiting", error: String(kept.error ?? "").slice(0, 500), nextAt: new Date(next).toISOString(), ...(kept.unreached ? { unreached: true } : {}), ...(kept.limited ? { limited: true } : {}) };
   }
 
-  // Whether the companion has a take: its listener gave it to the seat, the seat answers it now, or a reply names it.
+  // Whether the companion has a take: its listener gave it to the seat, the seat answers it now, or a reply names it. What
+  // the listener wrote down and is still giving (`giving`, mia-listen.mjs) has not reached the seat.
   function heardThere(episode, take, presence) {
     const seat = readJsonFile(join(listenerDir, `${placeKey(episode)}.json`));
-    return (Array.isArray(seat?.delivered) ? seat.delivered : []).some((key) => String(key).startsWith(`${take}:`))
-      || (["answering", "answered"].includes(presence.state) && presence.takes.includes(take))
+    const among = (keys) => (Array.isArray(keys) ? keys : []).some((key) => String(key).startsWith(`${take}:`));
+    return (!among(seat?.giving?.keys) && (among(seat?.delivered) || (["answering", "answered"].includes(presence.state) && presence.takes.includes(take))))
       || readReplies(repliesDir, episode).some((reply) => takesAnswered(reply).includes(take));
   }
 
