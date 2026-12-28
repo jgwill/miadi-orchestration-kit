@@ -26,7 +26,7 @@ Guides that go with this README: [the order of episode work](docs/chronicle-epis
 
 ## G.Music Assembly team layer
 
-[`assembly/`](assembly/) carries the G.Music Assembly's portable team layer: the A-team catalog and agent templates, `asgo` / `asgox` / `asgoh` launchers, bell and trace tools, the Hermes seat contract, Sugi handoff boundary, and the questions-and-answers service. It is an optional layer, not a replacement for the kit's T-team catalog or Miadi's runtime identity. Its host-neutral installation and full ask-to-archive trace are in [`assembly/docs/KIT-INTEGRATION.md`](assembly/docs/KIT-INTEGRATION.md); its import record and deferred decisions are in [`assembly/docs/reports/2026-12-22-assembly-into-kit.md`](assembly/docs/reports/2026-12-22-assembly-into-kit.md).
+[`assembly/`](assembly/) carries the G.Music Assembly's portable team layer: the A-team catalog and agent templates, `asgo` / `asgox` / `asgoh` launchers, bell and trace tools, the Hermes seat contract, Sugi handoff boundary, and the questions-and-answers service. It is an optional layer, not a replacement for the kit's T-team catalog or Miadi's runtime identity. A Miadi host that wants only the launchers installs the optional apt package `miadi-assembly` (see [Apt packages](#apt-packages)), which carries the same release with the kit's own Node. Its host-neutral installation and full ask-to-archive trace are in [`assembly/docs/KIT-INTEGRATION.md`](assembly/docs/KIT-INTEGRATION.md); its import record and deferred decisions are in [`assembly/docs/reports/2026-12-22-assembly-into-kit.md`](assembly/docs/reports/2026-12-22-assembly-into-kit.md).
 
 ## Teams
 
@@ -129,7 +129,7 @@ sudo apt update && sudo apt install miadi
 | `miadi-terminal` | clickable `miadi-chronicle:`, `miadi-circle:` and `miadi-ceremony:` references in the desktop, Terminator, tmux and Termux, and the tmux restore layer |
 | `miadi-chronicle-client` | `inquiry-weave`, `passages`, `mkepisode` and the chronicle MCP servers, run by a private Node 24 (`miadi-node`) |
 | `miadi-chronicle-server` | the capture service, transcription, the hooks and `plan-insight-register` |
-| `miadi-assembly` | `asgo`, `asgox` and `asgoh`: start a team's agent seat in tmux with Claude, Codex or Hermes, from an assembly's own team table. Not part of `miadi` |
+| `miadi-assembly` | `asgo`, `asgox` and `asgoh`: start a team's agent seat in tmux with Claude, Codex or Hermes, from an assembly's own team table. Its source, with its tests, is [`assembly/`](assembly/). Not part of `miadi` |
 | `miadi-perms` | group read and write on the shared session capture |
 | `miadi-music` | ABC to MIDI, audio, engraved pages and score videos for an album or an episode |
 | `miadi-film` | the assistant editor, with the `miadi-film` command and the `miadi-film` MCP server |
