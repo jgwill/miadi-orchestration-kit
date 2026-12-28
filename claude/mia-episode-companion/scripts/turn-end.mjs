@@ -13,8 +13,7 @@
 // and the gate starts its typer.
 //
 //   node turn-end.mjs stop     (the hook; reads the Stop hook input on stdin)
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { onStop as compactStop } from "./compact-gate.mjs";
 import { onStop as keepPostedStop, personName } from "./keep-posted.mjs";
@@ -55,4 +54,5 @@ async function cli() {
   return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === SCRIPT) cli().then((c) => process.exit(c));
+// orpheus-companion reaches this folder through a link, and Node gives the link in argv.
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === SCRIPT) cli().then((c) => process.exit(c));
