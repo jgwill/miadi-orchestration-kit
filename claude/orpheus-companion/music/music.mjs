@@ -214,6 +214,8 @@ export function sheet(score, { width = 1600 } = {}) {
     const words = step("abcm2ps", [score, "-k", "4096", "-g", "-O", "page.svg"], work);
     const pages = readdirSync(work).filter((name) => /^page\d+\.svg$/.test(name)).sort();
     if (!pages.length) throw new Error("abcm2ps wrote no page: the score holds no tune");
+    // abcm2ps puts the name of the file in <title> as it finds it: an accent is cut in two and "&" stands alone, and neither is XML.
+    pages.forEach((name) => writeFileSync(join(work, name), readFileSync(join(work, name), "latin1").replace(/<title>[^]*?<\/title>/, ""), "latin1"));
     pages.forEach((name) => step("rsvg-convert", ["-b", "white", "-w", String(width), name, "-o", name.replace("svg", "png")], work));
     step("abcm2ps", [score, "-k", "4096", "-O", "sheet.ps"], work);
     step("ps2pdf", ["sheet.ps", "sheet.pdf"], work);
