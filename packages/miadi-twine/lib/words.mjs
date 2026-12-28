@@ -7,13 +7,13 @@ const BACK = new Map(Object.entries(TABLE).map(([character, reference]) => [refe
 const ALWAYS = /[&<>[\]{}*_`~#\\|@$^=+]/g;
 const as = (character) => TABLE[character];
 
-/** `-`, `.` and `:` stay as they are in prose, and are written as references only where they would be read as code. */
+/** `-`, `.`, `)` and `:` stay as they are in prose, and are written as references only where they would be read as code. */
 export function encode(text) {
   return text
     .replace(ALWAYS, as)
     .replace(/^([ \t]*)([-:])/gm, (_, space, c) => space + as(c))
     .replace(/--/g, as("-") + as("-"))
-    .replace(/^([ \t]*\d+)\./gm, (_, start) => start + as("."))
+    .replace(/^([ \t]*\d+)([.)])/gm, (_, start, c) => start + as(c))
     .replace(/:(?=\/\/)/g, as(":"))
     .replace(/\b(www)\./gi, (_, www) => www + as("."));
 }

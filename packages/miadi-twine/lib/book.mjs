@@ -1,5 +1,5 @@
 // One run from a manifest to a book: the lock, the lint, the checks, the reader's form, the story, the page, parity.
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { checks, lint } from "./checks.mjs";
 import { sha256 } from "./lock.mjs";
@@ -51,15 +51,16 @@ export async function build(path, { film, media, audience, title } = {}) {
 export async function book(path, { out, ...options } = {}) {
   const { manifest, files, results } = await build(path, options);
   const folder = resolve(out ?? join(dirname(path), "book", manifest.companion_version));
-  const differs = existsSync(folder) && Object.entries(files).find(([name, body]) => !existsSync(join(folder, name)) || readFileSync(join(folder, name), "utf8") !== body);
+  const empty = existsSync(folder) && !readdirSync(folder).length; // made for the book, and nothing is in it yet
+  const differs = existsSync(folder) && !empty && Object.entries(files).find(([name, body]) => !existsSync(join(folder, name)) || readFileSync(join(folder, name), "utf8") !== body);
   if (differs) throw new Error(`${folder} already holds another build of version ${manifest.companion_version}. Raise companion_version, or name another folder with --out`);
-  if (!existsSync(folder)) {
+  if (empty || !existsSync(folder)) {
     mkdirSync(dirname(folder), { recursive: true });
-    const work = mkdtempSync(join(dirname(folder), ".book-"));
+    const work = mkdtempSync(join(empty ? folder : dirname(folder), ".book-"));
     try {
       for (const [name, body] of Object.entries(files)) writeFileSync(join(work, name), body);
       chmodSync(work, 0o777 & ~process.umask()); // a temporary folder is its owner's only, and a book is for others
-      renameSync(work, folder);
+      if (empty) { for (const name of Object.keys(files)) renameSync(join(work, name), join(folder, name)); rmSync(work, { recursive: true }); } else renameSync(work, folder);
     } catch (e) { rmSync(work, { recursive: true, force: true }); throw e; }
   }
   return { folder, files, results };

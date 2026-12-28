@@ -16,6 +16,7 @@ import { LOCK_PATH, pin, readLock, sha256, unmeasured } from "../lib/lock.mjs";
 import { parity, readStory } from "../lib/parity.mjs";
 import { decide, readRule } from "../lib/decision.mjs";
 import { canonical, readersForm } from "../lib/reader.mjs";
+import { twee } from "../lib/story.mjs";
 import { decode, encode, paragraphs } from "../lib/words.mjs";
 
 const here = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
@@ -55,10 +56,10 @@ test("the reader's form is the other family's, byte for byte", () => {
 });
 
 test("words that look like code come back as they were, and none is left as code", () => {
-  for (const words of ["[[a->b]] [if x] [JavaScript]", "{miadi film p-x} {back link}", "<b>&amp;</b> & <", "a: 1\n--\nb", "- one\n1. two\n# three\n> four", "*a* _b_ `c` ~~d~~ \\ | @ $ ^ = +", "https://a.example www.a.example", "é ’ « » — 日本 😀", "&#91; written by hand"]) {
+  for (const words of ["[[a->b]] [if x] [JavaScript]", "{miadi film p-x} {back link}", "<b>&amp;</b> & <", "a: 1\n--\nb", "- one\n1. two\n2) three\n# four\n> five", "*a* _b_ `c` ~~d~~ \\ | @ $ ^ = +", "https://a.example www.a.example", "é ’ « » — 日本 😀", "&#91; written by hand"]) {
     const code = encode(words);
     assert.equal(decode(code), words);
-    assert.doesNotMatch(code.replace(/&#\d+;/g, "·"), /[<>[\]{}*_`~|@$^=+\\]|^--$|^\s*[-#]|:\/\//m, words);
+    assert.doesNotMatch(code.replace(/&#\d+;/g, "·"), /[<>[\]{}*_`~|@$^=+\\]|^--$|^\s*[-#]|^\s*\d+[.)]|:\/\//m, words);
   }
   assert.equal(paragraphs("one\r\n  two\n\n\n    three"), "one two\n\nthree");
 });
@@ -143,6 +144,23 @@ test("the example builds to the digests of the repository, and a built version i
   await book(EXAMPLE, { film: FILM, title: expected.title, out });
   await assert.rejects(book(EXAMPLE, { film: FILM, title: "Another title", out }), /already holds another build/);
   assert.equal(readFileSync(join(out, "book.html"), "utf8"), made.files["book.html"]);
+});
+test("a folder made for the book, with nothing in it, takes the book and stays the same folder", async () => {
+  const out = join(work, "made-first");
+  mkdirSync(out, { mode: 0o700 });
+  const { ino } = statSync(out);
+  await book(EXAMPLE, { film: FILM, title: expected.title, out });
+  assert.deepEqual(readdirSync(out).sort(), ["book.html", "book.json", "book.twee"]);
+  assert.deepEqual([statSync(out).ino, statSync(out).mode & 0o777], [ino, 0o700]);
+  await assert.rejects(book(EXAMPLE, { film: FILM, title: "Another title", out }), /already holds another build/);
+});
+test("words that come after the last scene's end belong to the last scene", async () => {
+  const m = example(), last = m.concepts.at(-1);
+  m.windows.at(-1).end_s = 83.6;
+  for (const p of m.phrases) if (last.cues.includes(p.id)) Object.assign(p, { start_s: 83.7, end_s: 83.9 });
+  assert.deepEqual(refusedBy([...lint(JSON.stringify(m), m), ...(await checks(JSON.stringify(m), m))]), []);
+  const story = twee(readersForm(m).form, { name: "Miadi Companion", version: "1.0.0" });
+  assert.match(story, new RegExp(`^:: ${last.passage} \\[concept ${m.windows.at(-1).id}\\] \\{"position":"\\d+,${100 + (m.windows.length - 1) * 150}"\\}$`, "m"));
 });
 test("a refused manifest leaves no book", async () => {
   const at = join(work, "refused.json"), m = example();

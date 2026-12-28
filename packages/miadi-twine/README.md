@@ -19,7 +19,7 @@ The package places the format and the compiler in `/var/lib/miadi-twine/<lock>/`
 ## Add the format in Twine, once
 
 1. In Twine, open the **Twine** menu, then **Story Formats**, then **Add**.
-2. Paste the address that `companion doctor` prints, for example `file:///var/lib/miadi-twine/0.2.2/formats/miadi-companion-1.1.2/format.js`, and choose **Add**.
+2. Paste the address that `companion doctor` prints, for example `file:///var/lib/miadi-twine/0.2.3/formats/miadi-companion-1.1.3/format.js`, and choose **Add**.
 3. In the **Library** menu choose **Import**, and take `/usr/share/miadi-twine/starter/seed-library.html`.
 
 Add the format before you import a book. A book imported first receives your default format instead: choose Miadi Companion in the story's **Details**.

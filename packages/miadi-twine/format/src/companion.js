@@ -14,8 +14,27 @@
   // Chapbook evaluates the story's own script even when it is empty, which the policy of a companion's frame refuses.
   for (const own of storyData.querySelectorAll('[role="script"], [role="stylesheet"]')) if (!own.textContent.trim()) own.remove();
 
+  // The engine keeps the reader's place at each page, and covers the page with an error when the browser refuses the write,
+  // as it does when its storage is full. The book goes on, and the place kept stays the last one that could be written.
+  const write = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (key, value) { try { write.call(this, key, value); } catch (e) { if (!String(key).startsWith("chapbook-")) throw e; } };
+
+  // A newer book at the same address may have no page of the name where the reader stopped, and the engine stops there. The
+  // book then opens on its first page, and the pages that are still there stay read. A place that cannot be read is dropped.
+  const pages = [...storyData.querySelectorAll("tw-passagedata")], named = (attribute, value) => pages.find((p) => p.getAttribute(attribute) === value);
+  const place = `chapbook-${storyData.getAttribute("name")}-${storyData.getAttribute("ifid")}`;
+  try {
+    const state = JSON.parse(localStorage.getItem(place)), trail = state?.trail;
+    if (trail && !trail.every((name) => named("name", name))) {
+      const still = trail.filter((name) => named("name", name));
+      if (!named("name", trail[trail.length - 1])) still.push(named("pid", storyData.getAttribute("startnode")).getAttribute("name"));
+      localStorage.removeItem(place);
+      localStorage.setItem(place, JSON.stringify({ ...state, trail: still }));
+    }
+  } catch { try { localStorage.removeItem(place); } catch { /* the storage is closed: nothing was kept */ } }
+
   let data = null;
-  for (const passage of storyData.querySelectorAll("tw-passagedata")) {
+  for (const passage of pages) {
     if (passage.getAttribute("name") !== "companion-data") continue;
     try { data = JSON.parse(passage.textContent); } catch { console.warn("companion-data is not JSON, so the inserts draw nothing."); }
   }
@@ -41,7 +60,8 @@
     again: icon('<path d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5"/>'),
   };
 
-  const windowAt = (seconds) => windows.find((w) => w.start_s <= seconds && seconds < w.end_s);
+  /** The last scene goes on to the film's end, which may come a little after its own. */
+  const windowAt = (seconds) => windows.find((w, i) => w.start_s <= seconds && (seconds < w.end_s || i === windows.length - 1));
   /** The film's page takes whole seconds. The one chosen lies in the scene and not after its first word. */
   const wholeSecond = (from, said) => (Math.floor(said) >= from ? Math.floor(said) : Math.ceil(from) <= said ? Math.ceil(from) : Math.floor(said));
   const firstPhrase = (passage) =>

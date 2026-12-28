@@ -37,8 +37,8 @@ config.header.left: ""
 
 Your story's own stylesheet comes after ours, so it can change it. The colours are variables: `--mg` the ground, `--mt` the text, `--mau` the links and buttons.
 
-`companion` refuses to take back a story that has its own script or stylesheet. The book on its own still works.
+No command brings what you change in Twine back to `companion.json`. You can still play the story you changed, and publish it from Twine. The next `companion book` is written from `companion.json`, without your change.
 
 ## The reader's place
 
-The book keeps it in the reader's browser, by the story's title and identifier. Two addresses are two places. **Start again** forgets it.
+The book keeps it in the reader's browser, by the story's title and identifier. Two addresses are two places. **Start again** forgets it. A newer version that has no page of that name opens on its first page. When the browser keeps nothing, or has no room left, the book opens and plays without it.
