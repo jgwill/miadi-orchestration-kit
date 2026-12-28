@@ -4,7 +4,7 @@
 // a second one. Skipped without Playwright (PHONE_CAPTURE_PLAYWRIGHT, as in circle.test.mjs).
 import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -17,22 +17,28 @@ const pw = (() => {
   return null;
 })();
 const skip = pw ? false : "no Playwright: set PHONE_CAPTURE_PLAYWRIGHT";
+const CHROME = [process.env.CHROME_BIN, "/usr/bin/google-chrome", "/usr/bin/chromium"].find((path) => path && existsSync(path));
 
 const EPISODE = "2026-12-25-episode-906-pieces-fixture";
 const DOOR = "https://media.sanctuaireagentique.com";
-const FILM = `${DOOR}/906/a-day`, MUSIC = `${DOOR}/906/a-song`, BROKEN = `${DOOR}/906/broken`, SHARED = `${DOOR}/m/abcdef`;
-const digest = { [FILM]: "f".repeat(64), [MUSIC]: "a".repeat(64), [BROKEN]: "b".repeat(64) };
+const FILM = `${DOOR}/906/a-day`, MUSIC = `${DOOR}/906/a-song`, BROKEN = `${DOOR}/906/broken`, LONG = `${DOOR}/906/long`, SHARED = `${DOOR}/m/abcdef`;
+const digest = { [FILM]: "f".repeat(64), [MUSIC]: "a".repeat(64), [BROKEN]: "b".repeat(64), [LONG]: "c".repeat(64) };
 
-/** Two seconds of silence every browser plays, for the film as for the music. */
-const SOUND = (() => {
-  const data = 2 * 8000, wav = Buffer.alloc(44 + data, 128);
+/** Two seconds of silence every browser plays, for the film as for the music. The long one is read in parts. */
+const silence = (seconds) => {
+  const data = seconds * 8000, wav = Buffer.alloc(44 + data, 128);
   wav.write("RIFF", 0); wav.writeUInt32LE(36 + data, 4); wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16);
   wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(8000, 28);
   wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write("data", 36); wav.writeUInt32LE(data, 40);
   return wav;
-})();
+};
+const SOUND = silence(2), HOUR = silence(3600);
+// A stored file plays from an address of the storage that lives some minutes. Each opening of the door gives another.
+const store = { given: 0, ended: 0, held: new Set() };
+/** The addresses given until now end, as they do during a pause. */
+function endAddresses() { store.ended = store.given; for (const one of store.held) one.destroy(); store.held.clear(); }
 
-let gaia = null, miadi = null, url = "", room = "", browser = null, asked = [], thread = [];
+let gaia = null, miadi = null, url = "", room = "", browser = null, chrome = null, asked = [], thread = [];
 const reply = (id, related) => ({ kind: "reply", id, take: null, text: `Reply ${id}.`, at: new Date().toISOString(), audio: null, related });
 const card = (label, href) => ({ label, href, kind: href === SHARED ? "link" : "piece" });
 
@@ -55,9 +61,17 @@ before(async () => {
     }
     if (who !== "ada") return res.writeHead(401).end();
     if (at.pathname.endsWith(digest[BROKEN])) return res.writeHead(404).end();
+    if (at.pathname.endsWith(digest[LONG])) return res.writeHead(302, { location: `/store/${++store.given}`, "cache-control": "no-store" }).end();
+    const address = Number(/^\/store\/(\d+)$/.exec(at.pathname)?.[1] ?? 0);
+    if (address && address <= store.ended) return res.writeHead(403).end();
+    const sound = address ? HOUR : SOUND;
     const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? "");
-    const from = range ? Number(range[1]) : 0, to = range?.[2] ? Math.min(Number(range[2]), SOUND.length - 1) : SOUND.length - 1;
-    res.writeHead(range ? 206 : 200, { "content-type": "audio/wav", "accept-ranges": "bytes", "content-length": to - from + 1, ...(range ? { "content-range": `bytes ${from}-${to}/${SOUND.length}` } : {}) }).end(SOUND.subarray(from, to + 1));
+    const from = range ? Number(range[1]) : 0, to = range?.[2] ? Math.min(Number(range[2]), sound.length - 1) : sound.length - 1;
+    res.writeHead(range ? 206 : 200, { "content-type": "audio/wav", "accept-ranges": "bytes", "content-length": to - from + 1, ...(range ? { "content-range": `bytes ${from}-${to}/${sound.length}` } : {}) });
+    if (!address) return res.end(sound.subarray(from, to + 1));
+    // As a slow line: some of it comes, and the rest waits.
+    store.held.add(res);
+    res.write(sound.subarray(from, Math.min(from + 400_000, to + 1)), () => { if (to < from + 400_000) res.end(); });
   });
   const lib = createRequire(join(HERE, "package.json")).resolve("@miadi/companion-message/package.json").replace("package.json", "dist/");
   [gaia, url] = await listen((req, res) => {
@@ -69,13 +83,15 @@ before(async () => {
     if (at.pathname === "/api/thread") return say({ success: true, episode: EPISODE, presence: { state: "listening" }, items: thread });
     return say({ success: true });
   });
+  // WebKit goes back to the first address by itself. Chrome does not, so what happens when one ends is tried there too.
   if (pw) browser = await pw.webkit.launch();
+  if (pw && CHROME) chrome = await pw.chromium.launch({ executablePath: CHROME, args: ["--autoplay-policy=no-user-gesture-required", "--mute-audio"] });
 });
 beforeEach(() => { asked = []; });
-after(async () => { await browser?.close(); for (const one of [gaia, miadi]) { one.close(); one.closeAllConnections(); } });
+after(async () => { await browser?.close(); await chrome?.close(); for (const one of [gaia, miadi]) { one.close(); one.closeAllConnections(); } });
 
-async function phone(who, work) {
-  const context = await browser.newContext({ ...pw.devices["iPhone 13"] });
+async function phone(who, work, on = browser) {
+  const context = await on.newContext({ ...pw.devices["iPhone 13"] });
   try {
     if (who) await context.addCookies([{ name: "miadi_identity", value: who, url: room, sameSite: "Lax", httpOnly: true }]);
     const page = await context.newPage();
@@ -129,3 +145,55 @@ test("a file that does not play gives its place back to the link", { skip }, asy
     assert.equal(await page.locator("#thread .related a").isVisible(), true);
   });
 });
+
+for (const name of ["WebKit", "Chrome"]) {
+  const here = { skip: skip || (name === "Chrome" && !CHROME ? "no Chrome here" : false) };
+  const on = () => (name === "Chrome" ? chrome : browser);
+  const reaches = (page, second) => page.waitForFunction((second) => { const v = document.querySelector("#thread video"); return v && v.readyState > 1 && v.currentTime >= second && v.currentTime < second + 5; }, second);
+
+  test(`${name}: a film whose address ended during a pause goes on at the same second, and is still in its card`, here, async () => {
+    thread = [reply("four", [card("The long day", LONG)])];
+    await phone("ada", async (page) => {
+      const film = page.locator("#thread video");
+      await film.waitFor();
+      await film.evaluate((v) => { v.muted = true; return v.play(); });
+      await reaches(page, 0.2);
+      await film.evaluate((v) => v.pause());
+      endAddresses();
+      // The person moves on to a part that is not here yet, then plays.
+      await film.evaluate((v) => { v.currentTime = 1800; });
+      await reaches(page, 1800);
+      assert.equal(await film.evaluate((v) => v.paused), true, "a film that was paused stays paused");
+      await film.evaluate((v) => v.play());
+      await reaches(page, 1800.2);
+      assert.equal(await page.locator("#thread .related a").getAttribute("href"), LONG);
+    }, on());
+  });
+
+  test(`${name}: a film whose address ended before it was ever played plays at the first press`, here, async () => {
+    thread = [reply("five", [card("The long day", LONG)])];
+    await phone("ada", async (page) => {
+      const film = page.locator("#thread video");
+      await film.waitFor();
+      await page.waitForFunction(() => document.querySelector("#thread video").readyState > 0);
+      endAddresses();
+      // A first press starts a film at its beginning, which Chrome has to ask for again.
+      await film.evaluate((v) => { v.muted = true; v.play().catch(() => {}); });
+      await reaches(page, 0.2);
+    }, on());
+  });
+
+  test(`${name}: a film that Miadi stops giving in the middle gives its place back to the link`, here, async () => {
+    thread = [reply("six", [card("The long day", LONG)])];
+    await phone("ada", async (page) => {
+      const film = page.locator("#thread video");
+      await film.waitFor();
+      await film.evaluate((v) => { v.muted = true; return v.play(); });
+      await page.context().clearCookies();
+      endAddresses();
+      await film.evaluate((v) => { v.currentTime = 1800; });
+      await page.waitForFunction(() => !document.querySelector("#thread video"));
+      assert.equal(await page.locator("#thread .related a").isVisible(), true);
+    }, on());
+  });
+}

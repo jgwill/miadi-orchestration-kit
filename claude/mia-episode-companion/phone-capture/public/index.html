@@ -2244,7 +2244,22 @@
       fresh = false;
       quiet(player);
     });
-    player.addEventListener("error", function () { delete sounds[key]; fillCard(card.box, "", [card.link]); });
+    // The file plays from an address that lasts a few minutes. When it ends before the first press or during
+    // a pause, a new one is asked for, once, and the player goes on at the same second. When that fails too, the card is a link again.
+    var at = 0, played = false, playing = false, tried = 0;
+    ["timeupdate", "seeking"].forEach(function (name) { player.addEventListener(name, function () { if (player.readyState > 0) at = player.currentTime; }); });
+    player.addEventListener("play", function () { played = playing = true; });
+    player.addEventListener("pause", function () { if (!player.error) playing = false; });
+    player.addEventListener("error", function () {
+      if (!played || Date.now() - tried < 30000) { delete sounds[key]; fillCard(card.box, "", [card.link]); return; }
+      var from = at, goesOn = playing;
+      tried = Date.now();
+      player.addEventListener("loadedmetadata", function () {
+        player.currentTime = from;
+        if (goesOn) player.play().catch(function () {});
+      }, { once: true });
+      player.load();
+    });
     card.box.player = player;
     sounds[key] = card.box;
     fillCard(card.box, "sound", [player, card.link]);
