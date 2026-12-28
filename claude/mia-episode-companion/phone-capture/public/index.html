@@ -2288,23 +2288,27 @@
     // A film shows a moment of itself before it plays, and plays from its start.
     player.setAttribute("src", bases.room + file + (film ? "#t=2" : ""));
     var fresh = film;
+    // The file plays from an address that lasts a few minutes. When it ends before the first press, also while the first
+    // picture is still loading, or during a pause, a new one is asked for, once, and the player goes on at the same second.
+    // When that fails too, the card is a link again.
+    var at = 0, playing = false, tried = 0, again = false;
     player.addEventListener("play", function () {
-      if (fresh) player.currentTime = 0;
+      if (fresh) player.currentTime = at = 0;
       fresh = false;
+      playing = true;
       quiet(player);
     });
-    // The file plays from an address that lasts a few minutes. When it ends before the first press or during
-    // a pause, a new one is asked for, once, and the player goes on at the same second. When that fails too, the card is a link again.
-    var at = 0, played = false, playing = false, tried = 0;
-    ["timeupdate", "seeking"].forEach(function (name) { player.addEventListener(name, function () { if (player.readyState > 0) at = player.currentTime; }); });
-    player.addEventListener("play", function () { played = playing = true; });
+    ["timeupdate", "seeking"].forEach(function (name) { player.addEventListener(name, function () { if (!again && player.readyState > 0) at = player.currentTime; }); });
     player.addEventListener("pause", function () { if (!player.error) playing = false; });
     player.addEventListener("error", function () {
-      if (!played || Date.now() - tried < 30000) { delete sounds[key]; fillCard(card.box, "", [card.link]); return; }
-      var from = at, goesOn = playing;
+      if (again || Date.now() - tried < 30000) { delete sounds[key]; fillCard(card.box, "", [card.link]); return; }
+      // A press just before the error may not have been told yet.
+      var goesOn = playing || !player.paused;
       tried = Date.now();
+      again = true;
       player.addEventListener("loadedmetadata", function () {
-        player.currentTime = from;
+        again = false;
+        if (!fresh) player.currentTime = at;
         if (goesOn) player.play().catch(function () {});
       }, { once: true });
       player.load();
