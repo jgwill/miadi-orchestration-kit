@@ -115,9 +115,10 @@
   .there { flex:none; align-self:flex-start; width:9px; height:9px; margin-top:.38em; border-radius:50%; box-shadow:inset 0 0 0 2px var(--gold); }
   .there.on { background:var(--mint); box-shadow:none; }
   .there.busy { background:var(--gold); box-shadow:none; }
-  .elsewhere { margin-top:12px; }
+  .elsewhere, .older { margin-top:12px; }
   .elsewhere[hidden] { display:none; }
   .elsewhere p { margin:0 0 8px; color:var(--gold); font-size:.9rem; line-height:1.35; }
+  .older { margin-bottom:0; color:var(--gold); font-size:.9rem; line-height:1.35; }
   .elsewhere .talks button { border-color:#477b65; }
   .talks button:disabled, .match > button:disabled { opacity:.5; }
   .talks .start-one { border-style:dashed; background:none; color:var(--mint); font-weight:700; }
@@ -516,6 +517,7 @@
     </fieldset>
     <label id="startSeatRow" class="autoplay start-seat" hidden><input id="startSeat" type="checkbox" checked> Start my companion seat when I finish my recording</label>
     <a id="ask" class="ask" target="_blank" rel="noopener" hidden>Ask Mia to listen in the room →</a>
+    <p id="older" class="older" role="status" hidden></p>
     <section id="thread" class="thread" hidden aria-live="polite"></section>
     <details id="rulings" class="rulings" hidden><summary><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg><span id="rulingsHead"></span></summary><div id="rulingsList"></div></details>
     <small>Recorded on this phone and stored on gaia with the episode or the composition. Its sound is sent to Groq, a service outside the factory, which writes the words. The session listening there reads them. Your takes, your marks on the episode's drawings and the companion's replies stay here as one conversation, newest first. A reply that arrives while you record waits, silent, until you have sent your take. Keep the screen on while you speak.</small>
@@ -1737,9 +1739,10 @@
 
   async function loadThread() {
     var episode = place();
+    if (episode !== linkedIn) olderSays.hidden = true;
     if (!episode) { thread.hidden = true; return; }
     try {
-      var asked = await asking("api/thread?episode=" + encodeURIComponent(episode) + "&include=marks" + (document.visibilityState === "visible" ? "&here=1" : "")).catch(function () { return null; });
+      var asked = await asking("api/thread?episode=" + encodeURIComponent(episode) + "&include=marks" + (linked && episode === linkedIn ? "&message=" + encodeURIComponent(linked) : "") + (document.visibilityState === "visible" ? "&here=1" : "")).catch(function () { return null; });
       if (episode !== place()) return;
       reached(!!asked);
       if (!asked) return;
@@ -1765,7 +1768,7 @@
       if (key === threadKey) return;
       threadKey = key;
       renderThread(items, answer.several, pinned);
-      openLinked();
+      openLinked(answer.older);
     } catch (_) {}
   }
 
@@ -1799,10 +1802,11 @@
   });
 
   // The link of a mail names one message. It is brought into sight once, when the conversation is first drawn, and stays
-  // there when something newer comes. One that is further back than the conversation shows is among the pinned ones.
+  // there when something newer comes. One that is further back than the conversation shows is among the pinned ones, or
+  // else the page says so, while they are in that conversation.
   var linked = new URLSearchParams(location.search).get("message") || "", linkedIn = new URLSearchParams(location.search).get("episode") || "";
-  var broughtBy = ""; // the message they came for, which keeps its outline while they are here
-  function openLinked() {
+  var olderSays = document.getElementById("older"), broughtBy = ""; // the message they came for, which keeps its outline while they are here
+  function openLinked(further) {
     if (!linked) return;
     var key = linked;
     linked = "";
@@ -1821,6 +1825,10 @@
       if (entry) entry.scrollIntoView({ block: "nearest" }); else unfoldPins(false);
     }
     if (entry) entry.classList.add("linked");
+    else if (further && further.message === key) {
+      olderSays.textContent = "The message of this link was sent " + onDay(further.at) + ". It is older than what this page shows.";
+      olderSays.hidden = false;
+    }
   }
 
   // While the person reads further down, nothing they read moves: not when a status line changes, not when

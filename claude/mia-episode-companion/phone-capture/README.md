@@ -407,6 +407,9 @@ A person ticks "Tell me by mail" in the menu, for the conversation they are in. 
 conversation was not in front of them for two minutes, one mail leaves from the factory's address. It says from whom, and has a
 link to the message. No other leaves until they come back. They untick it in the same place.
 
+The page shows the last 40 messages. When the message of a link is further back and not pinned, the page says when it was
+sent and that it is older than what the page shows. Of a message the reader is not shown, it says nothing.
+
 Miadi sends the mail and holds the address. This service names the person, with `MIADI_ACCOUNT_TOKEN`, which needs
 `manage_people`. `MIADI_COMPANION_TELL` says whom this page offers it to:
 

@@ -2,7 +2,7 @@
 // (../miadi-access.mjs, ../readers.mjs, jgwill/Miadi#1427). Miadi is a table of this file. Every name is invented.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -297,6 +297,26 @@ test("what Miadi passes on is read by its rule, in the person's own name and wit
     const { body } = await b.record(ORPHEUS, relayed("hedy@github"));
     const message = JSON.parse(readFileSync(join(b.chronicleRoot, ORPHEUS, "captures", body.take, "message.json"), "utf8"));
     assert.deepEqual([message.actor.id, message.actor.name], ["hedy@github", "Hedy"]);
+  });
+});
+
+test("a link's message that is further back than the page shows is said to be older, to whoever is shown it", async () => {
+  await within({ says: { "hedy@github": miadi() } }, async (b) => {
+    invitePerson(join(b.chronicleRoot, ORPHEUS), { login: "hedy@github", name: "Hedy", since: SINCE });
+    const older = async (message, who) => (await b.ask(`/api/thread?${at(ORPHEUS)}&message=${message}`, who)).body.older;
+    assert.equal(await older(`reply:${b.reply.id}`, ADA), undefined, "it is on the page");
+    const later = Array.from({ length: 40 }, (_, n) => ({ ...b.reply, id: `00000000-0000-4000-8000-0000000001${String(n).padStart(2, "0")}`, take: null, text: `Note ${n}`, at: new Date(Date.parse("2026-12-25T20:00:00.000Z") + n * 1000).toISOString() }));
+    appendFileSync(join(b.repliesDir, `${placeKey(ORPHEUS)}.jsonl`), later.map((one) => `${JSON.stringify(one)}\n`).join(""));
+    for (const who of [ADA, HEDY]) {
+      assert.deepEqual(await older(`reply:${b.reply.id}`, who), { message: `reply:${b.reply.id}`, at: b.reply.at });
+      assert.deepEqual(await older("take:261225140100", who), { message: "take:261225140100", at: "2026-12-25T19:01:00.000Z" });
+      assert.equal(await older(`reply:${later[0].id}`, who), undefined, "the page shows it");
+      for (const none of ["reply:00000000-0000-4000-8000-000000000999", "take:261225140200", "anything", ""]) assert.equal(await older(none, who), undefined, `${none} is not in this conversation`);
+    }
+    // Through Miadi the limit set for them holds: of what was said before, nothing is told.
+    assert.ok(await older("take:261225135900", relayed("ada@tail.example")));
+    assert.ok(await older("take:261225140100", relayed("hedy@github")));
+    assert.equal(await older("take:261225135900", relayed("hedy@github")), undefined);
   });
 });
 

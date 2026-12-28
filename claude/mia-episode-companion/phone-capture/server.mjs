@@ -1593,11 +1593,14 @@ export function createApp({
     const all = withPins(episode, cut(limit, episode, [...listTakes(dir), ...await repliesOf(episode, { guest, viewer, asker })]), { viewer, asker });
     const who = saidBy(all, viewer, guest ? personOf(episode) : null);
     const said = all.sort(byTime).slice(-THREAD_LIMIT).map(who.show);
+    // The message a link names, when it is further back than what is answered here. Of one this reader is not shown, nothing is said.
+    const named = url.searchParams.get("message") || "";
+    const older = MESSAGE.test(named) ? all.slice(0, -THREAD_LIMIT).find((item) => messageOf(item) === named) : null;
     // Among what this reader is shown, so a pin on something from before their hour is not there, and nothing says so.
     const pinned = [...pins.standing(episode).keys()].reverse().flatMap((message) => all.filter((item) => messageOf(item) === message)).map(who.show);
     // `include=marks` adds the marks this place's companion answers, capped on their own so they never push a take out.
     const items = wantsMarks(url) ? [...said, ...shownTo(limit, marksOf(episode))].sort(byTime) : said;
-    return { success: true, episode, presence: presenceFor(guest, viewer, episode), recorder: recorderState(episode), ...(who.several ? { several: true } : {}), ...(limit?.since ? { since: limit.since } : {}), ...hushed(guest, episode), ...(pinned.length ? { pinned } : {}), ...(offered(viewer) ? { tell: { on: Boolean(tells.of(episode, viewer.login)) } } : {}), items };
+    return { success: true, episode, presence: presenceFor(guest, viewer, episode), recorder: recorderState(episode), ...(who.several ? { several: true } : {}), ...(limit?.since ? { since: limit.since } : {}), ...hushed(guest, episode), ...(pinned.length ? { pinned } : {}), ...(older ? { older: { message: named, at: older.at } } : {}), ...(offered(viewer) ? { tell: { on: Boolean(tells.of(episode, viewer.login)) } } : {}), items };
   }
 
   // ---------- pinned messages (./pins.mjs) ----------
