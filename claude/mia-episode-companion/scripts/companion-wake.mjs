@@ -31,7 +31,7 @@ import { folderOf, homeOf, personOf, placeAt, placeKey } from "./companion-place
 import { companionOfCommand, companionOfSession } from "./companions.mjs";
 import { sendLeftText } from "./seat-box.mjs";
 import { namesOf } from "./who-spoke.mjs";
-import { composeWake, episodeNumber, findEpisode, listenerOf, markWakeHeard, personName, readWake, returnOwed, runApart, spokenApart, stateDir, tidePanesApart, writeWake } from "./mia-listen.mjs";
+import { composeWake, episodeNumber, findEpisode, listenerHears, markWakeHeard, personName, readWake, returnOwed, runApart, spokenApart, stateDir, tidePanesApart, writeWake } from "./mia-listen.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
 // The statuses of a tide schedule job that may still type into the pane. "submitted" has typed it.
@@ -121,9 +121,16 @@ export function wakePrompt(wake, episode) {
       + `and no reply reached the page, so the capture service gives ${takes > 1 ? "them" : "it"} back. The wake is in ${wake.file}. Read that file whole, answer it as you `
       + "answer a listener's wake, then re-arm the listener if none runs.";
   }
+  // Messages written without a recording are named as such. A listener from before they existed runs on beside this wake.
+  const written = wake.written?.length ?? 0, spoken = takes - written;
+  const acts = [spoken ? `recorded ${spoken > 1 ? `${spoken} takes` : "a take"}` : "", written ? `wrote ${written > 1 ? `${written} messages` : "a message"}, with no recording,` : ""].filter(Boolean).join(" and ");
   const did = takes
-    ? `${name} recorded ${takes > 1 ? `${takes} takes` : "a take"} on the phone page for the companion of ${where}`
+    ? `${name} ${acts} on the phone page for the companion of ${where}`
     : `${name} left ${marks > 1 ? `${marks} marks` : "a mark"} on the phone page for the companion of ${where}`;
+  if (wake.beside) {
+    return `${what} FROM ${name.toUpperCase()} in ${where}. ${did}. The listener of this seat was started before such messages existed and does not hear them, so the capture service `
+      + `gives ${takes > 1 ? "them" : "it"} to you. The wake is in ${wake.file}. Read that file whole, answer it as you answer a listener's wake, and start no second listener.`;
+  }
   return `${what} FROM ${name.toUpperCase()} in ${where}. ${did}. No listener ran ${episode.composition ? "there" : "on the episode"}, so the capture service `
     + `woke this seat. The wake your listener would have given is in ${wake.file}. Read that file whole, answer it as you `
     + "answer a listener's wake, then re-arm the listener.";
@@ -208,7 +215,7 @@ const refusalOf = (error) => String(error?.stderr || "").trim().split("\n").filt
 export async function wakeTick({
   root = process.env.MIADI_CHRONICLE_ROOT, panes, folders, schedule = scheduleWake, status = jobStatus,
   compose = composeWake, at = () => new Date(), starting = () => false, answered = () => false, cancel = cancelJob,
-  untold = () => [], told = () => {}, listening = (episode) => listenerOf(episode)?.state === "listening", heard = markWakeHeard, giveBack = returnOwed, limited = limitHolds, boxes = new Map(), sendBox = sendLeftText,
+  untold = () => [], told = () => {}, listening = (episode, wake) => listenerHears(episode, wake), heard = markWakeHeard, giveBack = returnOwed, limited = limitHolds, boxes = new Map(), sendBox = sendLeftText,
 } = {}) {
   if (!root) return [{ skipped: "no MIADI_CHRONICLE_ROOT" }];
   const listed = panes ?? await tidePanesApart();
@@ -273,7 +280,7 @@ export async function wakeTick({
       }
       if (OPEN_JOB.has(now)) {
         // A listener was re-armed while tide held the wake: it hears the takes, which are still unheard.
-        if (listening(episode)) {
+        if (listening(episode, handed)) {
           try {
             await cancel(handed.job);
             writeWake(episode, { ...handed, state: "closed:listener", closedAt: at().toISOString() });

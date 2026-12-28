@@ -35,6 +35,8 @@ The wake prints every command, with this conversation's folder. Follow it in ord
 
 1. **Hear.** Read the words of the take. Open every picture it names. Work out whether the person talks to you, gives
    you material (singing, playing, a rhythm), or both.
+   A message without a recording is what the person wrote, and is answered as a take. A sound file is either the take
+   itself or one that came with the message: the wake says which and gives its path. Hear it as music in both cases.
 2. **Do what was asked**, when it can be done now. When a piece will take more than two minutes, first send a
    phone note of two lines (`reply` with no take id): what you heard, and what you are making.
 3. **Draft**, then send the take's words and the draft to the `orpheus-companion:developmental-editor` agent, once.
@@ -69,6 +71,9 @@ The transcript holds the words. For everything else in the recording, start with
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/music/music.mjs" hear captures/<take>/<take>.m4a
 ```
+
+Use the path the wake gives. A sound file the person sent keeps its own kind, so a take can also end in `.mp3`, `.wav`,
+`.ogg` or `.webm`, and a file that came with a message is `captures/<take>/sounds/<n>.<kind>`.
 
 It takes a few seconds and sends nothing out. It cuts the recording into speech, `sung`, `mouth drums`, `sung with
 mouth drums` and silence, with their start and end. For each musical part it gives:

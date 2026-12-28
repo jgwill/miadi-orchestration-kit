@@ -176,6 +176,29 @@ included, is also one line of `~/.miadi/companion/events.jsonl` (`MIADI_COMPANIO
 `companion.message.sent`, for a reader on this host. The pictures are committed with the take's
 textual records. At most 10 pictures of 20 MB, PNG, JPEG, WebP or GIF.
 
+### A message without a recording
+
+While nothing is recorded, the box has a **Send** button, which waits for words: a picture alone is not sent. The message
+goes to `POST /api/takes/written?episode=&rec=&message=` and becomes a folder of its own, `captures/<take>/`, with
+`message.json` and no `capture.json`. Its message has no `voice` (`miadi.companion-message` 0.3.0). The listener wakes on it,
+and a reply answers it by its number like any take. Until gaia has it, it stays on the phone with its pictures, through a
+reload too, and a message sent twice is one message. A listener that started before this version does not know such a
+folder. gaia then types the line in the seat itself.
+
+### A sound file made elsewhere
+
+**Add a sound file** takes an m4a, mp3, wav, ogg or webm of 100 MB at most, and then asks how it goes:
+
+- **As if I had just said it**: it is a take, `POST /api/takes?…&file=<name>`. Its sound is `captures/<take>/<take>.<ext>`,
+  the same bytes, and `message.json` keeps the name it had (`voice.file.name`). It is transcribed and answered as a recording is.
+- **With my message**: it goes with what the person writes or records next, at most three, as `captures/<take>/sounds/<n>.<ext>`.
+  Its words are written in `sounds/<n>_<LANGUAGE>.txt`, apart from the person's own. When they could not be written,
+  `message.json` holds the reason (`transcript_error`), and gaia does not try that file again by itself.
+
+What the file is, is read from its first bytes, and not from its name. A file without sound is refused with its reason, and
+what was typed is in the box again. Neither kind of sound is ever committed or put in the wake: the companion is given the
+path and the words. The episode's `.gitignore` has to name these kinds of file.
+
 **Pause** is beside the time while recording. The clock counts what is recorded. A paused phone that
 stops answering is given an hour before gaia stores what it holds, instead of three minutes.
 
@@ -533,10 +556,34 @@ of what it holds until it finds sound, and answers `silent: <seconds>` when ther
 while the recording goes on, and takes it back when sound comes in. A take that ends without sound keeps its audio, and its
 words are "(26 seconds without sound: …)": the words service is not asked, because it answers "you" or "Thank you" to silence.
 
+**At Stop, the page asks before such a recording becomes a take** (`&quiet=ask`). gaia keeps it and answers `held: true`. The
+page says "No sound", puts the typed words and the pictures back in the box, and offers:
+
+| answer | when it is offered | what happens |
+|---|---|---|
+| Send what I wrote | there are words | they go as a message without a recording, and the sound is put aside |
+| Send the sound as it is | the companion hears sound (Orpheus) | the recording is a take, with the words (`POST /api/takes/quiet?do=send`) |
+| Record again | always | the words wait for the new recording |
+| Leave it in the box | there are words | the sound is put aside (`do=aside`), and the words stay |
+
+Nothing goes by itself, except the recording: when nobody answered after the time gaia waits for a stopped recording, it
+becomes a take as before, because a very soft voice can be under that level. A sound put aside is no take and is kept as
+long as the other uploads. The question is there again after a reload.
+
+**A microphone that gives nothing** is said on the page: the phone refused it, has not given it after 8 seconds (given up
+after 45), the browser refused to record, the recorder did not start, the track is muted ("Mic is taken"), no byte came
+after 4 seconds, or none had come at Stop. A browser never says that a call is the reason, so the page says "Perhaps a call
+took it". Each of these leaves a line on gaia, `POST /api/takes/diagnostic`, in the service's log and in
+`uploads/diagnostics.jsonl` when no part of the recording came. Without a network the page keeps the line and sends it later,
+once.
+
+`insteadOf()` in `public/index.html` says what is asked and with which answers, and `drawQuestion()` draws it, so another
+drawing of the page can ask the same with its own buttons.
+
 ## What it holds to
 
-- **Only `audio/mp4` and `wav`.** The Chronicle gitignores `.m4a` and `.wav`. It does not
-  ignore `.webm`, so a Chrome recording is refused rather than risking raw audio in history.
+- **A recording is `audio/mp4` or `wav`.** A recording in another kind is refused. A sound file the person chose may also be
+  mp3, ogg or webm, and keeps its own bytes and kind: the Chronicle has to ignore those kinds under `captures/`.
 - **A failed transcription still stores the take**, and says why: in the service log and in
   `captures/<take>/transcript-error.json` (reason, try, when gaia tries again), which the page and
   `mia-listen status` read. The page's **Retry transcription** posts
@@ -642,6 +689,11 @@ not the player of an iPhone: what it shows is the page, the sign-in, the ranges 
 `test/layouts.test.mjs` runs the page in WebKit at five sizes, two iPhones, one of them on its side too, and an iPad both ways. Record keeps
 its place and its touch through a recording, the menu and a drawing, every control is 44 px or more, and nothing is wider than
 its part. `LAYOUT_SHOTS=<folder>` keeps a picture of each state.
+
+`test/written.test.mjs` asks the service for messages without a recording, sound files and recordings without sound, with
+sounds that ffmpeg makes. `test/written-page.test.mjs` does the same from the page in WebKit, with an invented conversation of
+Mia's and one of Orpheus's and a microphone that fails in each of the ways above. `WRITTEN_SHOTS=<folder>` keeps a picture of
+each state.
 
 `test/scrolled-stop.test.mjs` runs the page in WebKit at an iPhone's size: scrolled down to the last
 reply while recording, the document itself has not scrolled, the controls stay in place, and one tap

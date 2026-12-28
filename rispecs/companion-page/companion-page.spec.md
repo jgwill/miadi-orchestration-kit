@@ -1,6 +1,6 @@
 # The companion's page, on a phone and on a tablet
 
-**Built in:** `claude/mia-episode-companion/phone-capture/public/index.html`. **Tested by:** `phone-capture/test/layouts.test.mjs`. **Issue:** jgwill/miadi-orchestration-kit#294. **Asked by** Guillaume on 2026-12-24 (Episode 587, take 261224100817): a layout of its own for the tablet, with room for the drawings, and parts that any companion can use.
+**Built in:** `claude/mia-episode-companion/phone-capture/public/index.html`. **Tested by:** `phone-capture/test/layouts.test.mjs` and `phone-capture/test/written-page.test.mjs`. **Issues:** jgwill/miadi-orchestration-kit#294, jgwill/miadi-orchestration-kit#390. **Asked by** Guillaume on 2026-12-24 (Episode 587, take 261224100817): a layout of its own for the tablet, with room for the drawings, and parts that any companion can use.
 
 ## Desired outcome
 
@@ -11,7 +11,8 @@ A person talks with a companion from a phone held in one hand, or from a tablet 
 | part | in the page | what it holds |
 |---|---|---|
 | Head | `.head`, `<companion-menu>` | the menu, the episode, who is listening, and where the conversation is held |
-| Controls | `.dock` | Record, the time, Pause, what goes with a recording (`<companion-extras>`), the companion's voice, one place where the page says what happens |
+| Controls | `.dock` | Record, the time, Pause, what goes with a recording or without one (`<companion-extras>`), the companion's voice, one place where the page says what happens |
+| Instead | `#instead`, in the controls | the question after a recording that failed or holds no sound, with its answers. Shown only then |
 | Words | `#words` | the conversation, newest first. The only part that scrolls once a conversation is chosen |
 | Pinned | `#pins` | one bar over the top of the words with what is pinned, which unfolds over them (`rispecs/pin-and-tell/`) |
 | Other conversations | `#talksHere` | the episode's conversations, one touch away. Shown on tablets when the episode has two or more |
@@ -47,6 +48,32 @@ For a person who is moving, with gloves or one hand, a mode with three large pla
 - R8. While the keyboard is up, Record and the words that go with it stand above it.
 - R9. The page follows the safe areas and the text size of the device.
 - R10. What the page says is read with nothing over it. On a phone it shares its place with the links to the ceremony and the circle. When a text is laid whole, the links wait, and a touch on the text folds it and brings them back.
+
+## A message without a recording
+
+A person can write to a companion where they cannot speak, and a recording that failed does not take their words with it.
+
+| what happens | what the page shows |
+|---|---|
+| Nothing is recorded, and the box holds words | **Send** in the box. A picture alone cannot be sent |
+| The person adds a sound file (m4a, mp3, wav, ogg or webm, 100 MB at most) | the file's name and size, and two ways: **As if I had just said it** makes it a take, **With my message** puts it beside the words and the pictures |
+| The recording ended and holds no sound | "No sound", how long it lasts, and the question |
+| The recording could not begin, or gave nothing | "Nothing was recorded", the reason the browser gave, and the question when words wait |
+| The microphone gives nothing while recording | "No sound" after four seconds, or "Mic is taken" when its track is muted. Stop & send stays where it is |
+
+**The question** is one sentence and at most four answers: send what I wrote, send the sound as it is (only for a companion that
+hears sound), record again, leave it in the box. The words are back in the box while it is asked. Without words it offers to
+record again, and says that a picture stays in the box.
+
+- W1. The person's words and pictures go only when the person says so. A recording without sound that nobody answers for reaches the
+  companion like any other, because a very soft voice can be measured as silence.
+- W2. The page names what the browser told it, and says "perhaps a call". A browser does not tell a page that there is a call.
+- W3. Each recording that could not begin or gave nothing leaves one line on the host, sent later when there is no network.
+- W4. The words heard in a sound file stand apart from the person's own, under "Heard in this file".
+- W5. While the question is open, the page's other sentences and the links wait under it, and R1 to R3 hold.
+
+The question's state (`insteadOf`) is apart from what draws it (`drawQuestion`), so the On-the-go mode
+(`on-the-go.spec.md`) asks the same with its own places.
 
 ## What a companion can change
 
