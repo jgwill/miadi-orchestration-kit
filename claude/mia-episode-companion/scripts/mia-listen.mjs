@@ -31,7 +31,7 @@ import { contextLine, join as takePlace, tmuxSeat } from "./companion-participat
 import { accountPlace, answeredBy, dropBeat, hasEnded, isAccountName, myAccount, processAt, readMove, runs, shareBeat, thisProcess, writeMove } from "./companion-account.mjs";
 import { CONVERSATION_FILE, homeOf, invitePerson, peopleOf, personOf, placeKey, readComposition, readConversation } from "./companion-place.mjs";
 import { answeredElsewhere, ceremonyOf, drawingAt, drawingHomes, drawingLines, drawingsPage } from "./companion-drawings.mjs";
-import { ANNOUNCED, TOLD_AT_ONCE, formatEvents, keepLastWake, lastTold, markHeard, putBack, renew, settled, subscribe, subscriptionLines, unsubscribe, waitingEvents } from "./companion-events.mjs";
+import { ANNOUNCED, TOLD_AT_ONCE, formatEvents, keepLastWake, lastTold, leaseEnded, markHeard, putBack, renew, settled, subscribe, subscriptionLines, unsubscribe, waitingEvents } from "./companion-events.mjs";
 import { companionOf, companionOfSession, nodeOf } from "./companions.mjs";
 import { keepPostedAtWake, loadRecord, saveRecord, takeNeedsNoReply } from "./keep-posted.mjs";
 import { sendNow } from "./seat-box.mjs";
@@ -1880,6 +1880,8 @@ function eventStatusLines(episode) {
     const { events, problems } = waitingEvents(episode);
     const told = lastTold(episode);
     if (!lines.length && !events.length && !problems.length && !told) return [];
+    const ended = leaseEnded(episode);
+    if (ended) problems.unshift(`no event comes since ${ended}: no listener of this seat started in the 30 days before. Start mia-listen await again to hear what comes from then on`);
     return [`events: ${events.length ? `${events.length} not heard yet` : "none waiting"}${told ? ` · ${told}` : ""}`, ...lines.map((line) => `  hears ${line}`), ...problems.map((problem) => `warning: ${problem}`)];
   } catch (error) {
     return [`warning: events not read: ${message(error)}`];
@@ -2616,7 +2618,8 @@ function changeSubscriptions(episode, command, args) {
     if (command === "unsubscribe") {
       const ended = unsubscribe(episode, args._[1]);
       if (!ended) throw new Error(`no subscription ${args._[1] ?? "(missing id)"} here; subscriptions lists them`);
-      console.log(`mia-listen: ${ended.id} ended`);
+      const left = waitingEvents(episode).events.length;
+      console.log(`mia-listen: ${ended.id} ended${left ? `. ${left === 1 ? "1 event that" : `${left} events that`} came before ${left === 1 ? "waits" : "wait"} here, still to be told` : ""}`);
       return 0;
     }
     // The place that an earlier session took in a ceremony is not this one's.
