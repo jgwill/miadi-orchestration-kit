@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""asco-launch: create (or list) Codex threads on the local app-server daemon.
+
+Talks to the running Codex app-server daemon the same way the ChatGPT
+remote-control clients do: WebSocket over the daemon's unix control socket
+(~/.codex/app-server-control/app-server-control.sock), JSON-RPC messages as
+WebSocket text frames. (The `codex app-server proxy` command is a raw byte
+relay for WebSocket-speaking clients; feeding it plain JSONL does not work,
+which is why this client speaks WebSocket itself — stdlib only.)
+
+Create flow: initialize -> thread/start {cwd} -> thread/name/set
+{threadId, name} -> turn/start {threadId, input} when a prompt is given.
+No model/sandbox/approval overrides: the daemon's ~/.codex/config.toml
+defaults rule.
+
+Usage:
+  asco-launch --title A5X-name --cwd ~ [--prompt "..."]
+              [--instructions-file <file>] [--sandbox read-only|workspace-write|danger-full-access]
+              [--dry-run]
+  asco-launch --list-threads
+
+--instructions-file gives the thread its developer instructions (the team
+agent's persona, from asgo-agents body). --sandbox sets its sandbox. Without
+them the daemon's ~/.codex/config.toml defaults rule. --dry-run prints the
+thread/start request and creates nothing.
+
+Create prints one JSON line {"threadId": ..., "title": ..., "cwd": ...}
+on stdout and exits 0; on failure it prints an error to stderr and exits 1.
+"""
+import argparse
+import base64
+import json
+import os
+import queue
+import socket
+import struct
+import sys
+import threading
+
+CODEX = os.path.expanduser("~/.local/bin/codex")
+SOCK = os.path.expanduser(
+    "~/.codex/app-server-control/app-server-control.sock")
+CLIENT = {"name": "asco-launch", "title": "ASCO launcher", "version": "1.0.0"}
+
+
+class RPCError(Exception):
+    pass
+
+
+class WSClient:
+    """Minimal WebSocket client (RFC 6455) over a unix socket."""
+
+    def __init__(self, path, timeout=60):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(timeout)
+        self.sock.connect(path)
+        key = base64.b64encode(os.urandom(16)).decode()
+        req = ("GET / HTTP/1.1\r\nHost: localhost\r\n"
+               "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+               "Sec-WebSocket-Key: %s\r\n"
+               "Sec-WebSocket-Version: 13\r\n\r\n" % key)
+        self.sock.sendall(req.encode())
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            chunk = self.sock.recv(4096)
+            if not chunk:
+                raise RPCError("connection closed during WS handshake")
+            buf += chunk
+        head, self._rest = buf.split(b"\r\n\r\n", 1)
+        if b" 101 " not in head.split(b"\r\n", 1)[0] + b" ":
+            raise RPCError("WS handshake refused: %s"
+                           % head.split(b"\r\n", 1)[0].decode("utf-8",
+                                                              "replace"))
+        self.messages = queue.Queue()
+        self._next_id = 0
+        self._lock = threading.Lock()
+        self._reader = threading.Thread(target=self._read_loop, daemon=True)
+        self._reader.start()
+
+    # -- framing ---------------------------------------------------------
+    def _need(self, n):
+        while len(self._rest) < n:
+            chunk = self.sock.recv(65536)
+            if not chunk:
+                raise ConnectionError("socket closed")
+            self._rest += chunk
+        out, self._rest = self._rest[:n], self._rest[n:]
+        return out
+
+    def _send_frame(self, opcode, payload):
+        if isinstance(payload, str):
+            payload = payload.encode()
+        mask = os.urandom(4)
+        hdr = bytearray([0x80 | opcode])
+        n = len(payload)
+        if n < 126:
+            hdr.append(0x80 | n)
+        elif n < 65536:
+            hdr.append(0x80 | 126)
+            hdr += struct.pack(">H", n)
+        else:
+            hdr.append(0x80 | 127)
+            hdr += struct.pack(">Q", n)
+        hdr += mask
+        masked = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+        self.sock.sendall(bytes(hdr) + masked)
+
+    def _read_loop(self):
+        frag = b""
+        try:
+            while True:
+                h = self._need(2)
+                opcode = h[0] & 0x0F
+                ln = h[1] & 0x7F
+                if ln == 126:
+                    ln = struct.unpack(">H", self._need(2))[0]
+                elif ln == 127:
+                    ln = struct.unpack(">Q", self._need(8))[0]
+                payload = self._need(ln) if ln else b""
+                if opcode == 9:            # ping -> pong
+                    self._send_frame(10, payload)
+                    continue
+                if opcode == 8:            # close
+                    break
+                if opcode in (1, 2, 0):    # text / binary / continuation
+                    frag += payload
+                    if h[0] & 0x80:        # FIN
+                        try:
+                            self.messages.put(
+                                json.loads(frag.decode("utf-8", "replace")))
+                        except Exception:
+                            pass
+                        frag = b""
+        except Exception:
+            pass
+        self.messages.put(None)            # EOF marker
+
+    # -- JSON-RPC ----------------------------------------------------------
+    def request(self, method, params=None, timeout=120):
+        with self._lock:
+            self._next_id += 1
+            rid = self._next_id
+        msg = {"id": rid, "method": method}
+        if params is not None:
+            msg["params"] = params
+        self._send_frame(1, json.dumps(msg))
+        while True:
+            item = self.messages.get(timeout=timeout)
+            if item is None:
+                raise RPCError("connection closed waiting for %s" % method)
+            if item.get("id") == rid:
+                if "error" in item:
+                    raise RPCError("%s failed: %s" % (
+                        method, json.dumps(item["error"])[:400]))
+                return item.get("result") or {}
+            # notifications / server requests are ignored by this client
+
+    def notify(self, method, params=None):
+        msg = {"method": method}
+        if params is not None:
+            msg["params"] = params
+        self._send_frame(1, json.dumps(msg))
+
+    def close(self):
+        try:
+            self._send_frame(8, b"")
+        except Exception:
+            pass
+        try:
+            self.sock.close()
+        except Exception:
+            pass
+
+
+def connect():
+    ws = WSClient(SOCK)
+    ws.request("initialize", {"clientInfo": CLIENT,
+                              "capabilities": {"experimentalApi": True}})
+    ws.notify("initialized", {})
+    return ws
+
+
+def list_threads(ws, limit=200):
+    result = ws.request("thread/list", {"limit": limit})
+    rows = result.get("data") or result.get("threads") or []
+    out = []
+    for t in rows:
+        out.append({"id": t.get("id"), "name": t.get("name"),
+                    "cwd": t.get("cwd"), "preview": t.get("preview"),
+                    "status": (t.get("status") or {}).get("type")
+                    if isinstance(t.get("status"), dict)
+                    else t.get("status")})
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="asco-launch")
+    ap.add_argument("--title")
+    ap.add_argument("--cwd")
+    ap.add_argument("--prompt")
+    ap.add_argument("--list-threads", action="store_true")
+    ap.add_argument("--instructions-file")
+    ap.add_argument("--sandbox", choices=["read-only", "workspace-write",
+                                          "danger-full-access"])
+    ap.add_argument("--dry-run", action="store_true")
+    args = ap.parse_args()
+
+    start = {"cwd": args.cwd}
+    if args.instructions_file:
+        try:
+            with open(args.instructions_file) as fh:
+                text = fh.read().strip()
+        except OSError as exc:
+            print("error: %s" % exc, file=sys.stderr)
+            return 1
+        if text:
+            start["developerInstructions"] = text
+    if args.sandbox:
+        start["sandbox"] = args.sandbox
+    if args.dry_run:
+        if not args.title or not args.cwd:
+            print("error: --title and --cwd are required", file=sys.stderr)
+            return 2
+        shown = dict(start)
+        if "developerInstructions" in shown:
+            text = shown["developerInstructions"]
+            shown["developerInstructions"] = "%d characters, first line: %s" % (
+                len(text), text.splitlines()[0][:100])
+        print(json.dumps({"thread/start": shown, "thread/name/set": args.title,
+                          "turn/start": bool(args.prompt)}, ensure_ascii=False))
+        return 0
+
+    try:
+        ws = connect()
+        try:
+            if args.list_threads:
+                print(json.dumps(list_threads(ws)))
+                return 0
+            if not args.title or not args.cwd:
+                print("error: --title and --cwd are required",
+                      file=sys.stderr)
+                return 2
+            started = ws.request("thread/start", start)
+            thread = started.get("thread") or {}
+            thread_id = thread.get("id") or started.get("threadId")
+            if not thread_id:
+                raise RPCError("thread/start returned no thread id: %s"
+                               % json.dumps(started)[:300])
+            ws.request("thread/name/set",
+                       {"threadId": thread_id, "name": args.title})
+            if args.prompt:
+                ws.request("turn/start", {
+                    "threadId": thread_id,
+                    "input": [{"type": "text", "text": args.prompt}]})
+            print(json.dumps({"threadId": thread_id, "title": args.title,
+                              "cwd": args.cwd}))
+            return 0
+        finally:
+            ws.close()
+    except Exception as exc:
+        print("error: %s" % exc, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

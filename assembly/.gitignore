@@ -1,0 +1,8 @@
+# the real local config, wherever it is copied
+config
+*.local
+# installed by npm ci from package-lock.json
+node_modules/
+# backups
+*.bak*
+__pycache__/

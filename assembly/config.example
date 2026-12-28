@@ -1,0 +1,28 @@
+# assembly-teams local config. Copy to ~/.config/assembly/config
+# (or point ASSEMBLY_TEAMS_CONFIG at another file) and fill in real values.
+# The real file is never committed.
+
+# The address that receives the emails: one per new session or thread
+# (asgo-notify), and one per finished piece of work (email-notify).
+# Leave it empty to only keep the registry; payloads then wait in the outbox.
+# email-notify reads replies only from this same address (--inbox, --read, --wait-reply).
+ASSEMBLY_NOTIFY_TO=notify-recipient@example.invalid
+
+# The sender, and the password used to send and to read replies, are msmtp's
+# own: ~/.msmtprc of the user who runs the tools. Nothing of them goes here.
+
+# The mail server where replies are read, as host:port (IMAP over TLS).
+# Empty: imap.gmail.com:993. Set it when the ~/.msmtprc account is not Gmail.
+ASSEMBLY_NOTIFY_IMAP=
+
+# The host name written in each registry line and email. Default: the hostname.
+ASSEMBLY_HOST_LABEL=
+
+# The values the team agents in agents/*.md are filled with (bin/asgo-agents).
+ASSEMBLY_LEAD_NAME=Your-Name
+ASSEMBLY_LEAD_ID=your-name
+ASSEMBLY_OWNER_NAME=Your-Name
+# The A3 agent's token for its voice server. Empty: that agent does not render.
+ASSEMBLY_EMOTION_RENDER_TOKEN=
+# Where the phones' studio copies live, for the A1 agent.
+ASSEMBLY_STUDIO_ROOT=/path/to/studio-root

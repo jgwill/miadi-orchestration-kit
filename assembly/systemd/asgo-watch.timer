@@ -1,0 +1,11 @@
+[Unit]
+Description=Run asgo-watch every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=10s
+Unit=asgo-watch.service
+
+[Install]
+WantedBy=timers.target

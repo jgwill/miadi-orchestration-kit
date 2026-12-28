@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""asgo-teams: the one reader of the Assembly's team table.
+
+The table is personal: ~/.config/assembly/teams.json (mct's fields, plus
+"agent", the Claude Code agent a team starts with). The repo holds only
+teams/teams.example.json; bin/assembly-install seeds the personal table from
+it when it is missing and never overwrites it, so no one's folders are
+committed. Each team's words are its section of the README.md beside the
+table, "## <id> · <name>", whose "- **Desired outcome:**" line mct shows in
+`mct list`. asgo, asgox and asgo-watch ask this command instead of keeping
+their own copy.
+
+  asgo-teams ids                 one id per line
+  asgo-teams choices [fr|en]     "A1, A2, A3, A4 ou A5" (en: "… or A5")
+  asgo-teams agent <id>          the agent name, for `claude --agent`
+  asgo-teams home <id>           the team's folder (its first folder), ~ expanded
+  asgo-teams codex-sandbox <id>  the team's Codex sandbox ("codex": {"sandbox"}),
+                                 empty when the table names none
+  asgo-teams help                the team block of the asgo help, in French
+  asgo-teams render              teams.json with ~ expanded, for MIADI_TEAMS_FILE
+
+The table is $ASSEMBLY_TEAMS_TABLE, else ~/.config/assembly/teams.json.
+Ids are matched exactly. Exit 0 found, 1 unknown id, 2 usage or unreadable
+table.
+"""
+import json
+import os
+import re
+import sys
+import textwrap
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+TABLE = os.environ.get("ASSEMBLY_TEAMS_TABLE") or os.path.expanduser(
+    "~/.config/assembly/teams.json")
+README = os.path.join(os.path.dirname(TABLE), "README.md")
+
+
+def load():
+    with open(TABLE) as fh:
+        teams = json.load(fh)["teams"]
+    return [t for t in teams if isinstance(t, dict) and t.get("id")]
+
+
+def expand(path):
+    return os.path.expanduser(path)
+
+
+def team(teams, tid):
+    for t in teams:
+        if t["id"] == tid:
+            return t
+    return None
+
+
+def sections():
+    """{id: (name, outcome)} from README.md."""
+    out = {}
+    try:
+        text = open(README).read()
+    except FileNotFoundError:
+        return out
+    current = None
+    for line in text.splitlines():
+        m = re.match(r"^## (\S+) · (.+)$", line)
+        if m:
+            current = m.group(1)
+            out[current] = [m.group(2).strip(), ""]
+            continue
+        m = re.match(r"^\s*-\s*\*\*Desired outcome[^*]*\*\*\s*(.*)$", line)
+        if m and current:
+            out[current][1] = m.group(1).strip()
+    return {k: tuple(v) for k, v in out.items()}
+
+
+def choices(teams, lang):
+    ids = [t["id"] for t in teams]
+    word = "ou" if lang == "fr" else "or"
+    return ids[0] if len(ids) == 1 else "%s %s %s" % (", ".join(ids[:-1]),
+                                                      word, ids[-1])
+
+
+def help_block(teams):
+    words = sections()
+    lines = []
+    for t in teams:
+        name, outcome = words.get(t["id"], (t.get("name") or "", ""))
+        home = (t.get("folders") or ["?"])[0]
+        if home == "~":
+            home = "~ (tout le dossier perso)"
+        lines.append("  %-4s%-23sagent %-9sdossier %s" % (
+            t["id"], name, t.get("agent_lead") or t.get("agent") or "?", home))
+        if outcome:
+            # French spacing: a colon or semicolon never starts a line.
+            outcome = re.sub(r" ([:;!?])", "\u00a0\\1", outcome)
+            lines.extend(textwrap.wrap(outcome, width=72,
+                                       initial_indent="      ",
+                                       subsequent_indent="      "))
+        lines.append("")
+    return "\n".join(lines) + "\n"
+
+
+def render(teams_doc):
+    for t in teams_doc["teams"]:
+        t["folders"] = [expand(f) for f in t.get("folders", [])]
+    return json.dumps(teams_doc, indent=1, ensure_ascii=False) + "\n"
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0 if argv else 2
+    cmd, args = argv[0], argv[1:]
+    try:
+        teams = load()
+    except (OSError, ValueError, KeyError) as exc:
+        print("asgo-teams: cannot read %s: %s" % (TABLE, exc), file=sys.stderr)
+        if isinstance(exc, FileNotFoundError):
+            print("asgo-teams: run assembly-install to seed it from the example. "
+                  "Not on your PATH? Run %s"
+                  % os.path.join(HERE, "assembly-install"), file=sys.stderr)
+        return 2
+    if cmd == "ids":
+        print("\n".join(t["id"] for t in teams))
+        return 0
+    if cmd == "choices":
+        print(choices(teams, args[0] if args else "en"))
+        return 0
+    if cmd == "help":
+        sys.stdout.write(help_block(teams))
+        return 0
+    if cmd == "render":
+        with open(TABLE) as fh:
+            sys.stdout.write(render(json.load(fh)))
+        return 0
+    if cmd == "codex-sandbox" and len(args) == 1:
+        t = team(teams, args[0])
+        if t is None:
+            return 1
+        print((t.get("codex") or {}).get("sandbox") or "")
+        return 0
+    if cmd in ("agent", "home") and len(args) == 1:
+        t = team(teams, args[0])
+        if t is None:
+            return 1
+        if cmd == "agent":
+            if not t.get("agent"):
+                return 1
+            print(t["agent"])
+        else:
+            folders = t.get("folders") or []
+            if not folders:
+                return 1
+            print(expand(folders[0]))
+        return 0
+    print("asgo-teams: unknown command; asgo-teams --help", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
