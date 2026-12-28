@@ -81,7 +81,7 @@ The film writes one JSON file, `miadi.music-request.v1`. The answer is two files
 ### Rules
 
 - RQ1. **The person who makes the film says whom they ask.** `asked_of` is JamAI or Orpheus. No program chooses for them. JamAI works with its own tools and Orpheus with its own, and both give back the same two files.
-- RQ2. **The request says four things**: when each scene starts, the words that light a shape, when somebody speaks, and what the person wants to feel in each scene.
+- RQ2. **The request says four things**: when each scene starts, the words that light a shape, when somebody speaks, and what the person wants to feel in each scene. No two scenes have one name, and none starts at or after the end of the film.
 - RQ3. **What they want to feel is said in their own words**, a few for each scene. When the words are missing, somebody asks the person. Nobody writes them in their place. In `how`, the answer says in one sentence what the music does for each scene. Whether they feel it, only they can say.
 - RQ4. **One side moves**, and `who_moves` says which. Written music is made to fit, so `music` moves and each scene starts where the film has it, within one picture. A recording is not changed, so the `picture` moves: each scene starts on a bar near the time that was asked. What is said and shown in a scene moves with it, and no scene ends before its words do.
 - RQ5. **A shape lights on its word.** The music has a sound within `within_s` of that word, or `not_met` says that it does not.
@@ -148,7 +148,7 @@ node example/make-sound.mjs                                  # optional: the sou
 node check.mjs example/cue-sheet.json example/request.json
 ```
 
-`check.mjs` refuses a `rely` that says more than is known, a time that does not agree with its bar, a sound that is not the one measured, a person's recording that nothing in C1 to C4 lets in, a tool named as the one who listened, a scene that ends before its words, and something asked that has neither an answer nor a line in `not_met`. It does not listen. A wrong beat written neatly passes, and only a person who hears the clicks finds it. It reads that a person asked, listened or accepted, and cannot prove it. For a film that goes outside a ceremony it looks at those who play in the recording, and not at everyone else who gave something to the film. It knows that an instrument is made from a person's sounds only when the sheet says so.
+`check.mjs` refuses a `rely` that says more than is known, two scenes of one name, a scene after the end of the film, a time that does not agree with its bar, a sound that is not the one measured, a person's recording that nothing in C1 to C4 lets in, a tool named as the one who listened, a scene that ends before its words, and something asked that has neither an answer nor a line in `not_met`. It does not listen. A wrong beat written neatly passes, and only a person who hears the clicks finds it. It reads that a person asked, listened or accepted, and cannot prove it. For a film that goes outside a ceremony it looks at those who play in the recording, and not at everyone else who gave something to the film. It knows that an instrument is made from a person's sounds only when the sheet says so.
 
 ## Open
 

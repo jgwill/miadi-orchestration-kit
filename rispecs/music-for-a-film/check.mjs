@@ -6,7 +6,7 @@
 //
 // Exit 0 when everything holds, 1 when something does not, 2 when a file cannot be read.
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -90,6 +90,8 @@ export function checkRequest(request) {
   scenes.forEach((one, i) => {
     if (!words(one.scene) || !time(one.start_s)) say("a scene needs its name and its start");
     if (i && one.start_s <= scenes[i - 1].start_s) say(`${one.scene} does not start after ${scenes[i - 1].scene}`);
+    if (scenes.findIndex(({ scene }) => scene === one.scene) < i) say(`two scenes are named ${one.scene}, so the music of one of them would never be looked at`);
+    if (one.start_s >= request.length_s) say(`${one.scene} starts at ${one.start_s}, and the film ends at ${request.length_s}`);
     if (!words(one.feel)) say(`${one.scene} does not say what ${request.asked_by} wants to feel: ask them`);
   });
   const endOf = (at) => scenes[at + 1]?.start_s ?? request.length_s;
@@ -162,4 +164,5 @@ function main([sheetPath, requestPath]) {
   return wrong.length ? 1 : 0;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exitCode = main(process.argv.slice(2));
+// Called through a link, argv holds the link's own path.
+if (process.argv[1] && existsSync(process.argv[1]) && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) process.exitCode = main(process.argv.slice(2));
