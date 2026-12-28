@@ -15,8 +15,8 @@ description: Write to another agent's session with `tide message` (it reads it i
 printf '%s' "$text" | tide message miadi-tmux://mia@gaia:episode-587-mia-companion --file -
 ```
 
-- It reaches a busy seat in the same turn, whatever is in its input box: the recipient's inbox hands it to the model at its next step. An idle seat is woken with one line. The model reads it as a colleague's message, with the address to answer to.
-- It answers within 30 seconds with the job and what became of it: `read at 15:40:12 (PostToolUse)`, or why it still waits. When it still waits after three minutes, your session is told why, then told when it is read.
+- It reaches a busy seat in the same turn, whatever is in its input box: the recipient's inbox hands it to the model at its next step. An idle seat is woken with one line, which names your address and says that no person typed it. The model reads it as a colleague's message, with the address to answer to.
+- It answers within 30 seconds with the job and what became of it: `read at 15:40:12 (PostToolUse)`, or why it still waits. When it still waits after three minutes, or thirty when that session is at work, your session is told why, then told when it is read.
 - A seat started before its adapter (`miadi-session-observability` 0.1.67) has no inbox until its next prompt. Until then the message is typed once the seat is free, its first line naming you.
 - Several lines are fine, up to 8000 characters.
 - A session on another host is reached over SSH, since ironsilk 0.9.141 on both hosts (jgwill/Miadi#1267). Your environment must name its account in `MIADI_TIDE_SSH_ACCOUNTS`, and `MIADI_TIDE_SSH_OBSERVE` must not: an account named there is read and never written to. On gaia these two are set for the factory service only, so a refusal in a terminal says which one is missing. The recipient sees your address with your host. It can answer only when its own host steers yours.
