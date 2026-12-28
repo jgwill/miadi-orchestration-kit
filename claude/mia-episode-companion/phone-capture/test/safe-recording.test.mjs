@@ -234,6 +234,7 @@ test("gaia stored a recording and its answer was lost: for ten minutes the page 
     road.loseAnswerTo("/api/takes");
     await p.stop();
     await p.saying(/gaia does not answer/, 20);
+    for (let waited = 0; waited < 20_000 && !g.takesOf(g.orpheus).length; waited += 50) await pause(50); // it listens for sound first
     assert.equal(g.takesOf(g.orpheus).length, 1, "gaia holds it");
     const [take] = g.takesOf(g.orpheus);
 

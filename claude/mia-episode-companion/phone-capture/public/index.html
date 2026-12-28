@@ -198,6 +198,16 @@
   .result { color:var(--ink); }
   .result[hidden] { display:none; }
   .result strong { color:var(--mint); }
+  /* The question after a recording that holds nothing: what happened, what can go instead, and the answers. */
+  .instead { padding:10px 12px 12px; border:1px solid var(--gold); border-radius:14px; background:var(--panel); font-size:.95rem; line-height:1.4; text-align:left; }
+  .instead p { margin:0; overflow-wrap:anywhere; }
+  .instead p + p { margin-top:4px; color:var(--muted); font-size:.9rem; }
+  .instead .acts { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .instead button { flex:0 1 auto; display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:6px 12px; border:1px solid var(--line); border-radius:11px; background:none; color:var(--ink); font:inherit; font-size:.92rem; font-weight:700; }
+  .instead button:active { background:#1b3129; }
+  .instead button.yes { border-color:var(--mint); background:var(--mint); color:#062117; }
+  .instead button.yes:active { background:#a5edcd; }
+  .instead button svg { flex:none; }
   .transcript { white-space:pre-wrap; margin-top:10px; color:var(--ink); font-size:.92rem; }
   small { color:var(--muted); font-size:.78rem; }
   .reply { border-color:#477b65; }
@@ -378,6 +388,12 @@
     .beside, #replyControls:not([hidden]), .dock .reply-actions { display:contents; }
     .dock .says { grid-area:2 / 1 / auto / -1; margin-bottom:8px; }
     .dock .ways { grid-area:2 / 1 / auto / -1; justify-self:end; z-index:1; gap:0; margin:0; }
+    /* The question has the place of what the page says, and Record stays where it is under it. */
+    .dock .instead { grid-area:2 / 1 / auto / -1; margin-bottom:8px; }
+    .dock:has(.instead:not([hidden])) :is(.says, .ways) { display:none; }
+    /* What the box holds never pushes Record off the screen. */
+    companion-extras::part(panel) { max-height:calc(100dvh - 210px); overflow-y:auto; }
+    .dock:has(.instead:not([hidden])) companion-extras::part(panel) { max-height:26dvh; }
     /* On the text itself: as a padding of the box around it, WebKit left a text already said at its old width, under the
        links (Mia, 2026-12-25). */
     .dock:has(.ways:not([hidden])) .says:not(.whole) > [data-now] { margin-right:112px; }
@@ -480,7 +496,7 @@
   <div class="dock">
     <button id="record" class="record" type="button" disabled>Record</button>
     <div class="beside">
-      <companion-extras id="extras" base="api/messages"></companion-extras>
+      <companion-extras id="extras" base="api/messages" sounds></companion-extras>
       <div id="timer" class="timer" aria-live="off"></div>
       <nav id="ways" class="ways" aria-label="On Miadi" hidden></nav>
       <button id="pause" class="pause" type="button" aria-pressed="false" hidden></button>
@@ -502,6 +518,7 @@
       </div>
       <div id="listening" class="listening"></div>
     </div>
+    <section id="instead" class="instead" aria-label="Your last recording" hidden></section>
     <div id="replyControls" hidden>
       <div class="reply-actions">
         <button id="hearReply" class="primary" type="button">Hear Mia</button>
@@ -525,7 +542,7 @@
     <section id="thread" class="thread" hidden aria-live="polite"></section>
     <button id="earlier" class="earlier" type="button" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg><span id="earlierSays">Earlier messages</span></button>
     <details id="rulings" class="rulings" hidden><summary><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg><span id="rulingsHead"></span></summary><div id="rulingsList"></div></details>
-    <small>Recorded on this phone and stored on gaia with the episode or the composition. Its sound is sent to Groq, a service outside the factory, which writes the words. The session listening there reads them. Your takes, your marks on the episode's drawings and the companion's replies stay here as one conversation, newest first. A reply that arrives while you record waits, silent, until you have sent your take. Keep the screen on while you speak.</small>
+    <small>Recorded on this phone and stored on gaia with the episode or the composition. Its sound is sent to Groq, a service outside the factory, which writes the words, and so is the sound of a file you send. The session listening there reads them. Your takes, your marks on the episode's drawings and the companion's replies stay here as one conversation, newest first. A reply that arrives while you record waits, silent, until you have sent your take. Keep the screen on while you speak.</small>
   </div></section>
   <button id="newer" class="newer" type="button" hidden>↑ New message</button>
   <section id="pins" class="pins" aria-label="Pinned messages" hidden>
@@ -2079,7 +2096,7 @@
       from.appendChild(to);
     }
     var meta = document.createElement("span");
-    meta.textContent = (mia ? "" : "take " + item.take + " · ") + moment(item.at) + (item.account ? " · from the " + item.account + " account" : "");
+    meta.textContent = (mia ? "" : (item.written ? "written " : "take ") + item.take + " · ") + moment(item.at) + (item.account ? " · from the " + item.account + " account" : "");
     from.appendChild(meta);
     if (mia && !item.unvoiced) {
       var hear = document.createElement("button");
@@ -2179,7 +2196,8 @@
       });
       entry.appendChild(cards);
     }
-    if (!mia && item.message) sentWith(entry, item);
+    if (!mia && item.file) piece(entry, "div", "from the sound file " + item.file, "answers");
+    if (!mia && item.message) { sentWith(entry, item); soundsWith(entry, item, top ? "pin " : ""); }
     if (!mia && !item.text) entry.appendChild(transcriptRow(item));
     if (!mia && item.recovered) entry.appendChild(recoveryNote(item.recovered));
     if (!mia && mayCall(item, waitingTakes)) entry.appendChild(startButton(item.take));
@@ -2535,6 +2553,20 @@
   function quiet(but) {
     if (but !== replyAudio) { try { replyAudio.pause(); } catch (_) {} }
     Object.keys(sounds).forEach(function (key) { if (sounds[key].player !== but) { try { sounds[key].player.pause(); } catch (_) {} } });
+  }
+
+  // The sound files that came with a message: a player for each, and what is heard in it, apart from the person's own words.
+  function soundsWith(entry, item, copy) {
+    (item.message.sounds || []).forEach(function (sound, index) {
+      var box = piece(entry, "div", "", "related");
+      box.appendChild(soundCard({
+        label: sound.name || "Sound file " + (index + 1),
+        open: "api/takes/" + item.take + "/sounds/" + encodeURIComponent(sound.file) + "?episode=" + encodeURIComponent(place()),
+      }, copy));
+      var heard = piece(entry, "div", "", "typed");
+      piece(heard, "span", sound.words ? "Heard in this file" : "Not written down");
+      heard.appendChild(document.createTextNode(sound.words || sound.error || "The words of this file are not here."));
+    });
   }
 
   // What the person typed and the pictures they added to a recording.
@@ -3244,6 +3276,7 @@
     var s = elapsed();
     timer.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
     if (linkLost && state === "recording") showLost();
+    watchMic();
     sayState();
   }
 
@@ -3385,6 +3418,7 @@
       loadAgreement();
       loadLinks();
       if (chosen) readOpen().then(function (homes) { hold(episodes, homes); drawMatches(); });
+      checkSilent();
       try { JSON.parse(recall("following") || "[]").forEach(function (one) { if (Date.now() - new Date(one.at) < FOLLOW_MS && !waysOff[one.rec]) waysOff[one.rec] = Object.assign(one, { follow: true }); }); } catch (_) {}
       drawSafe();
       carry();
@@ -3410,6 +3444,7 @@
     drawPause();
     sayWaiting();
     sayState();
+    offerSending();
   }
 
   // A recording stays in its conversation: nothing in the menu moves the page elsewhere until it is sent.
@@ -3479,6 +3514,7 @@
 
   async function start() {
     if (state !== "idle") return;
+    putAside(); // to record again answers the question about the last one
     recMessage = "";
     stopped();
     voicingId = null;
@@ -3487,38 +3523,34 @@
     releaseAudioHold();
     setState("starting");
     recorderOn();
-    var media;
+    // Named before the microphone is asked for, so what gaia is told of a recording that never began has its name.
+    var media, rec = recId = newRec(), slow = waitForMic(rec);
     try {
       media = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (error) {
-      setState("idle");
-      recorderOff();
-      say("Microphone refused: " + error.message, true);
+      if (recId !== rec) return; // given up already
+      notBegun("microphone-refused", error, "This phone refused the microphone" + because(error) + ". Perhaps a call took it, or this page is not allowed to use it.");
       return;
-    }
-    if (state !== "starting") { media.getTracks().forEach(function (track) { track.stop(); }); return; }
+    } finally { slow(); }
+    if (state !== "starting" || recId !== rec) { media.getTracks().forEach(function (track) { track.stop(); }); return; }
     stream = media;
     chunks = [];
-    recId = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
     sentBytes = 0;
     partBusy = false;
     lastAckAt = Date.now();
     linkLost = null;
     silence = false;
     showLink("");
-    var rec = recId;
+    micSays = "";
     (media.getAudioTracks ? media.getAudioTracks() : []).forEach(function (track) {
       if (!track.addEventListener) return;
       track.addEventListener("ended", function () { diagnose("track-ended", { seconds: elapsed() }); });
-      track.addEventListener("mute", function () { diagnose("track-muted", { seconds: elapsed() }); });
+      ["mute", "unmute"].forEach(function (name) { track.addEventListener(name, watchMic); });
     });
     try {
       recorder = new MediaRecorder(stream, { mimeType: pickType() });
     } catch (error) {
-      releaseMic();
-      setState("idle");
-      recorderOff();
-      say("This browser refused to record: " + error.message, true);
+      notBegun("recorder-refused", error, "This browser refused to record" + because(error) + ".");
       return;
     }
     // Every slice is also kept in this page's storage until gaia has the take, so a page iOS reloads
@@ -3549,10 +3581,14 @@
       } else {
         making.leave(rec);
         setState("idle");
-        say("The recorder stopped with an error" + why + " before it captured anything. Nothing was sent.", true);
+        nothingCame("The recorder stopped with an error" + why + " before it captured anything.");
       }
     };
-    recorder.start(1000);
+    try { recorder.start(1000); } catch (error) {
+      finished(rec);
+      notBegun("recorder-refused", error, "The recorder did not start" + because(error) + ".");
+      return;
+    }
     partsOn();
     tickOn();
     holdScreen();
@@ -3596,11 +3632,11 @@
     if (!blob || blob.size === 0) {
       diagnose("empty-at-stop", { seconds: seconds, held: sentBytes });
       finished(recId);
+      releaseAudioHold();
       timer.textContent = "";
       setState("idle");
-      say(sentBytes
-        ? "The recorder handed back nothing at Stop, but gaia holds " + kb(sentBytes) + " of these " + mmss(seconds) + ". It becomes a take in the episode within a few minutes."
-        : "Nothing was recorded. Try again.", true);
+      if (sentBytes) say("The recorder handed back nothing at Stop, but gaia holds " + kb(sentBytes) + " of these " + mmss(seconds) + ". It becomes a take in the episode within a few minutes.", true);
+      else nothingCame("In " + mmss(seconds) + " the microphone gave this page nothing. Perhaps a call took it.");
       return;
     }
     say("");
@@ -3667,6 +3703,7 @@
     link.hidden = !text;
   }
   function showLost() {
+    if (micSays) return; // nothing is recorded: that comes before what gaia has of it
     var heardUpTo = Math.max(0, Math.floor((linkLost.since - startedAt - pausedMs) / 1000));
     var quiet = Math.max(0, Math.floor((Date.now() - linkLost.since) / 1000));
     showLink("gaia has received nothing since " + mmss(heardUpTo) + " (" + quiet + " s, " + linkLost.reason + "). Keep talking: this phone keeps the whole recording and sends what gaia missed as soon as gaia answers."
@@ -3680,7 +3717,7 @@
     if (seconds) {
       if (!silence) diagnose("no-sound", { seconds: seconds });
       silence = true;
-      if (!linkLost) showLink("No sound has reached this recording in " + seconds + " seconds. If you are speaking, stop, end any call, take off the headset, and record again.", true);
+      if (!linkLost && !micSays) showLink("No sound has reached this recording in " + seconds + " seconds. If you are speaking, stop, end any call, take off the headset, and record again.", true);
     } else if (silence) {
       silence = false;
       showLink("Sound comes in now.", false);
@@ -3699,6 +3736,7 @@
   }
   function gaiaHeard() {
     lastAckAt = Date.now();
+    sendNotes();
     if (!linkLost) return;
     var quiet = Math.floor((lastAckAt - linkLost.since) / 1000);
     linkLost = null;
@@ -3710,14 +3748,247 @@
   // What the page saw when recording went wrong goes to gaia's log with the recording.
   function diagnose(kind, detail, item) {
     if (!recId && !item) return;
-    var body = JSON.stringify(Object.assign({
+    later("api/takes/diagnostic", Object.assign({
       rec: item ? item.rec : recId, episode: item ? item.episode : place(), kind: kind, at: new Date().toISOString(),
       mime: (recorder && recorder.mimeType) || pickType(), visibility: document.visibilityState, agent: navigator.userAgent,
     }, detail || {}));
-    try {
-      if (navigator.sendBeacon && navigator.sendBeacon("api/takes/diagnostic", new Blob([body], { type: "application/json" }))) return;
-      fetch("api/takes/diagnostic", { method: "POST", headers: { "content-type": "application/json" }, body: body, keepalive: true }).catch(function () {});
-    } catch (_) {}
+  }
+  // What gaia is to be told, kept in this browser until gaia has answered it: a recording that failed while the network was
+  // away left nothing on gaia (December 28). Each has an id, so gaia keeps one that comes twice once.
+  var notesOnWay = {};
+  function notes() { try { return JSON.parse(recall("notes") || "[]"); } catch (_) { return []; } }
+  function later(path, body) {
+    body.id = newRec();
+    remember("notes", JSON.stringify(notes().concat({ path: path, body: body }).slice(-60)));
+    sendNotes();
+  }
+  function sendNotes() {
+    notes().forEach(function (note) {
+      var id = note.body.id;
+      if (notesOnWay[id]) return;
+      notesOnWay[id] = true;
+      fetch(note.path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(note.body), keepalive: true }).then(function (response) {
+        if (!(response.status >= 500)) remember("notes", JSON.stringify(notes().filter(function (one) { return one.body.id !== id; })));
+      }).catch(function () {}).then(function () { delete notesOnWay[id]; });
+    });
+  }
+
+  // ---------- the microphone gives nothing ----------
+  // On December 28 a phone recorded for 134 seconds, the recorder gave no byte, and nothing on the page said it before Stop.
+  // These are said within seconds, while the person speaks, and leave a line on gaia (jgwill/miadi-orchestration-kit#390).
+  var MIC_SLOW_MS = 8000, MIC_GIVEN_UP_MS = 45000, MIC_EMPTY_S = 4, micSays = "";
+  function newRec() { return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10); }
+  function because(error) { var said = [error && error.name, error && error.message].filter(Boolean).join(": ").replace(/\.$/, ""); return said ? " (" + said + ")" : ""; }
+  // The browser may never answer while something else holds the microphone. Answers how to stop waiting.
+  function waitForMic(rec) {
+    var slow = setTimeout(function () {
+      diagnose("microphone-waits", {});
+      say("This phone has not given the microphone yet. Answer its question if it asks one. Perhaps a call took it.");
+    }, MIC_SLOW_MS);
+    var over = setTimeout(function () {
+      if (state === "starting" && recId === rec) notBegun("microphone-silent", null, "This phone did not give the microphone. Perhaps a call took it.");
+    }, MIC_GIVEN_UP_MS);
+    return function () { clearTimeout(slow); clearTimeout(over); };
+  }
+  function notBegun(kind, error, why) {
+    diagnose(kind, { name: (error && error.name) || "", message: (error && error.message) || "" });
+    recId = "";
+    releaseMic();
+    recorderOff();
+    setState("idle");
+    nothingCame(why);
+  }
+  function watchMic() {
+    if (state !== "recording" || pausedAt || !recorder) return;
+    var tracks = stream && stream.getAudioTracks ? stream.getAudioTracks() : [];
+    var now = recorder.state === "inactive" || tracks.some(function (track) { return track.readyState === "ended"; }) ? "stopped"
+      : tracks.some(function (track) { return track.muted; }) ? "muted" : !chunks.length && elapsed() >= MIC_EMPTY_S ? "nothing" : "";
+    if (now === micSays) return;
+    var before = micSays;
+    micSays = now;
+    if (now) diagnose({ stopped: "recorder-stopped", muted: "track-muted", nothing: "no-bytes" }[now], { seconds: elapsed(), held: sentBytes, bytes: capturedBytes() });
+    if (now === "stopped" && !chunks.length) { stop(); return; } // there is nothing to send, and Stop says so
+    if (now) {
+      showLink({
+        stopped: "The recorder stopped by itself at " + mmss(elapsed()) + ". What it captured is kept on this phone: tap Stop & send.",
+        muted: "Mic is taken. Perhaps a call took it. If it does not come back, stop, end the call, and record again.",
+        nothing: "No sound. Nothing has come from the microphone in " + elapsed() + " seconds. Perhaps a call took it: stop, end the call, and record again.",
+      }[now], true);
+    } else if (before) {
+      showLink("The microphone gives sound to this recording again.", false);
+      linkClear = setTimeout(function () { showLink(""); }, 4000);
+    }
+  }
+
+  // ---------- a recording that holds nothing: what goes instead ----------
+  // The page says what happened, and the person says what goes. Nothing goes by itself, except that gaia puts a recording
+  // without sound in the conversation when nobody answers for some minutes, so a very soft voice is not lost.
+  // Kept as "silent": the one gaia holds and asks about, so the question is there again after a reload.
+  // `question` is what is asked, `insteadOf` says it with its answers, and `drawQuestion` alone draws it: another drawing of
+  // the page, such as the On-the-go mode, asks `insteadOf` and has its own buttons.
+  var instead = document.getElementById("instead"), question = null, insteadShows = "", askingSilent = false;
+  var SEND_SIGN = '<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>', MIC_SIGN = '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>';
+  var BOX_SIGN = '<path d="M4 13v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M4 13h5l1.5 2.5h3L15 13h5M4 13l2.5-8h11L20 13"/>', SOUND_SIGN = '<path d="M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4"/>';
+  function silentOne() { try { return JSON.parse(recall("silent") || "null"); } catch (_) { return null; } }
+  function nothingCame(why) {
+    showLink("");
+    if (instead && extras && extras.written) { say(""); if (extras.show) extras.show(false); question = { title: "Nothing was recorded", why: why, episode: place() }; drawQuestion(); }
+    else say("Nothing was recorded. " + why, true);
+  }
+  // gaia measured it and it holds no sound: it is no take yet, and what was typed comes back into the box.
+  function heldSilent(item, quiet) {
+    if (item.done) return;
+    item.done = true;
+    delete waysOff[item.rec];
+    finished(item.rec);
+    item.blob = null;
+    remember("silent", JSON.stringify({ rec: item.rec, episode: item.episode, name: item.name, at: item.at, seconds: quiet.seconds, sound: !!quiet.sound, message: item.message }));
+    releaseAudioHold();
+    letGo(item);
+    drawSafe();
+    askSilent();
+  }
+  async function askSilent() {
+    var one = silentOne();
+    if (!one || askingSilent || inHand()) return; // asked once the recording in hand is sent
+    if (one.message) {
+      askingSilent = true;
+      await extrasReady();
+      if (extras && extras.reopen) await extras.reopen(one.message).catch(function () {});
+      askingSilent = false;
+      one.message = "";
+      if ((silentOne() || {}).rec !== one.rec) return; // answered meanwhile
+      remember("silent", JSON.stringify(one));
+      if (inHand()) return;
+    }
+    question = one;
+    question.title = "No sound";
+    question.why = "Your recording of " + when(one.at) + " holds " + one.seconds + " second" + (one.seconds === 1 ? "" : "s") + " without sound. Perhaps a call took the microphone.";
+    drawQuestion();
+  }
+  // Every so often, and when the page opens: gaia may have made it a take, or another page of this phone answered.
+  async function checkSilent() {
+    var one = silentOne(), said = one && await whereIs(one);
+    if (!one || (silentOne() || {}).rec !== one.rec) return;
+    if (!said || (said.quiet && said.quiet.asked)) { if (!question) askSilent(); return; }
+    remember("silent", "");
+    if (one.message && extras && extras.reopen) extrasReady().then(function () { return extras.reopen(one.message); }).catch(function () {});
+    if (!question || question.rec !== one.rec) return;
+    question = null;
+    drawQuestion();
+    if (said.take) say("The recording without sound is take " + said.take + " now." + (extras && !extras.empty ? " What you added is still in the box." : ""));
+  }
+  setInterval(function () { if (document.visibilityState === "visible" && silentOne()) checkSilent(); }, 20000);
+  // The question is over. What gaia holds without sound is put aside there, and is no take.
+  function putAside() {
+    var one = silentOne();
+    question = null;
+    drawQuestion();
+    if (!one) return;
+    remember("silent", "");
+    if (one.message && extras && extras.reopen) extras.reopen(one.message).catch(function () {});
+    later("api/takes/quiet?episode=" + encodeURIComponent(one.episode) + "&rec=" + one.rec + "&do=aside", {});
+  }
+  function sendSilent() {
+    var one = silentOne();
+    if (!one || state !== "idle") return;
+    remember("silent", "");
+    question = null;
+    sendNow({ rec: one.rec, episode: one.episode, name: one.name, at: one.at, seconds: one.seconds, quietSend: true });
+  }
+  // What is asked in this place now, or null: { title, why, ask, answers: [{ id, label, run }] }. A picture alone is not
+  // offered. Only a companion who listens to the sound itself is offered a recording without any.
+  function insteadOf() {
+    if (!question || question.episode !== place() || inHand()) return null;
+    var words = !!extras && extras.written, held = !!question.rec, stays = !!extras && extras.empty === false;
+    return {
+      title: question.title, why: question.why,
+      ask: [words ? "Shall what you wrote go without it?" : stays ? "What you added is still in the box." : "",
+        held ? "If you do nothing, gaia puts the recording in the conversation in a few minutes." : ""].filter(Boolean).join(" "),
+      answers: [
+        words && { id: "words", label: "Send what I wrote", run: sendWritten },
+        held && question.sound && { id: "sound", label: "Send the sound as it is", run: sendSilent },
+        { id: "again", label: "Record again", run: start },
+        words && { id: "leave", label: "Leave it in the box", run: putAside },
+      ].filter(Boolean),
+    };
+  }
+  function drawQuestion() {
+    if (!instead) return;
+    var now = insteadOf(), shows = now ? JSON.stringify(now) : "";
+    if (shows === insteadShows) return;
+    insteadShows = shows;
+    instead.hidden = !now;
+    instead.textContent = "";
+    if (!now) return;
+    var said = piece(instead, "p");
+    said.setAttribute("role", "alert");
+    piece(said, "strong", now.title + ". ");
+    said.appendChild(document.createTextNode(now.why));
+    if (now.ask) piece(instead, "p", now.ask);
+    var acts = piece(instead, "div", "", "acts");
+    now.answers.forEach(function (answer) {
+      var button = piece(acts, "button", "", answer.id === "words" ? "yes" : "");
+      button.type = "button";
+      button.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+        + { words: SEND_SIGN, sound: SOUND_SIGN, again: MIC_SIGN, leave: BOX_SIGN }[answer.id] + "</svg>";
+      piece(button, "span", answer.label);
+      button.addEventListener("click", function () { answer.run(); });
+    });
+  }
+
+  // ---------- a message without a recording ----------
+  // What is in the box goes when nothing is being recorded, and a sound file can go as if it had just been said. Both travel
+  // as a recording does: kept on this phone, gaia asked before they are sent again, and said in the same rows. They hold up
+  // nothing, so Record stays ready.
+  function offerSending() {
+    if (extras && extras.toggleAttribute) extras.toggleAttribute("send", state === "idle" && canTalk());
+    drawQuestion();
+    if (state === "idle" && !question && silentOne()) askSilent();
+  }
+  function sendNow(more) {
+    var item = Object.assign({
+      rec: newRec(), episode: place(), name: companion().name, at: new Date().toISOString(), seconds: 0, blob: new Blob([]), held: 0,
+      message: extras && extras.seal ? extras.seal() : "", start: startSeatRow.hidden || startSeat.checked,
+    }, more);
+    if (item.written && !item.message) return;
+    item.without = wordsStayed();
+    if (!item.quietSend) putAside();
+    keep.begin({ rec: item.rec, episode: item.episode, name: item.name, mime: item.blob.type, startedAt: item.at, seconds: item.seconds, message: item.message, stopped: true,
+      written: item.written, file: item.file, quietSend: item.quietSend }, making.take(item.rec));
+    if (item.file) keep.chunk(item.rec, 0, item.blob);
+    waysOff[item.rec] = item;
+    remember("episode", item.episode);
+    say("");
+    result.hidden = true;
+    if (voicingId === null) holdAudioOpen(); // this touch lets the reply play when it comes
+    drawQuestion();
+    drawSafe();
+    carry();
+  }
+  function sendWritten() { if (state === "idle" && canTalk() && extras.written) sendNow({ written: true }); }
+  if (extras && extras.addEventListener) {
+    extras.addEventListener("extras-send", sendWritten);
+    extras.addEventListener("extras-sound", function (event) { if (state === "idle" && canTalk()) sendNow({ file: event.detail.name || "sound file", blob: event.detail.file }); });
+    extras.addEventListener("extras-change", drawQuestion);
+  }
+  function addressOf(item) {
+    return "api/takes" + (item.quietSend ? "/quiet" : item.written ? "/written" : "") + "?episode=" + encodeURIComponent(item.episode)
+      + (item.quietSend ? "&do=send" : item.written ? "" : item.file ? "&file=" + encodeURIComponent(item.file) : "&quiet=ask") + "&rec=" + item.rec + (item.message ? "&message=" + item.message : "") + (item.start ? "" : "&start=0");
+  }
+  // gaia refuses a file or a written message: trying again changes nothing, so the words are in the box again and it is said why.
+  function notTaken(item, why) {
+    item.done = true;
+    delete waysOff[item.rec];
+    finished(item.rec);
+    if (item.message && extras && extras.reopen) extras.reopen(item.message).catch(function () {});
+    say((item.file ? item.file + " was not sent: " : "Your message was not sent: ") + String(why).replace(/\.$/, "") + "." + (item.message ? " What you wrote is in the box again." : ""), true);
+  }
+  // It became a take without them: gaia waited for an answer, and none came while this page was closed.
+  function wordsBack(item) {
+    extras.reopen(item.message).then(function (back) {
+      if (back) { item.without = "It holds no sound, and what you added did not go with it. It is in the box again."; drawSafe(); }
+    }).catch(function () {});
   }
 
   function elapsed() { return startedAt ? Math.floor(((pausedAt || Date.now()) - startedAt - pausedMs) / 1000) : 0; }
@@ -3744,7 +4015,7 @@
   }
   function follow() {
     remember("following", JSON.stringify(onTheWay().filter(function (item) { return item.done && item.follow && !item.heard; }).slice(-5).map(function (item) {
-      return { rec: item.rec, episode: item.episode, name: item.name, at: item.at, seconds: item.seconds, take: item.take, cut: item.cut, words: item.words, done: true };
+      return { rec: item.rec, episode: item.episode, name: item.name, at: item.at, seconds: item.seconds, take: item.take, cut: item.cut, words: item.words, written: item.written, file: item.file, done: true };
     })));
   }
 
@@ -3777,6 +4048,7 @@
   // One round over everything that is on its way, then a pause, for as long as something is.
   var rounds = false, again = false, hurry = null, faulty = false;
   async function carry() {
+    sendNotes();
     again = true;
     if (hurry) hurry();
     if (rounds) return;
@@ -3838,11 +4110,12 @@
       if (!(await making.take(rec))) { others = true; continue; }
       var got = await keep.read(rec); // read once it is ours: the other page wrote to it until it let go
       if (!got) { making.leave(rec); continue; }
-      if (!got.blobs.length) { await finished(rec); continue; }
+      if (!got.blobs.length && !got.record.written && !got.record.quietSend) { await finished(rec); continue; }
       await extrasReady();
       var record = got.record;
       waysOff[rec] = {
-        rec: rec, episode: record.episode, name: record.name || "", at: record.startedAt, seconds: record.seconds || got.blobs.length,
+        rec: rec, episode: record.episode, name: record.name || "", at: record.startedAt, seconds: record.seconds || (record.file ? 0 : got.blobs.length),
+        written: record.written, file: record.file, quietSend: record.quietSend,
         // Cut short while recording: what the control holds was being added to it. Stopped: its own message.
         message: typeof record.message === "string" ? record.message : (!opened && extras && extras.seal ? extras.seal() : ""),
         blob: new Blob(got.blobs, { type: record.mime || "audio/mp4" }), held: 0, start: true, ask: true, kept: true, cut: !record.stopped && typeof record.message !== "string",
@@ -3869,6 +4142,8 @@
   function takeAnswer(item, said) {
     item.away = !said;
     if (!said) return false;
+    if (said.quiet && said.quiet.asked) { if (!item.quietSend) heldSilent(item, said.quiet); return !item.quietSend; }
+    if (said.state === "aside") { item.done = true; delete waysOff[item.rec]; finished(item.rec); letGo(item); return true; }
     var all = said.bytes >= item.blob.size;
     item.held = said.bytes || 0;
     item.stuck = said.state === "open" ? said.stuck || "" : "";
@@ -3904,15 +4179,17 @@
       // words than one message takes, never holds the recording: it goes without, and says so.
       if (item.message && extras && extras.flush) await extras.flush(item.message).catch(function (error) { goWithout(item, error); });
       item.sent = item.posted = true;
-      var response = await fetch("api/takes?episode=" + encodeURIComponent(item.episode) + "&rec=" + item.rec
-        + (item.message ? "&message=" + item.message : "") + (item.start ? "" : "&start=0"), {
+      var response = await fetch(addressOf(item), {
         method: "POST",
         headers: { "content-type": (item.blob.type || "audio/mp4").split(";")[0] },
         body: item.blob,
         signal: stop ? stop.signal : undefined,
       });
       var answer = await response.json();
-      if (answer.success) stored(item, answer);
+      if (answer.held) heldSilent(item, answer.quiet);
+      else if (answer.aside) takeAnswer(item, { state: "aside" });
+      else if (answer.success) stored(item, answer);
+      else if ((item.file || item.written) && response.status > 0 && response.status < 500) notTaken(item, answer.error || "HTTP " + response.status);
       else if (response.status > 0 && response.status < 500) item.refused = answer.error || "HTTP " + response.status; // trying again changes nothing
       else { item.trouble = answer.error || "HTTP " + response.status; item.notBefore = Date.now() + REFUSED_MS; }
       if (!item.done) diagnose("send-failed", { message: item.refused || item.trouble, bytes: item.blob.size, held: item.held, refused: !!item.refused }, item);
@@ -3974,7 +4251,8 @@
       ? { state: answer.transcriptRetryAt ? "waiting" : "stopped", error: answer.transcriptError, nextAt: answer.transcriptRetryAt, unreached: answer.transcriptUnreached, limited: answer.transcriptLimited }
       : { state: "here" });
     finished(item.rec);
-    if (item.message && extras && extras.forget) extras.forget(item.message);
+    if (item.message && answer.quiet && !item.quietSend && extras && extras.reopen) wordsBack(item);
+    else if (item.message && extras && extras.forget) extras.forget(item.message);
     // Its pictures and typed words went with it, so they do not wait for the next recording.
     else if (asked && item.cut && answer.message && extras && extras.forget) extras.forget(extras.seal(answer.message) || answer.message);
     item.blob = null;
@@ -4013,9 +4291,9 @@
     var already = answer.already && !asked;
     resultHead.textContent = "";
     var strong = document.createElement("strong");
-    strong.textContent = "Take " + answer.take + (already ? " was already in " : " is in ") + (isComposition(answer.episode) ? "the conversation" : "the episode") + (already ? "." : (answer.with ? ", with " + answer.with : "") + ".");
+    strong.textContent = (item.written ? "Your message " : "Take ") + answer.take + (already ? " was already in " : " is in ") + (isComposition(answer.episode) ? "the conversation" : "the episode") + (already ? "." : (answer.with ? ", with " + answer.with : "") + ".");
     resultHead.appendChild(strong);
-    if (item.kept) resultHead.appendChild(document.createTextNode(" It is the recording this phone kept when the page closed or reloaded."));
+    if (item.kept) resultHead.appendChild(document.createTextNode(" It is the " + kindOf(item) + " this phone kept when the page closed or reloaded."));
     var seen = answer.presence || { state: answer.listening ? "listening" : "away" };
     showListening(seen);
     // The words that wait for their service are said above, where it changes when they come.
@@ -4048,6 +4326,8 @@
     result.hidden = !item.kept && !answer.supersedes && !answer.companion;
   }
 
+  function kindOf(item) { return item.written ? "message" : item.file ? "sound file" : "recording"; }
+
   // ---------- where each recording is: a part of its own ----------
   // A box given to it says, for each recording on its way, where it is and what the person may do. It asks nobody: it
   // draws what it is given, so a layout can place it elsewhere.
@@ -4066,14 +4346,15 @@
       var name = item.name || "The companion", there = item.episode === here;
       var cut = "It ends where the page closed or reloaded while you recorded. ";
       if (item.done || item.landed) {
-        if (item.heard) return { tone: "good", sign: "heard", says: name + " has heard " + it + ".", brief: name + " has heard " + it + "." };
+        var has = item.written ? " has read " : " has heard ", hasNot = item.written ? " has not read " : " has not heard ";
+        if (item.heard) return { tone: "good", sign: "heard", says: name + has + it + ".", brief: name + has + it + "." };
         // While it is stored, nothing is known of its words yet. An older gaia never says more of a take than that it has it.
         var words = item.words || (item.done ? {} : { state: "writing" }), closes = "You can close this page.";
         var takes = items.map(function (one) { return one.take; }).filter(Boolean);
         var says = (item.cut ? cut + "Arrived on gaia" : "Arrived whole on gaia") + (takes.length ? " as take" + (takes.length > 1 ? "s " : " ") + takes.join(" and ") : "");
         if (item.stuck) return { tone: "wait", sign: "trouble", brief: "Arrived on gaia, not in the conversation yet.", says: says + ". gaia could not put " + it + " in the conversation: " + stopped(item.stuck) + ".", may: (many ? "They are" : "It is") + " safe there, and gaia tries again at " + when(item.nextTry) + ". " + closes };
-        if (item.away) says += ". gaia does not answer now, so this page cannot say if " + (words.state === "here" ? name + " has heard " + it + "." : its + " words are written.");
-        else if (words.state === "here") says += ", with " + its + " words. " + name + " has not heard " + it + " yet.";
+        if (item.away) says += ". gaia does not answer now, so this page cannot say if " + (words.state === "here" ? name + has + it + "." : its + " words are written.");
+        else if (words.state === "here") says += (item.written ? ". " : ", with " + its + " words. ") + name + hasNot + it + " yet.";
         else if (words.state === "writing") says += ". " + Its + " words are being written.";
         else if (words.unreached) says += ". " + Its + " words are not written yet: the service that writes them does not answer gaia. Next try at " + when(words.nextAt) + ".";
         else if (words.limited) says += ". " + Its + " words are not written yet: the service that writes them has reached its limit for now. gaia asks again at " + when(words.nextAt) + ".";
@@ -4083,7 +4364,7 @@
             may: "Tap Retry transcription on the take" + (many ? "s" : "") + (there ? " below" : ", in the conversation with " + name) + ". Until then " + name + " does not hear " + it + "." };
         } else says += ".";
         return { tone: "good", sign: "whole", says: says, may: closes,
-          brief: "Arrived on gaia" + (item.away ? "." : words.state === "here" ? ", with " + its + " words." : words.state === "writing" ? ". " + Its + " words are being written." : words.unreached || words.nextAt ? ". " + Its + " words come later." : ".") };
+          brief: "Arrived on gaia" + (item.away || item.written ? "." : words.state === "here" ? ", with " + its + " words." : words.state === "writing" ? ". " + Its + " words are being written." : words.unreached || words.nextAt ? ". " + Its + " words come later." : ".") };
       }
       var loose = unkept[item.rec], sent = item.sent;
       var kept = loose ? "Keep this page open: this phone could not store a copy, and closing the page loses what gaia does not have."
@@ -4125,8 +4406,8 @@
       return (today ? when(item.at) : onDay(item.at).replace(/^on /, "")) + (item.seconds ? " (" + mmss(item.seconds) + ")" : "");
     }
     function titled(items, here) {
-      var one = items[0], names = items.map(called);
-      var title = items.length > 1 ? "Your " + items.length + " recordings of " + names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : "Your recording of " + names[0];
+      var one = items[0], names = items.map(called), kind = "Your " + (items.length > 1 ? items.length + " " + kindOf(one) + "s" : kindOf(one));
+      var title = items.length > 1 ? kind + " of " + names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : one.file ? kind + " " + one.file : kind + " of " + names[0];
       if (one.episode === here) return title;
       var number = (/-episode-(\d+)/.exec(one.episode) || [])[1];
       return title + (one.name ? " for " + one.name : "") + (number && episodeOf(one.episode) !== episodeOf(here) ? " in Episode " + number : "");
@@ -4140,7 +4421,7 @@
         // Recordings of which the same is true stand together, and what may be lost stands first.
         var groups = [];
         items.forEach(function (item) {
-          var now = where([Object.assign({}, item, { take: "" })], here), same = now.says + "|" + now.may + "|" + item.episode + "|" + (item.without || "");
+          var now = where([Object.assign({}, item, { take: "" })], here), same = now.says + "|" + now.may + "|" + item.episode + "|" + (item.without || "") + "|" + kindOf(item);
           var group = !now.again && !now.came && groups.filter(function (g) { return g.same === same; })[0];
           if (group) group.items.push(item); else groups.push({ same: same, items: [item] });
         });
@@ -4193,6 +4474,7 @@
       var tracks = stream && stream.getAudioTracks ? stream.getAudioTracks() : [];
       var stopped = (recorder && recorder.state === "inactive") || tracks.some(function (track) { return track.readyState === "ended"; });
       if (stopped) {
+        micSays = "stopped";
         diagnose("back-recorder-stopped", { seconds: elapsed(), held: sentBytes, away: away });
         showLink("Back on the page after " + away + " s: the recorder stopped while the page was away. What it captured is kept on this phone: tap Stop & send.", true);
         return;
