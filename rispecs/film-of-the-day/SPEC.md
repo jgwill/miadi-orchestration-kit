@@ -16,7 +16,7 @@ A person comes back in the evening or the next morning, touches one card, and se
 
 ## Current reality (2026-12-28)
 
-- Three films exist in Episode 587 (miadi-chronicle://587), each asked by a person. The first and its page were made by hand [OB1] to [OB9]. The third, of a week, was made with the command of the skill `film-of-the-day`.
+- Three films exist in Episode 587 (miadi-chronicle://587), each asked by a person. The first and its page were made by hand [OB1] to [OB9]. The scripts of the third, of a week, became the command of the skill `film-of-the-day`.
 - The decision model is valid. It was tried on twelve past days, corrected, and tried again [OB10] [OB11]. No person has ruled on an answer.
 - A command lists what was merged. No companion starts a film.
 
