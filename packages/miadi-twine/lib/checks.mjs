@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { basename, resolve, sep } from "node:path";
 import { sha256 } from "./lock.mjs";
 import { validate } from "./schema.mjs";
-import { readersForm } from "./reader.mjs";
+import { opensToAll, readersForm } from "./reader.mjs";
 import { readRule } from "./decision.mjs";
 import { CUE_FORMATS, digestOf, measuredSeconds } from "./film.mjs";
 
@@ -133,8 +133,11 @@ export async function checks(text, m, { film = null, media = null, answer = null
     ...["said", "now"].filter((k) => p.claim[k]).flatMap((k) => ["status", "source", "read_at"].filter((f) => !p.claim[k][f]).map((f) => `passages[${p.id}].claim.${k} lacks ${f}`)),
     ...(p.claim.said ? [] : [`passages[${p.id}].claim.said is missing`]), ...(p.claim.now === null && !p.next_inquiry ? [`passages[${p.id}]: nobody looked since the film, and no question is left`] : []),
   ]));
-  if (!answer) add("C11", "audience_too_wide", [], "nobody was asked who may open its sources");
-  else {
+  if (!answer) {
+    // A source that a page rests on stays in the book, with its title and its address.
+    const fewer = readersForm(m).form.sources.map(({ id }) => m.sources.find((s) => s.id === id)).filter((s) => !opensToAll(s, m)).map((s) => `${s.id} (${s.audience})`);
+    add("C11", "audience_too_wide", [], `nobody was asked who may open its sources${fewer.length ? `, and it holds sources for fewer people: ${fewer.join(", ")}. Ask before you send it` : ""}`);
+  } else {
     const open = new Map(answer.sources.map((s) => [s.id, s.open])), age = now - Date.parse(answer.asked_at);
     add("C11", "audience_too_wide", [
       ...expected("the manifest of the answer", answer.manifest_sha256, sha256(text)), ...expected("the film of the answer", answer.film_sha256, m.film.sha256), ...expected("the audience of the answer", answer.audience, m.access.audience),

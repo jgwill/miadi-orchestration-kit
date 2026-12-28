@@ -33,7 +33,7 @@ companion check companion.json --film <the film's folder>
 companion book  companion.json --film <the film's folder> --title "The title a reader sees"
 ```
 
-It writes three files in `book/<version>/` beside the manifest: `book.html` to read, to send or to import in Twine, `book.twee` its source, and `book.json` with what was checked. A check that could not be taken is said as not taken. A version that was built is never changed: raise `companion_version`.
+It writes three files in `book/<version>/` beside the manifest: `book.html` to read, to send or to import in Twine, `book.twee` its source, and `book.json` with what was checked. A check that could not be taken is said as not taken. When nobody was asked who may open its sources, C11 names those that are for fewer people than the book: ask before you send it. A version that was built is never changed: raise `companion_version`.
 
 The film is never copied into the book. `film.media_ref` in the manifest is the address where the film plays, and the book opens it in another tab at the second of the page. When that address asks people to sign in, the book changes nothing to it.
 
