@@ -171,7 +171,8 @@ node …/mia-listen.mjs unsubscribe h1 --episode <dir>
   closed finds what it missed as one list, for 30 days after it last listened.
 - A person goes first. An event waits while a take or a mark waits, and while the words of a recording made in the last
   ten minutes are being written. Events that come together make one wake: `await` waits for 30 seconds with no new one,
-  5 minutes at most (`MIADI_EVENTS_SETTLE_S`).
+  5 minutes at most (`MIADI_EVENTS_SETTLE_S`). Those of one subject, by one account, are one entry in it, with a line for
+  each: forty files of one arrival are forty lines. A wake tells 100 events, and the next one tells the rest.
 - The wake starts `EVENT, no person wrote this`. Words from outside are quoted, on one line, and cut. A file that is not
   a fact this seat asked for goes to `rejected/`.
 - `scripts/companion-events.mjs` holds all of it, and names no source: other events are asked for by their full names.

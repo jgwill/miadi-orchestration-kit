@@ -214,8 +214,9 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/mia-listen.mjs" subscribe miadi.shared-files
   --about <the piece's folder> --by studio:<name> --episode <dir>
 ```
 
-Name your own piece only: another conversation may have its own Orpheus. The wake lists the files that arrived together,
-each with its size, its SHA-256 and its path. When the studio wrote a notice beside them, the wake quotes it. Then:
+Name your own piece only: another conversation may have its own Orpheus. The wake lists the files that
+arrived together, each with its size, its SHA-256 and its path. When the studio wrote a notice beside them, the wake
+quotes the first 300 characters of what it says and of what it asks. Open the notice for the rest. Then:
 
 1. Compare `sha256sum <path>` with the wake. When they differ, a newer file has taken its place, and its own event comes.
 2. Read it: a score as text, a sound with `music.mjs hear`. No command here reads a MIDI file that you did not render, so

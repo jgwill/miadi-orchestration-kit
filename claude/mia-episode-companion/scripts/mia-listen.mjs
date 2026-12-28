@@ -31,7 +31,7 @@ import { contextLine, join as takePlace, tmuxSeat } from "./companion-participat
 import { accountPlace, answeredBy, dropBeat, isAccountName, myAccount, readMove, runs, shareBeat, writeMove } from "./companion-account.mjs";
 import { CONVERSATION_FILE, homeOf, invitePerson, peopleOf, personOf, placeKey, readComposition, readConversation } from "./companion-place.mjs";
 import { answeredElsewhere, ceremonyOf, drawingAt, drawingHomes, drawingLines, drawingsPage } from "./companion-drawings.mjs";
-import { formatEvents, markHeard, renew, settled, subscribe, subscriptionLines, unsubscribe, waitingEvents } from "./companion-events.mjs";
+import { TOLD_AT_ONCE, formatEvents, markHeard, renew, settled, subscribe, subscriptionLines, unsubscribe, waitingEvents } from "./companion-events.mjs";
 import { companionOf, companionOfSession, nodeOf } from "./companions.mjs";
 import { keepPostedAtWake, loadRecord, saveRecord, takeNeedsNoReply } from "./keep-posted.mjs";
 import { sendNow } from "./seat-box.mjs";
@@ -2930,10 +2930,14 @@ async function main() {
     // recorded before the seat listens again is given to it by the capture service.
     if (!unsettled && !marks.length && !spokenLately(episode, scan)) {
       let told = [];
+      let more = 0;
       try {
         const { events, problems } = waitingEvents(episode);
         for (const problem of problems) console.error(`mia-listen: ${problem}`);
-        if (settled(events)) told = markHeard(episode, events);
+        if (settled(events)) {
+          told = markHeard(episode, events.slice(0, TOLD_AT_ONCE));
+          more = Math.max(0, events.length - TOLD_AT_ONCE);
+        }
       } catch (error) {
         const problem = `events not read: ${message(error)}`;
         if (problem !== lastEventProblem) console.error(`mia-listen: ${problem}`);
@@ -2941,7 +2945,7 @@ async function main() {
       }
       if (told.length) {
         const people = peopleOf(episode);
-        console.log(formatEvents(episode, told, { label: episodeLabel(episode), person: people.length ? namesOf(people) : Person(), script: SCRIPT }));
+        console.log(formatEvents(episode, told, { label: episodeLabel(episode), person: people.length ? namesOf(people) : Person(), script: SCRIPT, more }));
         return 0;
       }
     }
