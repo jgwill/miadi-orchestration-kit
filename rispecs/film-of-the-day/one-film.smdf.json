@@ -1,0 +1,290 @@
+{
+  "stateMachine": {
+    "settings": {
+      "namespace": "Miadi.FilmOfTheDay",
+      "name": "OneFilm",
+      "asynchronous": false,
+      "objects": [
+        {
+          "instance": "day",
+          "class": "Day"
+        },
+        {
+          "instance": "story",
+          "class": "Story"
+        },
+        {
+          "instance": "film",
+          "class": "Film"
+        }
+      ]
+    },
+    "events": [
+      {
+        "name": "Companion",
+        "events": [
+          {
+            "id": "DayEnded",
+            "description": "The person's evening, or the hour set for it."
+          },
+          {
+            "id": "RecordRead",
+            "description": "The changes of the day were read from the repositories, with what is live. No recording, ceremony or conversation was opened."
+          },
+          {
+            "id": "StoryWritten",
+            "description": "One question and five to eight lines, each with its reference, or the word none."
+          },
+          {
+            "id": "StorySpoken",
+            "description": "The voices of all scenes exist, and their lengths were measured."
+          },
+          {
+            "id": "ScoreFitted",
+            "description": "The music was written on the length of the voices."
+          },
+          {
+            "id": "PicturesChosen",
+            "description": "Each scene has a real page with invented names or a drawing, and each was looked at."
+          },
+          {
+            "id": "FilmJoined",
+            "description": "Picture, sound and captions are one file, and its page holds it."
+          },
+          {
+            "id": "CheckPassed",
+            "description": "Length, voices, levels, frames and page were checked."
+          },
+          {
+            "id": "CheckRefused",
+            "description": "A check found a fault, and names the scene."
+          }
+        ]
+      },
+      {
+        "name": "Decision",
+        "events": [
+          {
+            "id": "FilmChosen",
+            "description": "film-today answered film."
+          },
+          {
+            "id": "PageChosen",
+            "description": "film-today answered page_alone."
+          },
+          {
+            "id": "NothingChosen",
+            "description": "film-today answered nothing or already_made. The rule that held is said to the person when they ask."
+          },
+          {
+            "id": "StoryRefused",
+            "description": "film-today answered story_again."
+          },
+          {
+            "id": "AskFirst",
+            "description": "film-today answered ask_first."
+          }
+        ]
+      },
+      {
+        "name": "Person",
+        "events": [
+          {
+            "id": "PersonSaidYes",
+            "description": "The person wants a film this evening."
+          },
+          {
+            "id": "PersonSaidNo",
+            "description": "The person wants none this evening."
+          },
+          {
+            "id": "PersonWatched",
+            "description": "The person watched it and said what it is worth."
+          },
+          {
+            "id": "ChangeAsked",
+            "description": "The person wants something told or shown in another way."
+          }
+        ]
+      }
+    ],
+    "state": {
+      "name": "Root",
+      "states": [
+        {
+          "name": "Waiting",
+          "kind": "normal",
+          "description": "The day goes on. Nothing is prepared, and nothing runs.",
+          "transitions": [
+            {
+              "event": "DayEnded",
+              "nextState": "Reading"
+            }
+          ]
+        },
+        {
+          "name": "Reading",
+          "kind": "normal",
+          "description": "The companion reads the record of the day.",
+          "transitions": [
+            {
+              "event": "RecordRead",
+              "nextState": "Proposing",
+              "condition": "day.changes >= 3"
+            },
+            {
+              "event": "NothingChosen",
+              "nextState": "NoFilm"
+            }
+          ]
+        },
+        {
+          "name": "Proposing",
+          "kind": "normal",
+          "description": "The companion looks for one question that holds the day.",
+          "transitions": [
+            {
+              "event": "StoryWritten",
+              "nextState": "Deciding"
+            }
+          ]
+        },
+        {
+          "name": "Deciding",
+          "kind": "normal",
+          "description": "film-today is run on the record and the story.",
+          "transitions": [
+            {
+              "event": "FilmChosen",
+              "nextState": "Speaking"
+            },
+            {
+              "event": "PageChosen",
+              "nextState": "PageOnly"
+            },
+            {
+              "event": "StoryRefused",
+              "nextState": "Proposing"
+            },
+            {
+              "event": "AskFirst",
+              "nextState": "Asking"
+            },
+            {
+              "event": "NothingChosen",
+              "nextState": "NoFilm"
+            }
+          ]
+        },
+        {
+          "name": "Asking",
+          "kind": "normal",
+          "description": "The day holds something that a film may be out of place beside. The companion asks in one sentence, and makes nothing until it is answered.",
+          "transitions": [
+            {
+              "event": "PersonSaidYes",
+              "nextState": "Speaking"
+            },
+            {
+              "event": "PersonSaidNo",
+              "nextState": "NoFilm"
+            }
+          ]
+        },
+        {
+          "name": "Speaking",
+          "kind": "normal",
+          "description": "The voice comes first: its length gives the length of everything else.",
+          "transitions": [
+            {
+              "event": "StorySpoken",
+              "nextState": "Scoring"
+            }
+          ]
+        },
+        {
+          "name": "Scoring",
+          "kind": "normal",
+          "description": "The music is written on the measured voices.",
+          "transitions": [
+            {
+              "event": "ScoreFitted",
+              "nextState": "Drawing"
+            }
+          ]
+        },
+        {
+          "name": "Drawing",
+          "kind": "normal",
+          "description": "The pictures are chosen, looked at, and set in motion.",
+          "transitions": [
+            {
+              "event": "PicturesChosen",
+              "nextState": "Joining"
+            }
+          ]
+        },
+        {
+          "name": "Joining",
+          "kind": "normal",
+          "description": "Picture, sound and captions become one file, and the page is built from the same timetable.",
+          "transitions": [
+            {
+              "event": "FilmJoined",
+              "nextState": "Checking"
+            }
+          ]
+        },
+        {
+          "name": "Checking",
+          "kind": "normal",
+          "description": "Nobody is told yet.",
+          "transitions": [
+            {
+              "event": "CheckPassed",
+              "nextState": "Ready",
+              "condition": "film.seconds >= 60 && film.seconds <= 120"
+            },
+            {
+              "event": "CheckRefused",
+              "nextState": "Drawing"
+            }
+          ]
+        },
+        {
+          "name": "Ready",
+          "kind": "normal",
+          "description": "The companion tells the person once, with the length and where to watch. The film is private.",
+          "transitions": [
+            {
+              "event": "PersonWatched",
+              "nextState": "Ruled"
+            },
+            {
+              "event": "ChangeAsked",
+              "nextState": "Speaking"
+            }
+          ]
+        },
+        {
+          "name": "Ruled",
+          "kind": "final",
+          "description": "The ruling is written beside the decision it answers.",
+          "transitions": []
+        },
+        {
+          "name": "PageOnly",
+          "kind": "final",
+          "description": "The changes are told on a page, without a film.",
+          "transitions": []
+        },
+        {
+          "name": "NoFilm",
+          "kind": "final",
+          "description": "There is no film of this day, and the reason is kept.",
+          "transitions": []
+        }
+      ]
+    }
+  }
+}

@@ -13,9 +13,12 @@ director make the choices. T6's other plugin, `miadi-deepdiver`, makes media; th
 | `skills/scenes-to-timeline/` | a video cut into its scenes on a stringout, black between them, an empty music track, a guide at each black |
 | `skills/in-the-program/` | an agent in Kdenlive (Ardour and MuseScore in part) on the person's own display while they watch: find, open, look, play, walk the guides, check the sound; save or reload only when they ask. Specified in `rispecs/agents-in-the-programs/` |
 | `skills/store-the-checked-version/` | the checked version of a film goes in the factory's media storage, its address in `film.json`, and it opens at `media.sanctuaireagentique.com` for a person signed in to Miadi |
+| `skills/film-of-the-day/` | a short private film of what changed for a person in a day or a week: one question, the companion's voice, music written for it, captions, a watch page. Specified in `rispecs/film-of-the-day/` |
+| `commands/film-of-the-day.md` | `/film-of-the-day <episode> [day \| week] [--since <date>]` |
 | `commands/editing-room.md` | `/editing-room <episode> [--fetch-from <host>] [--scenes]` |
 | `commands/scenes-timeline.md` | `/scenes-timeline <episode> [video ...]` |
 | `commands/in-the-program.md` | `/in-the-program [episode \| project] [--play]` |
+| `scripts/film-of-the-day/film.mjs` | makes a film of the day from one folder: `new`, `record`, `voice`, `plan`, `music`, `stills`, `draw`, `join`, `check`. Tests: `film.test.mjs`, and with `FILM_DRAW=1` it also draws |
 | `scripts/editing_room.py` | writes `room.kdenlive`, `room.json` and the room sheet |
 | `scripts/scenes_to_kdenlive.py` | writes one stringout `.kdenlive` per video and `scenes.json` |
 | `scripts/verify_timeline.py` | renders each stringout through melt and checks its length, each black and the silence under it |

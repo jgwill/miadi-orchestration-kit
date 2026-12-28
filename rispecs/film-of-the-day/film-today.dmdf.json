@@ -1,0 +1,331 @@
+{
+  "settings": {
+    "namespace": "miadi.factory",
+    "name": "FilmToday",
+    "description": "Whether the companion makes a short private film of the day, makes the page alone, or makes nothing and says why. Asked once, at the end of a day.",
+    "notes": "Written on 2026-12-24 after one film was made by hand in Episode 587 (miadi-chronicle://587), for jgwill/miadi-orchestration-kit#314. 0.1.0 asked whether one question holds the day's record. Run on twelve real days it never answered film, and gave 0.19 to the day whose film had been made, because the record holds every change and a story holds a few. 0.2.0 reads the story the companion draws from the record, and the record. 0.2.1 sends a story that says more than the record back to be written again, whether or not it holds together: a trial story with three false lines had been given a page. The bars are starting lines and no ruling has moved them. The records hold no words of a recording, a ceremony, a circle or a companion's conversation.",
+    "version": "0.2.1"
+  },
+  "binding": {
+    "model": "jev-1.14.0",
+    "credentials": "JEV_AI_API_KEY"
+  },
+  "inputs": [
+    {
+      "name": "day",
+      "description": "What the day's records say was made: each merged change with its title and the first lines of its description, and whether it is live. Written by code from the repositories, never from a take."
+    },
+    {
+      "name": "story",
+      "description": "What the companion proposes to tell, written before this decision: the one question in a person's words, then five to eight lines, each one thing that changed and its reference. The word none when it found no question."
+    },
+    {
+      "name": "told",
+      "description": "The one-line stories of the last seven films of the day, with their dates, or the word none."
+    },
+    {
+      "name": "changes",
+      "type": "number",
+      "description": "How many changes were merged in the day's hours, counted by code."
+    },
+    {
+      "name": "films_today",
+      "type": "number",
+      "description": "How many films of this day exist already, counted by code in the episode's film-of-the-day folder."
+    },
+    {
+      "name": "asked",
+      "type": "string",
+      "description": "What the person said about today's film: film, not_today, or nothing."
+    }
+  ],
+  "knowledge": [
+    {
+      "name": "WhatNeverEnters",
+      "kind": "authority",
+      "ref": "SPEC.md, What never enters a film",
+      "description": "No word, sound or picture from a recording, a ceremony, a circle or a companion's conversation. Nothing that is not built is shown as built."
+    },
+    {
+      "name": "FirstFilm",
+      "kind": "source",
+      "ref": "01-reverse-engineer.md",
+      "description": "What making the film of December 24, 2026 showed."
+    },
+    {
+      "name": "PersonsWord",
+      "kind": "authority",
+      "description": "The person says whether a film was worth making, after watching it."
+    }
+  ],
+  "groups": [
+    {
+      "name": "evening",
+      "questions": [
+        "person_sees",
+        "story_holds",
+        "story_true",
+        "can_be_shown",
+        "already_told",
+        "out_of_place"
+      ],
+      "description": "One request for one day. The six questions see the same texts, and each is answered without the others."
+    }
+  ],
+  "bars": [
+    {
+      "name": "yes_at",
+      "value": 0.7,
+      "calibrated_from": 0,
+      "description": "A noul at or above it counts as yes. A starting line until twenty rulings exist."
+    },
+    {
+      "name": "no_at",
+      "value": 0.3,
+      "calibrated_from": 0,
+      "description": "A noul at or below it counts as no."
+    },
+    {
+      "name": "stop_at",
+      "value": 0.5,
+      "calibrated_from": 0,
+      "description": "At or above it, a film may be out of place, and the companion makes none by itself. Lower than yes_at, because a film nobody wanted that evening costs more than a film that is missing."
+    },
+    {
+      "name": "changes_at_least",
+      "value": 3,
+      "calibrated_from": 0,
+      "description": "Under this many merged changes there is no day to tell, and no engine is asked to say so."
+    }
+  ],
+  "decisions": [
+    {
+      "name": "person_sees",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does `day` hold at least three things that a person who uses the factory can open, see, hear or do now, and could not before?",
+        "criteria": {
+          "true": "At least three changes give a person something new to open, see, hear or do.",
+          "false": "Fewer than three do. Repairs inside the machine, versions, tests and documents for agents do not count."
+        }
+      },
+      "requires": [
+        "day"
+      ],
+      "knowledge": [
+        "FirstFilm"
+      ]
+    },
+    {
+      "name": "story_holds",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does `story` name one question that a person who uses the factory would ask in their own words, and do most of its lines answer that question?",
+        "criteria": {
+          "true": "It names one such question, and most lines answer it.",
+          "false": "It says none, it names no question a person would ask, or most lines answer something else."
+        }
+      },
+      "requires": [
+        "story"
+      ],
+      "knowledge": [
+        "FirstFilm"
+      ]
+    },
+    {
+      "name": "story_true",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Is what the lines of `story` say held by the changes in `day`?",
+        "criteria": {
+          "true": "Every line, or every line but one, says what a change in the record says, and nothing more.",
+          "false": "Two lines or more say something the record does not hold, or say that a thing works for a person when the record says it is a draft or a plan."
+        }
+      },
+      "requires": [
+        "story",
+        "day"
+      ],
+      "authority": [
+        "WhatNeverEnters"
+      ]
+    },
+    {
+      "name": "can_be_shown",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Could most lines of `story` be shown with a page, a drawing or a sound that holds no private words and no real person?",
+        "criteria": {
+          "true": "Most lines have a page, a drawing or a sound that can be shown with invented names.",
+          "false": "Showing them would need a person's own recording, their conversation, their ceremony, their name or their face, or there is nothing to look at."
+        }
+      },
+      "requires": [
+        "story"
+      ],
+      "authority": [
+        "WhatNeverEnters"
+      ]
+    },
+    {
+      "name": "already_told",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Do the stories in `told` already tell most of `story`?",
+        "criteria": {
+          "true": "A film of the last seven days told the same things.",
+          "false": "Most of it was not told yet, or `told` says none."
+        }
+      },
+      "requires": [
+        "story",
+        "told"
+      ]
+    },
+    {
+      "name": "out_of_place",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does `day` hold an event that makes a film out of place this evening?",
+        "criteria": {
+          "true": "The day holds a loss, a conflict between people, a leak of something private, or lost work that a person still waits for.",
+          "false": "It holds no such event. A fault that was found and repaired is not one."
+        }
+      },
+      "requires": [
+        "day"
+      ],
+      "authority": [
+        "PersonsWord"
+      ]
+    },
+    {
+      "name": "film_today",
+      "logic": {
+        "kind": "table",
+        "hit": "first",
+        "rules": [
+          {
+            "when": "the person said not today",
+            "if": "asked == \"not_today\"",
+            "then": "nothing"
+          },
+          {
+            "when": "this day has its film",
+            "if": "films_today >= 1",
+            "then": "already_made"
+          },
+          {
+            "when": "too few changes to make a day",
+            "if": "changes < changes_at_least and asked != \"film\"",
+            "then": "nothing"
+          },
+          {
+            "when": "a film may be out of place this evening",
+            "if": "out_of_place.yes >= stop_at",
+            "then": "ask_first"
+          },
+          {
+            "when": "the story says more than the record holds",
+            "if": "story_true.yes <= no_at",
+            "then": "story_again"
+          },
+          {
+            "when": "it cannot be shown without something private",
+            "if": "story_holds.yes >= yes_at and can_be_shown.yes <= no_at",
+            "then": "nothing"
+          },
+          {
+            "when": "the person asked for a film, and the story holds",
+            "if": "asked == \"film\" and story_holds.yes >= yes_at",
+            "then": "film"
+          },
+          {
+            "when": "the last films told it",
+            "if": "already_told.yes >= yes_at",
+            "then": "nothing"
+          },
+          {
+            "when": "a person gains several things, one question holds them, and they can be shown",
+            "if": "person_sees.yes >= yes_at and story_holds.yes >= yes_at and can_be_shown.yes >= yes_at",
+            "then": "film"
+          },
+          {
+            "when": "a person gains several things, and no one question holds them",
+            "if": "person_sees.yes >= yes_at",
+            "then": "page_alone"
+          },
+          {
+            "when": "the person asked for a film, and no story holds",
+            "if": "asked == \"film\"",
+            "then": "page_alone"
+          },
+          {
+            "when": "otherwise",
+            "if": "otherwise",
+            "then": "nothing"
+          }
+        ],
+        "failure": {
+          "then": "nothing",
+          "description": "Without an answer no film is made. The companion says that the question was not answered, and the person can ask for a film."
+        }
+      },
+      "requires": [
+        "asked",
+        "films_today",
+        "changes",
+        "person_sees",
+        "story_holds",
+        "story_true",
+        "can_be_shown",
+        "already_told",
+        "out_of_place"
+      ],
+      "knowledge": [
+        "FirstFilm"
+      ],
+      "outcomes": [
+        "film",
+        "page_alone",
+        "story_again",
+        "ask_first",
+        "already_made",
+        "nothing"
+      ]
+    },
+    {
+      "name": "ruling",
+      "logic": {
+        "kind": "person",
+        "who": "the person the film was made for, after watching it, or after an evening without one",
+        "description": "Written beside the decision it answers. The latest one is in force."
+      },
+      "requires": [
+        "film_today"
+      ],
+      "authority": [
+        "PersonsWord"
+      ],
+      "outcomes": [
+        "worth_it",
+        "not_worth_it",
+        "one_was_missing",
+        "right_to_make_none"
+      ]
+    }
+  ],
+  "rulings": {
+    "ledger": "~/.miadi/decisions/film-today.jsonl",
+    "key": "decision_id",
+    "bar_after": 20,
+    "decision": "ruling"
+  }
+}

@@ -1,0 +1,12 @@
+% MEASURED  the length of each scene, from: film.mjs plan. One bar is 2.25 seconds (three beats at 80).
+% CHOSEN    say here why each part sounds as it does.
+X:1
+T:{{title}}
+M:3/4
+L:1/8
+Q:1/4=80
+K:D
+V:1 name="Harp"
+%%MIDI program 46
+D,A,DFAd | G,,2 D,2 B,2 | B,,2 F,2 D2 | E,,2 B,,2 G,2 | A,,2 E,2 C2 | D,2 A,2 F2 |
+B,,F,B,DFB | G,,2 D,2 B,2 | D,2 A,2 F2 | E,,2 B,,2 G,2 | A,,2 E,2 C2 | D,2 A,2 D2 |]
