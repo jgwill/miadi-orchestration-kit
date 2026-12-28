@@ -6,12 +6,14 @@ import { basename, resolve, sep } from "node:path";
 import { sha256 } from "./lock.mjs";
 import { validate } from "./schema.mjs";
 import { readersForm } from "./reader.mjs";
-import { decide, readRule } from "./decision.mjs";
+import { readRule } from "./decision.mjs";
 import { CUE_FORMATS, digestOf, measuredSeconds } from "./film.mjs";
 
 const SCHEMA = JSON.parse(readFileSync(new URL("../schema/companion.schema.json", import.meta.url), "utf8"));
 const SCHEMES = ["https", "rise", ...["chronicle", "circle", "ceremony", "review", "foundation", "notebook", "prototype", "tracing", "media"].map((k) => `miadi-${k}`)];
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+/** The most ways to choose the facts of one table that the lint reads. The largest table of a book had 49,152. */
+const MOST_ANSWERS = 200_000;
 const list = (v) => (Array.isArray(v) ? v : []);
 const result = (code, name, refused, reason) => ({ code, name, state: reason ? "not_taken" : refused.length ? "refused" : "passed", say: reason ? [reason] : refused });
 
@@ -27,12 +29,17 @@ function unanswered({ id, sources, decision: d }) {
   for (const one of d.rules) if (!d.outcomes.some((o) => o.name === one.then)) out.push(`${at}.rules: ${one.then} is not one of its outcomes`);
   if (d.rules.at(-1).if !== "otherwise") out.push(`${at}.rules: the last rule is not "otherwise"`);
   if (out.length) return out;
-  // Each rule is read with each choice of each fact, the others as they were on the day.
-  const values = (choices) => Object.fromEntries([...d.bars.map((b) => [b.name, b.value]), ...d.facts.map((f, i) => [f.name, f.choices[choices[i]].value])]), day = d.facts.map((f) => f.on_the_day);
+  // What a reader can choose, whole: a rule stops reading at its first part that settles it, so a fault can hide behind it.
+  const chosen = d.facts.map(() => 0);
+  let left = d.facts.reduce((n, f) => n * f.choices.length, 1);
+  if (left > MOST_ANSWERS) return [`${at}: its facts can be chosen in ${left} ways, and ${MOST_ANSWERS} are read`];
   try {
     const rules = d.rules.map((one) => readRule(one.if));
-    d.facts.forEach((f, i) => f.choices.forEach((_, n) => rules.forEach((holds) => holds(values(day.with(i, n))))));
-    decide(d, day);
+    for (; left; left -= 1) {
+      const values = Object.fromEntries([...d.bars.map((b) => [b.name, b.value]), ...d.facts.map((f, i) => [f.name, f.choices[chosen[i]].value])]);
+      for (const holds of rules) holds(values);
+      for (let i = 0; i < chosen.length && ++chosen[i] === d.facts[i].choices.length; i += 1) chosen[i] = 0;
+    }
   } catch (e) { out.push(`${at}.rules: ${e.message}`); }
   return out;
 }
