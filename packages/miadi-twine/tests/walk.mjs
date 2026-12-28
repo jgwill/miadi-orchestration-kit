@@ -239,8 +239,10 @@ try {
     assert.equal(await frame.locator("[data-miadi-flag]").getAttribute("aria-pressed"), "true");
     await frame.locator("[data-miadi-flag]").click(); await frame.locator("[data-miadi-return]").click();
     await frame.locator(".miadi-sources > summary").click(); await frame.locator("[data-miadi-source]").first().click();
+    const types = ["passage.opened", "flag.asked", "return.asked", "source.asked"]; // a message arrives when the host lets it
+    await host.waitForFunction((types) => types.every((type) => window.got.some((m) => m.type === type)), types).catch(() => {});
     const got = await host.evaluate(() => window.got.map((m) => m.type));
-    for (const type of ["passage.opened", "flag.asked", "return.asked", "source.asked"]) assert.ok(got.includes(type), `${type} in ${got}`);
+    for (const type of types) assert.ok(got.includes(type), `${type} in ${got}`);
     await shot(host, "4-in-the-page");
     return got.join(", ");
   });
