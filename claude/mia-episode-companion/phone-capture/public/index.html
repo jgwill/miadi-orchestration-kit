@@ -3030,6 +3030,7 @@
   async function readEpisodes(alone) {
     var open = alone ? {} : readOpen();
     var answer = await (await fetch("api/episodes")).json();
+    if (answer.success === false) throw Object.assign(new Error(answer.error), { said: true }); // gaia answered: it cannot tell yet
     guests = answer.closed ? answer : null;
     hold(answer.episodes.concat(answer.compositions || []), await open);
   }
@@ -3141,6 +3142,7 @@
       else if (guests && (lost || !(guests.yours || []).length)) say(guests.closed, true);
       else if (lost) say("gaia holds no episode at this address. Choose one above.", true);
       else if (!place()) say("Choose the episode or the composition this take belongs to.");
+      else say(""); // what an earlier try said is no longer so
       remember("episode", place());
       var asked = askedToPlay(); // the link wins over what this browser remembers
       autoplay.checked = asked === null ? recall("autoplay") !== "0" : asked;
@@ -3156,7 +3158,7 @@
       drawSafe();
       carry();
     } catch (error) {
-      say("Could not reach gaia: " + error.message + " Trying again in 10 s.", true);
+      say((error.said ? "" : "Could not reach gaia: ") + error.message + " Trying again in 10 s.", true);
       carry(); // what this phone keeps is said all the same
       setTimeout(function () { if (state === "loading") loadEpisodes(); }, 10000);
     }
@@ -3177,6 +3179,7 @@
     drawPause();
     sayWaiting();
     sayState();
+    if (next === "idle") giveWordsBack();
   }
 
   // A recording stays in its conversation: nothing in the menu moves the page elsewhere until it is sent.
@@ -3661,8 +3664,9 @@
     drawSafe();
     var watched = watch(item, stop);
     try {
-      // The pictures and typed words reach gaia before the recording they go with.
-      if (item.message && extras && extras.flush) await extras.flush(item.message);
+      // The pictures and typed words reach gaia before the recording they go with. What gaia refuses of them, such as more
+      // words than one message takes, never holds the recording: it goes without, and says so.
+      if (item.message && extras && extras.flush) await extras.flush(item.message).catch(function (error) { goWithout(item, error); });
       item.sent = item.posted = true;
       var response = await fetch("api/takes?episode=" + encodeURIComponent(item.episode) + "&rec=" + item.rec
         + (item.message ? "&message=" + item.message : "") + (item.start ? "" : "&start=0"), {
@@ -3687,6 +3691,23 @@
     if (!item.done) { letGo(item); releaseAudioHold(); making.leave(item.rec); }
     watched();
     drawSafe();
+  }
+
+  // The words that did not go come back to the box once it is empty and nothing is being recorded, so the person can shorten
+  // them. No answer, or a fault of gaia, is not a refusal: that is tried again.
+  var wordsBack = [];
+  function goWithout(item, error) {
+    if (!/ \(4\d\d\)$/.test(error.message)) throw error;
+    diagnose("sent-without", { message: error.message }, item);
+    if (error.message.indexOf("the typed words") !== 0) { item.without = "Not every picture went with it: " + error.message + "."; return; }
+    item.without = "The words you typed did not go with it: " + (/413/.test(error.message) ? "they are longer than gaia takes in one message" : "gaia did not take them") + ". They come back to the box.";
+    if (wordsBack.indexOf(item.message) < 0) wordsBack.push(item.message);
+    giveWordsBack();
+  }
+  function giveWordsBack() {
+    if (!wordsBack.length || state !== "idle" || !extras.empty || !extras.restore) return;
+    remember("companion-extras:" + extras.getAttribute("base"), wordsBack.shift());
+    extras.restore();
   }
 
   // While a recording is being sent, what gaia says of it: how much came, that it is whole, that it is a take. The answer
@@ -3726,9 +3747,10 @@
       ? { state: answer.transcriptRetryAt ? "waiting" : "stopped", error: answer.transcriptError, nextAt: answer.transcriptRetryAt, unreached: answer.transcriptUnreached, limited: answer.transcriptLimited }
       : { state: "here" });
     finished(item.rec);
-    if (item.message && extras && extras.forget) extras.forget(item.message);
+    var back = wordsBack.indexOf(item.message) >= 0; // refused words are kept until they are in the box again
+    if (item.message && !back && extras && extras.forget) extras.forget(item.message);
     // Its pictures and typed words went with it, so they do not wait for the next recording.
-    else if (asked && item.cut && answer.message && extras && extras.forget) extras.forget(extras.seal(answer.message) || answer.message);
+    else if (!back && asked && item.cut && answer.message && extras && extras.forget) extras.forget(extras.seal(answer.message) || answer.message);
     item.blob = null;
     if (answer.heard) heardOf(item);
     follow();
@@ -3892,11 +3914,14 @@
         // Recordings of which the same is true stand together, and what may be lost stands first.
         var groups = [];
         items.forEach(function (item) {
-          var now = where([Object.assign({}, item, { take: "" })], here), same = now.says + "|" + now.may + "|" + item.episode;
+          var now = where([Object.assign({}, item, { take: "" })], here), same = now.says + "|" + now.may + "|" + item.episode + "|" + (item.without || "");
           var group = !now.again && !now.came && groups.filter(function (g) { return g.same === same; })[0];
           if (group) group.items.push(item); else groups.push({ same: same, items: [item] });
         });
-        groups.forEach(function (g) { g.now = where(g.items, here); });
+        groups.forEach(function (g) {
+          g.now = where(g.items, here);
+          if (g.items[0].without) g.now.may = [g.now.may, g.items[0].without].filter(Boolean).join(" ");
+        });
         groups.sort(function (a, b) { return RANK[a.now.tone] - RANK[b.now.tone]; });
         var head = groups[0], more = items.length - (head ? head.items.length : 0);
         top = head ? { tone: head.now.tone, drawing: drawing(head.now.sign), title: titled(head.items, here) + (more ? " and " + more + " more" : ""), brief: head.now.brief,
