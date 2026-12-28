@@ -496,6 +496,36 @@ opened for. When Miadi does not answer, no agreement is known, and the lines of 
 - What was said is one line of `sharing-rules.jsonl`, and what was shown, opened or held one line of `sharing-trace.jsonl`,
   both beside `agreements.jsonl`. Neither holds a word of a file, and neither is ever in an episode.
 
+## A film or a piece of music in a card
+
+A card of the kind `piece` names a finished work by its address on Miadi's media door. The page asks Miadi, with the sign-in
+this browser has there, which file it is, and plays it in the card. Each browser has its own sign-in: on one phone, a sign-in in
+Safari does not count in Chrome. When a piece does not play, the card keeps its link and says why (Episode 587, take
+261228135845):
+
+| what happened | what the card says | what one touch does |
+|---|---|---|
+| Miadi does not know the person in this browser | You are not signed in to Miadi in Chrome, so this does not play here. | **Sign in on Miadi**, in a new tab. Back on the page, it asks again by itself |
+| no answer in 10 s, or none at all | Miadi did not answer, so it cannot play here now. | **Ask again** |
+| an error of the site | Miadi answered with an error, so it cannot play here now. | **Ask again** |
+| Miadi knows the person and names no such piece | You are signed in to Miadi, and it does not give this one to your account. It may not be open to you, or not be stored yet. | nothing: it is asked again when the person comes back |
+| pressed, and nothing moves for six seconds | It is still loading. Your connection may be slow. It starts by itself when enough of it is here. | nothing |
+| it played, and stands still for six seconds | It waits for more of it to come. Your connection may be slow. It goes on by itself. | nothing |
+| the browser refused to start it by itself | The browser wants one more touch. Press play again. | play |
+| the browser gave the file up | The connection was lost while it was loading, or the browser could not read it or could not open it, with the browser's own words when it gave some. | **Try again** |
+
+- Miadi's answer never says which of two things is true, that a piece is not open to the person or that it is not there. The
+  card does not either.
+- A film shows a picture from its second second, and starts at its beginning. Pressed before that picture is here, it is loaded
+  again without a place to go to. On an iPhone, a film that starts while it still has to go to a place can stand still: others
+  report it for iOS 18 to 26, and it was not seen here.
+- The host keeps one line for each failure in `piece-failures.jsonl`, in the service's state folder: when, the piece's address,
+  the stage (`ask`, `file`, `wait` after thirty seconds, `touch`), a code from a closed list, and the browser's family with its
+  version and the kind of device. No name, no login, no conversation, and no word anybody wrote. Past 512 KB, the older half goes.
+- `POST /api/piece-failures` takes `episode`, `address`, `stage`, `code` and `ago` (seconds), and refuses any other field. It
+  answers the page alone, for whoever reads that conversation, about a piece that a message they can read names. What gaia did
+  not take is kept by the page until gaia answers again.
+
 ## A recording without sound
 
 While somebody records, the page sends what it has after five seconds and then every ten. gaia measures the loudest point
@@ -603,6 +633,11 @@ relay, a program of this machine, a server, another site. `test/agreement-page.t
 `test/safe-recording.test.mjs` runs the page in WebKit against the real service on an invented chronicle, through a proxy
 that drops the connection, or leaves it silent, for minutes of the page's own time. `SAFE_SHOTS=<folder>` keeps a
 picture of each state.
+
+`test/finished-piece.test.mjs` plays an invented film and song in their cards, in WebKit and in Chrome, with a stand-in for
+Miadi that does not answer, answers with an error, does not know the person, or gives a file late or not at all: it reads what
+the card says and what gaia is told. `test/piece-failures.test.mjs` asks the service to keep such a line. WebKit on Linux is
+not the player of an iPhone: what it shows is the page, the sign-in, the ranges and the redirect.
 
 `test/layouts.test.mjs` runs the page in WebKit at five sizes, two iPhones, one of them on its side too, and an iPad both ways. Record keeps
 its place and its touch through a recording, the menu and a drawing, every control is 44 px or more, and nothing is wider than
