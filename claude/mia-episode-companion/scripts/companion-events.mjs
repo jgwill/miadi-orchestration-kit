@@ -21,6 +21,7 @@ import { placeKey } from "./companion-place.mjs";
 
 export const EVENTS_FOLDER = ".companion-events";
 export const SUBSCRIPTIONS_SCHEMA = "miadi.seat-subscriptions.v1"; // the same in @miadi/hooks-gateway
+const LEASE_DAYS = 30; // SEAT_LEASE_DAYS in @miadi/hooks-gateway
 /** Events a person names in two words. Any other source is asked for by its events' full names. */
 export const KINDS = Object.freeze({
   "pull-requests": Object.freeze({
@@ -105,6 +106,13 @@ function writeRecord(episode, record, env) {
 }
 
 /** The lines of this seat that did not end. */
+/** When this seat's events stopped coming because no listener started for 30 days, or null while they come. */
+export function leaseEnded(episode, { env = process.env, now = Date.now() } = {}) {
+  const record = readRecord(episode, env);
+  const ends = Date.parse(record?.renewed_at) + LEASE_DAYS * 24 * 60 * 60 * 1000;
+  return record?.hears.some((line) => !line.ended_at) && now > ends ? minute(ends) : null;
+}
+
 export const subscriptionsOf = (episode, env = process.env) => (readRecord(episode, env)?.hears ?? []).filter((line) => !line.ended_at);
 
 const unique = (values) => [...new Set(values.map((value) => String(value).trim()).filter(Boolean))];

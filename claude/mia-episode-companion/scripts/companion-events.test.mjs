@@ -307,6 +307,19 @@ test("the file says what the factory reads, asked twice is one line, and it can 
   assert.equal(readFileSync(join(fx.events, ".gitignore"), "utf8"), "*\n");
 });
 
+test("status says that a seat's 30 days have ended, until a listener starts again", () => {
+  const fx = world();
+  hear(fx);
+  const path = join(fx.events, "subscriptions", `${fx.seat}.json`);
+  const aged = (days) => writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), renewed_at: new Date(Date.now() - days * 24 * 60 * 60_000).toISOString() }));
+  aged(29);
+  assert.doesNotMatch(run(fx, ["status"]).stdout, /no event comes since/);
+  aged(31);
+  assert.match(run(fx, ["status"]).stdout, /warning: no event comes since \d{4}-\d\d-\d\d \d\d:\d\d UTC: no listener of this seat started in the 30 days before/);
+  assert.equal(listen(fx).code, 4);
+  assert.doesNotMatch(run(fx, ["status"]).stdout, /no event comes since/);
+});
+
 test("a seat that listens renews what it asked for, and one that asked for nothing writes nothing", () => {
   const fx = world();
   assert.equal(listen(fx).code, 4);
