@@ -373,6 +373,23 @@ test("changes of subscriptions in the same instant are all kept", async () => {
   assert.equal(existsSync(lock), false);
 });
 
+test("status says why events that wait are not told", () => {
+  const fx = world();
+  hear(fx);
+  const file = join(fx.inbox, arrive(fx));
+  assert.doesNotMatch(run(fx, ["status"]).stdout, /warning/);
+  chmodSync(join(fx.inbox, "done"), 0o550);
+  assert.equal(listen(fx).code, 4);
+  assert.match(run(fx, ["status"]).stdout, /events: 1 not heard yet[^]*warning: what waits is not told: .*\/done cannot be written \(EACCES\)/);
+  chmodSync(join(fx.inbox, "done"), 0o770);
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60_000);
+  utimesSync(file, tomorrow, tomorrow);
+  assert.equal(listen(fx).code, 4);
+  assert.match(run(fx, ["status"]).stdout, new RegExp(`warning: what waits is not told before ${tomorrow.toISOString().slice(0, 10)}.* dated later than this host's clock`));
+  utimesSync(file, new Date(), new Date(Date.now() - 60_000));
+  assert.match(listen(fx).stdout, /^EVENT, no person wrote this/);
+});
+
 test("unsubscribe says how many events that came before are still to be told", () => {
   const fx = world();
   hear(fx);

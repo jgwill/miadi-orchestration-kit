@@ -13,7 +13,7 @@
 // A fact is no person's words. The wake says so, quotes what somebody outside wrote, and asks for nothing. Like marks,
 // events are never a reason to stop listening: whatever goes wrong here is a pass without events.
 import { createHash } from "node:crypto";
-import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { accountPlace, myAccount } from "./companion-account.mjs";
 import { companionOf, hostValue } from "./companions.mjs";
@@ -263,6 +263,24 @@ export function waitingEvents(episode, { env = process.env } = {}) {
   }
   events.sort((a, b) => a.happened - b.happened || a.arrived - b.arrived);
   return { events, problems };
+}
+
+/** Why events that wait are not told, when the next looks will not change it: one line for each reason, or none. */
+export function heldBack(episode, events, { env = process.env, now = Date.now() } = {}) {
+  if (!events.length) return [];
+  const { inbox } = seatPaths(episode, env);
+  const held = [inbox, join(inbox, "done")].flatMap((folder) => {
+    try {
+      accessSync(folder, constants.W_OK | constants.X_OK);
+      return [];
+    } catch (error) {
+      return [`what waits is not told: ${folder} cannot be written (${error.code})`];
+    }
+  });
+  const arrivals = events.map((event) => event.arrived);
+  const then = Math.min(Math.max(...arrivals) + SETTLE_MS, Math.min(...arrivals) + SETTLE_AT_MOST_MS);
+  if (then > now + SETTLE_AT_MOST_MS) held.push(`what waits is not told before ${minute(then)}: its files in ${inbox} are dated later than this host's clock, which says ${minute(now)}`);
+  return held;
 }
 
 /** Whether they are told now: nothing new came for a while, or the first has waited long enough. */
