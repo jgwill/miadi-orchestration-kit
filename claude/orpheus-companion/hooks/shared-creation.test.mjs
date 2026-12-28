@@ -49,6 +49,17 @@ test("a question about the work goes through, and a permission asked inside one 
   ]) assert.ok(asksPermission(asks, ["Ada", "Ben"]), asks);
 });
 
+test("a proposal about the music goes through, and what somebody gave is still not asked for again", () => {
+  for (const says of [
+    "Should I change the last chord to G minor?", "Can I add a cello under the second phrase?", "Shall we play it slower?",
+    "Could we keep the high note a little longer?", "Puis-je ajouter un violoncelle sous la deuxième phrase ?", "Est-ce que je peux changer le dernier accord ?",
+  ]) assert.equal(asksPermission(says, ["Ada", "Ben"]), null, says);
+  for (const asks of [
+    "Can I add your melody to it?", "Should I keep Ada's loop?", "May I change Ben’s part?", "Can I play what you both sang?", "Can I put it on the public page?",
+    "Can I use the loop?", "Can I share the sheet?", "Puis-je ajouter ta voix ?", "Es-tu d’accord pour que je la garde ?", "Est-ce que je peux utiliser la boucle ?",
+  ]) assert.ok(asksPermission(asks, ["Ada", "Ben"]), asks);
+});
+
 test("the reply is read from a heredoc and from a file", () => {
   const dir = folder(CEREMONY);
   try {

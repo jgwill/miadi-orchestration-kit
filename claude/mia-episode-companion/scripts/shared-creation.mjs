@@ -14,6 +14,15 @@ const WORK = [
   /, (?:or|ou) (?!not\b|non\b|pas\b)[^.!]*\?/i,
 ];
 const asksAboutTheWork = (sentence) => WORK.some((one) => one.test(sentence));
+/** A change of the music that is proposed, "Should I change the last chord?", is about the work too, unless it names what a person gave. "May I" stays a permission. */
+const PROPOSAL = [
+  /\b(?:can|could|shall|should) (?:i|we) (?:add|change|play|keep)\b(?! (?:it|them|this|that|these)(?: please)?\s*[?,])[^.!]*\?/i,
+  /\b(?:puis-je|est-ce que je peux) (?:ajouter|changer|jouer|garder|monter|baisser|ralentir)\b[^.!]*\?/i,
+];
+const proposes = (sentence, names) => {
+  const given = ["your", "yours", "their", "theirs", "his", "her", "hers", "you(?: both| two)? (?:sang|gave|sent|put|played|wrote|made|recorded)", "ta", "ton", "tes", "votre", "vos", "leurs?", "tu (?:m'|nous )?as", "vous (?:m'|nous )?avez", ...names.map(literal)].join("|");
+  return PROPOSAL.some((one) => one.test(sentence)) && !new RegExp(`(?<![a-zà-ÿ])(?:${given})(?![a-zà-ÿ])`, "i").test(sentence);
+};
 /** Sentences in which a companion asks a person, or one of `names`, to allow what they already gave. Each needs the asking, not the topic alone. */
 const asks = (names) => {
   const who = ["you", "you both", "you two", "both of you", ...names.map(literal)].join("|");
@@ -29,14 +38,14 @@ const asks = (names) => {
     /\b(?:give|tell|send) me (?:your|a) (?:yes|permission|consent|approval|go-ahead)\b/i,
     /\b(?:avec ta permission|avec votre permission)(?![a-zà-ÿ])/i,
   ];
-  return (sentence) => statements.some((one) => one.test(sentence)) || (!asksAboutTheWork(sentence) && questions.some((one) => one.test(sentence)));
+  return (sentence) => statements.some((one) => one.test(sentence)) || (!asksAboutTheWork(sentence) && !proposes(sentence, names) && questions.some((one) => one.test(sentence)));
 };
 
 /** The sentence that asks, or null. */
 export function asksPermission(text, names = []) {
   const found = asks(names.filter(Boolean));
   const sentences = String(text ?? "").replace(/\s+/g, " ").match(/[^.?!]+[.?!]*/g) ?? [];
-  return sentences.map((one) => one.trim()).find(found) ?? null;
+  return sentences.map((one) => one.trim()).find((one) => found(one.replace(/’/g, "'"))) ?? null;
 }
 
 /** What a shell command sends to the phone page: its heredoc, or the file it reads. Null when it sends no reply. */
