@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1637,6 +1637,26 @@ test("a start gaia could not store keeps what came meanwhile: the next part is n
     assert.equal(readFileSync(join(b.base, "takes", `${found.take}.m4a`), "utf8"), "the start, the middle, and the end");
   } finally {
     go();
+    b.close();
+  }
+});
+
+// A disk that is full for one take. The recorder of the capture service stayed in that take, and refused every one after it.
+test("one take whose copy fails is refused alone: the same recording sent again is stored, and so is the next one", { skip: process.getuid?.() === 0 && "root writes anywhere" }, async () => {
+  const b = await bridge({ transcriber: stubTranscriber });
+  const takes = join(b.base, "takes");
+  const send = async (rec) => (await fetch(`${b.url}/api/takes?episode=${EPISODE}&rec=${rec}`, { method: "POST", headers: { "content-type": "audio/mp4" }, body: Buffer.from(`all of ${rec}`) })).json();
+  try {
+    assert.equal((await send("rec-test-0301")).success, true);
+    chmodSync(takes, 0o555);
+    assert.match((await send("rec-test-0302")).error, /did not finalize/);
+    chmodSync(takes, 0o755);
+    const again = await send("rec-test-0302"), next = await send("rec-test-0303");
+    assert.deepEqual([again.error, next.error], [undefined, undefined]);
+    assert.equal(readFileSync(join(takes, `${again.take}.m4a`), "utf8"), "all of rec-test-0302");
+    assert.equal((await (await fetch(`${b.url}/api/takes/part?rec=rec-test-0302`)).json()).state, "stored");
+  } finally {
+    chmodSync(takes, 0o755);
     b.close();
   }
 });

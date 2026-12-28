@@ -1972,6 +1972,9 @@ export function createApp({
     try {
       stopped = await service.stop({ episode_path: episode });
     } catch (error) {
+      // Its recorder stays in a take it could not write (a full disk), and refuses every take after it: this one is
+      // over, and the next one gets a recorder of its own.
+      service.recorder = null;
       throw new Refusal(500, `the take did not finalize: ${error instanceof Error ? error.message : error}`);
     }
 
