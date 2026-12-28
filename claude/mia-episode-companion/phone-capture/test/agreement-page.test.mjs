@@ -26,7 +26,7 @@ before(async () => { if (pw) browser = await pw.webkit.launch(); });
 after(() => browser?.close());
 
 /** The page, with what gaia says of the agreement in `gaia`, and what the page sent in `sent`. */
-async function open(gaia, { width = 390, device = "iPhone 13", locale = "en-CA" } = {}) {
+async function open(gaia, { width = 390, device = "iPhone 13", locale = "en-CA", hash = "" } = {}) {
   const context = await browser.newContext({ ...pw.devices[device], ...(width ? { viewport: { width, height: 760 } } : {}), locale });
   await context.addInitScript(() => { window.MediaRecorder = Object.assign(class {}, { isTypeSupported: () => true }); });
   const page = await context.newPage();
@@ -49,7 +49,7 @@ async function open(gaia, { width = 390, device = "iPhone 13", locale = "en-CA" 
         Object.assign(gaia.you, body.act === "accept" ? { holds: true, accepted: { at, version: 1, current: true }, stopped_at: null } : { holds: false, stopped_at: at });
         return json({ success: true, done: body.act === "accept" ? "accepted" : "stopped" });
       }
-      return json(gaia.silent ? { success: true, ceremony: RIVER, silent: true } : { success: true, ceremony: RIVER, shared_creation: true, text: TEXT, ...(gaia.unknown ? { unknown: gaia.unknown } : {}), earlier: gaia.earlier ?? [], people: [{ name: "Ada", holds: true, accepted: { at: "2026-12-26T00:10:00.000Z", version: 1, current: true }, stopped_at: null }], you: gaia.you, touch: gaia.touch ?? { ok: true } });
+      return json(gaia.silent ? { success: true, ceremony: RIVER, silent: true } : { success: true, ceremony: RIVER, shared_creation: (gaia.held ?? ["Ada"]).length > 0 || !!gaia.you?.holds, text: TEXT, ...(gaia.unknown ? { unknown: gaia.unknown } : {}), earlier: gaia.earlier ?? [], people: [...(gaia.held ?? ["Ada"]).map((name) => ({ name, holds: true, accepted: { at: "2026-12-26T00:10:00.000Z", version: 1, current: true }, stopped_at: null })), ...(gaia.you ? [gaia.you] : [])], you: gaia.you, touch: gaia.touch ?? { ok: true } });
     }
     if (url.pathname === "/api/episodes") return json({ success: true, defaultEpisode: "", episodes: [{ path: EPISODE, number: 908, title: "Agreement fixture" }], compositions: [], yours: [PLACE] });
     if (url.pathname === "/api/thread") return json({ success: true, episode: PLACE, presence: { state: "listening" }, several: true, items: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ kind: "take", take: `26122514010${n}`, at: `2026-12-25T19:0${n}:00.000Z`, text: `Words number ${n}. `.repeat(12), by: { name: "Ada" } })) });
@@ -58,23 +58,30 @@ async function open(gaia, { width = 390, device = "iPhone 13", locale = "en-CA" 
     if (url.pathname === "/api/links") return json({ success: true, room: "https://miadi.example" });
     return json({ success: true, items: [], replies: [], rulings: [] });
   });
-  await page.goto(`http://phone.test/?episode=${encodeURIComponent(PLACE)}`);
+  await page.goto(`http://phone.test/?episode=${encodeURIComponent(PLACE)}${hash}`);
   await page.locator("#thread > *").first().waitFor();
   return { page, sent, card: page.locator("#agreement"), shot: async (name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `page-${name}.png`) }); }, close: () => context.close() };
 }
 const nobodyYet = () => ({ you: { name: "Grace", seat: true, holds: false, accepted: null, stopped_at: null } });
 const button = (p, name) => p.card.getByRole("button", { name, exact: true });
+/** The one closed line, whose touch opens the card. */
+const line = (p, words = "We make this together · Ada accepted") => p.card.getByRole("button", { name: words, exact: true, expanded: false });
+/** What the menu says of it, in "Where this conversation is held". */
+const inMenu = async (p) => { await p.page.locator("#whereOpen").click(); return p.page.locator("#where > div").filter({ has: p.page.getByRole("heading", { name: /We make this together|On crée ceci ensemble/ }) }); };
 
 // Together, in one browser: each has a page of its own.
 describe("the agreement on the page", { concurrency: 4 }, () => {
 test("a person reads the six points, then touches the one button, once", { skip }, async () => {
   const p = await open(nobodyYet());
   try {
-    await p.card.waitFor();
+    await line(p).waitFor();
+    const { height } = await p.card.boundingBox();
+    assert.ok(height >= 44 && height < 56, `one row, ${height} px`);
     assert.equal(await button(p, "We make this together").count(), 0, "the button is not there before the words are");
     await p.shot("1-met-390");
-    await button(p, "Read the six points").click();
+    await line(p).click();
     assert.equal(await p.card.locator("li").count(), 6);
+    assert.equal(await p.card.getByRole("button", { name: "Close: We make this together", expanded: true }).evaluate((node) => node === document.activeElement), true);
     await button(p, "We make this together").scrollIntoViewIfNeeded();
     await p.shot("2-read-390");
     await button(p, "Lire en français").click();
@@ -115,9 +122,9 @@ test("a new version waits, and the words accepted before are one touch away", { 
   const older = { ...TEXT, date: "2026-12-20", version: 1, sha256: "b".repeat(64), points: { en: ["The older words."], fr: ["Les anciens mots."] } };
   const p = await open({ earlier: [older], you: { name: "Grace", seat: true, holds: true, accepted: { at: "2026-12-20T00:10:00.000Z", version: 1, sha256: older.sha256, current: false }, stopped_at: null } });
   try {
+    await line(p, "We make this together · a new version to read").click();
     await p.card.getByText("A new version of the text waits for you.").waitFor();
     await p.card.getByText("It takes the place of version 1.").first().waitFor();
-    await button(p, "Read the six points").click();
     await button(p, "Read version 1, which you accepted").click();
     assert.deepEqual(await p.card.locator("li").allTextContents(), ["The older words."]);
     assert.equal(await button(p, "We make this together").count(), 0, "nobody accepts the new words while they read the old ones");
@@ -133,7 +140,7 @@ test("a device that cannot say who they are is told where to touch, and a refusa
   const why = "Agents work on this kind of computer, so it cannot say that it is you. Touch it on your phone or your tablet.";
   const p = await open({ ...nobodyYet(), touch: { ok: false, code: "device", why } });
   try {
-    await button(p, "Read the six points").click();
+    await line(p).click();
     await p.card.getByText(why).waitFor();
     assert.equal(await button(p, "We make this together").count(), 0);
     await p.shot("7-elsewhere-390");
@@ -142,7 +149,7 @@ test("a device that cannot say who they are is told where to touch, and a refusa
   } finally { await p.close(); }
   const q = await open({ ...nobodyYet(), refuses: "Miadi did not answer, so nothing was kept. Touch it again in a moment." });
   try {
-    await button(q, "Read the six points").click();
+    await line(q).click();
     await button(q, "We make this together").click();
     await q.card.getByRole("alert").waitFor();
     assert.equal(await button(q, "We make this together").isEnabled(), true);
@@ -150,15 +157,52 @@ test("a device that cannot say who they are is told where to touch, and a refusa
   } finally { await q.close(); }
 });
 
-test("somebody Miadi cannot tell reads it in one line, in their language, with nothing to touch", { skip }, async () => {
+test("where nobody holds it nothing stands among the words, and the menu keeps the way to accept", { skip }, async () => {
+  const p = await open({ ...nobodyYet(), held: [] });
+  try {
+    await p.page.waitForTimeout(300);
+    assert.equal(await p.card.isHidden(), true);
+    await p.shot("11-nobody-390");
+    const said = await inMenu(p);
+    await said.getByText("You have not accepted it yet.").waitFor();
+    await p.shot("12-nobody-menu-390");
+    await said.getByRole("button", { name: "Read the six points" }).click();
+    assert.equal(await p.card.locator("li").count(), 6);
+    await button(p, "Close").click();
+    assert.equal(await p.card.isHidden(), true, "closed, it leaves the words again");
+    await (await inMenu(p)).getByRole("button", { name: "Read the six points" }).click();
+    await button(p, "We make this together").click();
+    await p.card.getByText("You accepted").waitFor();
+  } finally { await p.close(); }
+});
+
+test("the line opens and closes where it stands, and an address that ends in #agreement opens it", { skip }, async () => {
+  const p = await open({ ...nobodyYet(), held: ["Ada", "Dov", "Eve", "Ori"] });
+  try {
+    const words = "We make this together · Ada and 3 others accepted";
+    await line(p, words).focus();
+    await p.page.keyboard.press("Enter");
+    await button(p, "We make this together").waitFor();
+    await p.card.getByText("Accepted by Ada, Dov, Eve, Ori.").waitFor();
+    await button(p, "Close").click();
+    assert.equal(await line(p, words).evaluate((node) => node === document.activeElement), true, "the focus is on the line again");
+    assert.equal(await p.card.locator("li").count(), 0);
+  } finally { await p.close(); }
+  const q = await open({ ...nobodyYet(), held: [] }, { hash: "#agreement" });
+  try { await button(q, "We make this together").waitFor(); } finally { await q.close(); }
+});
+
+test("somebody Miadi cannot tell reads why in the menu, in their language, and nothing among the words", { skip }, async () => {
   for (const [code, lang, said, words] of [["unknown", "en", "Miadi does not know the login of this device.", /^Miadi does not know the login of this device\.$/], ["unknown", "fr", "In English.", /^Miadi ne connaît pas le compte de cet appareil/], ["guest", "en", "This host does not ask.", /^This host does not ask\.$/]]) {
     const p = await open({ you: null, unknown: { code, why: said } }, { width: 320, locale: `${lang}-CA` });
     try {
-      await p.card.waitFor();
-      assert.match((await p.card.innerText()).trim(), words);
-      assert.equal(await p.card.getByRole("button").count(), 0);
-      assert.equal(await p.card.evaluate((node) => node.lang), lang);
-      assert.equal(await p.card.evaluate((node) => node.scrollWidth > node.clientWidth), false);
+      const said = await inMenu(p);
+      await said.waitFor();
+      assert.equal(await p.card.isHidden(), true);
+      assert.match((await said.locator("p").innerText()).trim(), words);
+      assert.equal(await said.getByRole("button").count(), 0);
+      assert.equal(await said.evaluate((node) => node.lang), lang);
+      assert.equal(await said.evaluate((node) => node.scrollWidth > node.clientWidth), false);
       await p.shot(`10-${code}-${lang}`);
     } finally { await p.close(); }
   }
@@ -172,7 +216,9 @@ test("nothing shows to somebody without a seat, nor when Miadi is away, and noth
   for (const [width, device] of [[320, "iPhone 13"], [820, "iPad Mini"]]) {
     const p = await open(nobodyYet(), { width, device });
     try {
-      await button(p, "Read the six points").click();
+      const shut = await p.card.boundingBox();
+      assert.ok(shut.height >= 44 && shut.height < 56, `one row, ${shut.height} px`);
+      await line(p).click();
       const { wide, small } = await p.page.evaluate(() => ({ wide: [...document.querySelectorAll("#agreement, #agreement *")].some((node) => node.getBoundingClientRect().right > document.getElementById("words").getBoundingClientRect().right + 0.5), small: [...document.querySelectorAll("#agreement button")].filter((node) => node.getBoundingClientRect().height < 44).length }));
       assert.deepEqual([wide, small], [false, 0], String(width));
       await p.shot(`9-read-${width}`);
