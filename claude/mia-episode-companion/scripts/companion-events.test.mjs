@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -143,6 +143,28 @@ test("one arrival of many files is one entry that names every file, and no event
   assert.doesNotMatch(second, /more wait/);
   for (let n = 101; n <= 250; n += 1) assert.equal(`${first}${second}`.split(name(n)).length - 1, 1, name(n));
   assert.equal(listen(fx).code, 4);
+});
+
+test("a wake that nobody could read is not lost: status says what was told last, and where to read it again", () => {
+  const fx = world();
+  hear(fx);
+  assert.doesNotMatch(run(fx, ["status"]).stdout, /last told/);
+  arrive(fx);
+  // The output is a full disk: the wake reaches nobody, so the event stays to be told.
+  const full = openSync("/dev/full", "w");
+  const cut = spawnSync("node", [SCRIPT, "await", "--timeout", "1", "--interval", "5", "--episode", fx.place, "--no-fetch"], { encoding: "utf8", env: fx.env, stdio: ["ignore", full, "pipe"], timeout: 60_000 });
+  closeSync(full);
+  assert.notEqual(cut.status, 0);
+  assert.match(cut.stderr, /the wake could not be written/);
+  assert.deepEqual([fx.files().length, fx.files("done").length], [1, 0]);
+
+  // Told, and the session ended before it read it: the next one finds it from status.
+  const wake = listen(fx);
+  assert.match(wake.stdout, /^EVENT, no person wrote this/);
+  const status = run(fx, ["status"]).stdout;
+  const path = /events: none waiting · last told \d{4}-\d\d-\d\d \d\d:\d\d UTC, 1 event: (\S+)/.exec(status)?.[1];
+  assert.ok(path, status);
+  assert.equal(readFileSync(path, "utf8"), wake.stdout);
 });
 
 test("a person goes first: the take wakes alone, and the event comes after", () => {

@@ -31,7 +31,7 @@ import { contextLine, join as takePlace, tmuxSeat } from "./companion-participat
 import { accountPlace, answeredBy, dropBeat, isAccountName, myAccount, readMove, runs, shareBeat, writeMove } from "./companion-account.mjs";
 import { CONVERSATION_FILE, homeOf, invitePerson, peopleOf, personOf, placeKey, readComposition, readConversation } from "./companion-place.mjs";
 import { answeredElsewhere, ceremonyOf, drawingAt, drawingHomes, drawingLines, drawingsPage } from "./companion-drawings.mjs";
-import { TOLD_AT_ONCE, formatEvents, markHeard, renew, settled, subscribe, subscriptionLines, unsubscribe, waitingEvents } from "./companion-events.mjs";
+import { TOLD_AT_ONCE, formatEvents, keepLastWake, lastTold, markHeard, putBack, renew, settled, subscribe, subscriptionLines, unsubscribe, waitingEvents } from "./companion-events.mjs";
 import { companionOf, companionOfSession, nodeOf } from "./companions.mjs";
 import { keepPostedAtWake, loadRecord, saveRecord, takeNeedsNoReply } from "./keep-posted.mjs";
 import { sendNow } from "./seat-box.mjs";
@@ -1853,13 +1853,20 @@ function spokenLately(episode, scan) {
   });
 }
 
+// console.log says nothing when its output is closed or full. A wake that reaches nobody must be known.
+const writeOut = (text) => new Promise((done, failed) => {
+  process.stdout.once("error", failed);
+  process.stdout.write(`${text}\n`, (error) => (error ? failed(error) : done()));
+});
+
 // What this seat asked to be told of besides people (companion-events.mjs). Nothing when it asked for nothing.
 function eventStatusLines(episode) {
   try {
     const lines = subscriptionLines(episode);
     const { events, problems } = waitingEvents(episode);
-    if (!lines.length && !events.length && !problems.length) return [];
-    return [`events: ${events.length ? `${events.length} not heard yet` : "none waiting"}`, ...lines.map((line) => `  hears ${line}`), ...problems.map((problem) => `warning: ${problem}`)];
+    const told = lastTold(episode);
+    if (!lines.length && !events.length && !problems.length && !told) return [];
+    return [`events: ${events.length ? `${events.length} not heard yet` : "none waiting"}${told ? ` · ${told}` : ""}`, ...lines.map((line) => `  hears ${line}`), ...problems.map((problem) => `warning: ${problem}`)];
   } catch (error) {
     return [`warning: events not read: ${message(error)}`];
   }
@@ -2930,13 +2937,19 @@ async function main() {
     // recorded before the seat listens again is given to it by the capture service.
     if (!unsettled && !marks.length && !spokenLately(episode, scan)) {
       let told = [];
-      let more = 0;
+      let wake = () => "";
       try {
         const { events, problems } = waitingEvents(episode);
         for (const problem of problems) console.error(`mia-listen: ${problem}`);
         if (settled(events)) {
-          told = markHeard(episode, events.slice(0, TOLD_AT_ONCE));
-          more = Math.max(0, events.length - TOLD_AT_ONCE);
+          const batch = events.slice(0, TOLD_AT_ONCE);
+          const people = peopleOf(episode);
+          const words = { label: episodeLabel(episode), person: people.length ? namesOf(people) : Person(), script: SCRIPT, more: events.length - batch.length, now: Date.now() };
+          wake = (some) => formatEvents(episode, some, words);
+          const keep = (some) => { try { keepLastWake(episode, wake(some)); } catch (error) { console.error(`mia-listen: this wake is not kept for later: ${message(error)}`); } };
+          keep(batch);
+          told = markHeard(episode, batch);
+          if (told.length && told.length < batch.length) keep(told);
         }
       } catch (error) {
         const problem = `events not read: ${message(error)}`;
@@ -2944,9 +2957,14 @@ async function main() {
         lastEventProblem = problem;
       }
       if (told.length) {
-        const people = peopleOf(episode);
-        console.log(formatEvents(episode, told, { label: episodeLabel(episode), person: people.length ? namesOf(people) : Person(), script: SCRIPT, more }));
-        return 0;
+        try {
+          await writeOut(wake(told));
+          return 0;
+        } catch (error) {
+          putBack(episode, told);
+          console.error(`mia-listen: the wake could not be written, so ${told.length === 1 ? "its event waits" : `its ${told.length} events wait`} again: ${message(error)}`);
+          return EXIT_UNDELIVERED;
+        }
       }
     }
     if (Date.now() >= deadline) {

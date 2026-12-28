@@ -13,7 +13,7 @@
 // A fact is no person's words. The wake says so, quotes what somebody outside wrote, and asks for nothing. Like marks,
 // events are never a reason to stop listening: whatever goes wrong here is a pass without events.
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { accountPlace, myAccount } from "./companion-account.mjs";
 import { companionOf, hostValue } from "./companions.mjs";
@@ -202,6 +202,29 @@ export function markHeard(episode, events, { env = process.env } = {}) {
       return false;
     }
   });
+}
+
+/** Puts back what was marked heard and reached nobody: it is told again. */
+export function putBack(episode, events, { env = process.env } = {}) {
+  const { inbox } = seatPaths(episode, env);
+  for (const { file } of events) renameSync(join(inbox, "done", file), join(inbox, file));
+  rmSync(join(inbox, LAST_WAKE), { force: true });
+}
+
+// The last wake, whole. A session can end between the moment its listener wrote the wake and the moment it read it:
+// `status`, which a companion runs when it comes back, says what was told last and names this file.
+const LAST_WAKE = "last-wake.txt";
+export function keepLastWake(episode, text, { env = process.env } = {}) {
+  const path = join(seatPaths(episode, env).inbox, LAST_WAKE);
+  writeFileSync(`${path}.part`, `${text}\n`);
+  chmodSync(`${path}.part`, 0o660);
+  renameSync(`${path}.part`, path);
+}
+export function lastTold(episode, { env = process.env } = {}) {
+  const path = join(seatPaths(episode, env).inbox, LAST_WAKE);
+  if (!existsSync(path)) return "";
+  const many = Number(/^(\d+) EVENTS/.exec(readFileSync(path, "utf8"))?.[1] ?? 1);
+  return `last told ${minute(statSync(path).mtimeMs)}, ${many} event${many === 1 ? "" : "s"}: ${path}`;
 }
 
 const minute = (ms) => `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;

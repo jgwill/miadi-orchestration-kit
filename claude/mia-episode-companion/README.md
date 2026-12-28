@@ -167,8 +167,10 @@ node …/mia-listen.mjs unsubscribe h1 --episode <dir>
   have lines for several.
 - `--by` is required: only the accounts named wake it. Accounts that sessions of this host share wake it for its own acts.
 - The factory writes each fact once in `.companion-events/inbox/<seat>/`, beside the chronicle root
-  (`MIADI_SEAT_EVENTS_DIR` names another folder). `await` moves it to `done/` before it prints the wake. A seat that was
-  closed finds what it missed as one list, for 30 days after it last listened.
+  (`MIADI_SEAT_EVENTS_DIR` names another folder). `await` moves it to `done/` before it prints the wake, and puts it
+  back when the wake cannot be written. The last wake is kept in `last-wake.txt` there, and `status` names it: a session
+  that ended before it read its wake reads it again. A seat that was closed finds what it missed as one list, for 30 days
+  after it last began to listen.
 - A person goes first. An event waits while a take or a mark waits, and while the words of a recording made in the last
   ten minutes are being written. Events that come together make one wake: `await` waits for 30 seconds with no new one,
   5 minutes at most (`MIADI_EVENTS_SETTLE_S`). Those of one subject, by one account, are one entry in it, with a line for
