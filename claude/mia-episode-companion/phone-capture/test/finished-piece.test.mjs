@@ -34,7 +34,7 @@ const silence = (seconds) => {
 };
 const SOUND = silence(2), HOUR = silence(3600);
 // A stored file plays from an address of the storage that lives some minutes. Each opening of the door gives another.
-const store = { given: 0, ended: 0, held: new Set() };
+const store = { given: 0, ended: 0, held: new Set(), refused: new Set() };
 /** The addresses given until now end, as they do during a pause. */
 function endAddresses() { store.ended = store.given; for (const one of store.held) one.destroy(); store.held.clear(); }
 
@@ -63,7 +63,7 @@ before(async () => {
     if (at.pathname.endsWith(digest[BROKEN])) return res.writeHead(404).end();
     if (at.pathname.endsWith(digest[LONG])) return res.writeHead(302, { location: `/store/${++store.given}`, "cache-control": "no-store" }).end();
     const address = Number(/^\/store\/(\d+)$/.exec(at.pathname)?.[1] ?? 0);
-    if (address && address <= store.ended) return res.writeHead(403).end();
+    if (address && (address <= store.ended || store.refused.has(address))) return res.writeHead(403).end();
     const sound = address ? HOUR : SOUND;
     const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? "");
     const from = range ? Number(range[1]) : 0, to = range?.[2] ? Math.min(Number(range[2]), sound.length - 1) : sound.length - 1;
@@ -152,6 +152,8 @@ for (const name of ["WebKit", "Chrome"]) {
   // What the film does is waited for, and not the promise of play(): WebKit does not always settle it.
   const press = (film) => film.evaluate((v) => { v.muted = true; v.play().catch(() => {}); });
   const reaches = (page, second) => page.waitForFunction((second) => { const v = document.querySelector("#thread video"); return v && v.readyState > 1 && v.currentTime >= second && v.currentTime < second + 5; }, second);
+  // The picture a film shows before it plays is its third second, so where it stands does not say that it plays.
+  const playsFromItsStart = (page) => page.waitForFunction(() => { const v = document.querySelector("#thread video"); return v && v.played.length > 0 && v.played.start(0) < 1 && v.played.end(0) >= 0.2; });
 
   test(`${name}: a film whose address ended during a pause goes on at the same second, and is still in its card`, here, async () => {
     thread = [reply("four", [card("The long day", LONG)])];
@@ -181,9 +183,25 @@ for (const name of ["WebKit", "Chrome"]) {
       endAddresses();
       // A first press starts a film at its beginning, which Chrome has to ask for again.
       await press(film);
-      await reaches(page, 0.2);
+      await playsFromItsStart(page);
     }, on());
   });
+
+  // The browser asks for the first picture by itself, Chrome in one request and WebKit in two. Its address may have ended by then, and nobody
+  // has pressed: the page made the film a link at once (jgwill/miadi-orchestration-kit#374).
+  for (const [nth, which] of [[1, "first"], [2, "second"]].slice(0, name === "Chrome" ? 1 : 2)) {
+    test(`${name}: a film whose ${which} address had ended while its picture was loading stays in its card, and plays from its start`, here, async () => {
+      thread = [reply("seven", [card("The long day", LONG)])];
+      store.refused.add(store.given + nth);
+      await phone("ada", async (page) => {
+        const film = page.locator("#thread video");
+        await until(() => asked.filter((one) => one.path.startsWith("/store/")).length > nth);
+        await page.waitForFunction(() => document.querySelector("#thread video")?.readyState > 0);
+        await press(film);
+        await playsFromItsStart(page);
+      }, on());
+    });
+  }
 
   test(`${name}: a film that Miadi stops giving in the middle gives its place back to the link`, here, async () => {
     thread = [reply("six", [card("The long day", LONG)])];
