@@ -21,8 +21,8 @@ const CHROME = [process.env.CHROME_BIN, "/usr/bin/google-chrome", "/usr/bin/chro
 
 const EPISODE = "2026-12-25-episode-906-pieces-fixture";
 const DOOR = "https://media.sanctuaireagentique.com";
-const FILM = `${DOOR}/906/a-day`, MUSIC = `${DOOR}/906/a-song`, BROKEN = `${DOOR}/906/broken`, LONG = `${DOOR}/906/long`, SHARED = `${DOOR}/m/abcdef`;
-const digest = { [FILM]: "f".repeat(64), [MUSIC]: "a".repeat(64), [BROKEN]: "b".repeat(64), [LONG]: "c".repeat(64) };
+const FILM = `${DOOR}/906/a-day`, MUSIC = `${DOOR}/906/a-song`, BROKEN = `${DOOR}/906/broken`, SHARED = `${DOOR}/m/abcdef`;
+const digest = { [FILM]: "f".repeat(64), [MUSIC]: "a".repeat(64), [BROKEN]: "b".repeat(64) };
 
 /** Two seconds of silence every browser plays, for the film as for the music. The long one is read in parts. */
 const silence = (seconds) => {
@@ -35,6 +35,16 @@ const silence = (seconds) => {
 const SOUND = silence(2), HOUR = silence(3600);
 // A stored file plays from an address of the storage that lives some minutes. Each opening of the door gives another.
 const store = { given: 0, ended: 0, held: new Set(), refused: new Set() };
+// A long film for one test alone. The door counts what is asked for it, and `refuses` names the request whose address has
+// ended. With one count for all of them, a request that a closed page had left behind was the one refused, and the test
+// waited for another that no browser had to make (jgwill/miadi-orchestration-kit#374).
+const films = [];
+function longFilm(refuses = 0) {
+  const n = String(films.length + 1), film = { address: `${DOOR}/906/long-${n}`, digest: n.padStart(64, "c"), asked: 0, refuses };
+  digest[film.address] = film.digest;
+  films.push(film);
+  return film;
+}
 /** The addresses given until now end, as they do during a pause. */
 function endAddresses() { store.ended = store.given; for (const one of store.held) one.destroy(); store.held.clear(); }
 
@@ -61,7 +71,12 @@ before(async () => {
     }
     if (who !== "ada") return res.writeHead(401).end();
     if (at.pathname.endsWith(digest[BROKEN])) return res.writeHead(404).end();
-    if (at.pathname.endsWith(digest[LONG])) return res.writeHead(302, { location: `/store/${++store.given}`, "cache-control": "no-store" }).end();
+    const long = films.find((film) => at.pathname.endsWith(film.digest));
+    if (long) {
+      store.given += 1;
+      if (++long.asked === long.refuses) store.refused.add(store.given);
+      return res.writeHead(302, { location: `/store/${store.given}`, "cache-control": "no-store" }).end();
+    }
     const address = Number(/^\/store\/(\d+)$/.exec(at.pathname)?.[1] ?? 0);
     if (address && (address <= store.ended || store.refused.has(address))) return res.writeHead(403).end();
     const sound = address ? HOUR : SOUND;
@@ -84,8 +99,11 @@ before(async () => {
     return say({ success: true });
   });
   // WebKit goes back to the first address by itself. Chrome does not, so what happens when one ends is tried there too.
-  if (pw) browser = await pw.webkit.launch();
-  if (pw && CHROME) chrome = await pw.chromium.launch({ executablePath: CHROME, args: ["--autoplay-policy=no-user-gesture-required", "--mute-audio"] });
+  // Both play through the host's sound server, also a film whose sound is off. One that stood still when the film was
+  // pressed left it at its start for as long as it did, without an error, so they are given none.
+  const env = { ...process.env, PULSE_SERVER: "unix:/nowhere", PIPEWIRE_REMOTE: "nowhere" };
+  if (pw) browser = await pw.webkit.launch({ env });
+  if (pw && CHROME) chrome = await pw.chromium.launch({ env, executablePath: CHROME, args: ["--autoplay-policy=no-user-gesture-required", "--mute-audio"] });
 });
 beforeEach(() => { asked = []; });
 after(async () => { await browser?.close(); await chrome?.close(); for (const one of [gaia, miadi]) { one.close(); one.closeAllConnections(); } });
@@ -95,13 +113,13 @@ async function phone(who, work, on = browser) {
   try {
     if (who) await context.addCookies([{ name: "miadi_identity", value: who, url: room, sameSite: "Lax", httpOnly: true }]);
     const page = await context.newPage();
-    page.setDefaultTimeout(20_000);
+    page.setDefaultTimeout(40_000); // a busy host took thirty seconds to open the page and ask for the film
     await page.goto(`${url}/?episode=${EPISODE}&play=0`);
     await page.locator("#thread .entry.mia").first().waitFor();
     await work(page);
   } finally { await context.close(); }
 }
-const until = async (what, limit = 10_000) => { for (const end = Date.now() + limit; !what(); ) { if (Date.now() > end) throw new Error("it did not happen"); await new Promise((next) => setTimeout(next, 50)); } };
+const until = async (what, limit = 40_000) => { for (const end = Date.now() + limit; !what(); ) { if (Date.now() > end) throw new Error("it did not happen"); await new Promise((next) => setTimeout(next, 50)); } };
 const pieces = () => asked.filter((one) => one.path === "/api/chronicle/pieces");
 
 test("a film and a piece of music play in their cards, one at a time, and a share link stays a link", { skip }, async () => {
@@ -147,16 +165,21 @@ test("a file that does not play gives its place back to the link", { skip }, asy
 });
 
 for (const name of ["WebKit", "Chrome"]) {
-  const here = { timeout: 120_000, skip: skip || (name === "Chrome" && !CHROME ? "no Chrome here" : false) };
+  const here = { timeout: 180_000, skip: skip || (name === "Chrome" && !CHROME ? "no Chrome here" : false) };
   const on = () => (name === "Chrome" ? chrome : browser);
   // What the film does is waited for, and not the promise of play(): WebKit does not always settle it.
   const press = (film) => film.evaluate((v) => { v.muted = true; v.play().catch(() => {}); });
   const reaches = (page, second) => page.waitForFunction((second) => { const v = document.querySelector("#thread video"); return v && v.readyState > 1 && v.currentTime >= second && v.currentTime < second + 5; }, second);
   // The picture a film shows before it plays is its third second, so where it stands does not say that it plays.
-  const playsFromItsStart = (page) => page.waitForFunction(() => { const v = document.querySelector("#thread video"); return v && v.played.length > 0 && v.played.start(0) < 1 && v.played.end(0) >= 0.2; });
+  // When it does not, the film's own state says why.
+  const playsFromItsStart = (page) => page.waitForFunction(() => { const v = document.querySelector("#thread video"); return v && v.played.length > 0 && v.played.start(0) < 1 && v.played.end(0) >= 0.2; }).catch(async (error) => {
+    const film = await page.evaluate(() => { const v = document.querySelector("#thread video"); return v ? { ready: v.readyState, network: v.networkState, at: v.currentTime, paused: v.paused, seeking: v.seeking, error: v.error?.code ?? null, played: Array.from(v.played, (_, n) => [v.played.start(n), v.played.end(n)]) } : "the card is a link again"; });
+    throw new Error(`it does not play from its start: ${JSON.stringify(film)}, asked for ${films.at(-1).asked} times. ${error.message}`);
+  });
 
   test(`${name}: a film whose address ended during a pause goes on at the same second, and is still in its card`, here, async () => {
-    thread = [reply("four", [card("The long day", LONG)])];
+    const long = longFilm();
+    thread = [reply("four", [card("The long day", long.address)])];
     await phone("ada", async (page) => {
       const film = page.locator("#thread video");
       await film.waitFor();
@@ -170,12 +193,13 @@ for (const name of ["WebKit", "Chrome"]) {
       assert.equal(await film.evaluate((v) => v.paused), true, "a film that was paused stays paused");
       await press(film);
       await reaches(page, 1800.2);
-      assert.equal(await page.locator("#thread .related a").getAttribute("href"), LONG);
+      assert.equal(await page.locator("#thread .related a").getAttribute("href"), long.address);
     }, on());
   });
 
   test(`${name}: a film whose address ended before it was ever played plays at the first press`, here, async () => {
-    thread = [reply("five", [card("The long day", LONG)])];
+    const long = longFilm();
+    thread = [reply("five", [card("The long day", long.address)])];
     await phone("ada", async (page) => {
       const film = page.locator("#thread video");
       await film.waitFor();
@@ -191,11 +215,11 @@ for (const name of ["WebKit", "Chrome"]) {
   // has pressed: the page made the film a link at once (jgwill/miadi-orchestration-kit#374).
   for (const [nth, which] of [[1, "first"], [2, "second"]].slice(0, name === "Chrome" ? 1 : 2)) {
     test(`${name}: a film whose ${which} address had ended while its picture was loading stays in its card, and plays from its start`, here, async () => {
-      thread = [reply("seven", [card("The long day", LONG)])];
-      store.refused.add(store.given + nth);
+      const long = longFilm(nth);
+      thread = [reply("seven", [card("The long day", long.address)])];
       await phone("ada", async (page) => {
         const film = page.locator("#thread video");
-        await until(() => asked.filter((one) => one.path.startsWith("/store/")).length > nth);
+        await until(() => long.asked > nth);
         await page.waitForFunction(() => document.querySelector("#thread video")?.readyState > 0);
         await press(film);
         await playsFromItsStart(page);
@@ -204,7 +228,8 @@ for (const name of ["WebKit", "Chrome"]) {
   }
 
   test(`${name}: a film that Miadi stops giving in the middle gives its place back to the link`, here, async () => {
-    thread = [reply("six", [card("The long day", LONG)])];
+    const long = longFilm();
+    thread = [reply("six", [card("The long day", long.address)])];
     await phone("ada", async (page) => {
       const film = page.locator("#thread video");
       await film.waitFor();
