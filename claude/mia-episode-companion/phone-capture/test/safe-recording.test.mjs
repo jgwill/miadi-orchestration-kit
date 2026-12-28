@@ -530,6 +530,32 @@ test("a recording goes without the words or the picture gaia refuses, the page s
   } finally { road.close(); g.close(); }
 });
 
+test("refused words of a recording the page closed on wait for the box, also while the next one is recorded and an answer is lost", { skip, timeout: 180_000 }, async () => {
+  const g = await gaia();
+  const road = await way(g.port);
+  try {
+    const first = await phone(road), long = "lamp ".repeat(4200);
+    await first.page.evaluate((words) => { const area = document.getElementById("extras").shadowRoot.querySelector("textarea"); area.value = words; area.dispatchEvent(new Event("input")); }, long);
+    await first.record(4);
+    await first.page.close();
+
+    // Opened again, it finds the recording. Their words cannot go yet, and they record the next one meanwhile.
+    const p = await phone(road, { context: first.context });
+    await p.page.route("**/api/messages/**", (route) => route.abort());
+    await p.saying(/It ends where the page closed or reloaded/, 20);
+    await p.record(2);
+    road.loseAnswerTo("/api/takes");
+    await p.page.unroute("**/api/messages/**");
+    for (let turn = 0; turn < 30 && !g.takesOf().length; turn += 1) await p.go(1);
+    road.back();
+    await p.saying(/Arrived on gaia as take[^]*The words you typed did not go with it/, 30);
+    await p.stop();
+    await p.until(() => !document.getElementById("extras").empty, 20);
+    assert.equal(await p.page.evaluate(() => document.getElementById("extras").shadowRoot.querySelector("textarea").value), long);
+    await p.context.close();
+  } finally { road.close(); g.close(); }
+});
+
 // Guillaume, take 261224192906: what said where a recording is opened and closed under Record, and moved what they read.
 test("where a recording is stands in the two lines at the top: from Stop until it is heard nothing below moves", { skip, timeout: 180_000 }, async () => {
   const g = await gaia();

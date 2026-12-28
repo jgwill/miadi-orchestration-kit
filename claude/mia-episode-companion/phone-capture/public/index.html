@@ -3747,9 +3747,10 @@
       ? { state: answer.transcriptRetryAt ? "waiting" : "stopped", error: answer.transcriptError, nextAt: answer.transcriptRetryAt, unreached: answer.transcriptUnreached, limited: answer.transcriptLimited }
       : { state: "here" });
     finished(item.rec);
-    if (item.message && extras && extras.forget && wordsBack.indexOf(item.message) < 0) extras.forget(item.message);
+    var back = wordsBack.indexOf(item.message) >= 0; // refused words are kept until they are in the box again
+    if (item.message && !back && extras && extras.forget) extras.forget(item.message);
     // Its pictures and typed words went with it, so they do not wait for the next recording.
-    else if (asked && item.cut && answer.message && extras && extras.forget) extras.forget(extras.seal(answer.message) || answer.message);
+    else if (!back && asked && item.cut && answer.message && extras && extras.forget) extras.forget(extras.seal(answer.message) || answer.message);
     item.blob = null;
     if (answer.heard) heardOf(item);
     follow();
