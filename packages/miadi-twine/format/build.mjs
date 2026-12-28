@@ -2,7 +2,7 @@
 // Makes `format.js` of Miadi Companion: Chapbook's file at the digest of the lock, unchanged inside, and two marked blocks of ours.
 // Reads no clock and nothing from the network, so the same sources give the same bytes.
 //   node format/build.mjs <chapbook format.js> <out folder>
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pin, readLock, sha256 } from "../lib/lock.mjs";
@@ -41,7 +41,7 @@ export function buildFormat(chapbookFile, lock = readLock()) {
   return `window.storyFormat(${JSON.stringify({ name, version, author, description, url, license, proofing: false, source })});\n`;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [chapbook, out] = process.argv.slice(2);
   if (!chapbook || !out) { console.error("node format/build.mjs <chapbook format.js> <out folder>"); process.exit(2); }
   const file = buildFormat(readFileSync(chapbook));

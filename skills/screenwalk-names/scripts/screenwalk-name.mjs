@@ -10,6 +10,7 @@
 // current tmux session is read. Without --stamp the first stamp in the session's name is used, and the output
 // says so, because the stamp is the minute the person named.
 import { execFileSync } from "node:child_process";
+import { existsSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export const SAFE_TITLE = /^screenwalk-\d{10}(-[A-Za-z0-9]+)+$/;
@@ -58,7 +59,8 @@ function arg(argv, name) {
   return i >= 0 ? argv[i + 1] : undefined;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// The plugin reaches this file through a link, and Node gives the link in argv.
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2);
   const toCheck = arg(argv, "check");
   if (toCheck !== undefined) {

@@ -9,7 +9,7 @@
 // `read` keeps the whole view in ~/.miadi/charts/<session>/view.json, readable by this account only:
 // it holds what the person typed. The chart holds none of it, and `check` proves that.
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -282,4 +282,5 @@ export function main(argv, env = process.env, log = console.log, err = console.e
   } catch (e) { err(e.message); return 1; }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = main(process.argv.slice(2));
+// The plugin reaches this file through a link, and Node gives the link in argv.
+if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) process.exitCode = main(process.argv.slice(2));
