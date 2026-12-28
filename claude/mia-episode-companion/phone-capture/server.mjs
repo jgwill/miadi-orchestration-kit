@@ -2407,17 +2407,24 @@ export function createApp({
           const stored = await storeFile({ path: file, bytes: fresh.bytes, episode: fresh.episode, ceremony: fresh.ceremony ?? "", purpose: fresh.purpose, from: fresh.from ?? { login: fresh.recordedBy ?? "" }, canvas: fresh.canvas ?? null, by: "recovery", message: fresh.message ?? "", start: fresh.start });
           const lastPartAt = fresh.updatedAt ?? fresh.startedAt;
           const supersedes = fresh.recoveredTake;
+          // The network can come back while the words are written: what came then is not in this take. The recording stays
+          // open with all gaia holds of it, and is stored too, as for a start stored before the phone came back.
+          const held = readPartMeta(rec) ?? fresh;
+          const more = held.bytes > fresh.bytes;
+          const whole = fresh.whole === true || (held.whole === true && held.bytes === fresh.bytes);
           // Whole, its end is not missing, and the page has nothing to say about it.
-          if (!fresh.whole || supersedes) noteRecovery(fresh.episode, stored.take, { rec, bytes: fresh.bytes, ...(fresh.whole ? {} : { lastPartAt }), recoveredAt: new Date().toISOString(), ...(supersedes ? { supersedes } : {}) });
+          if (!whole || supersedes) noteRecovery(fresh.episode, stored.take, { rec, bytes: fresh.bytes, ...(whole ? {} : { lastPartAt }), recoveredAt: new Date().toISOString(), ...(supersedes ? { supersedes } : {}) });
           if (supersedes) noteRecovery(fresh.episode, supersedes, { supersededBy: stored.take });
-          await closePart(rec, { state: fresh.whole ? "stored" : "recovered", take: stored.take, ...(supersedes ? { supersedes } : {}) });
-          log(`recording ${rec}: recovered ${fresh.bytes} bytes as take ${stored.take} in ${fresh.episode}; ${fresh.whole ? "it had arrived whole" : `no part reached gaia after ${lastPartAt}`}${supersedes ? `; it holds more than take ${supersedes}` : ""}`);
+          if (more) writePartMeta({ ...held, recoveredTake: stored.take });
+          else await closePart(rec, { state: whole ? "stored" : "recovered", take: stored.take, ...(supersedes ? { supersedes } : {}) });
+          log(`recording ${rec}: recovered ${fresh.bytes} bytes as take ${stored.take} in ${fresh.episode}; ${whole ? "it had arrived whole" : `no part reached gaia after ${lastPartAt}`}${supersedes ? `; it holds more than take ${supersedes}` : ""}${more ? `; ${held.bytes} bytes are here now, and are stored next` : ""}`);
           if (fresh.start === "0") alone.add(stored.take);
           if (!stored.transcriptError) await bringCompanion({ episode: fresh.episode, take: stored.take, purpose: fresh.purpose });
           return stored;
         } catch (error) {
           const why = error instanceof Error ? error.message : String(error);
-          writePartMeta({ ...fresh, attempts: (fresh.attempts ?? 0) + 1, lastError: why });
+          // Its record as it is now: what came meanwhile is in the file, and stays counted.
+          writePartMeta({ ...(readPartMeta(rec) ?? fresh), attempts: (fresh.attempts ?? 0) + 1, lastError: why });
           log(`recording ${rec}: recovery failed: ${why}`);
           return null;
         } finally {
