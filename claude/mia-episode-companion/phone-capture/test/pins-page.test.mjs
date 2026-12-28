@@ -162,6 +162,7 @@ test("what another person pinned is said, and is not theirs to take down; a refu
     await page.locator(`#thread [data-key="take:261225130007"] .tack`).tap();
     await page.waitForFunction(() => document.getElementById("status").textContent === "Not pinned. Ask Ada.");
     assert.equal(gaia.asked.length, 1);
+    await page.waitForFunction(() => !document.querySelector('#thread [data-key="take:261225130007"] .tack').disabled); // and can be touched again
     assert.equal(await page.locator("#pinsBar strong").textContent().then((words) => /^Pinned by Grace/.test(words)), true);
   }, { pinned: [[`reply:${id(7)}`, { by: "Grace", at: at(2) }]], refuse: "Ask Ada." });
 });

@@ -63,6 +63,12 @@ function element(id) {
   return {
     id, value: "",
     set textContent(v) { this._text = v; if (v === "") { this.appended = []; this.value = ""; } },
+    get children() { return this.appended; },
+    get firstChild() { return this.appended[0] ?? null; },
+    get nextSibling() { return this.within?.appended[this.within.appended.indexOf(this) + 1] ?? null; },
+    insertBefore(child, next) { child.within?.removeChild(child); this.appended.splice(next ? this.appended.indexOf(next) : this.appended.length, 0, child); child.within = this; },
+    removeChild(child) { this.appended = this.appended.filter((one) => one !== child); child.within = null; },
+    closest() { return this.getAttribute("data-key") ? this : this.within?.closest() ?? null; }, // the page asks for a message only
     get textContent() { return this._text ?? ""; }, checked: false, disabled: false, hidden: false, innerHTML: "",
     options: [{ textContent: "Episode 900" }], selectedIndex: 0, attributes: {},
     classList: { toggle() {}, add() {}, remove() {} },
@@ -73,6 +79,7 @@ function element(id) {
     // Like a real <select>: the selected option sets the value, else the first one does.
     appendChild(child) {
       this.appended.push(child);
+      child.within = this;
       if (child.selected || this.appended.length === 1) this.value = child.value;
     },
     focus() {}, blur() {},
