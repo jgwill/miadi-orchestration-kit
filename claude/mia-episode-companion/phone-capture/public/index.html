@@ -271,6 +271,9 @@
   .entry .related .reach button svg { flex:none; }
   .entry .related .reach button:active { background:#1b3129; }
   .entry .related .reach button:disabled { color:var(--muted); }
+  .entry .related .reach .acts a { gap:8px; }
+  .entry .related .reach.door .state-line { color:var(--ink); font-size:.95rem; font-weight:600; }
+  .entry .related .reach.door .acts a { min-height:48px; padding:6px 18px; border-color:var(--mint); background:var(--mint); color:#062117; font-size:.95rem; font-weight:700; }
   .entry .related a { display:inline-flex; align-items:center; min-height:44px; max-width:100%; overflow-wrap:anywhere; font-size:.85rem; padding:6px 12px; border:1px solid var(--line); border-radius:10px; color:var(--ink); text-decoration:none; background:#1d2a25; }
   /* The ways out of this page, and the marks on the episode's drawings (lane U, U1 and U14). */
   .ask { display:inline-flex; align-items:center; min-height:44px; color:var(--gold); font-size:.9rem; font-weight:700; text-underline-offset:3px; }
@@ -1779,6 +1782,7 @@
       if (episode !== place()) return;
       reached(!!asked);
       if (!asked) return;
+      if (owedFailures.length) tellFailures();
       var answer = await asked.json();
       if (episode !== place()) return;
       if (asked.status === 403) { thread.hidden = true; threadKey = ""; forgetEarlier(episode); renderPins([]); showTell(null); closeHere(answer.error); return; }
@@ -2313,28 +2317,47 @@
   }
   // A finished film or piece of music, named by its address (jgwill/Miadi#1430). Miadi says which file it is, to this
   // person's browser and with their own sign-in there, and the file comes from Miadi the same way. The card is a link until
-  // then, and stays one when Miadi does not answer or when this person may not open the piece. gaia is asked nothing.
+  // then. When it does not play, a line under the link says why and what they may do (Episode 587, December 28, 2026: a film
+  // did not play on a phone, and nothing said why). gaia keeps the reason (../piece-failures.mjs), and is asked nothing.
   var pieceCards = {};
   function pieceCard(key, address, link) {
     var card = pieceCards[key];
     if (!card) {
-      card = pieceCards[key] = { box: document.createElement("div"), link: link, asked: 0 };
+      card = pieceCards[key] = { box: document.createElement("div"), link: link, address: address, asked: 0, why: "" };
       card.box.appendChild(link);
     }
-    askPiece(key, address, card);
+    askPiece(key, card);
     return card.box;
   }
-  async function askPiece(key, address, card) {
-    // Asked again a minute later at the soonest, when the words are drawn again: they may have signed in to Miadi since.
-    if (!bases.room || sounds[key] || Date.now() - card.asked < 60000) return;
-    card.asked = Date.now();
-    var piece = null;
+  // Which file it is, as Miadi answers this browser: { piece, file }, or { why, code } when there is none for it.
+  async function pieceAt(address) {
+    var response = null, found = null;
     try {
-      var response = await fetch(bases.room + "/api/chronicle/pieces?address=" + encodeURIComponent(address), { credentials: "include", cache: "no-store" });
-      if (response.ok) piece = (await response.json()).pieces[0].piece;
+      response = await asking(bases.room + "/api/chronicle/pieces?address=" + encodeURIComponent(address), { credentials: "include", cache: "no-store" });
+      if (response.ok) found = (await response.json()).pieces;
     } catch (_) {}
-    var file = piece && piece.versions[0] && piece.versions[0].src;
-    if (!/^\/media\/o\/[0-9a-f]{64}(\?raw=1)?$/.test(file || "")) return;
+    if (response && response.status === 401) return { why: "sign-in", code: "http 401" };
+    if (response && !response.ok) return { why: "error", code: "http " + response.status };
+    if (!Array.isArray(found)) return { why: "silent", code: "no answer" };
+    var piece = found[0] && found[0].piece, file = piece && piece.versions && piece.versions[0] && piece.versions[0].src;
+    return /^\/media\/o\/[0-9a-f]{64}(\?raw=1)?$/.test(file || "") ? { piece: piece, file: bases.room + file } : { why: "closed", code: "not given" };
+  }
+  // Asked again a minute later at the soonest, when the words are drawn again, and at once when they come back to this page
+  // or touch the button: they may have signed in to Miadi since.
+  async function askPiece(key, card, now) {
+    if (!bases.room || sounds[key] || card.asking || (!now && Date.now() - card.asked < 60000)) return;
+    card.asked = Date.now();
+    card.asking = true;
+    var found = await pieceAt(card.address);
+    card.asking = false;
+    if (found.file) { playerOf(key, card, found.piece, found.file); return; }
+    sayWhy(key, card, found.why, found.code);
+    tellFailure(card, "ask", found.code);
+  }
+  function askPiecesAgain() {
+    Object.keys(pieceCards).forEach(function (key) { if (pieceCards[key].why && pieceCards[key].box.isConnected) askPiece(key, pieceCards[key], true); });
+  }
+  function playerOf(key, card, piece, file) {
     var film = piece.kind === "film";
     var player = document.createElement(film ? "video" : "audio");
     player.setAttribute("controls", "");
@@ -2342,18 +2365,32 @@
     player.setAttribute("preload", "metadata");
     player.setAttribute("aria-label", piece.title);
     // A film shows a moment of itself before it plays, and plays from its start, or from the place it was moved to before.
-    player.setAttribute("src", bases.room + file + (film ? "#t=2" : ""));
+    player.setAttribute("src", file + (film ? "#t=2" : ""));
     var fresh = film;
     // The file plays from an address that lasts a few minutes. When it ends before the first press, also while the first
     // picture is still loading, or during a pause, a new one is asked for, once, and the player goes on at the same second.
-    // When that fails too, the card is a link again.
-    var at = 0, tried = 0, again = false;
+    // When that fails too, the card is a link again, and says why.
+    var at = 0, tried = 0, again = false, goesOn = false;
+    function start() {
+      player.play().catch(function (why) {
+        if (!why || why.name !== "NotAllowedError") return;
+        sayWhy(key, card, "touch");
+        tellFailure(card, "touch", "refused");
+      });
+    }
     player.addEventListener("play", function () {
-      if (fresh) player.currentTime = at = 0;
-      // Pressed before anything of it was here, the browser goes to its picture when it comes, and played from there.
-      if (fresh && player.readyState === 0) player.addEventListener("loadeddata", function () { player.currentTime = 0; }, { once: true });
+      if (/^(touch|loading|waiting)/.test(card.why)) sayWhy(key, card, "");
+      // Pressed before its picture is here, the browser still has to go to that picture. On an iPhone, a film that starts
+      // while it has a place to go to may stand still (videojs/video.js#9239). So it is asked for again as it is, with no
+      // place to go to first.
+      if (fresh && player.readyState < 2) {
+        fresh = false;
+        player.setAttribute("src", file);
+        start();
+      } else if (fresh) player.currentTime = at = 0;
       fresh = false;
       quiet(player);
+      watch();
     });
     ["timeupdate", "seeking"].forEach(function (name) { player.addEventListener(name, function () { if (!again && player.readyState > 0) at = player.currentTime; }); });
     // The browser goes to the film's picture by itself. When it stands anywhere else, the person moved it there.
@@ -2361,29 +2398,135 @@
       if (!again && player.readyState > 0 && Math.abs(player.currentTime - Math.min(2, player.duration)) > 0.25) fresh = false;
     });
     player.addEventListener("error", function () {
-      if (again || Date.now() - tried < 30000) { delete sounds[key]; fillCard(card.box, "", [card.link]); return; }
+      if (again || Date.now() - tried < 30000) { givesUp(player.error || {}); return; }
       // Asked of the player, and not remembered from its events: on a busy phone a press or a pause just before the error is
       // told late, and a film they had paused went on by itself.
-      var goesOn = !player.paused;
+      goesOn = !player.paused;
       tried = Date.now();
       again = true;
       player.addEventListener("loadedmetadata", function () {
         again = false;
-        if (!fresh) player.currentTime = at;
-        if (goesOn) player.play().catch(function () {});
+        if (!fresh && at > 0) player.currentTime = at;
+        if (goesOn) start();
+        goesOn = false;
       }, { once: true });
-      player.load();
+      if (fresh || player.getAttribute("src") === file) player.load();
+      else player.setAttribute("src", file); // it was pressed or moved: its picture is no place for it any more
     });
+    // Miadi is asked once more: a sign-in that ended says more than the browser's code does.
+    async function givesUp(error) {
+      var code = "error " + (error.code || 4);
+      delete sounds[key];
+      card.asked = Date.now();
+      drawPiece(card, null);
+      sayWhy(key, card, code, error.message);
+      tellFailure(card, "file", code);
+      var found = await pieceAt(card.address);
+      if (found.file || sounds[key]) return;
+      sayWhy(key, card, found.why, found.code);
+      tellFailure(card, "ask", found.code);
+    }
+    // While it should play, whether it moves is looked at once a second. After six seconds without a change the card says
+    // that it loads, and after thirty gaia keeps how it stood. A page that iOS put to sleep looks at nothing meanwhile.
+    var watching = null;
+    function watch() {
+      if (watching) return;
+      var time = -1, shown = -1, still = 0, stood = 0;
+      watching = setInterval(function () {
+        if (sounds[key] !== card.box || player.ended || (player.paused && !(again && goesOn))) {
+          clearInterval(watching);
+          watching = null;
+          if (/^(loading|waiting)/.test(card.why)) sayWhy(key, card, "");
+          return;
+        }
+        var drawn = player.getVideoPlaybackQuality ? player.getVideoPlaybackQuality().totalVideoFrames : 0;
+        stood = player.currentTime === time ? stood + 1 : 0;
+        still = player.currentTime === time && drawn === shown ? still + 1 : 0;
+        time = player.currentTime;
+        shown = drawn;
+        if (still >= 6) sayWhy(key, card, player.played.length ? "waiting" : "loading");
+        else if (!still && /^(loading|waiting)/.test(card.why)) sayWhy(key, card, "");
+        if (stood === 30) tellFailure(card, "wait", "ready " + player.readyState + " network " + player.networkState + (player.seeking ? " seeking" : ""));
+      }, 1000);
+    }
     card.box.player = player;
     sounds[key] = card.box;
-    fillCard(card.box, "sound", [player, card.link]);
+    drawPiece(card, player);
   }
-  function fillCard(box, className, nodes) {
+  function drawPiece(card, player) {
+    card.why = "";
+    card.note = null;
     inPlace(words.scrollTop > 0 ? readLast() : null, false, function () {
-      box.className = className;
-      box.textContent = "";
-      nodes.forEach(function (node) { box.appendChild(node); });
+      card.box.className = player ? "sound" : "";
+      card.box.textContent = "";
+      [player, card.link].forEach(function (node) { if (node) card.box.appendChild(node); });
     });
+  }
+  // Each browser has its own sign-in, also two browsers on one phone, so the card names the one it is in.
+  function browserName() {
+    var agent = String(navigator.userAgent || "");
+    var known = [[/Edg/, "Edge"], [/FxiOS|Firefox/, "Firefox"], [/DuckDuckGo|GSA\/|OPR|OPT\/|SamsungBrowser/, ""], [/CriOS|Chrome/, "Chrome"], [/Version\/[\d.]+ (Mobile\/\w+ )?Safari\/[\d.]+$/, "Safari"]];
+    for (var i = 0; i < known.length; i += 1) if (known[i][0].test(agent)) return known[i][1] || "this browser";
+    return "this browser";
+  }
+  // Why it does not play: the sign beside the words, the words, and the button under them.
+  var WHY = {
+    "sign-in": ["outside", "You are not signed in to Miadi in " + browserName() + ", so this does not play here."],
+    silent: ["silent", "Miadi did not answer, so it cannot play here now.", "Ask again"],
+    error: ["silent", "Miadi answered with an error, so it cannot play here now.", "Ask again"],
+    closed: ["outside", "You are signed in to Miadi, and it does not give this one to your account. It may not be open to you, or not be stored yet."],
+    loading: ["asking", "It is still loading. Your connection may be slow. It starts by itself when enough of it is here."],
+    waiting: ["asking", "It waits for more of it to come. Your connection may be slow. It goes on by itself."],
+    touch: ["asking", "The browser wants one more touch. Press play again."],
+    "error 1": ["silent", "The browser stopped loading it.", "Try again"],
+    "error 2": ["silent", "The connection was lost while it was loading.", "Try again"],
+    "error 3": ["silent", "The browser could not read the picture or the sound of this file.", "Try again"],
+    "error 4": ["silent", "The browser could not open this file. The connection may have dropped, or the browser cannot read it.", "Try again"],
+  };
+  // The words come and go under the link: the player stays where it is, and so does what the person reads.
+  function sayWhy(key, card, why, more) {
+    var said = why + (more ? " " + more : ""), one = WHY[why];
+    if (card.why === said) return;
+    card.why = said;
+    inPlace(words.scrollTop > 0 ? readLast() : null, false, function () {
+      if (card.note) card.box.removeChild(card.note);
+      card.note = null;
+      card.box.className = one || card.box.firstChild !== card.link ? "sound" : "";
+      if (!one) return;
+      var note = card.note = piece(card.box, "div", "", "reach" + (why === "sign-in" ? " door" : ""));
+      var reason = more && /^error \d/.test(why) ? " It gives this reason: " + String(more).replace(/\s+/g, " ").trim().slice(0, 160).replace(/\.$/, "") + "." : "";
+      stateLine(note, one[0], one[1] + reason, "").setAttribute("role", "status");
+      if (why === "sign-in") piece(note, "p", "A sign-in in another browser does not count here. Sign in, then come back to this page.");
+      var acts = piece(note, "div", "", "acts");
+      if (why === "sign-in") acts.appendChild(linkOut(bases.room + "/me" + (isComposition(place()) ? "" : "?next=" + encodeURIComponent("/chronicle/" + episodeOf(place()))), "Sign in on Miadi"));
+      else if (one[2]) {
+        var button = piece(acts, "button", one[2]);
+        button.type = "button";
+        button.addEventListener("click", function () { button.disabled = true; button.textContent = "Asking…"; card.why = "asking"; askPiece(key, card, true); });
+      } else note.removeChild(acts);
+    });
+  }
+  // gaia keeps the reason: the piece, the stage that failed and the browser's code, never a name nor a word of the
+  // conversation. The connection that stopped the film may stop this too, so what is owed goes when gaia answers again.
+  var owedFailures = [], toldFailures = {}, tellingFailures = false;
+  function tellFailure(card, stage, code) {
+    if (toldFailures[card.address] === stage + code) return;
+    toldFailures[card.address] = stage + code;
+    owedFailures.push({ episode: place(), address: card.address, stage: stage, code: code, at: Date.now() });
+    tellFailures();
+  }
+  async function tellFailures() {
+    if (tellingFailures) return;
+    tellingFailures = true;
+    try {
+      owedFailures.splice(0, owedFailures.length - 50);
+      for (var one = owedFailures[0]; one; one = owedFailures[0]) {
+        var kept = await asking("api/piece-failures", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ episode: one.episode, address: one.address, stage: one.stage, code: one.code, ago: Math.max(0, Math.round((Date.now() - one.at) / 1000)) }) });
+        if (kept.status >= 500) break;
+        owedFailures.shift();
+      }
+    } catch (_) {}
+    tellingFailures = false;
   }
   function soundPlaying() {
     return Object.keys(sounds).some(function (key) { return sounds[key].player.paused === false; });
@@ -3032,7 +3175,7 @@
   // Keep looking while the page is open, and the moment it comes back to the front:
   // iOS stops timers in a backgrounded tab, which is how a reply was missed.
   setInterval(function () { if (document.visibilityState !== "visible") return; loadLatestReply(); loadThread(); if (nobodyListens()) loadTalkers(); }, 10000);
-  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { back(); loadThread(); loadTalkers(); loadAgreement(); circle.again(); } });
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { back(); loadThread(); loadTalkers(); loadAgreement(); circle.again(); askPiecesAgain(); } });
   if (window.addEventListener) ["online", "offline"].forEach(function (name) { window.addEventListener(name, function () { loadThread(); }); });
 
   // One of these texts shows at a time, the first that has words: what went wrong, a reply that waits, what the

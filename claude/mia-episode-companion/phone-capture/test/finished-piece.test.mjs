@@ -49,6 +49,9 @@ function longFilm(refuses = 0) {
 function endAddresses() { store.ended = store.given; for (const one of store.held) one.destroy(); store.held.clear(); }
 
 let gaia = null, miadi = null, url = "", room = "", browser = null, chrome = null, asked = [], thread = [];
+// What Miadi does instead of answering which file a piece is: "" answers, "gone" cuts the line, 503 is its error. What the
+// page told gaia of a piece that did not play, and how many times gaia does not take it.
+let trouble = "", told = [], gaiaAway = 0, stored = false; // stored: the broken file is there after all
 const reply = (id, related) => ({ kind: "reply", id, take: null, text: `Reply ${id}.`, at: new Date().toISOString(), audio: null, related });
 const card = (label, href) => ({ label, href, kind: href === SHARED ? "link" : "piece" });
 
@@ -63,14 +66,16 @@ before(async () => {
     const at = new URL(req.url, "http://miadi"), who = /miadi_identity=(\w+)/.exec(req.headers.cookie ?? "")?.[1] ?? "";
     asked.push({ path: at.pathname, address: at.searchParams.get("address"), who });
     if (at.pathname === "/api/chronicle/pieces") {
+      if (trouble === "gone") return req.socket.destroy();
       const address = at.searchParams.get("address");
       const say = (status, body) => res.writeHead(status, { "content-type": "application/json", ...(req.headers.origin === url ? { "access-control-allow-origin": url, "access-control-allow-credentials": "true" } : {}) }).end(JSON.stringify(body));
+      if (trouble) return say(trouble, { error: "away" });
       if (!who) return say(401, { error: "sign_in" });
       if (who !== "ada") return say(200, { pieces: [] });
       return say(200, { pieces: [{ address, piece: { kind: address === MUSIC ? "music" : "film", title: "A piece", instruments: [], startsFrom: [], versions: [{ inForce: true, src: `/media/o/${digest[address]}?raw=1` }] } }] });
     }
     if (who !== "ada") return res.writeHead(401).end();
-    if (at.pathname.endsWith(digest[BROKEN])) return res.writeHead(404).end();
+    if (!stored && at.pathname.endsWith(digest[BROKEN])) return res.writeHead(404).end();
     const long = films.find((film) => at.pathname.endsWith(film.digest));
     if (long) {
       store.given += 1;
@@ -97,6 +102,11 @@ before(async () => {
     if (at.pathname === "/api/links") return say({ success: true, loom: "", room });
     if (at.pathname === "/api/episodes") return say({ success: true, defaultEpisode: EPISODE, episodes: [{ path: EPISODE, number: 906 }], compositions: [] });
     if (at.pathname === "/api/thread") return say({ success: true, episode: EPISODE, presence: { state: "listening" }, items: thread });
+    if (at.pathname === "/api/piece-failures") {
+      let body = "";
+      req.on("data", (part) => { body += part; });
+      return req.on("end", () => { if (gaiaAway > 0) { gaiaAway -= 1; return res.writeHead(502).end(); } told.push(JSON.parse(body)); say({ success: true }); });
+    }
     return say({ success: true });
   });
   // WebKit goes back to the first address by itself. Chrome does not, so what happens when one ends is tried there too.
@@ -106,12 +116,13 @@ before(async () => {
   if (pw) browser = await pw.webkit.launch({ env });
   if (pw && CHROME) chrome = await pw.chromium.launch({ env, executablePath: CHROME, args: ["--autoplay-policy=no-user-gesture-required", "--mute-audio"] });
 });
-beforeEach(() => { asked = []; });
+beforeEach(() => { asked = []; told = []; trouble = ""; gaiaAway = 0; stored = false; });
 after(async () => { await browser?.close(); await chrome?.close(); for (const one of [gaia, miadi]) { one.close(); one.closeAllConnections(); } });
 
-async function phone(who, work, on = browser) {
+async function phone(who, work, on = browser, before = null) {
   const context = await on.newContext({ ...pw.devices["iPhone 13"] });
   try {
+    if (before) await context.addInitScript(before);
     if (who) await context.addCookies([{ name: "miadi_identity", value: who, url: room, sameSite: "Lax", httpOnly: true }]);
     const page = await context.newPage();
     page.setDefaultTimeout(40_000); // a busy host took thirty seconds to open the page and ask for the film
@@ -122,6 +133,12 @@ async function phone(who, work, on = browser) {
 }
 const until = async (what, limit = 40_000) => { for (const end = Date.now() + limit; !what(); ) { if (Date.now() > end) throw new Error("it did not happen"); await new Promise((next) => setTimeout(next, 50)); } };
 const pieces = () => asked.filter((one) => one.path === "/api/chronicle/pieces");
+const comesBack = (page) => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+/** The line under a card's link, once it holds these words. */
+const says = (page, words) => page.locator("#thread .related .reach [role=status]", { hasText: words }).waitFor();
+const reasons = () => told.map(({ address, stage, code }) => [address, stage, code]);
+// The page looks once a second whether a film moves. Here it looks every 40 ms.
+const looksOften = () => { const every = window.setInterval; window.setInterval = (work, ms, ...more) => every(work, ms === 1000 ? 40 : ms, ...more); };
 
 test("a film and a piece of music play in their cards, one at a time, and a share link stays a link", { skip }, async () => {
   thread = [reply("one", [card("The day", FILM), card("The song", MUSIC), card("For you", SHARED)])];
@@ -135,33 +152,91 @@ test("a film and a piece of music play in their cards, one at a time, and a shar
     assert.deepEqual(await page.locator("#thread .related a").evaluateAll((links) => links.map((a) => a.href)), [FILM, MUSIC, SHARED], "each keeps its link");
     const across = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert.equal(across, 0);
-    await film.evaluate((v) => { v.muted = true; return v.play(); });
+    // Pressed before its picture is here, it is asked for again, and the promise of this first play is given up.
+    await film.evaluate((v) => { v.muted = true; v.play().catch(() => {}); });
     await song.evaluate((a) => { a.muted = true; return a.play(); });
     assert.equal(await film.evaluate((v) => v.paused), true, "the film stops when the song starts");
     if (process.env.SAFE_SHOTS) await page.screenshot({ path: join(process.env.SAFE_SHOTS, "finished-piece.png") });
   });
 });
 
-test("a person who may not open it, or whom Miadi does not know, keeps the link", { skip }, async () => {
+test("a person who may not open it, or whom Miadi does not know, keeps the link, and reads why it does not play", { skip }, async () => {
   thread = [reply("two", [card("The day", FILM)])];
-  for (const who of ["cleo", ""]) {
-    asked = [];
+  for (const [who, words, code] of [["cleo", "does not give this one to your account", "not given"], ["", "You are not signed in to Miadi in Safari, so this does not play here.", "http 401"]]) {
+    asked = []; told = [];
     await phone(who, async (page) => {
       await until(() => pieces().length === 1);
-      await page.waitForTimeout(300);
+      await says(page, words);
       assert.equal(await page.locator("#thread video, #thread .related audio").count(), 0, who || "nobody");
-      assert.equal(await page.locator("#thread .related a").getAttribute("href"), FILM);
+      assert.equal(await page.locator("#thread .related a").first().getAttribute("href"), FILM);
       assert.equal(asked.some((one) => one.path.startsWith("/media/")), false, "no file is asked for");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+      await until(() => told.length === 1);
+      assert.deepEqual(reasons(), [[FILM, "ask", code]]);
+      assert.deepEqual(Object.keys(told[0]).sort(), ["address", "ago", "code", "episode", "stage"], "gaia is told nothing else");
+      if (process.env.SAFE_SHOTS) await page.screenshot({ path: join(process.env.SAFE_SHOTS, `piece-${who ? "not-given" : "sign-in"}.png`) });
     });
   }
 });
 
-test("a file that does not play gives its place back to the link", { skip }, async () => {
+test("a person who was not signed in has the way to sign in, and the film when they come back", { skip }, async () => {
+  thread = [reply("signs-in", [card("The day", FILM)])];
+  await phone("", async (page) => {
+    await says(page, "You are not signed in to Miadi in Chrome, so this does not play here.");
+    assert.equal(await page.getByText("A sign-in in another browser does not count here. Sign in, then come back to this page.").isVisible(), true);
+    const door = page.getByRole("link", { name: "Sign in on Miadi" });
+    assert.equal(await door.getAttribute("href"), `${room}/me?next=${encodeURIComponent(`/chronicle/${EPISODE}`)}`);
+    assert.equal(await door.getAttribute("target"), "_blank", "this page stays as it is");
+    await comesBack(page);
+    await until(() => pieces().length === 2);
+    await page.waitForTimeout(200);
+    assert.equal(told.length, 1, "the same reason is told once");
+    await page.context().addCookies([{ name: "miadi_identity", value: "ada", url: room, sameSite: "Lax", httpOnly: true }]);
+    await comesBack(page);
+    await page.locator("#thread video").waitFor();
+    assert.equal(await page.locator("#thread .related .reach").count(), 0, "and nothing is said any more");
+  }, browser, () => { Object.defineProperty(Navigator.prototype, "userAgent", { get: () => "Mozilla/5.0 (iPhone; CPU iPhone OS 27_3_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/159.0.8154.57 Mobile/15E148 Safari/604.1" }); });
+});
+
+test("Miadi that does not answer, or answers with an error, is said, and one touch asks again", { skip }, async () => {
+  thread = [reply("away", [card("The day", FILM)])];
+  for (const [state, words, code] of [["gone", "Miadi did not answer", "no answer"], [503, "Miadi answered with an error", "http 503"]]) {
+    trouble = state; told = [];
+    await phone("ada", async (page) => {
+      await says(page, words);
+      await until(() => told.length === 1);
+      assert.deepEqual(reasons(), [[FILM, "ask", code]]);
+      const again = page.getByRole("button", { name: "Ask again" });
+      asked = [];
+      await again.click();
+      await until(() => pieces().length > 0);
+      await says(page, words);
+      assert.equal(await again.isEnabled(), true, "it can be touched again");
+      trouble = "";
+      await again.click();
+      await page.locator("#thread video").waitFor();
+    });
+  }
+});
+
+test("a file that does not play gives its place back to the link, with the browser's reason", { skip }, async () => {
   thread = [reply("three", [card("Broken", BROKEN)])];
+  gaiaAway = 1;
   await phone("ada", async (page) => {
     await until(() => asked.some((one) => one.path.endsWith(digest[BROKEN])));
     await page.waitForFunction(() => !document.querySelector("#thread video"));
     assert.equal(await page.locator("#thread .related a").isVisible(), true);
+    await says(page, "The browser could not open this file.");
+    if (process.env.SAFE_SHOTS) await page.screenshot({ path: join(process.env.SAFE_SHOTS, "piece-broken.png") });
+    await until(() => gaiaAway === 0);
+    assert.deepEqual(told, [], "gaia did not take it");
+    await page.evaluate(() => dispatchEvent(new Event("online")));
+    await until(() => told.length === 1);
+    assert.deepEqual(reasons(), [[BROKEN, "file", "error 4"]], "it is told when gaia answers again");
+    stored = true;
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.waitForFunction(() => document.querySelector("#thread video")?.readyState > 0);
+    assert.equal(await page.locator("#thread .related .reach").count(), 0);
   });
 });
 
@@ -247,6 +322,87 @@ for (const name of ["WebKit", "Chrome"]) {
     }, on());
   });
 
+  // On an iPhone, a film that starts while it still has to go to a place may stand still. The place was its picture's.
+  test(`${name}: a film pressed before its picture is here has no place to go to before it plays`, here, async () => {
+    const long = longFilm();
+    let open;
+    long.opens = new Promise((done) => { open = done; });
+    thread = [reply("no-place", [card("The long day", long.address)])];
+    await phone("ada", async (page) => {
+      const film = page.locator("#thread video");
+      await film.waitFor();
+      await film.evaluate((v) => { v.moves = 0; v.addEventListener("seeking", () => { v.moves += 1; }); });
+      await press(film);
+      open();
+      await playsFromItsStart(page);
+      assert.equal(await film.evaluate((v) => v.moves), 0);
+    }, on());
+  });
+
+  test(`${name}: a film that is pressed and does not come says that it loads, until it plays`, here, async () => {
+    const long = longFilm();
+    let open;
+    long.opens = new Promise((done) => { open = done; });
+    thread = [reply("loads", [card("The long day", long.address)])];
+    await phone("ada", async (page) => {
+      const film = page.locator("#thread video");
+      await film.waitFor();
+      await page.waitForTimeout(600);
+      assert.equal(await page.locator("#thread .related .reach").count(), 0, "nobody pressed it");
+      await press(film);
+      await says(page, "It is still loading.");
+      if (process.env.SAFE_SHOTS) await page.screenshot({ path: join(process.env.SAFE_SHOTS, `piece-loading-${name}.png`) });
+      await until(() => told.length === 1);
+      const [[address, stage, code]] = reasons();
+      assert.deepEqual([address, stage], [long.address, "wait"]);
+      assert.match(code, /^ready 0 network [0-3]$/);
+      open();
+      await playsFromItsStart(page);
+      await page.waitForFunction(() => !document.querySelector("#thread .related .reach"));
+      assert.equal(told.length, 1, "one line for one failure");
+    }, on(), looksOften);
+  });
+
+  test(`${name}: a film that stands still in the middle says that it waits`, here, async () => {
+    const long = longFilm();
+    thread = [reply("waits", [card("The long day", long.address)])];
+    await phone("ada", async (page) => {
+      const film = page.locator("#thread video");
+      await film.waitFor();
+      await press(film);
+      await playsFromItsStart(page);
+      // Fifty seconds of it came, and the rest does not.
+      await film.evaluate((v) => { v.playbackRate = 16; });
+      await says(page, "It waits for more of it to come.");
+      await film.evaluate((v) => v.pause());
+      await page.waitForFunction(() => !document.querySelector("#thread .related .reach"));
+    }, on(), looksOften);
+  });
+
+  test(`${name}: a film the browser does not start by itself asks for one more touch`, here, async () => {
+    const long = longFilm();
+    let open;
+    long.opens = new Promise((done) => { open = done; });
+    thread = [reply("touch", [card("The long day", long.address)])];
+    await phone("ada", async (page) => {
+      const film = page.locator("#thread video");
+      await film.waitFor();
+      await film.evaluate((v) => {
+        const play = v.play;
+        v.muted = true;
+        play.call(v).catch(() => {});
+        v.play = () => { delete v.play; v.pause(); return Promise.reject(new DOMException("a touch is wanted", "NotAllowedError")); };
+      });
+      await says(page, "The browser wants one more touch.");
+      await until(() => told.length === 1);
+      assert.deepEqual(reasons(), [[long.address, "touch", "refused"]]);
+      open();
+      await press(film);
+      await playsFromItsStart(page);
+      assert.equal(await page.locator("#thread .related .reach").count(), 0);
+    }, on());
+  });
+
   for (const ended of [false, true]) {
     test(`${name}: a film moved to a place before its first press starts at that place${ended ? ", also when its address had ended" : ""}`, here, async () => {
       const long = longFilm();
@@ -255,6 +411,9 @@ for (const name of ["WebKit", "Chrome"]) {
         const film = page.locator("#thread video");
         await film.waitFor();
         await reaches(page, 2); // its picture, where the browser goes by itself
+        // It is on its way there until this says otherwise. An address that ends on that way makes the page load the film again,
+        // and a film without its length yet has no place a person could move it to.
+        await page.waitForFunction(() => !document.querySelector("#thread video").seeking);
         if (ended) endAddresses();
         await film.evaluate((v) => { v.currentTime = 1200; });
         await reaches(page, 1200);
@@ -307,7 +466,7 @@ for (const name of ["WebKit", "Chrome"]) {
     });
   }
 
-  test(`${name}: a film that Miadi stops giving in the middle gives its place back to the link`, here, async () => {
+  test(`${name}: a film that Miadi stops giving in the middle gives its place back to the link, and to the sign-in`, here, async () => {
     const long = longFilm();
     thread = [reply("six", [card("The long day", long.address)])];
     await phone("ada", async (page) => {
@@ -318,7 +477,10 @@ for (const name of ["WebKit", "Chrome"]) {
       endAddresses();
       await film.evaluate((v) => { v.currentTime = 1800; });
       await page.waitForFunction(() => !document.querySelector("#thread video"));
-      assert.equal(await page.locator("#thread .related a").isVisible(), true);
+      assert.equal(await page.locator("#thread .related a").first().isVisible(), true);
+      await says(page, "You are not signed in to Miadi in ");
+      await until(() => told.length === 2);
+      assert.deepEqual(reasons().map(([, stage, code]) => [stage, code.replace(/[24]$/, "n")]), [["file", "error n"], ["ask", "http 401"]]);
     }, on());
   });
 }

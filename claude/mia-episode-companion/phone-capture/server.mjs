@@ -45,6 +45,7 @@ import { cardKey, fileAnswer, isSound, pieceOf, sameWho, sharingRecords } from "
 import { personAt, sentFrom } from "./touch.mjs";
 import { mayUnpin, MESSAGE, messageOf, pinRecords } from "./pins.mjs";
 import { miadiHasAddress, miadiMail, nextFor, notice, tellRecords } from "./tell.mjs";
+import { failureOf, pieceFailures } from "./piece-failures.mjs";
 import {
   CaptureService,
   ConcatSegmentJoiner,
@@ -637,6 +638,7 @@ async function readText(req, limit) {
   }
   return body;
 }
+const FAILURE_BYTES = 2048; // a line of ./piece-failures.mjs is far shorter
 async function readJson(req, limit = 256 * 1024) {
   if (req[BODY] !== undefined) return req[BODY];
   const body = await readText(req, limit);
@@ -1023,6 +1025,7 @@ export function createApp({
   // (./shared-creation.mjs, ./touch.mjs). `sites`: the addresses of Miadi whose own button may post here.
   askAgreement = miadiAgreement(), touchOf = personAt, agreementsDir = "", sites = [],
   // The person of a login: by their address, else by the sign-in Miadi knows (a GitHub login is no address).
+  failuresFile = "", // where a piece that did not play in its card leaves a line (./piece-failures.mjs)
   tellTo = "", ownPerson = "", tellAfterMs = 120_000, tellEveryMs = 0, sendMail = async () => false, hasAddress = async () => false,
   askMiadi = ((people) => async (login) => (await people(login)) ?? (await askAccess(login))?.person ?? null)(miadiPeople()),
   cancelWake = (job) => execFileAsync("tide", ["schedule", "cancel", job], { timeout: 20_000 }),
@@ -1041,6 +1044,7 @@ export function createApp({
   const sharing = sharingRecords({ dir: agreementsDir });
   const pins = pinRecords(join(repliesDir, "pins"));
   const tells = tellRecords(join(repliesDir, "tell"));
+  const failures = pieceFailures({ file: failuresFile });
   const siteOrigins = [linkBases.room, ...sites].flatMap((site) => { try { return [new URL(site).origin]; } catch { return []; } });
   const serial = serializer();
   let storedIn = 0; // the second the last take's id was made in
@@ -1418,6 +1422,19 @@ export function createApp({
     log(`sharing: ${piece ? "the written files of a piece" : "a file"} on a card ${rule.answer === "share" ? "goes to" : "stays from"} ${reader.name}`);
     return { success: true, has: rule.answer === "share", name: reader.name };
   }
+  // POST /api/piece-failures { episode, address, stage, code, ago } — a film or a piece of music did not play in its card.
+  // Whoever reads the conversation may say it, of a piece that a message they see there names, and of nothing else.
+  async function postPieceFailure(req, guest) {
+    if (sentFrom(req.headers, []) !== "page") throw new Refusal(403, "This was not sent by this page, so nothing was kept.");
+    const said = await readJson(req, FAILURE_BYTES), failure = failureOf(said);
+    if (!failure) throw new Refusal(400, "say which piece did not play, at which stage and with which code, and nothing more");
+    const dir = episodeDir(chronicleRoot, said.episode), withdrawn = withdrawnIn(dir);
+    const limit = guest ?? relayedLimit(requester(req.headers), said.episode);
+    const names = (reply) => !withdrawn.has(reply.id) && reply.related?.some((card) => card.kind === "piece" && card.href === failure.address);
+    if (!readReplies(repliesDir, said.episode).some((reply) => names(reply) && seesReply(limit, reply))) throw new Refusal(404, "no message here names this piece");
+    failures.keep(failure, req.headers["user-agent"]);
+    return { success: true };
+  }
   // A card of a reply by its place in the list, or by the address a guest is given.
   const cardAt = (reply, at) => (/^\d$/.test(at) ? Number(at) : (reply?.related ?? []).findIndex((card, index) => card.file && cardKey(reply, index) === at));
 
@@ -1484,6 +1501,7 @@ export function createApp({
     // The link of a mail opens a conversation only to whoever reads it (./tell.mjs). The choice to be told is a reader's.
     if (reads && pathname.startsWith("/t/")) return guest;
     if (sends && pathname === "/api/tell") return at((await readJson(req)).episode);
+    if (sends && pathname === "/api/piece-failures") return at((await readJson(req, FAILURE_BYTES)).episode);
     if (sends && pathname === "/api/companion/start") {
       const body = await readJson(req);
       const seat = at(body.episode), companion = companionAt(seat.place);
@@ -2818,6 +2836,7 @@ export function createApp({
       const mailed = url.pathname.match(/^\/t\/([0-9a-f-]{36})$/);
       if (req.method === "GET" && mailed) { res.writeHead(302, { location: followTold(mailed[1], guest), "cache-control": "no-store" }).end(); return; }
       if (req.method === "POST" && url.pathname === "/api/tell") { sendJson(res, 200, await postTell(req, asker)); return; }
+      if (req.method === "POST" && url.pathname === "/api/piece-failures") { sendJson(res, 200, await postPieceFailure(req, guest)); return; }
       if (req.method === "POST" && url.pathname === "/api/pins") { sendJson(res, 200, await postPin(req, guest, asker)); return; }
       if (req.method === "GET" && url.pathname === "/api/rulings") { sendJson(res, 200, listRulings(url)); return; }
       const rulingRoute = url.pathname.match(/^\/api\/rulings\/(rg-\d{17}-\d+)$/);
@@ -2969,6 +2988,7 @@ async function main() {
     links: { loom: process.env.MIADI_PHONE_CAPTURE_LOOM_URL, room: process.env.MIADI_PHONE_CAPTURE_ROOM_URL },
     sites: String(process.env.MIADI_PHONE_CAPTURE_SITE_ORIGINS ?? "").split(",").map((site) => site.trim()).filter(Boolean),
     land: landFiles,
+    failuresFile: join(stateDir, "piece-failures.jsonl"),
     // Only the service names the host's own records. An app opened without a folder, as a test does, keeps nothing.
     agreementsDir: identityDir(),
     // Whom this page offers to tell by mail: its own person, or everybody who reads here (rispecs/pin-and-tell/, T7).
