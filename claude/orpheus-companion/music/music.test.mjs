@@ -1,20 +1,21 @@
 // Runs on synthetic sound only: tones with harmonics, noises and a buzzing voice that slides, never a person's recording.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { RATE, readRecording, tempo } from "./recording.mjs";
-import { pulls } from "./music.mjs";
+import { MEASURE, miadi, pulls } from "./music.mjs";
 
 const TOOL = fileURLToPath(new URL("music.mjs", import.meta.url));
-const run = (...args) => spawnSync(process.execPath, [TOOL, ...args], { encoding: "utf8" });
 const tools = ["ffmpeg", "fluidsynth", "abc2midi"].every((name) => spawnSync("sh", ["-c", `command -v ${name}`]).status === 0);
-const ready = tools && ["ava8-measure", "songbird", "jeremyai"].every((name) => existsSync(join(process.env.MIADI_SRC || "/src/Miadi", "packages", name, "dist")));
+const ready = tools && [MEASURE, "songbird", "jeremyai"].every((names) => [names].flat().some((name) => existsSync(join(process.env.MIADI_SRC || "/src/Miadi", "packages", name, "dist"))));
 const skip = ready ? false : "needs ffmpeg, fluidsynth, abc2midi and a built Miadi checkout (MIADI_SRC)";
 const dir = mkdtempSync(join(tmpdir(), "orpheus-music-"));
+// no folder of jamai-core is named here: the chords have their own tests, jamai.test.mjs
+const run = (...args) => spawnSync(process.execPath, [TOOL, ...args], { encoding: "utf8", env: { ...process.env, MIADI_JAMAI_CORE_ROOT: "", MIADI_ETC: dir } });
 
 function phrase(midis, seconds = 0.6, cents = 0) {
   const rate = 44100, gap = 0.12;
@@ -144,12 +145,34 @@ test("a loose rhythm is not called sure and keeps its other readings, and a kept
 });
 
 test("a transcript never makes the choice: a phrase it writes as words stays music, and one without times is left aside", { skip }, async () => {
-  const { rfft, irfft } = await import(pathToFileURL(join(process.env.MIADI_SRC || "/src/Miadi", "packages/ava8-measure/dist/fft.js")).href);
+  const { rfft, irfft } = await miadi(MEASURE, "fft.js");
   const { out } = known(), read = (spoken) => readRecording(out, RATE, { rfft, irfft }, { spoken }).parts.map((part) => part.kind);
   assert.deepEqual(read([{ start: 0.3, end: 16.6 }]), read(null));
   const file = join(dir, "told.json");
   writeFileSync(file, JSON.stringify({ english: "no times here" }));
   assert.match(run("hear", join(dir, "whole.wav"), "--words", file).stderr, /no timed words/);
+});
+
+test("the measuring package is found under its name and under the one it had before, the current name first", async () => {
+  const before = process.env.MIADI_SRC;
+  const checkout = (...folders) => {
+    const root = mkdtempSync(join(dir, "checkout-"));
+    for (const folder of folders) {
+      mkdirSync(join(root, "packages", folder, "dist"), { recursive: true });
+      writeFileSync(join(root, "packages", folder, "dist", "which.mjs"), `export const which = ${JSON.stringify(folder)};`);
+    }
+    return root;
+  };
+  try {
+    for (const [folders, found] of [[["ava8-measure"], "ava8-measure"], [["orpheus-measure"], "orpheus-measure"], [["ava8-measure", "orpheus-measure"], "orpheus-measure"]]) {
+      process.env.MIADI_SRC = checkout(...folders);
+      assert.equal((await miadi(MEASURE, "which.mjs")).which, found);
+    }
+    process.env.MIADI_SRC = checkout();
+    await assert.rejects(miadi(MEASURE, "which.mjs"), /packages\/orpheus-measure\/dist\/which\.mjs is not built/);
+  } finally {
+    if (before === undefined) delete process.env.MIADI_SRC; else process.env.MIADI_SRC = before;
+  }
 });
 
 test("nothing is read from an empty or very short recording", () => {
@@ -227,6 +250,36 @@ test("a score the renderer refuses is not called a piece", { skip }, () => {
   const answer = run("render", file);
   assert.equal(answer.status, 2, answer.stdout);
   assert.ok(answer.stderr.trim());
+});
+
+const engraves = ["abcm2ps", "rsvg-convert", "ps2pdf"].every((name) => spawnSync("sh", ["-c", `command -v ${name}`]).status === 0);
+
+test("sheet engraves a picture and pages to print, and writes nothing for a score with a length no note can have", { skip: engraves ? false : "needs abcm2ps, rsvg-convert and ps2pdf" }, () => {
+  const head = 'X:1\nT:Test\nM:4/4\nL:1/16\nV:1 name="Cello"\nK:Gm\n';
+  const good = join(dir, "sheet.abc"), bad = join(dir, "bad.abc");
+  writeFileSync(good, `${head}G8-G2z2F4|\n`);
+  const answer = run("sheet", good, "--json");
+  assert.equal(answer.status, 0, answer.stderr);
+  const made = JSON.parse(answer.stdout);
+  assert.deepEqual([made.pictures, made.pdf], [[join(dir, "sheet.png")], join(dir, "sheet.pdf")]);
+  assert.equal(readFileSync(made.pictures[0]).subarray(1, 4).toString(), "PNG");
+  assert.equal(readFileSync(made.pdf).subarray(0, 4).toString(), "%PDF");
+
+  writeFileSync(bad, `${head}G10z2F4|\n`);
+  const refused = run("sheet", bad);
+  assert.equal(refused.status, 2, refused.stdout);
+  assert.match(refused.stderr, /bad\.abc:7:\d+: error/);
+  assert.ok(!existsSync(join(dir, "bad.png")) && !existsSync(join(dir, "bad.pdf")));
+});
+
+test("sheet engraves a score whose name has accents, a space and a sign", { skip: engraves ? false : "needs abcm2ps, rsvg-convert and ps2pdf" }, () => {
+  const score = join(dir, "L'été à deux & <vif>.abc");
+  writeFileSync(score, "X:1\nT:L’été à deux\nM:4/4\nL:1/4\nK:C\nCDEF|]\n");
+  const answer = run("sheet", score, "--json");
+  assert.equal(answer.status, 0, answer.stderr);
+  const made = JSON.parse(answer.stdout);
+  assert.equal(readFileSync(made.pictures[0]).subarray(1, 4).toString(), "PNG");
+  assert.equal(readFileSync(made.pdf).subarray(0, 4).toString(), "%PDF");
 });
 
 test("usage", () => {

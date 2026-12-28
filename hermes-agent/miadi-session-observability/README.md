@@ -26,18 +26,21 @@ is a release floor; forks missing the listed hooks are unsupported. Core capture
 uses only the Python standard library. tmux is optional, queried read-only with
 an explicit socket and one-second timeout. There is no MCP server, network call,
 extra model call, tool permission, external shell script, or publishing action.
-The installer uses PyYAML, already provided by Hermes.
+The installer needs a Python with PyYAML. Hermes 1.x no longer provides it, so use
+the system Python (`/usr/bin/python3` with `python3-yaml`), not the one that runs Hermes.
 
-From a checkout of this kit, using the Python environment that runs Hermes:
+From a checkout of this kit:
 
-    python hermes-agent/miadi-session-observability/scripts/install.py --home ~/.hermes
+    /usr/bin/python3 hermes-agent/miadi-session-observability/scripts/install.py --home ~/.hermes
     hermes plugins doctor ./hermes-agent/miadi-session-observability --ci
-    python hermes-agent/miadi-session-observability/scripts/install.py --home ~/.hermes --apply
+    /usr/bin/python3 hermes-agent/miadi-session-observability/scripts/install.py --home ~/.hermes --apply
 
 The first command is a dry run. Apply installs a local plugin symlink and updates
 only the selected profile's `hooks` and `plugins` blocks in one atomic config
 replacement. It enables this plugin, removes only recognized legacy Hermes
-capture commands, keeps unrelated hooks and existing enabled plugins, and saves
+capture commands (the `hermes_hooks` scripts of `/opt/binscripts/hooks`, of
+`$MIADI_HOOKS_SCRIPT_DIR` and, since 0.1.3, of `/a/src/scripts` and `/src/scripts`),
+keeps unrelated hooks and existing enabled plugins, and saves
 a mode-0600 timestamped backup first. Other blocks are retained verbatim; comments
 inside rewritten blocks may be reformatted. YAML aliases/anchors are refused.
 An existing plugin destination not pointing to this source is never overwritten.
@@ -54,7 +57,7 @@ configuration does not delete binscripts or its old consent allowlist.
 For a shared gateway that cannot be restarted during this session, safely stage
 the plugin without changing configuration or removing a single legacy hook:
 
-    python hermes-agent/miadi-session-observability/scripts/install.py --home ~/.hermes --stage --apply
+    /usr/bin/python3 hermes-agent/miadi-session-observability/scripts/install.py --home ~/.hermes --stage --apply
 
 It remains disabled (standalone plugins require explicit enablement). At a
 coordinated restart, run the normal `--apply` command without `--stage`, then
@@ -167,6 +170,9 @@ Existing `miadi` and `herdr-agent-state` plugins are retained, not replaced by a
     hermes plugins doctor ./hermes-agent/miadi-session-observability --ci
     python hermes-agent/miadi-session-observability/scripts/smoke.py
     python hermes-agent/miadi-session-observability/scripts/smoke.py --isolation host
+
+Run the tests with a Python that has PyYAML. Run the smoke probe with the Python of
+the Hermes installation, and the Hermes checkout on `PYTHONPATH`.
 
 The smoke probe uses the installed Hermes PluginManager with a scratch home/root,
 not a mock plugin API or real model request. It exercises registration, tool

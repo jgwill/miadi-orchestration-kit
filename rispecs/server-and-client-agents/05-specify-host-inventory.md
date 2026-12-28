@@ -15,7 +15,7 @@ The measured state is in `inventory-261210.md`. In short: on gaia 44 of 58 runni
 - Ava and Tushell register the units of their own accounts on gaia when they install them. A unit that runs in Mia's account and carries another agent (Kherix's three units, 03 D3) is Mia's to register, with a métis note naming that agent.
 - A person's own account (`guillaume`, `jgi`, `gmusic`, `jerry`, `jeremy`, `masso`, `paj`, `ellia`) is registered as a tenant only with that person's word. On eury that is Jerry's word, since the machine is his (hosted-witness boundary: say who can read before anything is read).
 
-Ground: Guillaume, take 261210215324: a server agent has "a responsibility to manage and maintain the medicine wheel infrastructure inventory of the host". The `miadi-hosts` skill of jgwill/Miadi already asks the same of host facts: "When a fact here has moved, correct it here, in the same turn."
+Ground: Guillaume, take 261210215324: a server agent answers for its host's inventory on the medicine wheel, and keeps it true. The `miadi-hosts` skill of jgwill/Miadi already asks the same of host facts: "When a fact here has moved, correct it here, in the same turn."
 
 ## How
 

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1512">
+<title>O1, the drawing beside</title>
+<link rel="stylesheet" href="parts.css">
+<style>
+  /* O1. The drawing has a place of its own beside the words, and her voice walks it while they are read.
+     A phone has no beside: the drawing takes the place of the words, and Record stays. */
+  /* The menu lies over the page, so nothing under it moves. */
+  [data-menu="open"] .shade { display:block; }
+  [data-menu="open"] .head { z-index:12; }
+  [data-menu="open"] .list { display:block; position:absolute; z-index:11; top:calc(env(safe-area-inset-top) + 60px); left:12px; right:12px; max-width:26rem; max-height:calc(100% - 84px); border:1px solid var(--line); border-radius:18px; box-shadow:0 16px 40px rgba(0,0,0,.45); }
+  #page { grid-template:"head" auto "controls" auto "tabs" auto "words" 1fr / 100%; }
+  .drawing { grid-area:words; border-top:1px solid var(--line); }
+  .newer { bottom:max(18px, env(safe-area-inset-bottom)); }
+  /* The words and the drawings are one row of names, so nothing of the drawing is spent on a second one. */
+  [data-drawing="open"] .tabs { grid-area:tabs; display:flex; gap:4px; padding:0 8px 8px 16px; overflow:auto hidden; scrollbar-width:none; }
+  .tabs button:not(.small) { flex:none; min-height:44px; padding:0 13px; border:1px solid transparent; border-radius:12px; background:none; color:var(--muted); font-weight:700; font-size:.92rem; white-space:nowrap; }
+  .tabs button[aria-pressed="true"] { background:var(--lift); color:var(--ink); border-color:var(--edge); }
+  .tabs .close { position:sticky; right:-8px; margin-left:auto; background:var(--bg); }
+  .drawing header { display:none; }
+  [data-drawing="open"][data-tab="words"] .drawing { display:none; }
+  [data-drawing="open"][data-tab="drawing"] .words { visibility:hidden; }
+  /* Upright: the drawing above, the controls and the words under it. */
+  @container page (min-width:42rem) and (min-height:34rem) {
+    .drawing header { display:flex; }
+    #page { grid-template:"head words" auto "controls words" auto ". words" 1fr / 19rem minmax(0, 1fr); }
+    .words { border-top:0; border-left:1px solid var(--line); }
+    [data-drawing="open"] .tabs { display:none; }
+    [data-drawing="open"] .words { visibility:visible !important; border-top:0; }
+    [data-drawing="open"] .drawing { display:flex !important; grid-area:drawing; border-top:0; border-bottom:1px solid var(--line); }
+    #page[data-drawing="open"] { grid-template:"drawing drawing" minmax(0, 47%) "head words" auto "controls words" auto ". words" 1fr / 19rem minmax(0, 1fr); }
+    .record { min-height:104px; }
+    .where > div:first-child { display:block; }
+    .note { white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+    .head { align-items:flex-start; padding-top:10px; }
+    .controls { padding-top:10px; }
+    [data-menu="open"] .list { top:auto; bottom:16px; left:calc(19rem + 8px); max-height:calc(100% - 32px); }
+    #page[data-menu="open"]:not([data-drawing="open"]) .list { top:12px; bottom:auto; }
+  }
+  /* On its side: the words at the left, the drawing at the right. */
+  @container page (min-width:62rem) and (min-height:34rem) {
+    #page, #page[data-drawing="open"] { grid-template:"head drawing" auto "controls drawing" auto "words drawing" 1fr / 25rem minmax(0, 1fr); }
+    #page:not([data-drawing="open"]) { grid-template:"head words" auto "controls words" auto ". words" 1fr / 22rem minmax(0, 1fr); }
+    [data-drawing="open"] .words { border-left:0; border-top:1px solid var(--line); }
+    [data-drawing="open"] .drawing { border-bottom:0; border-left:1px solid var(--line); }
+    [data-drawing="open"] .record { min-height:72px; }
+    #page[data-menu="open"] .list { top:100px; bottom:auto; left:12px; max-height:calc(100% - 116px); }
+    [data-drawing="open"] .newer { left:12.5rem; }
+  }
+</style>
+</head>
+<body data-layout="drawing">
+<div id="frame"><main id="page"></main></div>
+<script src="conversation.js"></script>
+<script src="parts.js"></script>
+</body>
+</html>

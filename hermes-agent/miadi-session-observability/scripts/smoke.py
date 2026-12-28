@@ -36,7 +36,10 @@ def main():
         for key in ("TMUX", "TMUX_PANE", "HERMES_SESSION_ID"):
             os.environ.pop(key, None)
         from hermes_cli.plugins import PluginManager, VALID_HOOKS
-        import yaml
+        try:
+            import yaml
+        except ModuleNotFoundError:  # Hermes 1.x ships its own YAML module instead of PyYAML
+            import hermes_yaml as yaml
         expected = set(yaml.safe_load((SOURCE / "plugin.yaml").read_text())["provides_hooks"])
         assert expected <= VALID_HOOKS, "installed runtime lacks required hook contracts"
         manager = PluginManager()

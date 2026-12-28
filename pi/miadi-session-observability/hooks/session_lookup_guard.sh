@@ -161,6 +161,8 @@ Ask the tools that keep the answer (skill miadi-session-observability:session-co
                                                miadi-hooks-interpret join <id>...
   what a session did (prompts, last reply, commits, pushes, files)
                                                miadi-hooks-interpret digest <id>...
+  read the words in a capture this account owns  miadi-hooks-interpret timeline <id> --full
+  find words across captured sessions          miadi-hooks-interpret search <words>
   every session at once                        miadi-hooks-interpret fleet
   the binding line of one tmux session         jq -c \x27select(.tmux.session == "<name>")\x27 {root}/data/terminal_bindings.jsonl
   where a repo, path, host or service lives    skill miadi-stack-map

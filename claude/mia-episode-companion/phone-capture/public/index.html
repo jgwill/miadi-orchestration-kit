@@ -10,18 +10,70 @@
 <style>
   :root { --bg:#0b1512; --panel:#12211c; --line:#2a4a3e; --ink:#e8f1ec; --muted:#9fb3a9; --mint:#7fe0b4; --live:#ff8a7a; --gold:#e8c46a; }
   * { box-sizing: border-box; }
-  /* The page scrolls inside body, never the document. When the document scrolled, iPhone Safari shrank its
-     toolbar, and a tap on Stop at the top did nothing until the person scrolled back up (2026-12-07, take
+  /* The page stands still and the words alone scroll, inside their own part. When the document scrolled, iPhone Safari
+     shrank its toolbar, and a tap on Stop did nothing until the person scrolled back up (2026-12-07, take
      261207195859). With the document still, the toolbar stays and Stop takes the first tap (#208). */
-  html { height:100%; overflow:hidden; overscroll-behavior:none; }
+  html { height:100%; overflow:hidden; overscroll-behavior:none; -webkit-text-size-adjust:100%; background:var(--bg); }
+  /* The letters are as large as the person set them on their device: rem follows it, and the layouts are measured in rem. */
+  @supports (-webkit-touch-callout:none) { html { font:-apple-system-body; } }
+  /* While a phone's keyboard is up, the page is what the keyboard leaves to see (--from, --tall). */
+  body { position:relative; top:var(--from, 0px); margin:0; height:var(--tall, 100%); overflow:hidden; container:page / size;
+         background:var(--bg); color:var(--ink); font:1rem/1.45 -apple-system, system-ui, sans-serif; }
+
+  /* ---------- where each part stands (jgwill/miadi-orchestration-kit#294, rispecs/companion-page/) ----------
+     The parts are the head, the controls (.dock), the words, the other conversations and what is shown beside the
+     words. On a phone the words have the height, and the controls are under the thumb. A word longer than the line folds
+     inside its own box: an address of 606 characters typed with a take made the page twice as wide as the phone, and a
+     finger dragged it to the side (Guillaume, take 261224100817). */
+  main { position:relative; height:100%; display:grid; overflow:hidden; overflow-wrap:break-word;
+         grid-template:"head" auto "words" minmax(0, 1fr) "dock" auto / minmax(0, 1fr);
+         padding:env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
+  main > * { min-width:0; min-height:0; }
+  .head { grid-area:head; padding:8px 16px; }
   /* The page keeps the reader's place itself (holdPlace), the same way in every browser: Safari has no scroll anchoring. */
-  body { margin:0; height:100%; overflow:hidden auto; overflow-anchor:none; overscroll-behavior-y:contain; -webkit-overflow-scrolling:touch;
-         background:var(--bg); color:var(--ink); font:16px/1.45 -apple-system, system-ui, sans-serif; }
-  /* The margins sit on main, not on body: the controls stick to the top of body's scroll area. A word longer than the
-     line folds inside its own box. An address of 606 characters typed with a take made the page twice as wide as the
-     phone, and a finger dragged it to the side (Guillaume, take 261224100817). */
-  main { max-width: 552px; overflow-wrap:break-word; margin: 0 auto; display:flex; flex-direction:column; gap:16px;
-         padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+  .words { grid-area:words; overflow:hidden auto; overflow-anchor:none; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; scroll-padding-top:var(--pins, 0px); outline:none; border:solid var(--line); border-width:1px 0; }
+  .column { display:flex; flex-direction:column; gap:16px; max-width:42rem; margin:var(--pins, 0px) auto 0; padding:14px 16px 24px; }
+  /* Laid over the words' first line, as wide as they are, so it hides no half of a button and moves nothing. */
+  .newer { grid-area:words; align-self:start; position:relative; top:var(--pins, 0px); z-index:2; min-height:44px; margin-top:1px; padding:8px 18px; border:0; border-bottom:1px solid #477b65; background:#16261f; color:var(--mint); font-size:.95rem; font-weight:700; }
+  .newer[hidden], .shown[hidden] { display:none; }
+  /* What is pinned (jgwill/miadi-orchestration-kit#337): one bar over the top of the words, which leave it its height at
+     their start. A touch lays the messages under it, over the words, and the words stay where they are. */
+  main[data-pinned] { --pins:max(52px, 3.25rem); }
+  .pins { grid-area:words; align-self:start; z-index:2; display:flex; flex-direction:column; max-height:100%; margin-top:1px; background:var(--bg); }
+  .pins[hidden], .pins-list[hidden], main[data-choosing] .pins { display:none; }
+  .pins-bar { flex:none; display:flex; align-items:center; gap:10px; width:100%; height:var(--pins); padding:0 16px; border:0; border-bottom:1px solid #477b65; background:#16261f; color:var(--mint); font:inherit; text-align:left; }
+  .pins-bar:active { background:#1b3129; }
+  .pins-bar svg { flex:none; }
+  .pins-bar .fold { transition:transform .15s; }
+  .pins-bar[aria-expanded="true"] .fold { transform:rotate(180deg); }
+  .pins-bar > span { flex:1; min-width:0; }
+  .pins-bar strong, .pins-bar small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; line-height:1.35; }
+  .pins-bar strong { color:var(--gold); font-size:.82rem; }
+  .pins-bar small { color:var(--ink); font-size:.92rem; }
+  .pins-list { min-height:0; overflow:hidden auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; display:flex; flex-direction:column; gap:10px; padding:12px 16px 16px; border-bottom:1px solid #477b65; }
+  .pins-list > * { flex:none; width:100%; max-width:39.5rem; margin-inline:auto; }
+  /* A drawing or a page a message names, in a frame: the person stays here, and Record with them. */
+  .shown { grid-area:words; z-index:3; display:flex; flex-direction:column; background:var(--bg); }
+  .shown header { display:flex; align-items:center; gap:4px; padding:4px 8px; border-block:1px solid var(--line); }
+  .shown header strong { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.95rem; }
+  .shown header button, .shown header a { flex:none; display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; border-radius:12px; background:none; color:var(--ink); }
+  .shown header button:active, .shown header a:active { background:#1b3129; }
+  .stage { position:relative; flex:1; min-height:0; }
+  .stage p { position:absolute; inset:0; margin:0; display:grid; place-items:center; color:var(--muted); }
+  /* White, as a browser's own page is: one that gives its ground no colour is read as its writer saw it. */
+  .stage iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#fff; }
+  .stage p + iframe { visibility:hidden; }
+  .talks-here { display:none; grid-area:talks; min-width:0; margin:0; border:0; padding:6px 16px 20px; overflow:hidden auto; overscroll-behavior:contain; }
+  .talks-here h2 { margin:8px 0; color:var(--gold); font-size:.8rem; font-weight:700; }
+  .talks-here[hidden] { display:none !important; }
+  /* Nothing is chosen yet: the choices stand in the page, and all of it scrolls. */
+  main[data-choosing] { display:flex; flex-direction:column; overflow:hidden auto; }
+  main[data-choosing] > * { flex:none; width:100%; max-width:42rem; margin-inline:auto; }
+  main[data-choosing] .words { overflow:visible; border:0; }
+  main[data-choosing] .talks-here { display:none; }
+  main[data-choosing] .dock { order:1; position:sticky; bottom:0; margin-top:auto; }
+  /* The menu could not load: its choices stand in the head, which scrolls. */
+  .no-menu main:not([data-choosing]) .head { max-height:38vh; overflow:hidden auto; border-bottom:1px solid var(--line); }
   h1 { font-size: 1.15rem; margin: 4px 0 0; }
   label { display:block; color:var(--gold); font-size:.8rem; font-weight:700; margin-bottom:6px; }
   /* What the person chooses folds into one line once an episode is chosen (take 261223095248). The menu is the
@@ -77,37 +129,37 @@
   #filter { display:block; width:100%; min-height:48px; padding:8px 12px; border-radius:11px; border:1px solid #477b65; background:var(--panel); color:var(--ink); font-size:1rem; }
   #filter:focus-visible { outline:2px solid var(--mint); outline-offset:1px; }
   select { width:100%; min-height:44px; padding:8px 10px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font-size:1rem; }
-  /* Record and her controls stay at the top while the words scroll under them (the person, 2026-09-29). */
-  /* Stuck, they stay below the status bar, whose strip the shadow fills with the page's colour. */
-  .dock { position:sticky; top:env(safe-area-inset-top, 0px); z-index:5; display:flex; flex-direction:column; gap:10px;
-          margin:0 -16px; padding:10px 16px 12px; background:var(--bg); border-bottom:1px solid var(--line);
-          box-shadow:0 calc(-1 * env(safe-area-inset-top, 0px)) 0 var(--bg); }
+  /* The controls stand still while the words scroll (the person, 2026-09-29). */
+  .dock { grid-area:dock; position:relative; z-index:5; display:flex; flex-direction:column; gap:10px;
+          padding:10px 16px max(12px, env(safe-area-inset-bottom, 0px)); background:var(--bg); }
+  /* While a recording is in hand, what the menu opens never covers Stop. */
+  main[data-hand] .dock { z-index:21; }
   .dock .reply-actions { margin-top:0; }
   .dock audio { margin-top:0; }
   .dock [hidden] { display:none; }
   .dock .timer:empty { display:none; }
-  .record { width:100%; min-height:96px; border:0; border-radius:22px; font-size:1.35rem; font-weight:800; background:var(--mint); color:#062117; }
+  .record { width:100%; min-height:80px; border:0; border-radius:22px; font-size:1.35rem; font-weight:800; background:var(--mint); color:#062117; }
   .record.live { background:var(--live); color:#2b0906; }
   .record:disabled { opacity:.5; }
   .timer { font: 700 2rem ui-monospace, monospace; text-align:center; color:var(--mint); min-height: 2.4rem; }
   .timer.paused { color:var(--muted); }
   /* The plus, the time and the pause share one row under Record, and the plus opens below it. */
-  .beside { display:grid; align-items:start; min-height:2.4rem; }
+  .beside { display:grid; align-items:start; min-height:44px; }
   .beside > * { grid-area:1 / 1; }
   .beside .timer { justify-self:center; pointer-events:none; }
   .beside companion-extras { color:var(--ink); }
   /* The ways to the ceremony and its circle stand where Pause does, and leave it the place while a take is in hand. */
   .ways { justify-self:end; display:flex; gap:2px; margin-right:-8px; }
-  .ways a { display:inline-flex; align-items:center; gap:5px; min-height:44px; margin:-4px 0; padding:0 8px; color:var(--ink); font-size:13px; text-decoration:none; opacity:.72; }
+  .ways a { display:inline-flex; align-items:center; gap:5px; min-height:44px; padding:0 8px; color:var(--ink); font-size:13px; text-decoration:none; opacity:.72; }
   .ways a:active { opacity:1; }
   .ways a span, .where .links-row a span, .where .aside a span { display:grid; }
   .timer:not(:empty) ~ .ways { display:none; }
-  .pause { justify-self:end; display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:4px 10px; border:0; border-radius:18px; background:none; color:var(--ink); font-size:13px; opacity:.72; }
+  .pause { justify-self:end; display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:44px; padding:4px 10px; border:0; border-radius:18px; background:none; color:var(--ink); font-size:13px; opacity:.72; }
   .pause svg { width:14px; height:14px; fill:currentColor; }
   .pause[aria-pressed="true"] { opacity:1; color:var(--mint); }
   /* What the page says, in one place that is two lines high whatever it says, so nothing under it moves (Guillaume,
      take 261223110718). A longer text ends with "…" and a tap lays it whole over what is below; an error is whole at once. */
-  .says { position:relative; height:2.7rem; font-size:.9rem; line-height:1.35; }
+  .says { position:relative; height:max(2.7rem, 44px); font-size:.9rem; line-height:1.35; }
   .says > * { display:none; margin:0; }
   .says > [data-now] { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
   .says.whole > [data-now] { display:block; position:absolute; z-index:1; top:-6px; left:-8px; right:-8px; overflow:visible; padding:6px 8px 10px; border-bottom:1px solid var(--line); border-radius:0 0 12px 12px; background:var(--bg); }
@@ -116,9 +168,6 @@
   /* What gaia has received while recording: red when nothing arrives, green when it arrives again. */
   .link { font-weight:700; color:var(--live); }
   .link.ok { font-weight:600; color:var(--mint); }
-  /* Laid over the words, so its coming and going moves none of them. */
-  .newer { position:fixed; left:50%; bottom:max(18px, env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:6; min-height:44px; padding:8px 18px; border:1px solid #477b65; border-radius:22px; background:#16261f; color:var(--mint); font-size:.95rem; font-weight:700; box-shadow:0 6px 18px rgba(0,0,0,.45); }
-  .newer[hidden] { display:none; }
   /* Where each recording is. Gold: on this phone. Green: whole on gaia. Red: it would be lost with this page, or gaia refused it. */
   /* Where each recording is, in the same two lines (Guillaume, take 261224192906): under Record it opened and closed as
      its state changed, and moved what they were reading. A touch lays the whole of it over what is below. */
@@ -126,7 +175,7 @@
   .recordings .all { display:none; }
   .says.whole .recordings .brief { display:none; }
   .says.whole .recordings .all { display:flex; flex-direction:column; gap:12px; max-height:60vh; overflow:auto; }
-  .brief { display:flex; align-items:center; gap:10px; width:100%; height:2.7rem; padding:0; border:0; background:none; color:var(--gold); font:inherit; text-align:left; }
+  .brief { display:flex; align-items:center; gap:10px; width:100%; height:max(2.7rem, 44px); padding:0; border:0; background:none; color:var(--gold); font:inherit; text-align:left; }
   .brief.good { color:var(--mint); }
   .brief.bad { color:var(--live); }
   .brief svg { flex:none; }
@@ -159,7 +208,11 @@
   .reply-actions button.primary { background:var(--mint); color:#062117; }
   audio { width:100%; margin-top:10px; }
   .autoplay { display:flex; align-items:center; gap:9px; margin:2px 0 0; color:var(--muted); font-size:.9rem; font-weight:400; }
-  .autoplay input { width:22px; height:22px; accent-color:var(--mint); }
+  .autoplay input { flex:none; width:22px; height:22px; accent-color:var(--mint); }
+  .autoplay.in-menu { min-height:44px; margin-top:14px; color:var(--ink); }
+  .autoplay.in-menu + .autoplay.in-menu { margin-top:4px; }
+  .autoplay[hidden] { display:none; }
+  .tell-says { margin:0 0 0 35px; color:var(--muted); font-size:.85rem; line-height:1.4; }
   .notice { color:var(--gold); }
   .start-seat { margin-top:8px; }
   .start-seat[hidden] { display:none; }
@@ -172,12 +225,16 @@
   .entry.mia { border-color:#477b65; }
   .entry.unheard { border-color:var(--gold); }
   .entry .who { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:.8rem; color:var(--muted); }
+  .entry .who > button { margin-left:auto; }
+  /* Who, to whom and when fold as whole words beside the touches, in the narrow column of a tablet too. */
+  .entry.linked { outline:2px solid var(--mint); outline-offset:-2px; }
+  .entry .who .from { flex:1; min-width:0; display:flex; flex-wrap:wrap; gap:0 8px; }
   .entry.mia .who strong { color:var(--gold); }
   .entry.take .who strong { color:var(--mint); }
   .entry .text { white-space:pre-wrap; margin-top:6px; color:var(--ink); font-size:.92rem; }
-  .entry button { min-height:36px; padding:0 14px; border:0; border-radius:10px; font-weight:800; background:#263c34; color:var(--ink); }
+  .entry button { min-width:44px; min-height:44px; padding:0 14px; border:0; border-radius:10px; font-weight:800; background:#263c34; color:var(--ink); }
   .entry .thumbs { display:flex; gap:6px; }
-  .entry .thumb { display:inline-flex; align-items:center; padding:0 10px; opacity:.55; }
+  .entry .thumb { display:inline-flex; align-items:center; justify-content:center; min-width:44px; padding:0 10px; opacity:.55; }
   .entry .thumb svg { display:block; }
   .entry .steps { margin:8px 0 0; padding:0; list-style:none; display:flex; flex-direction:column; gap:4px; }
   .entry .steps li { display:flex; gap:9px; padding:6px 8px; border-radius:10px; font-size:.92rem; color:var(--ink); }
@@ -200,7 +257,18 @@
   .entry .related { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
   .entry .related .sound { flex:1 1 100%; font-size:.85rem; }
   .entry .related .sound audio { width:100%; margin-top:4px; }
-  .entry .related a { max-width:100%; font-size:.8rem; padding:6px 10px; border:1px solid var(--line); border-radius:10px; color:var(--ink); text-decoration:none; background:#1d2a25; }
+  .entry .related .sound video { display:block; width:100%; aspect-ratio:16/9; margin-bottom:6px; border-radius:10px; background:#000; }
+  .entry .related .reach { flex:1 1 100%; min-width:0; }
+  .entry .related .reach p { margin:2px 0 0; color:var(--muted); font-size:.85rem; }
+  .entry .related .reach .state-line { display:flex; align-items:flex-start; gap:8px; }
+  .entry .related .reach .state-line svg { flex:none; margin-top:.18em; }
+  .entry .related .reach .off { color:var(--live); }
+  .entry .related .reach .acts { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .entry .related .reach button { display:inline-flex; align-items:center; gap:8px; min-height:44px; max-width:100%; padding:6px 12px; border:1px solid var(--line); border-radius:10px; background:none; color:var(--ink); font:inherit; font-size:.85rem; text-align:left; }
+  .entry .related .reach button svg { flex:none; }
+  .entry .related .reach button:active { background:#1b3129; }
+  .entry .related .reach button:disabled { color:var(--muted); }
+  .entry .related a { display:inline-flex; align-items:center; min-height:44px; max-width:100%; overflow-wrap:anywhere; font-size:.85rem; padding:6px 12px; border:1px solid var(--line); border-radius:10px; color:var(--ink); text-decoration:none; background:#1d2a25; }
   /* The ways out of this page, and the marks on the episode's drawings (lane U, U1 and U14). */
   .ask { display:inline-flex; align-items:center; min-height:44px; color:var(--gold); font-size:.9rem; font-weight:700; text-underline-offset:3px; }
   .ask[hidden], .links-row[hidden] { display:none; }
@@ -223,6 +291,34 @@
   .menu[data-where] > .where { display:flex; }
   /* The part itself, wherever a layout places it. */
   .where { display:flex; flex-direction:column; gap:16px; }
+  /* What the people of a ceremony make together, met once (jgwill/Miadi#1440). */
+  .agreement { border:1px solid #477b65; border-radius:14px; background:var(--panel); padding:4px 14px 14px; }
+  .agreement[hidden], .agreement [hidden] { display:none; }
+  .agreement.shut { border-color:var(--line); background:none; padding:0; }
+  .agreement header { display:flex; align-items:center; gap:8px; }
+  .agreement h2 { flex:1; min-width:0; margin:0; font-size:1.05rem; }
+  .agreement p { margin:10px 0 0; }
+  .agreement ol { margin:10px 0 0; padding-left:1.4em; display:flex; flex-direction:column; gap:10px; }
+  .agreement ol li::marker { color:var(--muted); }
+  .agreement .aside { color:var(--muted); font-size:.92rem; }
+  .agreement .state-line { display:flex; align-items:flex-start; gap:8px; }
+  .agreement .state-line svg { flex:none; margin-top:.22em; }
+  .agreement .state-line.off { color:var(--live); }
+  .agreement button { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:8px 12px; border:1px solid var(--line); border-radius:11px; background:none; color:var(--ink); font:inherit; font-size:.95rem; text-align:left; }
+  .agreement button:active { background:#1b3129; }
+  .agreement button:disabled { color:var(--muted); }
+  .agreement button svg { flex:none; }
+  .agreement button.yes { width:100%; min-height:52px; margin-top:14px; border-color:var(--mint); background:var(--mint); color:#062117; font-size:1.05rem; font-weight:700; }
+  .agreement button.yes:active { background:#a5edcd; }
+  .agreement button.yes:disabled { background:#2a4a3e; border-color:#2a4a3e; color:#b9cbc2; }
+  .agreement .acts { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  /* Its one line: the title, who accepted, and the sign that it opens. Open, it is the card's heading. */
+  .agreement button.line { width:100%; min-width:0; justify-content:flex-start; padding:4px 0; border:0; border-radius:14px; font:inherit; }
+  .agreement.shut button.line { gap:6px; padding:4px 12px; font-size:.95rem; }
+  .agreement .line .title { flex:none; font-weight:700; }
+  .agreement:not(.shut) .line .title { flex:0 1 auto; }
+  .agreement .line .who { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:.88rem; font-weight:400; }
+  .agreement .line svg { margin-left:auto; color:var(--muted); }
   .where p { margin:0; overflow-wrap:anywhere; }
   .where .circle { font-size:1.05rem; font-weight:700; }
   .where > div > .links-row { margin-top:12px; }
@@ -257,19 +353,96 @@
   .entry.mark .mark-links { display:flex; flex-wrap:wrap; gap:0 18px; font-size:.82rem; }
   .entry .answers { overflow-wrap:anywhere; display:flex; align-items:flex-start; gap:5px; margin-top:6px; font-size:.8rem; color:var(--muted); }
   .entry .answers svg { margin-top:2px; }
-  .entry .retry { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:8px; font-size:.82rem; color:var(--live); }
+  .entry .retry { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-top:8px; font-size:.82rem; color:var(--live); }
+  .entry .retry > :first-child { flex:1 1 16em; }
   .entry .retry .comes { color:var(--muted); }
   .entry .retry button { flex:none; }
   .entry .typed { margin-top:8px; padding-left:10px; border-left:2px solid var(--line); white-space:pre-wrap; font-size:.92rem; }
   .entry .typed span { display:block; font-size:.76rem; font-weight:700; color:var(--muted); }
   .entry .pictures { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
   .entry .pictures img { display:block; width:72px; height:72px; object-fit:cover; border-radius:8px; border:1px solid var(--line); }
+  .entry .who .to { color:var(--mint); font-weight:700; }
   .entry .note { margin-top:6px; font-size:.8rem; color:var(--gold); }
+
+  /* ---------- a phone: the controls under the thumb ----------
+     One row of three, Add, Record and her voice, each always in its place. While a recording is in hand, Pause stands
+     where her voice was, since she waits then. What the page says is above them, and opens upward. */
+  @container page ((width < 42rem) or (height < 34rem)) {
+    .dock { display:grid; grid-template-columns:64px minmax(0, 1fr) 64px; gap:0 8px; align-items:start; padding:8px 12px max(10px, env(safe-area-inset-bottom, 0px)); background:#0f1d18; }
+    .beside, #replyControls:not([hidden]), .dock .reply-actions { display:contents; }
+    .dock .says { grid-area:2 / 1 / auto / -1; margin-bottom:8px; }
+    .dock .ways { grid-area:2 / 1 / auto / -1; justify-self:end; z-index:1; gap:0; margin:0; }
+    /* On the text itself: as a padding of the box around it, WebKit left a text already said at its old width, under the
+       links (Mia, 2026-12-25). */
+    .dock:has(.ways:not([hidden])) .says:not(.whole) > [data-now] { margin-right:112px; }
+    .dock:has(.ways:not([hidden])) .brief .open { display:none; }
+    /* Said whole, a text has the width of the controls, and the two links wait under it: a touch folds it and they are back. */
+    .dock:has(.says.whole) .ways { visibility:hidden; }
+    .ways a { flex-direction:column; justify-content:center; gap:3px; min-width:46px; padding:0 3px; font-size:.72rem; line-height:1; opacity:.85; }
+    .dock companion-extras { grid-area:3 / 1 / auto / -1; }
+    companion-extras::part(plus) { flex-direction:column; justify-content:center; gap:4px; width:64px; min-height:64px; padding:0; border:1px solid var(--line); border-radius:18px; background:var(--panel); opacity:1; }
+    .dock .record { grid-area:3 / 2; z-index:1; min-height:64px; padding:6px 8px; border-radius:20px; font-size:1.2rem; line-height:1.15; }
+    .dock .record.live { padding-bottom:26px; }
+    .dock .timer { grid-area:3 / 2; z-index:1; margin-top:36px; min-height:0; font-size:1.05rem; line-height:1.2; }
+    .record.live + .beside .timer { color:#2b0906; }
+    .record.live + .beside .timer.paused { opacity:.75; }
+    #hearReply, #copyReply, .dock .pause { grid-area:3 / 3; flex-direction:column; gap:4px; width:64px; min-height:64px; padding:4px; border:1px solid var(--line); border-radius:18px; background:var(--panel); color:var(--ink); font-size:.8rem; font-weight:700; line-height:1.15; opacity:1; }
+    #hearReply::before { content:""; display:block; width:15px; height:16px; margin:0 auto 5px; background:var(--mint); clip-path:polygon(8% 0, 100% 50%, 8% 100%); }
+    #hearReply:disabled { opacity:.55; }
+    #copyReply, .unvoiced #hearReply { display:none; }
+    .unvoiced #copyReply { display:block; }
+    .record.live ~ #replyControls #hearReply, .record.live ~ #replyControls #copyReply { display:none; }
+    .dock .pause[aria-pressed="true"] { border-color:var(--mint); }
+    .dock audio { grid-area:1 / 1 / auto / -1; margin-bottom:8px; }
+    .says.whole > [data-now] { top:auto; bottom:-6px; padding:10px 8px 6px; border:solid var(--line); border-width:1px 0 0; border-radius:12px 12px 0 0; background:#0f1d18; }
+    main[data-hand] companion-menu:not([pinned])::part(panel) { max-height:calc(var(--between, 60vh) - 14px); }
+  }
+  /* A phone on its side: the same controls at the left, still at the bottom, and the words have the whole height. */
+  @container page ((width >= 40rem) and (height < 34rem)) {
+    main:not([data-choosing]) { grid-template:"head words" auto ". words" minmax(0, 1fr) "dock words" auto / 21rem minmax(0, 1fr); }
+    main:not([data-choosing]) .words { border-width:0 0 0 1px; }
+    .shown { border-left:1px solid var(--line); }
+    .shown header { border-top:0; }
+    .dock { background:none; }
+    .says.whole > [data-now] { background:var(--bg); }
+    main[data-hand] companion-menu:not([pinned])::part(panel) { top:0; left:calc(100% + 24px); right:auto; width:24rem; max-height:calc(100cqh - 32px); }
+  }
+  /* The keyboard is up for the words that go with a recording: they, Record and what is said have the room. */
+  [data-typed] main:has(companion-extras:focus-within) .head { display:none; }
+  [data-typed] .dock { max-height:var(--tall); overflow:hidden auto; }
+
+  /* ---------- a tablet: the controls at the left, and what is spoken of beside the words ---------- */
+  @container page ((width >= 42rem) and (height >= 34rem)) {
+    main { grid-template:"head words" auto "dock words" auto "talks words" minmax(0, 1fr) / 22rem minmax(0, 1fr); }
+    .words { border-width:0 0 0 1px; }
+    .column { padding:18px 20px 28px; }
+    .newer, .pins { margin:0 0 0 1px; }
+    .shown { border-left:1px solid var(--line); }
+    .shown header { border-top:0; }
+    .talks-here { display:block; }
+    companion-menu:not([pinned])::part(panel) { right:auto; width:26rem; }
+    /* With a recording in hand it opens beside the controls. */
+    main[data-hand] companion-menu:not([pinned])::part(panel) { top:0; left:calc(100% + 24px); max-height:calc(100cqh - 32px); }
+  }
+  /* Upright: it stands under both, so Record and the words' first line stay where they are. */
+  @container page ((width >= 42rem) and (height >= 56rem) and (orientation:portrait)) {
+    main[data-shown] { grid-template:"head words" auto "dock words" auto "talks words" minmax(0, 1fr) "shown shown" 52% / 22rem minmax(0, 1fr); }
+    main[data-shown] .shown { grid-area:shown; border-left:0; border-top:1px solid var(--line); }
+  }
+  /* On its side: it has the right side, and the words go under Record, which stays where it is. */
+  @container page ((width >= 58rem) and (height >= 34rem) and (orientation:landscape)) {
+    main[data-shown] { grid-template:"head shown" auto "dock shown" auto "words shown" minmax(0, 1fr) / 22rem minmax(0, 1fr); }
+    main[data-shown] .shown { grid-area:shown; }
+    main[data-shown] .words { border-width:1px 0 0; }
+    main[data-shown] .column { padding:12px 16px 24px; }
+    main[data-shown] :is(.newer, .pins) { margin:1px 0 0; }
+    main[data-shown] .talks-here { display:none; }
+  }
 </style>
 </head>
 <body>
-<main>
-  <div>
+<main id="page" data-choosing>
+  <div class="head">
     <companion-menu id="menu" label="Episode and conversations" pinned>
     <h1 slot="title" id="title">Speak to your companion</h1>
     <span slot="state" id="menuState"></span>
@@ -293,13 +466,10 @@
     <div id="links" class="links-row" hidden></div>
     <section id="where" class="where" aria-label="Where this conversation is held"></section>
     </fieldset>
+    <label class="autoplay in-menu"><input id="autoplay" type="checkbox"> Play new messages when they arrive</label>
+    <label id="tellRow" class="autoplay in-menu" hidden><input id="tell" type="checkbox" aria-describedby="tellSays"> <span id="tellLabel">Tell me by mail</span></label>
+    <p id="tellSays" class="tell-says" role="status" hidden></p>
     </companion-menu>
-    <fieldset id="elsewhere" class="elsewhere" hidden>
-      <p id="elsewhereSays"></p>
-      <div id="elsewhereList" class="talks" role="group" aria-labelledby="elsewhereSays"></div>
-    </fieldset>
-    <label id="startSeatRow" class="autoplay start-seat" hidden><input id="startSeat" type="checkbox" checked> Start my companion seat when I finish my recording</label>
-    <a id="ask" class="ask" target="_blank" rel="noopener" hidden>Ask Mia to listen in the room →</a>
   </div>
   <div class="dock">
     <button id="record" class="record" type="button" disabled>Record</button>
@@ -334,12 +504,36 @@
       <audio id="replyAudio" controls preload="none" hidden></audio>
     </div>
   </div>
-  <section id="thread" class="thread" hidden aria-live="polite"></section>
-  <details id="rulings" class="rulings" hidden><summary><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg><span id="rulingsHead"></span></summary><div id="rulingsList"></div></details>
-  <label class="autoplay"><input id="autoplay" type="checkbox"> Play the reply when it arrives</label>
-  <small>Recorded on this phone and stored on gaia with the episode or the composition. Its sound is sent to Groq, a service outside the factory, which writes the words. The session listening there reads them. Your takes, your marks on the episode's drawings and the companion's replies stay here as one conversation, newest first. A reply that arrives while you record waits, silent, until you have sent your take. Keep the screen on while you speak.</small>
+  <fieldset id="talksHere" class="talks-here" aria-labelledby="talksHereHead" hidden>
+    <h2 id="talksHereHead"></h2>
+    <div id="talksHereList" class="talks"></div>
+  </fieldset>
+  <section id="words" class="words" tabindex="-1" aria-label="The conversation"><div class="column">
+    <section id="agreement" class="agreement" aria-labelledby="agreementHead" hidden></section>
+    <fieldset id="elsewhere" class="elsewhere" hidden>
+      <p id="elsewhereSays"></p>
+      <div id="elsewhereList" class="talks" role="group" aria-labelledby="elsewhereSays"></div>
+    </fieldset>
+    <label id="startSeatRow" class="autoplay start-seat" hidden><input id="startSeat" type="checkbox" checked> Start my companion seat when I finish my recording</label>
+    <a id="ask" class="ask" target="_blank" rel="noopener" hidden>Ask Mia to listen in the room →</a>
+    <section id="thread" class="thread" hidden aria-live="polite"></section>
+    <details id="rulings" class="rulings" hidden><summary><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg><span id="rulingsHead"></span></summary><div id="rulingsList"></div></details>
+    <small>Recorded on this phone and stored on gaia with the episode or the composition. Its sound is sent to Groq, a service outside the factory, which writes the words. The session listening there reads them. Your takes, your marks on the episode's drawings and the companion's replies stay here as one conversation, newest first. A reply that arrives while you record waits, silent, until you have sent your take. Keep the screen on while you speak.</small>
+  </div></section>
+  <button id="newer" class="newer" type="button" hidden>↑ New message</button>
+  <section id="pins" class="pins" aria-label="Pinned messages" hidden>
+    <button id="pinsBar" class="pins-bar" type="button" aria-expanded="false" aria-controls="pinsList"></button>
+    <div id="pinsList" class="pins-list" hidden></div>
+  </section>
+  <section id="shown" class="shown" aria-labelledby="shownName" hidden>
+    <header>
+      <button id="shownClose" type="button" aria-label="Back to the words"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <strong id="shownName"></strong>
+      <a id="shownOut" target="_blank" rel="noopener" aria-label="Open in a tab of its own"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>
+    </header>
+    <div id="stage" class="stage"></div>
+  </section>
 </main>
-<button id="newer" class="newer" type="button" hidden>↑ New message</button>
 <script type="module" src="lib/companion-message/extras.js"></script>
 <script type="module" src="lib/companion-message/menu.js" onerror="document.documentElement.classList.add('no-menu')"></script>
 <script>
@@ -361,6 +555,10 @@
   var elsewhereSays = document.getElementById("elsewhereSays");
   var elsewhereList = document.getElementById("elsewhereList");
   var menu = document.getElementById("menu");
+  var page = document.getElementById("page");
+  var talksHere = document.getElementById("talksHere"); // the same conversations, beside the controls of a tablet
+  var talksHereList = document.getElementById("talksHereList");
+  var talksHereHead = document.getElementById("talksHereHead");
   var title = document.getElementById("title");
   var menuState = document.getElementById("menuState");
   var noteText = document.getElementById("noteText");
@@ -390,7 +588,32 @@
   function episodeOf(path) { return String(path || "").split(/\/(?:ceremonies|companion)\//)[0]; }
   function isComposition(path) { return /^miadi-studio\//.test(String(path || "")); }
   function place() { return conversation || home; }
-  function canTalk() { return !!place() && (!!conversation || !isComposition(place())); }
+  // guests: what gaia says to somebody who reads only the conversations they are invited to ({ yours, closed }), null
+  // for the host's own person. closedHere: why this place is closed to whoever holds this phone. readsHere: why they
+  // read this conversation and may not answer in it, by the permissions Miadi gives (jgwill/Miadi#1427).
+  var guests = null, closedHere = "", readsHere = "";
+  function canTalk() { return !closedHere && !readsHere && !!place() && (!!conversation || !isComposition(place())); }
+  // An episode's address brings a guest to the one conversation that is theirs there.
+  function mine(path) {
+    if (!guests || !guests.yours || guests.yours.indexOf(path) >= 0) return path;
+    var there = guests.yours.filter(function (one) { return !path || episodeOf(one) === episodeOf(path); });
+    return there.length === 1 ? there[0] : path;
+  }
+  function closeHere(words) {
+    if (closedHere === words) return;
+    closedHere = words;
+    if (state === "idle") setState("idle");
+    sayListening(presence);
+    if (words) say(words, true);
+  }
+  function readHere(words) {
+    if (readsHere === words) return;
+    readsHere = words;
+    if (extras) extras.hidden = !!words; // nothing to add to a take that cannot be sent
+    if (state === "idle") setState("idle");
+  }
+  // A take, or a touch, starts the companion that is away: not for somebody who may not start it.
+  function mayStart(seen) { return !seen || seen.takeStarts !== false; }
   function here() { return isComposition(place()) ? "in this conversation" : "in this episode"; }
   var button = document.getElementById("record");
   var timer = document.getElementById("timer");
@@ -411,6 +634,7 @@
   var copyButton = document.getElementById("copyReply");
   var replyStatus = document.getElementById("replyStatus");
   var autoplay = document.getElementById("autoplay");
+  var tell = document.getElementById("tell"), tellRow = document.getElementById("tellRow"), tellSays = document.getElementById("tellSays");
   var filter = document.getElementById("filter");
   var matches = document.getElementById("matches");
   var listening = document.getElementById("listening");
@@ -741,6 +965,21 @@
       });
       row.hidden = !row.lastChild;
     }
+    var shared = agreed && agreed.answer.ceremony === held.ceremony ? agreed.answer : null, mine = shared && shared.you;
+    if (mine || (shared && shared.unknown)) {
+      var together = piece(where, "div"), said = AGREE[agreed.lang];
+      together.setAttribute("lang", agreed.lang);
+      piece(together, "h2", shared.text.title[agreed.lang]);
+      // Somebody Miadi cannot tell reads why no button is here.
+      if (!mine) stateLine(together, "outside", said.why[shared.unknown.code] || shared.unknown.why, "");
+      else {
+        if (mine.holds) stateLine(together, "closed", said.accepted(onDate(mine.accepted.at, agreed.lang)), "");
+        else piece(together, "p", mine.stopped_at ? said.stopped(onDate(mine.stopped_at, agreed.lang)) : said.notYet);
+        var toIt = piece(piece(together, "div", "", "links-row"), "button", said.read);
+        toIt.type = "button";
+        toIt.addEventListener("click", callAgreement);
+      }
+    }
     // Who is seated stands before the intention, which can fill the screen.
     if (read) {
       var seated = piece(where, "div");
@@ -786,6 +1025,169 @@
       again.type = "button";
       again.addEventListener("click", function () { again.disabled = true; again.textContent = "Asking…"; ask(); });
     }
+  }
+
+  // ---------- a ceremony is a shared creation (../shared-creation.mjs, jgwill/Miadi#1440) ----------
+  // The six points and one button. "Where this conversation is held" always keeps the way to them. Among the words they
+  // are one closed line, and only where somebody holds the agreement and this person does not: a conversation where
+  // nobody makes a piece together shows nothing of it. gaia knows them by the login of their own device: this page sends
+  // no name. Nothing here asks again, and nothing waits for it.
+  var agreement = document.getElementById("agreement");
+  var asked = location.hash === "#agreement"; // the page writes its own address over it
+  var agreed = null; // { place, answer, lang, open, called, stopping, sending, said, off }; called: the card is open, open: its points too
+  var AGREE = {
+    en: { read: "Read the six points", hide: "Hide the six points", other: "Lire en français", tongue: "Français", once: "You accept once, for this ceremony. Nobody asks again.", onceMore: "You accept again, for this ceremony.", onceNew: function (version, before) { return "You accept version " + version + ", for this ceremony. It takes the place of version " + before + "."; }, lawyer: "A lawyer has not read this text.", sending: "Keeping it…",
+      accepted: function (at) { return ended("You accepted " + at); }, stopped: function (at) { return ended("You stopped " + at) + " What was made before stays shared."; }, version: function (text, day) { return "Version " + text.version + ", " + day; },
+      waits: "A new version of the text waits for you.", holds: function (version) { return "Version " + version + ", which you accepted, holds until then."; }, earlier: function (version) { return "Read version " + version + ", which you accepted"; }, latest: "Back to the new version",
+      who: "Accepted by ", stopping: "How to stop", stop: "Stop for what comes after", plan: ["What you add from now on will not be part of the shared creation.", "What we already made stays shared."], cancel: "Cancel", close: "Close", notYet: "You have not accepted it yet.", newer: "a new version to read", have: function (names, more) { return (more ? names[0] + " and " + more + " others" : names.join(" and ")) + " accepted"; }, why: {}, lost: "gaia did not answer. Touch it again in a moment." },
+    fr: { read: "Lire les six points", hide: "Cacher les six points", other: "Read in English", tongue: "English", once: "Vous acceptez une fois, pour cette cérémonie. Personne ne redemande.", onceMore: "Vous acceptez à nouveau, pour cette cérémonie.", onceNew: function (version, before) { return "Vous acceptez la version " + version + ", pour cette cérémonie. Elle prend la place de la version " + before + "."; }, lawyer: "Aucun avocat n'a lu ce texte.", sending: "On le garde…",
+      accepted: function (at) { return ended("Vous avez accepté " + at); }, stopped: function (at) { return ended("Vous avez arrêté " + at) + " Ce qui était déjà fait reste partagé."; }, version: function (text, day) { return "Version " + text.version + ", " + day; },
+      waits: "Une nouvelle version du texte vous attend.", holds: function (version) { return "La version " + version + ", que vous avez acceptée, tient jusque-là."; }, earlier: function (version) { return "Lire la version " + version + ", que vous avez acceptée"; }, latest: "Revenir à la nouvelle version",
+      who: "Accepté par ", stopping: "Comment arrêter", stop: "Arrêter pour la suite", plan: ["Ce que vous ajouterez à partir de maintenant ne fera pas partie de la création partagée.", "Ce que nous avons déjà fait reste partagé."], cancel: "Annuler", close: "Fermer", notYet: "Vous ne l'avez pas encore accepté.", newer: "nouvelle version", have: function (names, more) { return (more ? names[0] + " et " + more + " autres" : names.join(" et ")) + (names.length > 1 ? " ont accepté" : " a accepté"); },
+      why: { login: "Seul votre propre compte, sur le réseau de cette page, peut accepter. Touchez le bouton sur votre téléphone ou votre tablette.", device: "Des agents travaillent sur ce genre d'ordinateur, il ne peut donc pas dire que c'est vous. Touchez le bouton sur votre téléphone ou votre tablette.", network: "Le réseau n'a pas dit de quel appareil il s'agit. Essayez encore dans un moment.", guest: "Cet hôte ne demande pas encore à Miadi qui sont les personnes de votre réseau.", away: "Miadi n'a pas répondu, rien n'a été gardé. Touchez encore dans un moment.", nobody: "Miadi ne connaît personne par votre compte, rien n'a été gardé.", unknown: "Miadi ne connaît pas le compte de cet appareil : on ne peut pas accepter « On crée ceci ensemble » d'ici. Dites-le à la personne qui vous a invité.", seat: "Vous n'avez pas de place dans cette cérémonie, rien n'a été gardé. La personne qui l'anime peut vous en donner une.", changed: "Le texte a changé depuis que vous l'avez lu. Relisez-le, puis touchez le bouton." }, lost: "gaia n'a pas répondu. Touchez encore dans un moment." },
+  };
+  var SIGNS = {
+    hands: '<path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/>',
+    tongue: '<path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/>',
+    pause: '<circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/>',
+    give: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+    stack: '<path d="m12 2 9 5-9 5-9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>',
+    down: '<path d="M5 9l7 7 7-7"/>', up: '<path d="M5 15l7-7 7 7"/>', close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  };
+  function sign(name, size) { return '<svg width="' + (size || 18) + '" height="' + (size || 18) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + SIGNS[name] + "</svg>"; }
+  // A time may end in "p.m.", which is a full stop already.
+  function ended(words) { return /\.$/.test(words) ? words : words + "."; }
+  function onDate(iso, lang) {
+    var d = new Date(iso);
+    if (isNaN(d)) return "";
+    return lang === "fr" ? "le " + d.toLocaleDateString("fr-CA", { day: "numeric", month: "long" }) + " à " + d.toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" }) : onDay(iso);
+  }
+  function onlyDay(date, lang) { return new Date(date + "T12:00:00").toLocaleDateString(lang === "fr" ? "fr-CA" : "en-CA", { day: "numeric", month: "long", year: "numeric" }); }
+  async function loadAgreement() {
+    var at = place(), before = agreed && agreed.place === at ? agreed : null;
+    if (!before) { agreed = null; drawAgreement(); }
+    if (!at || isComposition(at)) return;
+    try {
+      var response = await asking("api/agreement?episode=" + encodeURIComponent(at));
+      var answer = await response.json();
+      if (at !== place() || !response.ok || !answer.text) return;
+      agreed = Object.assign({ lang: recall("agreementLang") || (/^fr/i.test(navigator.language || "") ? "fr" : "en"), open: false, called: false, stopping: false, sending: false, said: "", off: "" }, agreed || before, { place: at, answer: answer });
+      if (asked) { asked = false; callAgreement(); } else drawAgreement();
+    } catch (_) {}
+  }
+  async function touchAgreement(act) {
+    var mine = agreed, text = mine.answer.text;
+    mine.sending = true; mine.off = "";
+    drawAgreement();
+    try {
+      var response = await asking("api/agreement", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ act: act, ceremony: mine.answer.ceremony, version: text.version, sha256: text.sha256, lang: mine.lang }) });
+      var said = await response.json();
+      if (!response.ok) mine.off = AGREE[mine.lang].why[said.code] || said.error || AGREE[mine.lang].lost;
+      else { mine.called = true; mine.open = mine.stopping = mine.older = false; }
+    } catch (_) { mine.off = AGREE[mine.lang].lost; }
+    mine.sending = false;
+    if (agreed !== mine) return;
+    drawAgreement();
+    if (!mine.off) { await loadAgreement(); agreement.focus({ preventScroll: true }); }
+  }
+  // Called from "Where this conversation is held", or by an address that ends in #agreement: it stands at the top of the
+  // words, open.
+  function callAgreement() {
+    if (!agreed) return;
+    agreed.called = agreed.open = true;
+    closeWhere(); openMenu(false);
+    drawAgreement();
+    words.scrollTop = 0;
+    agreement.focus({ preventScroll: true });
+  }
+  window.addEventListener("hashchange", function () { if (location.hash === "#agreement") callAgreement(); });
+  // The line opens the card where it stands, and closes it. The focus stays on the line, or goes to the words when it leaves.
+  function turnAgreement(open) {
+    agreed.called = agreed.open = open;
+    agreed.stopping = agreed.older = false;
+    if (!open) agreed.off = "";
+    drawAgreement();
+    if (agreement.hidden) return words.focus({ preventScroll: true });
+    agreement.querySelector(".line").focus({ preventScroll: true });
+    if (!open) agreement.scrollIntoView({ block: "nearest" });
+  }
+  function drawAgreement() {
+    var answer = agreed && agreed.answer, mine = answer && answer.you, unknown = answer && !mine && answer.unknown;
+    var waits = !!mine && mine.seat && !(mine.holds && mine.accepted && mine.accepted.current);
+    agreement.hidden = !(mine ? agreed.called || (waits && answer.shared_creation) : unknown && agreed.called);
+    agreement.textContent = "";
+    agreement.classList.toggle("shut", !!mine && !agreed.called);
+    if (!agreement.hidden && mine) drawMeeting(mine, answer, waits);
+    // Somebody Miadi cannot tell, who asked for it by its address, reads why no button is here.
+    else if (!agreement.hidden) { agreement.setAttribute("lang", agreed.lang); stateLine(agreement, "outside", AGREE[agreed.lang].why[unknown.code] || unknown.why, ""); }
+    circle.heldNow(heldHere());
+  }
+  function drawMeeting(mine, answer, waits) {
+    var lang = agreed.lang, said = AGREE[lang], text = answer.text;
+    agreement.setAttribute("lang", lang);
+    agreement.setAttribute("tabindex", "-1");
+    var press = function (into, icon, label, act, className) {
+      var button = piece(into, "button", "", className);
+      button.type = "button";
+      button.innerHTML = sign(icon);
+      piece(button, "span", label);
+      button.addEventListener("click", act);
+      return button;
+    };
+    var others = answer.people.filter(function (one) { return one.holds && one.name !== mine.name; }).map(function (one) { return one.name; });
+    var top = piece(agreement, "header"), head = piece(top, "h2"), line = piece(head, "button", "", "line");
+    head.id = "agreementHead";
+    line.type = "button";
+    line.setAttribute("aria-expanded", String(agreed.called));
+    piece(line, "span", text.title[lang], "title");
+    line.addEventListener("click", function () { turnAgreement(!agreed.called); });
+    if (!agreed.called) {
+      piece(line, "span", "· " + (mine.holds ? said.newer : said.have(others, others.length > 2 ? others.length - 1 : 0)), "who");
+      line.insertAdjacentHTML("beforeend", sign("down", 16));
+      return;
+    }
+    // The button that accepts carries the same words, so this one says what it does.
+    line.setAttribute("aria-label", said.close + ": " + text.title[lang]);
+    line.insertAdjacentHTML("beforeend", sign("up", 16));
+    press(top, "tongue", said.tongue, function () { agreed.lang = lang === "en" ? "fr" : "en"; remember("agreementLang", agreed.lang); drawAgreement(); }).setAttribute("aria-label", said.other);
+    var older = waits && mine.holds ? (answer.earlier || []).find(function (one) { return one.sha256 === mine.accepted.sha256; }) : null;
+    if (waits && mine.holds) { stateLine(agreement, "", said.waits, ""); piece(agreement, "p", said.holds(mine.accepted.version), "aside"); }
+    else if (mine.holds) stateLine(agreement, "closed", said.accepted(onDate(mine.accepted.at, lang)), "");
+    if (mine.stopped_at) stateLine(agreement, "", said.stopped(onDate(mine.stopped_at, lang)), "");
+    var once = waits && mine.holds ? said.onceNew(text.version, mine.accepted.version) : mine.accepted ? said.onceMore : said.once;
+    if (others.length) piece(agreement, "p", said.who + others.join(", ") + ".", "aside");
+    var points = piece(agreement, "ol", "");
+    var shown = agreed.older && older ? older : text;
+    shown.points[lang].forEach(function (one) { piece(points, "li", one); });
+    points.hidden = !agreed.open;
+    points.id = "agreementPoints";
+    if (agreed.open) piece(agreement, "p", said.version(shown, onlyDay(shown.date, lang)) + ". " + said.lawyer, "aside"); else if (waits) piece(agreement, "p", once, "aside");
+    if (agreed.off) stateLine(agreement, "silent", agreed.off, "off").setAttribute("role", "alert");
+    // The button stands under the points, and is there once they are open.
+    if (waits && agreed.open && shown === text) {
+      if (!answer.touch.ok) stateLine(agreement, "outside", said.why[answer.touch.code] || answer.touch.why, "");
+      else {
+        press(agreement, "hands", agreed.sending ? said.sending : text.button[lang], function () { touchAgreement("accept"); }, "yes").disabled = agreed.sending;
+        piece(agreement, "p", once, "aside");
+      }
+    }
+    var acts = piece(agreement, "div", "", "acts");
+    if (agreed.stopping) {
+      said.plan.forEach(function (one, index) { agreement.insertBefore(stateLine(agreement, index ? "closed" : "", one, ""), acts); });
+      press(acts, "pause", said.stop, function () { touchAgreement("stop"); }).disabled = agreed.sending;
+      press(acts, "close", said.cancel, function () { agreed.stopping = false; drawAgreement(); });
+      return;
+    }
+    // While the text waits for this person, the points are the card: closing it is what hides them.
+    if (!waits || !agreed.open) {
+      var reads = press(acts, agreed.open ? "up" : "down", agreed.open ? said.hide : said.read, function () { agreed.open = !agreed.open; drawAgreement(); });
+      reads.setAttribute("aria-expanded", String(agreed.open));
+      reads.setAttribute("aria-controls", "agreementPoints");
+    }
+    if (mine.holds && agreed.open && answer.touch.ok) press(acts, "pause", said.stopping, function () { agreed.stopping = true; drawAgreement(); }).setAttribute("aria-expanded", "false");
+    if (mine.holds && agreed.open && !waits && !answer.touch.ok) stateLine(agreement, "outside", said.why[answer.touch.code] || answer.touch.why, "aside");
+    if (older && agreed.open) press(acts, agreed.older ? "up" : "down", agreed.older ? said.latest : said.earlier(older.version), function () { agreed.older = !agreed.older; drawAgreement(); });
+    press(acts, "close", said.close, function () { turnAgreement(false); });
   }
 
   // Its place today: the second line of the top opens it in the menu's panel, over the page.
@@ -946,8 +1348,9 @@
     if (item.open || loom || room) {
       var ways = document.createElement("div");
       ways.className = "mark-links";
-      if (item.open) ways.appendChild(linkOut(item.open, "open the drawing"));
-      if (loom) ways.appendChild(linkOut(loom, "open on the loom"));
+      [[item.open, "open the drawing"], [loom, "open on the loom"]].forEach(function (one) {
+        if (one[0]) ways.appendChild(opensBeside(linkOut(one[0], one[1]), item.title || item.drawing || "The drawing"));
+      });
       if (room) ways.appendChild(linkOut(room, "open in the room"));
       entry.appendChild(ways);
     }
@@ -969,6 +1372,7 @@
     current = reply;
     hearButton.textContent = reply.unvoiced ? "No voice" : "Hear " + companion().name;
     hearButton.disabled = !!reply.unvoiced && !unheardOnes().length;
+    replyControls.classList.toggle("unvoiced", hearButton.disabled); // a phone has one place for the two: Copy takes it
     copyButton.textContent = "Copy";
     replyStatus.textContent = reply.unvoiced ? reply.unvoiced + " Read it here or copy it." : "";
     showReplyBox(true);
@@ -980,7 +1384,7 @@
     fresh.forEach(function (r) { if (looked) arrived[r.id] = true; });
     found.forEach(function (r) { messages[r.id] = r; });
     looked = true;
-    if (waiting && found.some(function (r) { return r.take && r.take === waiting.take; })) {
+    if (waiting && found.some(function (r) { return r.take && (r.take === waiting.take || (r.also || []).indexOf(waiting.take) >= 0); })) {
       stopWaiting();
       rememberWait();
       replyStatus.textContent = "";
@@ -1016,7 +1420,7 @@
     var count = one ? "1 message you have not heard. " : rest.length + " messages you have not heard. ";
     var words = "";
     if (rest.length && busy()) {
-      words = (one ? who.name + " replied at " + when(rest[0].at) + ". Read it just below. " : count + "Read them just below. ")
+      words = (one ? who.name + " replied" + toWhom(rest[0]) + " at " + when(rest[0].at) + ". Read it in the conversation. " : count + "Read them in the conversation. ")
         + who.Her + " voice waits until you have sent your take.";
     } else if (rest.length && inHand() && autoplay.checked) {
       words = count + (one ? "It plays" : "They play") + " when your take is sent.";
@@ -1073,7 +1477,7 @@
     if (started && started.catch) {
       started.then(function () { ready("Hear " + companion().name); }).catch(function (why) {
         var wantsTouch = voicingId === id && !!why && why.name === "NotAllowedError";
-        ready(wantsTouch && byHand ? "Tap ▶ below" : "Hear " + companion().name);
+        ready(wantsTouch && byHand ? "Tap ▶" : "Hear " + companion().name);
         if (!wantsTouch) return;
         voicingId = null;
         refused = true;
@@ -1200,6 +1604,7 @@
     headSignal = now ? now[0] : "";
     sayState();
     if (at) menu.removeAttribute("pinned"); else menu.setAttribute("pinned", "");
+    if (at) page.removeAttribute("data-choosing"); else page.setAttribute("data-choosing", "");
   }
 
   function nameTab(at) {
@@ -1249,8 +1654,10 @@
     presence = seen || null;
     showElsewhere();
     showAsk();
-    startSeatRow.hidden = !nobodyThere(seen) || !canTalk();
+    startSeatRow.hidden = !nobodyThere(seen) || !canTalk() || !mayStart(seen);
     if (startSeatRow.hidden) startSeat.checked = true;
+    if (closedHere) { listening.className = "listening"; listening.textContent = ""; return; }
+    if (readsHere) { listening.className = "listening none"; listening.textContent = readsHere; return; }
     if (place() && !canTalk()) {
       listening.className = "listening none";
       listening.textContent = "To speak about this composition, start a conversation, or choose one already started.";
@@ -1270,7 +1677,7 @@
       answering: who.name + " is answering" + (takes ? " take " + takes : "") + ".",
       answered: who.name + " has answered. The session is getting ready to listen again.",
     }[seen.state] || "No session is listening " + (conversation ? "in this conversation" : "on this episode") + ". A take you record "
-      + (startSeat.checked ? "starts " + who.name + "'s companion seat." : "waits here until one starts.");
+      + (startSeat.checked && mayStart(seen) ? "starts " + who.name + "'s companion seat." : "waits here until one starts.");
     // Her seat runs in another account of gaia (scripts/companion-account.mjs): none is started or woken here.
     if (seen.account) {
       if (seen.state === "away") listening.textContent = who.name + " answers " + here() + " from the " + seen.account + " account, and is not listening right now. A take you record waits for " + who.whom + ".";
@@ -1284,7 +1691,7 @@
     }
     if (seen.state === "away" && seen.start && seen.start.state === "starting") {
       listening.textContent = who.name + "'s seat is starting " + here() + ". " + who.She + " hears your take when it is ready.";
-    } else if (seen.state === "away" && seen.seat !== true && seen.start && seen.start.state === "failed") {
+    } else if (seen.state === "away" && seen.seat !== true && seen.start && seen.start.state === "failed" && mayStart(seen)) {
       // The promise that a take starts her stood here after a start that failed, and the take waited without a word.
       listening.textContent = who.name + "'s seat did not start: " + String(seen.start.detail || "no reason was given").replace(/\.$/, "") + ". Your take is kept " + here() + ", and Start companion tries again.";
     } else if (companionWakes(seen)) {
@@ -1332,55 +1739,118 @@
     var episode = place();
     if (!episode) { thread.hidden = true; return; }
     try {
-      var asked = await asking("api/thread?episode=" + encodeURIComponent(episode) + "&include=marks").catch(function () { return null; });
+      var asked = await asking("api/thread?episode=" + encodeURIComponent(episode) + "&include=marks" + (document.visibilityState === "visible" ? "&here=1" : "")).catch(function () { return null; });
       if (episode !== place()) return;
       reached(!!asked);
       if (!asked) return;
       var answer = await asked.json();
-      if (!answer.success || episode !== place()) return;
+      if (episode !== place()) return;
+      if (asked.status === 403) { thread.hidden = true; threadKey = ""; renderPins([]); showTell(null); closeHere(answer.error); return; }
+      if (!answer.success) return;
+      closeHere("");
+      readHere(answer.talk === false ? answer.why : "");
+      showTell(answer.tell);
       if (answer.presence) showListening(answer.presence);
       var items = answer.items || [];
       var there = answer.presence ? answer.presence.state + ":" + answer.presence.seat + ":" + (answer.presence.start ? answer.presence.start.state : "") : "";
-      var key = episode + "|" + there + "|" + !!answer.several + "|" + items.map(function (item) {
-        return (item.id || item.take) + ":" + (item.text || "").length + (item.kind === "reply" && isUnheard(item) ? "u" : "") + (item.feedback || "")
+      var pinned = answer.pinned || [];
+      var key = episode + "|" + there + "|" + !!readsHere + "|" + !!answer.several + "|" + pinned.concat(items).map(function (item) {
+        return (item.id || item.take) + ":" + toWhom(item) + (item.text || "").length + (item.kind === "reply" && isUnheard(item) ? "u" : "") + (item.feedback || "")
+          + (item.related || []).map(function (card) { return "|" + (card.open || "") + (card.readers || []).map(function (one) { return one.to + (one.has ? "h" : one.kept ? "k" : "a"); }).join(","); }).join("")
           + (item.transcriptError ? ":e" + item.transcriptError.attempts + (item.transcriptError.nextAt || "") : "")
           + (item.recovered ? ":r" + (item.recovered.supersededBy || "") + (item.recovered.supersedes || "") : "")
+          + (item.pinned ? ":p" + item.pinned.at + !!item.pinned.unpin : "")
           + (item.kind === "mark" ? ":" + item.status + ":" + (item.replies || []).length : "");
       }).join(",");
       if (key === threadKey) return;
       threadKey = key;
-      renderThread(items, answer.several);
+      renderThread(items, answer.several, pinned);
+      openLinked();
     } catch (_) {}
+  }
+
+  // Told by mail when something is there and they are not. They choose it here, for this conversation, and stop it here.
+  var telling = false; // their touch is on its way: what the service said before it is not shown over it
+  var TELL_OFF = "A mail comes when something is there for you and you are not on this page. It says from whom, and has a link here.";
+  var TELL_ON = "A mail comes when something is there for you and you are not on this page. Then no other, until you come back.";
+  function sayTell(words) { if (tellSays.textContent !== words) tellSays.textContent = words; }
+  function showTell(choice) {
+    if (telling) return;
+    tellRow.hidden = tellSays.hidden = !choice;
+    if (!choice) { tellRow.removeAttribute("data-place"); return; }
+    var anew = tellRow.getAttribute("data-place") !== place();
+    if (!anew && tell.checked === choice.on) return; // a refusal stays to be read
+    tellRow.setAttribute("data-place", place());
+    tell.checked = choice.on;
+    sayTell(choice.on ? TELL_ON : TELL_OFF);
+  }
+  tell.addEventListener("change", async function () {
+    var on = tell.checked, episode = place(), words = on ? TELL_ON : TELL_OFF;
+    telling = true;
+    try {
+      var asked = await asking("api/tell", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ episode: episode, on: on }) });
+      var answer = await asked.json();
+      if (!answer.success) { on = !on; words = answer.error; }
+    } catch (_) { on = !on; words = "gaia did not answer, so nothing changed. Try again in a moment."; }
+    telling = false;
+    if (episode !== place()) { loadThread(); return; }
+    tell.checked = on;
+    sayTell(words);
+  });
+
+  // The link of a mail names one message. It is brought into sight once, when the conversation is first drawn, and stays
+  // there when something newer comes. One that is further back than the conversation shows is among the pinned ones.
+  var linked = new URLSearchParams(location.search).get("message") || "", linkedIn = new URLSearchParams(location.search).get("episode") || "";
+  var broughtBy = ""; // the message they came for, which keeps its outline while they are here
+  function openLinked() {
+    if (!linked) return;
+    var key = linked;
+    linked = "";
+    if (place() !== linkedIn) return;
+    broughtBy = key;
+    var find = function (list, name) { return [].filter.call(list.children || [], function (one) { return one.getAttribute("data-key") === name; })[0]; };
+    var entry = find(thread, key);
+    if (entry) {
+      // With something newer above it, the button that says so has its room, and does not stand over it.
+      words.scrollTop += entry.getBoundingClientRect().top - sight().top - underPins() - (entry === thread.firstChild ? 8 : 52);
+      reading = words.scrollTop > 0;
+      rememberPlace();
+    } else if (pinsNow) {
+      unfoldPins(true);
+      entry = find(pinsList, "pin:" + key);
+      if (entry) entry.scrollIntoView({ block: "nearest" }); else unfoldPins(false);
+    }
+    if (entry) entry.classList.add("linked");
   }
 
   // While the person reads further down, nothing they read moves: not when a status line changes, not when
   // a reply arrives and the conversation is drawn again (Guillaume, Episode 587, take 261223082828). The
-  // entry at the top of what they read is remembered with how far down the page it stands. When that changes, the
+  // entry at the top of what they read is remembered with how far down the words it stands. When that changes, the
   // page scrolls by as much, before the browser paints. Their own scroll changes no such distance, so the two are
   // told apart even when they come together. Measured on the screen instead, a change that landed between a scroll and its event was
-  // lost, one time in four (jgwill/miadi-orchestration-kit#280). The controls at the top may grow or shrink over it.
+  // lost, one time in four (jgwill/miadi-orchestration-kit#280). The controls may grow or shrink beside it.
   // A browser that is busy tells of their first scroll late, and a change above that landed before was lost too. So the
   // entry is remembered before they scroll, and their scroll is read from where the page stands (theyRead).
+  var words = document.getElementById("words"); // what scrolls: the page stands still
   var newer = document.getElementById("newer");
-  var reading = false; // the person scrolled, and is not at the top of the page
+  var reading = false; // the person scrolled, and is not at the top of the words
   var held = null; // { key, down }: the entry they read, and how far down the page it stands
   var stood = 0; // where the page stood when that entry was remembered
   var bringing = 0; // until when a smooth scroll of this page's own goes on
-  function dockBottom() {
-    return button.parentNode && button.parentNode.getBoundingClientRect ? button.parentNode.getBoundingClientRect().bottom : 0;
-  }
+  // Where the words begin and end on the screen, and how far down in them something stands.
+  function sight() { return words.getBoundingClientRect ? words.getBoundingClientRect() : { top: 0, bottom: 0 }; }
+  function depth(node) { return node.getBoundingClientRect().top - sight().top + words.scrollTop; }
   function theyRead() {
-    var top = document.body.scrollTop;
+    var top = words.scrollTop;
     if (!reading && held && Date.now() >= bringing && top > 0 && Math.abs(top - stood) >= 1) reading = true;
     return reading;
   }
   function rememberPlace() {
     held = null;
-    stood = document.body.scrollTop;
-    var from = dockBottom();
+    stood = words.scrollTop;
+    var from = sight().top;
     for (var i = 0; i < thread.children.length; i += 1) {
-      var box = thread.children[i].getBoundingClientRect();
-      if (box.bottom > from) { held = { key: thread.children[i].getAttribute("data-key"), down: box.top + document.body.scrollTop }; return; }
+      if (thread.children[i].getBoundingClientRect().bottom > from) { held = { key: thread.children[i].getAttribute("data-key"), down: depth(thread.children[i]) }; return; }
     }
   }
   function holdPlace() {
@@ -1388,23 +1858,23 @@
     if (!held) return;
     for (var i = 0; i < thread.children.length; i += 1) {
       if (thread.children[i].getAttribute("data-key") !== held.key) continue;
-      var down = thread.children[i].getBoundingClientRect().top + document.body.scrollTop;
+      var down = depth(thread.children[i]);
       var moved = down - held.down;
       if (Math.abs(moved) < 0.5) return;
       held.down = down;
-      document.body.scrollTop += moved;
+      words.scrollTop += moved;
       return;
     }
     rememberPlace(); // the entry they read is gone: hold the one that stands there now
   }
   function theyScroll() { bringing = 0; }
-  if (document.body.addEventListener) {
-    document.body.addEventListener("touchstart", theyScroll, { passive: true });
-    document.body.addEventListener("wheel", theyScroll, { passive: true });
-    document.body.addEventListener("scroll", function () {
+  if (words.addEventListener) {
+    words.addEventListener("touchstart", theyScroll, { passive: true });
+    words.addEventListener("wheel", theyScroll, { passive: true });
+    words.addEventListener("scroll", function () {
       if (Date.now() < bringing) { rememberPlace(); return; }
       holdPlace(); // a change above that is not put back yet comes first
-      reading = document.body.scrollTop > 0;
+      reading = words.scrollTop > 0;
       if (!reading) newer.hidden = true;
       rememberPlace();
     }, { passive: true });
@@ -1412,8 +1882,8 @@
   if (typeof ResizeObserver === "function") new ResizeObserver(holdPlace).observe(thread.parentNode);
   newer.addEventListener("click", function () { reading = false; held = null; showNewest(); });
 
-  // A new reply is the conversation's first entry. Bring it into view under the sticky
-  // controls, so the person never scrolls to find what just arrived (take 261008075240).
+  // A new reply is the conversation's first entry. Bring it into view at the top of the
+  // words, so the person never scrolls to find what just arrived (take 261008075240).
   // When they are reading further down, it waits under a button instead (take 261223082828).
   function showNewest() {
     if (theyRead()) { newer.hidden = false; return; }
@@ -1421,12 +1891,12 @@
     try {
       var first = thread.firstChild;
       if (!first || !first.getBoundingClientRect) return;
-      var dock = dockBottom();
+      var seen = sight();
+      var from = seen.top + underPins();
       var top = first.getBoundingClientRect().top;
-      // body is what scrolls (see the style): the document stays still.
-      if (top < dock || top > window.innerHeight) {
+      if (top < from || top > seen.bottom) {
         bringing = Date.now() + 900;
-        document.body.scrollBy({ top: top - dock - 8, behavior: "smooth" });
+        words.scrollBy({ top: top - from - 8, behavior: "smooth" });
       }
     } catch (_) {}
   }
@@ -1438,7 +1908,70 @@
     return by.you ? by.name + " (you)" : by.name;
   }
 
-  function renderThread(items, several) {
+  // Whom a reply answers, beside the companion's name (Guillaume, Episode 587, take 261225140648).
+  function toWhom(item) { return item && item.to ? " to " + (item.to.you ? "you" : item.to.name) : ""; }
+
+  // ---------- pinned messages (../pins.mjs, jgwill/miadi-orchestration-kit#337) ----------
+  // One bar for all that is pinned, the one pinned last first. The messages under it are copies of the conversation's own,
+  // with their cards, drawn when somebody unfolds them.
+  var pins = document.getElementById("pins"), pinsBar = document.getElementById("pinsBar"), pinsList = document.getElementById("pinsList");
+  var TACK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.7l-1.8-.9a2 2 0 0 1-1.1-1.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>';
+  var FOLD = '<svg class="fold" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>';
+  var pinsNow = null; // what the list holds when it is unfolded: { items, several, marks }
+  function underPins() { return pins.hidden ? 0 : pinsBar.offsetHeight; }
+  function pinnedBy(pin) { return "Pinned by " + (pin.you ? "you" : pin.by) + " " + onDay(pin.at); }
+  function renderPins(items, several, marks) {
+    pins.hidden = !items.length;
+    if (!items.length) { page.removeAttribute("data-pinned"); pinsNow = null; unfoldPins(false); pinsList.textContent = ""; return; }
+    page.setAttribute("data-pinned", "");
+    pinsNow = { items: items, several: several, marks: marks };
+    var first = items[0], cards = (first.related || []).length;
+    pinsBar.innerHTML = TACK + "<span><strong></strong><small></small></span>" + FOLD;
+    pinsBar.querySelector("strong").textContent = items.length > 1 ? items.length + " pinned messages" : "Pinned by " + (first.pinned.you ? "you" : first.pinned.by) + (cards ? " · " + cards + (cards > 1 ? " cards" : " card") : "");
+    pinsBar.querySelector("small").textContent = first.text || (first.steps || []).map(function (step) { return step.say; }).join(" ") || "(no transcript yet)";
+    if (!pinsList.hidden) fillPins();
+  }
+  function fillPins() {
+    var at = pinsList.scrollTop;
+    pinsList.textContent = "";
+    pinsNow.items.forEach(function (item) { pinsList.appendChild(messageEntry(item, pinsNow.several, pinsNow.marks, {}, true)); });
+    if (at > 0) pinsList.scrollTop = at;
+  }
+  function unfoldPins(open) {
+    if (open) fillPins();
+    pinsList.hidden = !open;
+    pinsBar.setAttribute("aria-expanded", String(open));
+  }
+  pinsBar.addEventListener("click", function () { unfoldPins(pinsList.hidden); });
+  // The touch that pins a message, or takes it down. Pinned by somebody else, it says so and does nothing.
+  function pinTouch(item) {
+    var pin = item.pinned, button = document.createElement("button");
+    button.type = "button";
+    button.className = "thumb tack" + (pin ? " on" : "");
+    button.innerHTML = TACK;
+    button.setAttribute("aria-label", !pin ? "Pin this message for everybody here" : pin.unpin ? "Unpin this message" : pinnedBy(pin));
+    button.disabled = Boolean(pin && !pin.unpin);
+    button.addEventListener("click", function () { button.disabled = true; setPin(item, !pin); });
+    return button;
+  }
+  async function setPin(item, wanted) {
+    var episode = place(), off = "";
+    try {
+      var response = await asking("api/pins", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ episode: episode, message: item.kind === "reply" ? "reply:" + item.id : "take:" + item.take, pinned: wanted }),
+      });
+      var answer = await response.json();
+      if (!answer.success) off = answer.error || "Try again.";
+    } catch (_) { off = "gaia did not answer. Try again."; }
+    if (episode !== place()) return;
+    if (off) say((wanted ? "Not pinned. " : "Still pinned. ") + off, true);
+    threadKey = "";
+    await loadThread();
+  }
+
+  function renderThread(items, several, pinned) {
+    var at = words.scrollTop; // emptied, the words go back to their top in WebKit, and stay there when they are full again
     thread.textContent = "";
     var marks = {};
     items.forEach(function (item) { if (item.kind === "mark") marks[item.id] = item; });
@@ -1448,124 +1981,257 @@
       if (item.kind === "reply") waitingTakes = {};
       else if (item.kind === "take") waitingTakes[item.take] = true;
     });
+    renderPins(pinned, several, marks);
     items.slice().reverse().forEach(function (item) {
       if (item.kind === "mark") { thread.appendChild(markEntry(item)); return; }
       if (item.kind !== "reply" && item.kind !== "take") return; // a kind this page does not know yet
-      var mia = item.kind === "reply";
-      var entry = document.createElement("div");
-      entry.className = "entry " + (mia ? "mia" : "take") + (mia && isUnheard(item) ? " unheard" : "");
-      entry.setAttribute("data-key", mia ? "reply:" + item.id : "take:" + item.take);
-      var who = document.createElement("div");
-      who.className = "who";
-      var name = document.createElement("strong");
-      name.textContent = mia ? companion().name : takenBy(item.by, several);
-      who.appendChild(name);
-      var meta = document.createElement("span");
-      meta.textContent = (mia ? "" : "take " + item.take + " · ") + when(item.at) + (item.account ? " · from the " + item.account + " account" : "");
-      who.appendChild(meta);
-      if (mia && !item.unvoiced) {
-        var hear = document.createElement("button");
-        hear.type = "button";
-        hear.textContent = isUnheard(item) ? "▶ New" : "▶";
-        hear.addEventListener("click", function () {
-          if (busy()) { replyNotice.textContent = "Send your take first. Then tap ▶ to hear " + companion().whom + "."; return; }
-          if (voicingId !== item.id) { stopped(); voicingId = null; }
-          // They start here: what came after it follows, and the earlier ones wait.
-          freeToPlay();
-          onward = false;
-          unheardOnes().forEach(function (r) { if (r.id !== item.id && new Date(r.at) < new Date(item.at)) aside[r.id] = true; });
-          show(item);
-          playReply(true);
-        });
-        who.appendChild(hear);
-      }
-      // His judgment of this reply: a thumb up or down, tapped again to take it back.
-      if (mia) {
-        var thumbs = document.createElement("span");
-        thumbs.className = "thumbs";
-        // Drawn, not typed: 👍 and 👎 render as colour emoji on iOS.
-        [["up", THUMB, "This reply worked"], ["down", THUMB.replace("<svg ", "<svg style=\"transform:scaleY(-1)\" "), "This reply missed"]].forEach(function (choice) {
-          var thumb = document.createElement("button");
-          thumb.type = "button";
-          thumb.className = "thumb" + (item.feedback === choice[0] ? " on" : "");
-          thumb.innerHTML = choice[1];
-          thumb.setAttribute("aria-label", choice[2]);
-          thumb.addEventListener("click", function () { giveFeedback(item, item.feedback === choice[0] ? "" : choice[0]); });
-          thumbs.appendChild(thumb);
-        });
-        who.appendChild(thumbs);
-      }
-      entry.appendChild(who);
-      // Her answer to one of his marks says which, so it reads beside the mark's own thread.
-      if (mia && item.mark && item.mark.id) {
-        var answers = document.createElement("div");
-        answers.className = "answers";
-        var icon = document.createElement("span");
-        icon.innerHTML = PIN;
-        answers.appendChild(icon);
-        answers.appendChild(document.createTextNode("answers your mark on " + markPlace(marks[item.mark.id] || null, item.mark.doc)));
-        entry.appendChild(answers);
-      }
-      // A reply that walks the diagram (smcraft Spec 84) reads as its steps: the one being
-      // heard is marked while her voice plays, and stays in view.
-      if (mia && item.steps && item.steps.length) {
-        var list = document.createElement("ol");
-        list.className = "steps";
-        list.setAttribute("data-reply", item.id);
-        item.steps.forEach(function (step, index) {
-          var li = document.createElement("li");
-          var n = document.createElement("span");
-          n.className = "n";
-          n.textContent = String(index + 1);
-          li.appendChild(n);
-          var body = document.createElement("span");
-          if (step.title) {
-            var title = document.createElement("span");
-            title.className = "title";
-            title.textContent = step.title;
-            body.appendChild(title);
-          }
-          body.appendChild(document.createTextNode(step.say || ""));
-          li.appendChild(body);
-          list.appendChild(li);
-        });
-        entry.appendChild(list);
-      } else {
-        var text = document.createElement("div");
-        text.className = "text";
-        text.textContent = item.text || (mia ? "" : "(no transcript yet)");
-        entry.appendChild(text);
-      }
-      // What the reply names, as cards he can open: a diagram, a review, an issue, a file.
-      if (mia && item.related && item.related.length) {
-        var cards = document.createElement("div");
-        cards.className = "related";
-        item.related.forEach(function (card) {
-          if (card.kind === "sound" && card.open) { cards.appendChild(soundCard(card)); return; }
-          var link = document.createElement("a");
-          link.setAttribute("href", card.open || card.href);
-          link.setAttribute("target", "_blank");
-          link.setAttribute("rel", "noopener");
-          link.textContent = ({ diagram: "◇", review: "✎", issue: "#", artifact: "▣", file: "≡" }[card.kind] || "↗") + " " + card.label;
-          cards.appendChild(link);
-        });
-        entry.appendChild(cards);
-      }
-      if (!mia && item.message) sentWith(entry, item);
-      if (!mia && !item.text) entry.appendChild(transcriptRow(item));
-      if (!mia && item.recovered) entry.appendChild(recoveryNote(item.recovered));
-      if (!mia && waitingTakes[item.take] && nobodyThere(presence)) entry.appendChild(startButton(item.take));
-      thread.appendChild(entry);
+      thread.appendChild(messageEntry(item, several, marks, waitingTakes, false));
     });
     thread.hidden = items.length === 0;
+    if (at > 0) words.scrollTop = at;
     holdPlace();
+  }
+
+  // One take or one reply. `top`: the copy that stands among the pinned ones, with players of its own.
+  function messageEntry(item, several, marks, waitingTakes, top) {
+    var mia = item.kind === "reply";
+    var entry = document.createElement("div");
+    var key = mia ? "reply:" + item.id : "take:" + item.take;
+    entry.className = "entry " + (mia ? "mia" : "take") + (mia && isUnheard(item) ? " unheard" : "") + (key === broughtBy ? " linked" : "");
+    entry.setAttribute("data-key", (top ? "pin:" : "") + key);
+    var who = document.createElement("div");
+    who.className = "who";
+    var from = piece(who, "div", "", "from");
+    piece(from, "strong", mia ? companion().name : takenBy(item.by, several));
+    if (mia && toWhom(item)) {
+      var to = document.createElement("span");
+      to.className = "to";
+      to.textContent = toWhom(item).trim();
+      from.appendChild(to);
+    }
+    var meta = document.createElement("span");
+    meta.textContent = (mia ? "" : "take " + item.take + " · ") + when(item.at) + (item.account ? " · from the " + item.account + " account" : "");
+    from.appendChild(meta);
+    if (mia && !item.unvoiced) {
+      var hear = document.createElement("button");
+      hear.type = "button";
+      hear.textContent = isUnheard(item) ? "▶ New" : "▶";
+      hear.addEventListener("click", function () {
+        if (busy()) { replyNotice.textContent = "Send your take first. Then tap ▶ to hear " + companion().whom + "."; return; }
+        if (voicingId !== item.id) { stopped(); voicingId = null; }
+        // They start here: what came after it follows, and the earlier ones wait.
+        freeToPlay();
+        onward = false;
+        unheardOnes().forEach(function (r) { if (r.id !== item.id && new Date(r.at) < new Date(item.at)) aside[r.id] = true; });
+        show(item);
+        playReply(true);
+      });
+      who.appendChild(hear);
+    }
+    // His judgment of this reply: a thumb up or down, tapped again to take it back.
+    if (mia && !readsHere) {
+      var thumbs = document.createElement("span");
+      thumbs.className = "thumbs";
+      // Drawn, not typed: 👍 and 👎 render as colour emoji on iOS.
+      [["up", THUMB, "This reply worked"], ["down", THUMB.replace("<svg ", "<svg style=\"transform:scaleY(-1)\" "), "This reply missed"]].forEach(function (choice) {
+        var thumb = document.createElement("button");
+        thumb.type = "button";
+        thumb.className = "thumb" + (item.feedback === choice[0] ? " on" : "");
+        thumb.innerHTML = choice[1];
+        thumb.setAttribute("aria-label", choice[2]);
+        thumb.addEventListener("click", function () { giveFeedback(item, item.feedback === choice[0] ? "" : choice[0]); });
+        thumbs.appendChild(thumb);
+      });
+      who.appendChild(thumbs);
+    }
+    if (!readsHere || (item.pinned && item.pinned.unpin)) (thumbs || who).appendChild(pinTouch(item));
+    entry.appendChild(who);
+    if (top) {
+      var by = piece(entry, "div", "", "answers");
+      by.innerHTML = TACK.replace('width="18" height="18"', 'width="14" height="14"');
+      by.appendChild(document.createTextNode(pinnedBy(item.pinned)));
+    }
+    // Her answer to one of his marks says which, so it reads beside the mark's own thread.
+    if (mia && item.mark && item.mark.id) {
+      var answers = document.createElement("div");
+      answers.className = "answers";
+      var icon = document.createElement("span");
+      icon.innerHTML = PIN;
+      answers.appendChild(icon);
+      answers.appendChild(document.createTextNode("answers your mark on " + markPlace(marks[item.mark.id] || null, item.mark.doc)));
+      entry.appendChild(answers);
+    }
+    // One reply to several takes names each, by the id its line above shows.
+    if (mia && item.also && item.also.length) piece(entry, "div", "answers takes " + item.also.concat(item.take).sort().join(", ").replace(/, (\d+)$/, " and $1"), "answers");
+    // A reply that walks the diagram (smcraft Spec 84) reads as its steps: the one being
+    // heard is marked while her voice plays, and stays in view.
+    if (mia && item.steps && item.steps.length) {
+      var list = document.createElement("ol");
+      list.className = "steps";
+      list.setAttribute("data-reply", item.id);
+      item.steps.forEach(function (step, index) {
+        var li = document.createElement("li");
+        var n = document.createElement("span");
+        n.className = "n";
+        n.textContent = String(index + 1);
+        li.appendChild(n);
+        var body = document.createElement("span");
+        if (step.title) {
+          var title = document.createElement("span");
+          title.className = "title";
+          title.textContent = step.title;
+          body.appendChild(title);
+        }
+        body.appendChild(document.createTextNode(step.say || ""));
+        li.appendChild(body);
+        list.appendChild(li);
+      });
+      entry.appendChild(list);
+    } else {
+      var text = document.createElement("div");
+      text.className = "text";
+      text.textContent = item.text || (mia ? "" : "(no transcript yet)");
+      entry.appendChild(text);
+    }
+    // What the reply names, as cards he can open: a diagram, a review, an issue, a file.
+    if (mia && item.related && item.related.length) {
+      var cards = document.createElement("div");
+      cards.className = "related";
+      item.related.forEach(function (card) {
+        if (card.kind === "sound" && card.open) { cards.appendChild(soundCard(card, top ? "pin " : "")); whoHas(cards, card); return; }
+        var link = document.createElement("a");
+        link.setAttribute("href", card.open || card.href);
+        link.setAttribute("target", "_blank");
+        link.setAttribute("rel", "noopener");
+        link.textContent = ({ diagram: "◇", review: "✎", issue: "#", artifact: "▣", file: "≡" }[card.kind] || "↗") + " " + card.label;
+        opensBeside(link, card.label, card.open ? card.href : "");
+        cards.appendChild(card.kind === "piece" ? pieceCard((top ? "pin " : "") + item.id + " " + card.href, card.href, link) : link);
+        whoHas(cards, card);
+      });
+      entry.appendChild(cards);
+    }
+    if (!mia && item.message) sentWith(entry, item);
+    if (!mia && !item.text) entry.appendChild(transcriptRow(item));
+    if (!mia && item.recovered) entry.appendChild(recoveryNote(item.recovered));
+    if (!mia && waitingTakes[item.take] && nobodyThere(presence) && !readsHere && mayStart(presence)) entry.appendChild(startButton(item.take));
+    return entry;
+  }
+
+  // ---------- what a message names, beside its words ----------
+  // A drawing or a page opens here, in a frame: over the words on a phone, beside them on a tablet. Record stays, and so
+  // does the microphone, which an iPhone stops when its page is left. It takes what a frame can show: Miadi and the loom,
+  // which are on this page's own site, so the person's sign-in there holds, and the pages and pictures gaia gives with a
+  // reply. Everything else, and a touch with a key held, opens in a tab of its own as before. The page in the frame gets
+  // no microphone, and cannot take this one elsewhere.
+  var shown = document.getElementById("shown"), shownName = document.getElementById("shownName"), shownOut = document.getElementById("shownOut");
+  var shownClose = document.getElementById("shownClose"), stage = document.getElementById("stage");
+  var shownFrom = null; // the card that opened it
+  function originOf(href) { try { return new URL(href, location.href).origin; } catch (_) { return ""; } }
+  // `named` is the address a card had before gaia gave its file: it ends with the file's name.
+  function framed(href, named) {
+    if (originOf(href) !== location.origin) return [bases.room, bases.loom].some(function (base) { return base && originOf(base) === originOf(href); }) ? "site" : "";
+    return named && /\.(html|png|jpe?g|webp|svg|txt|md)$/i.test(named) ? "file" : "";
+  }
+  function opensBeside(link, name, named) {
+    link.addEventListener("click", function (event) {
+      var how = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ? "" : framed(link.getAttribute("href"), named);
+      if (!how) return;
+      event.preventDefault();
+      showBeside(link, name, how);
+    });
+    return link;
+  }
+  // `node` stays as far under the words' first line as it was when the words change place or width. `whole` keeps all of
+  // it in sight where they have less height.
+  function inPlace(node, whole, change) {
+    var from = node ? node.getBoundingClientRect().top - sight().top : 0;
+    change();
+    if (node && whole) from = Math.max(underPins(), Math.min(from, words.clientHeight - node.offsetHeight - 12));
+    if (node) words.scrollTop += node.getBoundingClientRect().top - sight().top - from;
+    rememberPlace();
+    reading = words.scrollTop > 0;
+  }
+  function showBeside(link, name, how) {
+    var href = link.getAttribute("href");
+    if (/[?&]walk=/.test(href)) quiet(null); // her voice walks the drawing there: one voice at a time
+    shownFrom = link;
+    shownName.textContent = name;
+    shownOut.setAttribute("href", href);
+    // A new frame each time: another address in the same one would add a step to the browser's Back.
+    var frame = document.createElement("iframe");
+    frame.setAttribute("title", name);
+    frame.setAttribute("sandbox", how === "file" ? "allow-scripts" : "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads");
+    frame.setAttribute("allow", "autoplay; clipboard-write");
+    frame.setAttribute("src", href);
+    stage.innerHTML = "<p>Opening…</p>";
+    frame.addEventListener("load", function () { if (stage.firstChild !== frame) stage.removeChild(stage.firstChild); });
+    stage.appendChild(frame);
+    // A pinned message lies over the words, and has no place in them.
+    inPlace(words.contains(link) ? link : readLast(), words.contains(link), function () { shown.hidden = false; page.setAttribute("data-shown", ""); });
+    shownClose.focus({ preventScroll: true });
+  }
+  // What they read last, kept in sight when the words change: the first entry on the screen.
+  function readLast() {
+    return held && Array.prototype.filter.call(thread.children, function (one) { return one.getAttribute("data-key") === held.key; })[0];
+  }
+  function closeBeside() {
+    if (page.getAttribute("data-shown") === null) return;
+    var from = shownFrom && shownFrom.isConnected ? shownFrom : null;
+    shownFrom = null;
+    inPlace(words.scrollTop > 0 ? readLast() || (words.contains(from) ? from : null) : null, false, function () { shown.hidden = true; page.removeAttribute("data-shown"); });
+    stage.textContent = ""; // and what played in it stops
+    (from || words).focus({ preventScroll: true });
+  }
+  shownClose.addEventListener("click", closeBeside);
+  document.addEventListener("keydown", function (event) { if (event.key !== "Escape" || menu.getAttribute("open") !== null) return; if (page.getAttribute("data-shown") === null) unfoldPins(false); else closeBeside(); });
+
+  // Who else reads this conversation and does not have a file of a card. gaia says it to the person who answers for the
+  // file, and to nobody else (../card-files.mjs, jgwill/Miadi#1440). Their touch gives it, or keeps it.
+  var reaching = {};
+  var onLinux = /Linux/.test(navigator.userAgent || "") && !/Android/.test(navigator.userAgent || "");
+  function whoHas(into, card) {
+    (card.readers || []).forEach(function (reader) {
+      var key = card.open + " " + reader.to, now = reaching[key] || {};
+      var row = piece(into, "div", "", "reach");
+      row.setAttribute("role", "group");
+      row.setAttribute("aria-label", reader.name + ", " + card.label);
+      stateLine(row, reader.has ? "closed" : "outside", reader.has ? reader.name + " has this one." : reader.kept ? "You keep this one from " + reader.name + "." : reader.name + " does not have this one.", "aside");
+      if (now.off) stateLine(row, "silent", now.off, "off");
+      if (onLinux) { piece(row, "p", "Answer on your phone or your tablet.", "aside"); return; }
+      var acts = piece(row, "div", "", "acts");
+      [reader.has ? null : ["give", "Give this one", "this"], reader.piece ? ["stack", "Give every written file of this piece", "piece"] : null, reader.kept ? null : ["pause", "Keep it", "keep"]].forEach(function (one) {
+        if (!one) return;
+        var button = piece(acts, "button", "");
+        button.type = "button";
+        button.disabled = Boolean(now.sending);
+        button.innerHTML = sign(one[0], 16);
+        piece(button, "span", one[1]);
+        button.addEventListener("click", function () {
+          acts.querySelectorAll("button").forEach(function (other) { other.disabled = true; });
+          answerFor(key, card, reader, one[2]);
+        });
+      });
+    });
+  }
+  async function answerFor(key, card, reader, say) {
+    if ((reaching[key] || {}).sending) return;
+    reaching[key] = { sending: true };
+    var off = "";
+    try {
+      var response = await asking(card.open + "/sharing", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ to: reader.to, say: say }) });
+      if (!response.ok) off = ((await response.json().catch(function () { return {}; })).error) || "Nothing changed. Try again.";
+    } catch (_) { off = "gaia did not answer. Nothing changed. Try again."; }
+    reaching[key] = { off: off };
+    threadKey = "";
+    await loadThread();
   }
 
   // A piece of music or any sound the reply names, played where it was asked for. Each keeps its player, so a
   // conversation drawn again does not cut what is playing.
   var sounds = {};
-  function soundCard(card) {
-    if (sounds[card.open]) return sounds[card.open];
+  function soundCard(card, copy) {
+    var key = copy + card.open;
+    if (sounds[key]) return sounds[key];
     var box = document.createElement("div");
     box.className = "sound";
     var name = document.createElement("div");
@@ -1578,8 +2244,73 @@
     player.addEventListener("play", function () { quiet(player); });
     box.appendChild(player);
     box.player = player;
-    sounds[card.open] = box;
+    sounds[key] = box;
     return box;
+  }
+  // A finished film or piece of music, named by its address (jgwill/Miadi#1430). Miadi says which file it is, to this
+  // person's browser and with their own sign-in there, and the file comes from Miadi the same way. The card is a link until
+  // then, and stays one when Miadi does not answer or when this person may not open the piece. gaia is asked nothing.
+  var pieceCards = {};
+  function pieceCard(key, address, link) {
+    var card = pieceCards[key];
+    if (!card) {
+      card = pieceCards[key] = { box: document.createElement("div"), link: link, asked: 0 };
+      card.box.appendChild(link);
+    }
+    askPiece(key, address, card);
+    return card.box;
+  }
+  async function askPiece(key, address, card) {
+    // Asked again a minute later at the soonest, when the words are drawn again: they may have signed in to Miadi since.
+    if (!bases.room || sounds[key] || Date.now() - card.asked < 60000) return;
+    card.asked = Date.now();
+    var piece = null;
+    try {
+      var response = await fetch(bases.room + "/api/chronicle/pieces?address=" + encodeURIComponent(address), { credentials: "include", cache: "no-store" });
+      if (response.ok) piece = (await response.json()).pieces[0].piece;
+    } catch (_) {}
+    var file = piece && piece.versions[0] && piece.versions[0].src;
+    if (!/^\/media\/o\/[0-9a-f]{64}(\?raw=1)?$/.test(file || "")) return;
+    var film = piece.kind === "film";
+    var player = document.createElement(film ? "video" : "audio");
+    player.setAttribute("controls", "");
+    player.setAttribute("playsinline", "");
+    player.setAttribute("preload", "metadata");
+    player.setAttribute("aria-label", piece.title);
+    // A film shows a moment of itself before it plays, and plays from its start.
+    player.setAttribute("src", bases.room + file + (film ? "#t=2" : ""));
+    var fresh = film;
+    player.addEventListener("play", function () {
+      if (fresh) player.currentTime = 0;
+      fresh = false;
+      quiet(player);
+    });
+    // The file plays from an address that lasts a few minutes. When it ends before the first press or during
+    // a pause, a new one is asked for, once, and the player goes on at the same second. When that fails too, the card is a link again.
+    var at = 0, played = false, playing = false, tried = 0;
+    ["timeupdate", "seeking"].forEach(function (name) { player.addEventListener(name, function () { if (player.readyState > 0) at = player.currentTime; }); });
+    player.addEventListener("play", function () { played = playing = true; });
+    player.addEventListener("pause", function () { if (!player.error) playing = false; });
+    player.addEventListener("error", function () {
+      if (!played || Date.now() - tried < 30000) { delete sounds[key]; fillCard(card.box, "", [card.link]); return; }
+      var from = at, goesOn = playing;
+      tried = Date.now();
+      player.addEventListener("loadedmetadata", function () {
+        player.currentTime = from;
+        if (goesOn) player.play().catch(function () {});
+      }, { once: true });
+      player.load();
+    });
+    card.box.player = player;
+    sounds[key] = card.box;
+    fillCard(card.box, "sound", [player, card.link]);
+  }
+  function fillCard(box, className, nodes) {
+    inPlace(words.scrollTop > 0 ? readLast() : null, false, function () {
+      box.className = className;
+      box.textContent = "";
+      nodes.forEach(function (node) { box.appendChild(node); });
+    });
   }
   function soundPlaying() {
     return Object.keys(sounds).some(function (key) { return sounds[key].player.paused === false; });
@@ -1629,8 +2360,9 @@
     var failed = item.transcriptError;
     why.textContent = !failed ? ""
       : failed.unreached ? "Its words come by themselves when the service that writes them answers."
+      : failed.limited ? "The service that writes the words has reached its limit for now. This recording is safe, and gaia asks again at " + when(failed.nextAt) + "."
       : "Transcription failed: " + failed.error + (failed.nextAt ? " · gaia tries again at " + when(failed.nextAt) : "");
-    if (failed && failed.unreached) why.className = "comes";
+    if (failed && (failed.unreached || failed.limited)) why.className = "comes";
     var again = document.createElement("button");
     again.type = "button";
     again.textContent = "Retry transcription";
@@ -1890,9 +2622,10 @@
       if (on && !li.classList.contains("here")) {
         li.classList.add("here");
         var box = li.getBoundingClientRect();
-        if (!theyRead() && (box.top < 0 || box.bottom > window.innerHeight)) {
+        var seen = sight();
+        if (!theyRead() && (box.top < seen.top || box.bottom > seen.bottom)) {
           bringing = Date.now() + 900;
-          li.scrollIntoView({ block: "nearest", behavior: "smooth" });
+          words.scrollBy({ top: box.top < seen.top ? box.top - seen.top - 8 : Math.min(box.bottom - seen.bottom + 8, box.top - seen.top - 8), behavior: "smooth" });
         }
       } else if (!on) li.classList.remove("here");
     });
@@ -1972,12 +2705,13 @@
 
   startSeat.addEventListener("change", function () { showListening(presence); });
 
-  function stand(path) { home = episodeOf(path); conversation = path === home ? "" : path; }
+  function stand(path) { home = episodeOf(path); conversation = path === home ? "" : path; closedHere = ""; readHere(""); }
 
   // The page turns to one place: an episode, or a conversation in it. Only a touch or a key brings it here, and never
   // while a recording is in hand. `stay` keeps the menu open, on the conversations of the episode just chosen.
   function enter(path, stay) {
     if (inHand()) return;
+    path = mine(path);
     filter.value = "";
     every = false;
     if (path === place()) { drawMatches(); openMenu(!!stay); return; }
@@ -1987,7 +2721,7 @@
     if (moved) {
       var one = known(home);
       talks = [];
-      talkRow.hidden = true;
+      talkRow.hidden = talksHere.hidden = true;
       if (one && one.conversations) showTalkers(one.conversations); // read again below
     }
     drawMatches();
@@ -2007,6 +2741,9 @@
     reading = false;
     held = null;
     newer.hidden = true;
+    closeBeside();
+    renderPins([]);
+    words.scrollTop = 0;
     result.hidden = true; // what it says of the last take is the conversation left
     drawSafe();
     showReplyBox(false);
@@ -2020,6 +2757,7 @@
     showLinks();
     loadLatestReply();
     loadThread();
+    loadAgreement();
     loadTalkers();
   }
 
@@ -2081,6 +2819,8 @@
 
   // Drawn again only when something in it changed: a line drawn again under a finger loses the touch.
   var talkKey = "";
+  // Somebody who may start no companion begins no conversation: each one starts its companion.
+  var beginsNone = false;
   function showTalkers(list) {
     talks = list || []; // showHead reads it after a take is stored: a throw there would say the take was not
     talkers = {};
@@ -2093,15 +2833,19 @@
       var circle = circleOf(one);
       abouts[one.path] = one.about ? (circle && !/^root circle$/i.test(circle) ? circle + " · " : "") + one.about : "";
     });
-    var key = place() + JSON.stringify(list);
+    var key = place() + beginsNone + JSON.stringify(list);
     if (key !== talkKey) {
       talkKey = key;
       talk.textContent = "";
       talkHead.textContent = !isComposition(home) ? "Conversations in this episode" : list.length ? "Conversations about this composition" : "No conversation about this composition yet";
       inOrder(list).forEach(function (one) { talkChoice(talk, one, one.path === place() ? HERE : ""); });
-      choiceLine(talk, "", "Start another conversation", "", PLUS, function () { talkNew.hidden = false; talkPerson.focus(); }).className = "start-one";
+      if (!beginsNone) choiceLine(talk, "", "Start another conversation", "", PLUS, function () { talkNew.hidden = false; talkPerson.focus(); }).className = "start-one";
+      talksHereList.textContent = "";
+      talksHereHead.textContent = talkHead.textContent;
+      inOrder(list).forEach(function (one) { talkChoice(talksHereList, one, one.path === place() ? HERE : ""); });
     }
     talkRow.hidden = false;
+    talksHere.hidden = list.length < 2; // alone, it is the one they are in
     showLinks();
     circle.heldNow(heldHere());
     showListening(presence);
@@ -2142,7 +2886,7 @@
 
   async function loadTalkers() {
     var episode = home;
-    if (!episode) { talkRow.hidden = true; showHead(); return; }
+    if (!episode) { talkRow.hidden = talksHere.hidden = true; showHead(); return; }
     try {
       var answer = await (await asking("api/conversations?episode=" + encodeURIComponent(episode))).json();
       if (!answer.success || episode !== home) return;
@@ -2153,11 +2897,12 @@
         return;
       }
       if (talkNew.hidden) {
+        beginsNone = !!guests && !!answer.companions && !answer.companions.length;
         showTalkers(answer.conversations);
         showCompanions(answer.companions);
         // Nothing to choose from yet: the form is what there is to do.
-        if (isComposition(episode) && !answer.conversations.length) talkNew.hidden = false;
-        if (!canTalk()) openMenu(true);
+        if (isComposition(episode) && !answer.conversations.length && !beginsNone) talkNew.hidden = false;
+        if (!canTalk() && !readsHere) openMenu(true);
       }
     } catch (_) { /* the page stays in the conversation it is in */ }
   }
@@ -2172,10 +2917,20 @@
     if (talkNew.hidden) loadTalkers();
     readEpisodes().then(drawMatches).catch(function () {});
   });
-  // What the keyboard leaves to see (the style's --seen).
-  if (window.visualViewport) window.visualViewport.addEventListener("resize", function () {
-    document.documentElement.style.setProperty("--seen", Math.round(window.visualViewport.height) + "px");
-  });
+  // What the keyboard leaves to see: the menu ends above it (--seen), and so does the page, whose controls are at the
+  // bottom of a phone (--tall, and --from when Safari moved the page to show the field). A page made larger with two
+  // fingers is left as it is.
+  function whatIsSeen() {
+    var view = window.visualViewport, root = document.documentElement;
+    var typed = Math.abs((view.scale || 1) - 1) < 0.01 && window.innerHeight - view.height > 120;
+    root.style.setProperty("--seen", Math.round(view.height) + "px");
+    root.style[typed ? "setProperty" : "removeProperty"]("--tall", Math.round(view.height) + "px");
+    root.style[typed ? "setProperty" : "removeProperty"]("--from", Math.round(view.offsetTop || 0) + "px");
+    if (typed) root.setAttribute("data-typed", ""); else root.removeAttribute("data-typed");
+  }
+  if (window.visualViewport) ["resize", "scroll"].forEach(function (name) { window.visualViewport.addEventListener(name, whatIsSeen); });
+  // How high the words are: what the menu may cover on a phone while a recording is in hand.
+  if (typeof ResizeObserver === "function") new ResizeObserver(function () { page.style.setProperty("--between", words.clientHeight + "px"); }).observe(words);
   talkCancel.addEventListener("click", closeTalkNew);
   talkNew.addEventListener("submit", async function (event) {
     event.preventDefault();
@@ -2192,6 +2947,7 @@
       if (!answer.success) throw new Error(answer.error || "HTTP " + response.status);
       closeTalkNew();
       withWhom[answer.conversation.path] = answer.conversation.companion;
+      if (guests && guests.yours) guests.yours.push(answer.conversation.path);
       enter(answer.conversation.path);
       say(person + "'s conversation is open. The first recording starts " + answer.conversation.companion.name + ".");
     } catch (error) {
@@ -2203,7 +2959,7 @@
   // Keep looking while the page is open, and the moment it comes back to the front:
   // iOS stops timers in a backgrounded tab, which is how a reply was missed.
   setInterval(function () { if (document.visibilityState !== "visible") return; loadLatestReply(); loadThread(); if (nobodyListens()) loadTalkers(); }, 10000);
-  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { back(); loadThread(); loadTalkers(); circle.again(); } });
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { back(); loadThread(); loadTalkers(); loadAgreement(); circle.again(); } });
   if (window.addEventListener) ["online", "offline"].forEach(function (name) { window.addEventListener(name, function () { loadThread(); }); });
 
   // One of these texts shows at a time, the first that has words: what went wrong, a reply that waits, what the
@@ -2243,7 +2999,9 @@
     if (urgent !== turned) says.classList.add("whole");
   }
   if (typeof MutationObserver === "function") {
-    new MutationObserver(pickSay).observe(says, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden"] });
+    var seesSays = new MutationObserver(pickSay);
+    seesSays.observe(says, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden"] });
+    seesSays.observe(ways, { attributes: true, attributeFilter: ["hidden"] }); // the links leave what is said another width
     says.addEventListener("click", function (event) {
       if (event.target.closest && event.target.closest(".recording button")) return; // Send again
       turned = !turned;
@@ -2287,6 +3045,8 @@
   async function readEpisodes(alone) {
     var open = alone ? {} : readOpen();
     var answer = await (await fetch("api/episodes")).json();
+    if (answer.success === false) throw Object.assign(new Error(answer.error), { said: true }); // gaia answered: it cannot tell yet
+    guests = answer.closed ? answer : null;
     hold(answer.episodes.concat(answer.compositions || []), await open);
   }
   // The conversations of every episode that holds further ones. Without them the episodes are still found.
@@ -2384,6 +3144,7 @@
       // With a place at the address, Record does not wait for what every other episode holds: that is read after.
       var chosen = new URLSearchParams(location.search).get("episode") || "";
       await readEpisodes(!!chosen);
+      chosen = mine(chosen);
       // Only the link chooses an episode. Without one, the person picks: a remembered
       // episode would quietly aim the next take at whatever he recorded last. A link to an
       // episode gaia does not hold chooses none either: it used to open the newest one.
@@ -2393,8 +3154,10 @@
       showHead();
       setState("idle");
       if (!pickType()) say("This browser cannot record audio/mp4. Use Safari on the iPhone.", true);
+      else if (guests && (lost || !(guests.yours || []).length)) say(guests.closed, true);
       else if (lost) say("gaia holds no episode at this address. Choose one above.", true);
       else if (!place()) say("Choose the episode or the composition this take belongs to.");
+      else say(""); // what an earlier try said is no longer so
       remember("episode", place());
       var asked = askedToPlay(); // the link wins over what this browser remembers
       autoplay.checked = asked === null ? recall("autoplay") !== "0" : asked;
@@ -2403,13 +3166,14 @@
       if (!resumeWait()) loadLatestReply();
       loadThread();
       loadTalkers();
+      loadAgreement();
       loadLinks();
       if (chosen) readOpen().then(function (homes) { hold(episodes, homes); drawMatches(); });
       try { JSON.parse(recall("following") || "[]").forEach(function (one) { if (Date.now() - new Date(one.at) < FOLLOW_MS && !waysOff[one.rec]) waysOff[one.rec] = Object.assign(one, { follow: true }); }); } catch (_) {}
       drawSafe();
       carry();
     } catch (error) {
-      say("Could not reach gaia: " + error.message + " Trying again in 10 s.", true);
+      say((error.said ? "" : "Could not reach gaia: ") + error.message + " Trying again in 10 s.", true);
       carry(); // what this phone keeps is said all the same
       setTimeout(function () { if (state === "loading") loadEpisodes(); }, 10000);
     }
@@ -2430,11 +3194,16 @@
     drawPause();
     sayWaiting();
     sayState();
+    if (next === "idle") giveWordsBack();
   }
 
   // A recording stays in its conversation: nothing in the menu moves the page elsewhere until it is sent.
   function inHand() { return state === "starting" || state === "recording" || state === "sending"; }
-  function lockChoices() { choices.disabled = elsewhere.disabled = inHand(); showWays(); }
+  function lockChoices() {
+    choices.disabled = elsewhere.disabled = talksHere.disabled = inHand();
+    if (inHand()) page.setAttribute("data-hand", ""); else page.removeAttribute("data-hand");
+    showWays();
+  }
 
   // ---------- pause ----------
   // The clock counts what is recorded, so the time spent paused is taken off it.
@@ -2516,6 +3285,7 @@
     partBusy = false;
     lastAckAt = Date.now();
     linkLost = null;
+    silence = false;
     showLink("");
     var rec = recId;
     (media.getAudioTracks ? media.getAudioTracks() : []).forEach(function (track) {
@@ -2624,8 +3394,10 @@
   // recorder or a page that fails loses at most those seconds (the person, 2026-10-12).
   var recId = "", sentBytes = 0, partBusy = false, partTimer = null;
   var PART_EVERY_MS = 10000;
-  function partsOn() { partsOff(); partTimer = setInterval(sendPart, PART_EVERY_MS); }
-  function partsOff() { if (partTimer) clearInterval(partTimer); partTimer = null; }
+  // The first part goes sooner: gaia measures it, and says when it holds no sound.
+  var FIRST_PART_MS = 5000, firstPart = null;
+  function partsOn() { partsOff(); firstPart = setTimeout(sendPart, FIRST_PART_MS); partTimer = setInterval(sendPart, PART_EVERY_MS); }
+  function partsOff() { if (partTimer) clearInterval(partTimer); if (firstPart) clearTimeout(firstPart); partTimer = firstPart = null; }
   async function sendPart() {
     if (!recId || partBusy || !chunks.length) return;
     var whole = new Blob(chunks, { type: (recorder && recorder.mimeType) || "audio/mp4" });
@@ -2651,6 +3423,7 @@
       if (typeof answer.bytes !== "number") throw new Error(answer.error || ("HTTP " + response.status));
       sentBytes = answer.bytes;
       gaiaHeard();
+      saySilence(answer.silent || 0);
       if (answer.reopened) {
         showLink("While no part reached gaia, it stored the start of this recording as take " + answer.recovered
           + ". This phone is sending the whole recording again, so the take gaia keeps has its end.", false);
@@ -2679,6 +3452,21 @@
     var quiet = Math.max(0, Math.floor((Date.now() - linkLost.since) / 1000));
     showLink("gaia has received nothing since " + mmss(heardUpTo) + " (" + quiet + " s, " + linkLost.reason + "). Keep talking: this phone keeps the whole recording and sends what gaia missed as soon as gaia answers."
       + (unkept[recId] ? " Keep this page open: this phone could not store a copy." : ""), true);
+  }
+  // The recorder runs and the microphone gives nothing: said while the person speaks, and taken back when sound comes
+  // (Jerry's iPhone, Episode 598, takes 261225140026 and 261225140516). The recording goes on.
+  var silence = false;
+  function saySilence(seconds) {
+    if (state !== "recording") return;
+    if (seconds) {
+      if (!silence) diagnose("no-sound", { seconds: seconds });
+      silence = true;
+      if (!linkLost) showLink("No sound has reached this recording in " + seconds + " seconds. If you are speaking, stop, end any call, take off the headset, and record again.", true);
+    } else if (silence) {
+      silence = false;
+      showLink("Sound comes in now.", false);
+      linkClear = setTimeout(function () { showLink(""); }, 4000);
+    }
   }
   function gaiaMissed(reason) {
     if (state !== "recording") return;
@@ -2891,8 +3679,9 @@
     drawSafe();
     var watched = watch(item, stop);
     try {
-      // The pictures and typed words reach gaia before the recording they go with.
-      if (item.message && extras && extras.flush) await extras.flush(item.message);
+      // The pictures and typed words reach gaia before the recording they go with. What gaia refuses of them, such as more
+      // words than one message takes, never holds the recording: it goes without, and says so.
+      if (item.message && extras && extras.flush) await extras.flush(item.message).catch(function (error) { goWithout(item, error); });
       item.sent = item.posted = true;
       var response = await fetch("api/takes?episode=" + encodeURIComponent(item.episode) + "&rec=" + item.rec
         + (item.message ? "&message=" + item.message : "") + (item.start ? "" : "&start=0"), {
@@ -2917,6 +3706,23 @@
     if (!item.done) { letGo(item); releaseAudioHold(); making.leave(item.rec); }
     watched();
     drawSafe();
+  }
+
+  // The words that did not go come back to the box once it is empty and nothing is being recorded, so the person can shorten
+  // them. No answer, or a fault of gaia, is not a refusal: that is tried again.
+  var wordsBack = [];
+  function goWithout(item, error) {
+    if (!/ \(4\d\d\)$/.test(error.message)) throw error;
+    diagnose("sent-without", { message: error.message }, item);
+    if (error.message.indexOf("the typed words") !== 0) { item.without = "Not every picture went with it: " + error.message + "."; return; }
+    item.without = "The words you typed did not go with it: " + (/413/.test(error.message) ? "they are longer than gaia takes in one message" : "gaia did not take them") + ". They come back to the box.";
+    if (wordsBack.indexOf(item.message) < 0) wordsBack.push(item.message);
+    giveWordsBack();
+  }
+  function giveWordsBack() {
+    if (!wordsBack.length || state !== "idle" || !extras.empty || !extras.restore) return;
+    remember("companion-extras:" + extras.getAttribute("base"), wordsBack.shift());
+    extras.restore();
   }
 
   // While a recording is being sent, what gaia says of it: how much came, that it is whole, that it is a take. The answer
@@ -2953,12 +3759,13 @@
     var ours = front === item, quietly = !ours && inHand();
     Object.assign(item, { done: true, brought: true, follow: true, landed: true, away: false, refused: "", take: answer.take });
     item.words = answer.words || (answer.transcriptError
-      ? { state: answer.transcriptRetryAt ? "waiting" : "stopped", error: answer.transcriptError, nextAt: answer.transcriptRetryAt, unreached: answer.transcriptUnreached }
+      ? { state: answer.transcriptRetryAt ? "waiting" : "stopped", error: answer.transcriptError, nextAt: answer.transcriptRetryAt, unreached: answer.transcriptUnreached, limited: answer.transcriptLimited }
       : { state: "here" });
     finished(item.rec);
-    if (item.message && extras && extras.forget) extras.forget(item.message);
+    var back = wordsBack.indexOf(item.message) >= 0; // refused words are kept until they are in the box again
+    if (item.message && !back && extras && extras.forget) extras.forget(item.message);
     // Its pictures and typed words went with it, so they do not wait for the next recording.
-    else if (asked && item.cut && answer.message && extras && extras.forget) extras.forget(extras.seal(answer.message) || answer.message);
+    else if (!back && asked && item.cut && answer.message && extras && extras.forget) extras.forget(extras.seal(answer.message) || answer.message);
     item.blob = null;
     if (answer.heard) heardOf(item);
     follow();
@@ -3001,7 +3808,7 @@
     var seen = answer.presence || { state: answer.listening ? "listening" : "away" };
     showListening(seen);
     // The words that wait for their service are said above, where it changes when they come.
-    resultHead.appendChild(document.createTextNode(answer.transcriptUnreached
+    resultHead.appendChild(document.createTextNode(answer.transcriptUnreached || answer.transcriptLimited
       ? ""
       : answer.transcriptError
       ? " Transcription failed, so no session will wake yet: " + String(answer.transcriptError).replace(/\.$/, "") + "."
@@ -3022,7 +3829,7 @@
       resultHead.appendChild(document.createTextNode(companionLine(answer.companion)));
       startSeat.checked = true;
     }
-    // The words are in the conversation just below, newest first. Printing them here too
+    // The words are in the conversation, newest first. Printing them here too
     // pushed her reply out of sight while it played (the person, 2026-10-08, 08:04).
     transcript.textContent = "";
     // Where the recording is, its words and who listens are said already, each once (Guillaume, take 261224200009). This part
@@ -3058,6 +3865,7 @@
         else if (words.state === "here") says += ", with " + its + " words. " + name + " has not heard " + it + " yet.";
         else if (words.state === "writing") says += ". " + Its + " words are being written.";
         else if (words.unreached) says += ". " + Its + " words are not written yet: the service that writes them does not answer gaia. Next try at " + when(words.nextAt) + ".";
+        else if (words.limited) says += ". " + Its + " words are not written yet: the service that writes them has reached its limit for now. gaia asks again at " + when(words.nextAt) + ".";
         else if (words.state && words.nextAt) says += ". " + Its + " words are not written: " + stopped(words.error) + ". gaia asks again at " + when(words.nextAt) + ".";
         else if (words.state) {
           return { tone: "wait", sign: "trouble", brief: "Arrived on gaia, without " + its + " words.", says: says + ". " + Its + " words are not written, and gaia has stopped asking: " + stopped(words.error) + ".",
@@ -3121,11 +3929,14 @@
         // Recordings of which the same is true stand together, and what may be lost stands first.
         var groups = [];
         items.forEach(function (item) {
-          var now = where([Object.assign({}, item, { take: "" })], here), same = now.says + "|" + now.may + "|" + item.episode;
+          var now = where([Object.assign({}, item, { take: "" })], here), same = now.says + "|" + now.may + "|" + item.episode + "|" + (item.without || "");
           var group = !now.again && !now.came && groups.filter(function (g) { return g.same === same; })[0];
           if (group) group.items.push(item); else groups.push({ same: same, items: [item] });
         });
-        groups.forEach(function (g) { g.now = where(g.items, here); });
+        groups.forEach(function (g) {
+          g.now = where(g.items, here);
+          if (g.items[0].without) g.now.may = [g.now.may, g.items[0].without].filter(Boolean).join(" ");
+        });
         groups.sort(function (a, b) { return RANK[a.now.tone] - RANK[b.now.tone]; });
         var head = groups[0], more = items.length - (head ? head.items.length : 0);
         top = head ? { tone: head.now.tone, drawing: drawing(head.now.sign), title: titled(head.items, here) + (more ? " and " + more + " more" : ""), brief: head.now.brief,

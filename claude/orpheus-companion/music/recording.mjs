@@ -2,7 +2,7 @@
 // their notes, the sounds without pitch, the beat and the bars.
 //
 // Samples in, numbers out. Nothing here opens a file, prints or imports from Node, and the FFT is handed in, so this
-// file can move into @miadi/ava8-measure beside segmentNotes (jgwill/miadi-orchestration-kit#300). It starts in the
+// file can move into @miadi/orpheus-measure beside segmentNotes (jgwill/miadi-orchestration-kit#300). It starts in the
 // plugin because the packages of a host's Miadi checkout are rebuilt only when its app is refreshed.
 //
 // segmentNotes cuts frames of one voice into notes and gives notes to whatever it is handed. This starts from the
@@ -421,6 +421,15 @@ function music(all) {
       };
     }) },
   };
+}
+
+/**
+ * The beat of a part readRecording gave, in the form jamai-core reads: { bpm, beats }, the beats in seconds from the start of
+ * the recording, even, at the first tempo given. Null when the part has no tempo.
+ */
+export function beatsOf({ from, to, tempo: beat }) {
+  const bpm = beat?.readings[0]?.bpm;
+  return bpm ? { bpm, beats: Array.from({ length: Math.ceil(((to - from) * bpm) / 60) }, (_, i) => round(from + (i * 60) / bpm, 3)) } : null;
 }
 
 // ── the whole recording ──────────────────────────────────────────────────────

@@ -31,6 +31,7 @@ const { exchangeIn, keepRecords, participationLine, readExchange, replyRecord, s
 const { join: join_ } = await import("../../scripts/companion-participation.mjs");
 const { COMPANIONS } = await import("../../scripts/companions.mjs");
 
+process.env.MIADI_LAND_FILES = "off"; // the host's own command commits nothing of a fixture, and a wake prints its commit line
 const EPISODE = "2026-12-16-episode-903-conversations-fixture";
 const OWN = "102cc0f1-d313-461e-878f-ca67ee592513";
 const THEIRS = "7f0c1a52-0a37-4a5e-9a39-3d8a4a1f2b11";

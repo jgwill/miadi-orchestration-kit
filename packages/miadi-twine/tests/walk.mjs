@@ -1,0 +1,182 @@
+#!/usr/bin/env node
+// Walks a built book in one browser, without the network: the film opened at a scene, the way back, the kept place, each
+// scene pressed once by mouse and by finger, a fade the browser drops, and the same story in the frame of a
+// companion's page, under that frame's policy (I2 to I6 of the Film Companion family).
+//   node tests/walk.mjs <book.html> [--browser chromium|firefox|webkit] [--shots <folder>] [--width 400]
+// Playwright is a tool of the test and not of the package: PLAYWRIGHT_CORE names its folder when Node does not find it.
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { createServer } from "node:http";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { decide } from "../lib/decision.mjs";
+import { readStory } from "../lib/parity.mjs";
+
+const { values: o, positionals: [file] } = parseArgs({ allowPositionals: true, options: { browser: { type: "string", default: "chromium" }, shots: { type: "string" }, width: { type: "string", default: "400" } } });
+const playwright = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || "playwright-core");
+const launch = { chromium: { ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}) }, firefox: process.env.FIREFOX ? { channel: "moz-firefox", executablePath: process.env.FIREFOX } : {}, webkit: {} }[o.browser];
+const html = readFileSync(file, "utf8"), story = readStory(html), data = JSON.parse(story.passages.find((p) => p.name === "companion-data").text);
+const POLICY = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'";
+const framed = html.replace("<head>", `<head><meta http-equiv="Content-Security-Policy" content="${POLICY}">`);
+const attribute = framed.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+const pages = {
+  "/book.html": html,
+  "/page.html": `<!doctype html><meta charset="utf-8"><title>page</title><style>iframe{width:100%;height:1500px;border:0}</style><script>window.got=[];addEventListener("message",e=>{if(e.source===document.querySelector("iframe").contentWindow)got.push(e.data)})</script><iframe sandbox="allow-scripts" srcdoc="${attribute}"></iframe>`,
+};
+const server = createServer((q, r) => { const body = pages[q.url.split("?")[0]]; r.writeHead(body ? 200 : 404, { "content-type": "text/html; charset=utf-8" }); r.end(body ?? ""); });
+await new Promise((done) => server.listen(0, "127.0.0.1", done));
+const origin = `http://127.0.0.1:${server.address().port}`, film = /^https:/.test(data.film.media_ref) ? data.film.media_ref : null;
+
+const browser = await playwright[o.browser].launch(launch), did = [];
+const step = async (name, run) => { try { const more = await run(); did.push(`ok   ${name}${more ? `: ${more}` : ""}`); } catch (e) { did.push(`FAIL ${name}: ${e.message.split("\n").slice(0, 14).join(" ")}`); process.exitCode = 1; } };
+try {
+  const context = await browser.newContext({ viewport: { width: Number(o.width), height: 780 } }), asked = [], wrong = [];
+  // Nothing reaches the network. The film's host is answered here by a page that says it is the film.
+  const answered = (context) => context.route((url) => url.origin !== origin, (route) => { asked.push(route.request().url()); return film && route.request().url().startsWith(film) ? route.fulfill({ contentType: "text/html", body: "<title>film</title>film" }) : route.abort(); });
+  await answered(context);
+  const patience = Number(process.env.PATIENCE ?? 9000); // a loaded host needs more
+  context.setDefaultTimeout(patience);
+  const watch = (page) => { page.on("pageerror", (e) => wrong.push(e.message)); page.on("console", (m) => m.type() === "error" && wrong.push(m.text())); return page; };
+  const shot = async (page, name) => { if (o.shots) { mkdirSync(o.shots, { recursive: true }); await page.screenshot({ path: join(o.shots, `${o.browser}-${o.width}-${name}.png`), fullPage: true }); } };
+  const label = (id) => data.concepts.find((c) => c.passage === id).label, start = story.passages.find((p) => p.pid === story.startnode).name;
+  await context.newPage(); // stays open: a browser may end when its last page closes
+  const page = watch(await context.newPage());
+  await page.goto(`${origin}/book.html`);
+  const heading = page.locator("#page .miadi-label");
+  await step("the first page is drawn", async () => { await heading.waitFor(); assert.equal(await heading.innerText(), label(start)); await shot(page, "1-first"); });
+  await step("each page draws, shows no code and is not wider than the window", async () => {
+    for (const p of data.passages) {
+      await page.evaluate((id) => window.go(id), p.id);
+      await page.waitForFunction((want) => document.querySelector("#page .miadi-label")?.textContent === want, label(p.id));
+      for (let left = await page.locator("#page details:not([open]) > summary").count(); left > 0; left--) await page.locator("#page details:not([open]) > summary").first().click();
+      const flat = (t) => t.replace(/\s+/g, " ").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').trim(); // Chapbook curves quotes
+      // The label is drawn before the text, which comes with the transition.
+      await page.waitForFunction((want) => document.querySelector("#page").innerText.replace(/\s+/g, " ").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').includes(want), flat(p.text), { timeout: Number(process.env.PATIENCE ?? 9000) }).catch(() => assert.fail(`${p.id}: its words`));
+      // What the manifest says may look like code, and is drawn as text. Nothing else may.
+      const own = [p.text, ...data.concepts.map((c) => c.label), ...data.phrases.map((x) => x.text)].map(flat).sort((a, b) => b.length - a.length);
+      assert.doesNotMatch(own.reduce((t, words) => t.replaceAll(words, ""), flat(await page.locator("#page").innerText())), /\{miadi|\[\[|&#\d/, p.id);
+      assert.ok((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, `${p.id} is wider`);
+    }
+    await shot(page, "2-last-open");
+    return `${data.passages.length} pages`;
+  });
+  await step("every link and button is at least 34 px high, or is in a line of text", async () => {
+    const small = await page.evaluate(() => [...document.querySelectorAll("#page a, #page button, #page summary")].filter((e) => e.getClientRects().length && e.getBoundingClientRect().height < 34).map((e) => e.textContent));
+    assert.deepEqual(small, []);
+  });
+  const second = data.passages[Math.min(3, data.passages.length - 1)].id;
+  await page.evaluate((id) => window.go(id), second);
+  if (film) {
+    await step("the film opens in another tab, at the scene", async () => {
+      const [tab] = await Promise.all([context.waitForEvent("page"), page.locator("a.miadi-film").click()]);
+      await tab.waitForLoadState();
+      const at = Number(/#t=(\d+)$/.exec(tab.url())?.[1]), phrase = data.phrases.find((p) => p.id === data.concepts.find((c) => c.passage === second).cues[0]), w = data.windows.find((x) => x.start_s <= phrase.start_s && phrase.start_s < x.end_s);
+      assert.ok(tab.url().startsWith(film) && at <= phrase.start_s && at > phrase.start_s - 1.5 && at >= Math.floor(w.start_s), tab.url());
+      await tab.close(); await page.bringToFront();
+      return tab.url();
+    });
+    await step("back in the book: the same page, and it says so", async () => { await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); assert.equal(await heading.innerText(), label(second)); assert.match(await page.locator(".miadi-back").innerText(), /\d:\d\d/); await shot(page, "3-back"); });
+  }
+  const table = data.passages.find((p) => p.decision);
+  if (table) {
+    await step("a decision: another fact gives another answer, the rule that answers is marked, and the day comes back", async () => {
+      const turn = async (id) => { if ((await heading.innerText()) !== label(id)) await page.evaluate((to) => window.go(to), id); await heading.filter({ hasText: label(id) }).waitFor(); };
+      await heading.filter({ hasText: label(second) }).waitFor(); // the page asked for just above
+      await turn(table.id);
+      const answer = page.locator(".miadi-answer b"), { decision } = table, day = decision.facts.map((f) => f.on_the_day), seen = new Set();
+      const words = (choices) => decision.outcomes.find((x) => x.name === decide(decision, choices).then).label;
+      await answer.waitFor(); assert.equal(await answer.innerText(), words(day)); await shot(page, "3-decision");
+      for (let i = 0; i < day.length; i++) for (let n = 0; n < decision.facts[i].choices.length; n++) {
+        const now = day.with(i, n); seen.add(words(now));
+        if (n === day[i]) continue;
+        await page.locator(`[data-miadi-fact="${i}"][value="${n}"]`).check();
+        assert.equal(await answer.innerText(), words(now)); assert.equal(await page.locator(".miadi-rule-answers").count(), 1);
+        assert.equal(await page.evaluate(() => document.activeElement.dataset.miadiFact), String(i), "the focus stays on the choice");
+        await page.locator(`[data-miadi-fact="${i}"][value="${day[i]}"]`).check();
+      }
+      await page.locator(`[data-miadi-fact="0"][value="${day[0] ? 0 : 1}"]`).check(); await page.locator("[data-miadi-day]").click();
+      assert.equal(await answer.innerText(), words(day)); assert.ok(await page.locator("[data-miadi-day]").isDisabled());
+      await turn(second);
+      return [...seen].join(", ");
+    });
+  }
+  await step("the place is kept when the book is opened again", async () => {
+    await page.reload(); await heading.waitFor(); assert.equal(await heading.innerText(), label(second));
+    const again = watch(await context.newPage()); await page.close(); await again.goto(`${origin}/book.html`); await again.locator("#page .miadi-label").waitFor();
+    assert.equal(await again.locator("#page .miadi-label").innerText(), label(second));
+    await again.locator(".miadi-scenes > summary").click(); await again.locator("restart-link").click();
+    await again.waitForFunction((want) => document.querySelector("#page .miadi-label")?.textContent === want, label(start)); await again.close();
+    return "and Start again goes to the first page";
+  });
+  // A press goes to a point, as a hand does it: Playwright's own click looks for the link again and would hide a miss.
+  for (const [how, width] of [["mouse", 400], ["mouse", 1280], ["finger", 400]]) await step(`"All the scenes" at ${width} px, with a ${how}: every link opens its page at the first press`, async () => {
+    const hand = await browser.newContext({ viewport: { width, height: 780 }, hasTouch: how === "finger" }), list = watch(await hand.newPage()), missed = [];
+    const faded = () => list.waitForFunction(() => !document.getAnimations().length); // the fade covers the page, and a press on it is not a press on a link
+    const drawn = () => list.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await answered(hand); hand.setDefaultTimeout(patience);
+    try {
+      await list.goto(`${origin}/book.html`); await list.locator("#page .miadi-label").waitFor();
+      const links = list.locator(".miadi-scenes passage-link"), count = await links.count();
+      await list.evaluate((id) => window.go(id), data.passages.at(-1).id); await list.locator("#page .miadi-label", { hasText: label(data.passages.at(-1).id) }).waitFor();
+      for (let i = 0; i < count; i++) {
+        if (!(await list.locator(".miadi-scenes").evaluate((box) => box.open))) await list.locator(".miadi-scenes > summary").click();
+        await list.mouse.move(0, 0); await faded();
+        const link = links.nth(i), to = await link.getAttribute("to"), from = await list.locator("#page .miadi-label").innerText();
+        await link.evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" })); await drawn();
+        const box = await link.boundingBox(), at = [box.x + box.width * .8, box.y + box.height / 2];
+        if (how === "mouse") { await list.mouse.move(box.x + 6, at[1]); await drawn(); const under = await link.boundingBox(); if (Math.abs(under.width - box.width) > .5) missed.push(`${to} is ${box.width.toFixed(1)} px wide, and ${under.width.toFixed(1)} under the pointer`); await list.mouse.move(...at); await list.mouse.down(); await list.mouse.up(); }
+        else await list.touchscreen.tap(...at);
+        if (label(to) === from) continue; // the page we are on
+        await list.waitForFunction((was) => document.querySelector("#page .miadi-label")?.textContent !== was, from, { timeout: patience / 3 }).catch(() => {});
+        const got = await list.locator("#page .miadi-label").innerText();
+        if (got !== label(to)) { missed.push(`${to} opened ${got === from ? "nothing" : got}`); await list.evaluate((id) => window.go(id), to); await list.locator("#page .miadi-label", { hasText: label(to) }).waitFor(); }
+      }
+      assert.deepEqual(missed, []);
+      return `${count} links`;
+    } finally { await hand.close(); }
+  });
+  await step("a browser that drops every fade: the next page is there, with no word about an error", async () => {
+    const quick = watch(await context.newPage()), next = data.passages.find((p) => p.id !== start).id;
+    await quick.addInitScript(() => { const fade = Document.prototype.startViewTransition; window.dropped = 0; if (fade) Document.prototype.startViewTransition = function (...a) { const one = fade.apply(this, a); one.skipTransition(); window.dropped += 1; return one; }; });
+    await quick.goto(`${origin}/book.html`); await quick.locator("#page .miadi-label").waitFor(); await quick.evaluate((id) => window.go(id), next);
+    await quick.locator("#page .miadi-label", { hasText: label(next) }).waitFor(); await quick.waitForTimeout(600);
+    const dropped = await quick.evaluate(() => window.dropped), said = await quick.getByText("An unexpected error has occurred").count(); await quick.close();
+    assert.equal(said, 0); return dropped ? `${dropped} dropped` : "this browser has no fade";
+  });
+  await step("a true error is still shown", async () => {
+    const broken = await context.newPage(); // not watched: its error is made on purpose
+    await broken.goto(`${origin}/book.html`); await broken.locator("#page .miadi-label").waitFor();
+    await broken.evaluate(() => { setTimeout(() => Promise.reject(new Error("made by the test"))); });
+    await broken.getByText("An unexpected error has occurred").waitFor(); await broken.close();
+  });
+  await step("by keyboard alone: a link is reached and followed", async () => {
+    const keys = watch(await context.newPage()); await keys.goto(`${origin}/book.html`); await keys.locator("#page .miadi-label").waitFor();
+    const from = await keys.locator("#page .miadi-label").innerText(), next = o.browser === "webkit" ? "Alt+Tab" : "Tab";
+    for (let i = 0; i < 12; i++) { await keys.keyboard.press(next); if (await keys.evaluate(() => document.activeElement?.localName === "passage-link")) break; }
+    assert.equal(await keys.evaluate(() => document.activeElement.localName), "passage-link");
+    await keys.keyboard.press("Enter"); await keys.waitForFunction((was) => document.querySelector("#page .miadi-label")?.textContent !== was, from); await keys.close();
+  });
+  await step("nothing was asked of the network but the film, by a press", async () => assert.deepEqual(asked.filter((u) => !film || !u.startsWith(film)), []));
+  await step("no error in the book", async () => assert.deepEqual(wrong.splice(0), []));
+
+  const host = watch(await context.newPage()); await host.goto(`${origin}/page.html`);
+  const frame = host.frameLocator("iframe");
+  await step("in the frame, under its policy: the first page is drawn with our inserts", async () => { await frame.locator(".miadi-label").waitFor(); assert.equal(await frame.locator(".miadi-label").innerText(), label(start)); assert.equal(await frame.locator(".miadi-sources").count(), 1); });
+  await step("in the frame: the page's message opens a passage and shows the flag and the return", async () => {
+    await host.evaluate((message) => document.querySelector("iframe").contentWindow.postMessage(message, "*"), { version: 1, type: "companion.state", companion: data.companion_version, passage: second, kept: [second] });
+    await frame.locator(".miadi-label", { hasText: label(second) }).waitFor();
+    assert.equal(await frame.locator("a.miadi-film:visible").count(), 0);
+    assert.equal(await frame.locator("[data-miadi-flag]").getAttribute("aria-pressed"), "true");
+    await frame.locator("[data-miadi-flag]").click(); await frame.locator("[data-miadi-return]").click();
+    await frame.locator(".miadi-sources > summary").click(); await frame.locator("[data-miadi-source]").first().click();
+    const got = await host.evaluate(() => window.got.map((m) => m.type));
+    for (const type of ["passage.opened", "flag.asked", "return.asked", "source.asked"]) assert.ok(got.includes(type), `${type} in ${got}`);
+    await shot(host, "4-in-the-page");
+    return got.join(", ");
+  });
+  await step("in the frame: no error, nothing refused by the policy", async () => assert.deepEqual(wrong, []));
+} finally {
+  console.log(`${o.browser} ${browser.version()}, ${o.width} px`); console.log(did.join("\n"));
+  await browser.close(); server.close();
+}

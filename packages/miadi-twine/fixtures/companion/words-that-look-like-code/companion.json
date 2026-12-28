@@ -1,0 +1,442 @@
+{
+  "schema": "miadi.film-companion/1",
+  "companion_id": "fc-words-that-look-like-code",
+  "companion_version": "0.1.0",
+  "language": "fr",
+  "film": {
+    "episode": "miadi-chronicle://000",
+    "film_id": "example-seed-library",
+    "version": "v2",
+    "sha256": "dcfc1b96f2b025e2f1b480e05d1fa2488a3600f5bd71e034bba28f08cc138951",
+    "duration_s": 84,
+    "media_ref": "miadi-chronicle://000/film/example-seed-library/keep/seed-library-v2.mp4"
+  },
+  "cues": {
+    "path": "cues/seed-library.json",
+    "format": "reperes",
+    "sha256": "f2a7237db5e2cb63552f642993d3ad7a5269461808f0b7eda838def1f4a36fa2",
+    "time_base": "film"
+  },
+  "access": {
+    "audience": "named",
+    "approval": "https://example.org/seed-library/approval-note",
+    "consent": "https://example.org/seed-library/consent-note"
+  },
+  "attribution": {
+    "film": [
+      "Example authors of the film"
+    ],
+    "companion": [
+      "Example authors of the companion"
+    ]
+  },
+  "windows": [
+    {
+      "id": "w1",
+      "title": "What is already there",
+      "start_s": 0,
+      "end_s": 26
+    },
+    {
+      "id": "w2",
+      "title": "A packet is lent",
+      "start_s": 26,
+      "end_s": 56
+    },
+    {
+      "id": "w3",
+      "title": "It comes back",
+      "start_s": 56,
+      "end_s": 84
+    }
+  ],
+  "phrases": [
+    {
+      "id": "L1",
+      "start_s": 2,
+      "end_s": 7,
+      "voice": "Ana",
+      "text": "This is the seed library: a cupboard in the village hall."
+    },
+    {
+      "id": "L2",
+      "start_s": 8,
+      "end_s": 14,
+      "voice": "Ana",
+      "text": "Each drawer holds packets from one garden."
+    },
+    {
+      "id": "L3",
+      "start_s": 15,
+      "end_s": 22,
+      "voice": "Luis",
+      "text": "A keeper opens the hall on Saturdays."
+    },
+    {
+      "id": "L4",
+      "start_s": 28,
+      "end_s": 34,
+      "voice": "Ana",
+      "text": "Anyone may borrow a packet. That is a loan."
+    },
+    {
+      "id": "L5",
+      "start_s": 35,
+      "end_s": 42,
+      "voice": "Luis",
+      "text": "A label on the packet would say where it has been."
+    },
+    {
+      "id": "L6",
+      "start_s": 44,
+      "end_s": 53,
+      "voice": "Ana",
+      "text": "The keeper writes the loan in a notebook."
+    },
+    {
+      "id": "L7",
+      "start_s": 58,
+      "end_s": 66,
+      "voice": "Luis",
+      "text": "In autumn, the borrower brings seeds back."
+    },
+    {
+      "id": "L8",
+      "start_s": 67,
+      "end_s": 75,
+      "voice": "Ana",
+      "text": "The return goes in the same drawer, with the year."
+    },
+    {
+      "id": "L9",
+      "start_s": 76,
+      "end_s": 82,
+      "voice": "Luis",
+      "text": "Next spring, someone else plants them."
+    }
+  ],
+  "concepts": [
+    {
+      "id": "library",
+      "label": "[[A]] *B* {C}",
+      "passage": "p-library",
+      "cues": [
+        "L1"
+      ]
+    },
+    {
+      "id": "drawer",
+      "label": "Drawer",
+      "passage": "p-drawer",
+      "cues": [
+        "L2"
+      ]
+    },
+    {
+      "id": "keeper",
+      "label": "Keeper",
+      "passage": "p-keeper",
+      "cues": [
+        "L3"
+      ]
+    },
+    {
+      "id": "loan",
+      "label": "Loan",
+      "passage": "p-loan",
+      "cues": [
+        "L4"
+      ]
+    },
+    {
+      "id": "label",
+      "label": "Label",
+      "passage": "p-label",
+      "cues": [
+        "L5"
+      ]
+    },
+    {
+      "id": "notebook",
+      "label": "Notebook",
+      "passage": "p-notebook",
+      "cues": [
+        "L6"
+      ]
+    },
+    {
+      "id": "return",
+      "label": "Return",
+      "passage": "p-return",
+      "cues": [
+        "L7",
+        "L8"
+      ]
+    }
+  ],
+  "links": [
+    {
+      "from": "drawer",
+      "to": "library",
+      "kind": "part_of"
+    },
+    {
+      "from": "keeper",
+      "to": "library",
+      "kind": "related"
+    },
+    {
+      "from": "library",
+      "to": "loan",
+      "kind": "prerequisite"
+    },
+    {
+      "from": "label",
+      "to": "loan",
+      "kind": "related"
+    },
+    {
+      "from": "notebook",
+      "to": "loan",
+      "kind": "related"
+    },
+    {
+      "from": "loan",
+      "to": "return",
+      "kind": "prerequisite"
+    }
+  ],
+  "passages": [
+    {
+      "id": "p-library",
+      "concept": "library",
+      "text": "Un lien écrit [[ainsi->p-loan]] reste du texte, et [if true] ou [JavaScript] aussi.",
+      "sources": [
+        "s-film-1"
+      ],
+      "further": [
+        "s-lending-history"
+      ]
+    },
+    {
+      "id": "p-drawer",
+      "concept": "drawer",
+      "text": "Une commande comme {miadi film p-loan} ou {back link} écrite par une personne ne fait rien.",
+      "sources": [
+        "s-film-2"
+      ]
+    },
+    {
+      "id": "p-keeper",
+      "concept": "keeper",
+      "text": "-- deux tirets au début, puis -- encore, *des étoiles*, _des traits_, `du code` et ~~barré~~.",
+      "sources": [
+        "s-film-3"
+      ]
+    },
+    {
+      "id": "p-loan",
+      "concept": "loan",
+      "text": "1. un nombre au début, et https://exemple.example ou www.exemple.example dans la phrase.",
+      "sources": [
+        "s-film-4"
+      ]
+    },
+    {
+      "id": "p-label",
+      "concept": "label",
+      "text": "# un dièse au début, une \\ barre, un | trait, une @ et 3 > 2 & 2 < 3.",
+      "sources": [
+        "s-film-5",
+        "s-visit"
+      ],
+      "claim": {
+        "said": {
+          "status": "proposed",
+          "source": "s-film-5",
+          "read_at": "2026-01-10"
+        },
+        "now": {
+          "status": "observed",
+          "source": "s-visit",
+          "read_at": "2026-05-02"
+        }
+      },
+      "next_inquiry": "Who may write on a label, and may a garden ask to be left off?"
+    },
+    {
+      "id": "p-notebook",
+      "concept": "notebook",
+      "text": "config.header.left: 'rien' ne change pas la page, ni word_with_underscore, (edge: presupposes), $money, [JavaScript] ou {embed passage: 'x'}. &#91; non plus.",
+      "sources": [
+        "s-film-6",
+        "s-visit-nb"
+      ],
+      "further": [
+        "s-loan-pages"
+      ],
+      "claim": {
+        "said": {
+          "status": "observed",
+          "source": "s-film-6",
+          "read_at": "2026-01-10"
+        },
+        "now": {
+          "status": "observed",
+          "source": "s-visit-nb",
+          "read_at": "2026-05-02"
+        }
+      }
+    },
+    {
+      "id": "p-return",
+      "concept": "return",
+      "text": "Rien d'étrange ici : « des guillemets », l'été, 日本.",
+      "sources": [
+        "s-film-7"
+      ],
+      "claim": {
+        "said": {
+          "status": "proposed",
+          "source": "s-film-7",
+          "read_at": "2026-01-10"
+        },
+        "now": null
+      },
+      "next_inquiry": "What does the library do in a year when nothing comes back?"
+    }
+  ],
+  "sources": [
+    {
+      "id": "s-film-1",
+      "title": "The film, at 0:02",
+      "kind": "film",
+      "address": "https://example.org/seed-library/film",
+      "selector": {
+        "type": "FragmentSelector",
+        "value": "t=2,7"
+      },
+      "words": "This is the seed library: a cupboard in the village hall.",
+      "audience": "public"
+    },
+    {
+      "id": "s-film-2",
+      "title": "The film, at 0:08",
+      "kind": "film",
+      "address": "https://example.org/seed-library/film",
+      "selector": {
+        "type": "FragmentSelector",
+        "value": "t=8,14"
+      },
+      "words": "Each drawer holds packets from one garden.",
+      "audience": "public"
+    },
+    {
+      "id": "s-film-3",
+      "title": "The film, at 0:15",
+      "kind": "film",
+      "address": "https://example.org/seed-library/film",
+      "selector": {
+        "type": "FragmentSelector",
+        "value": "t=15,22"
+      },
+      "words": "A keeper opens the hall on Saturdays.",
+      "audience": "public"
+    },
+    {
+      "id": "s-film-4",
+      "title": "The film, at 0:28",
+      "kind": "film",
+      "address": "https://example.org/seed-library/film",
+      "selector": {
+        "type": "FragmentSelector",
+        "value": "t=28,34"
+      },
+      "words": "Anyone may borrow a packet. That is a loan.",
+      "audience": "public"
+    },
+    {
+      "id": "s-film-5",
+      "title": "The film, at 0:35",
+      "kind": "film",
+      "address": "https://example.org/seed-library/film",
+      "selector": {
+        "type": "FragmentSelector",
+        "value": "t=35,42"
+      },
+      "words": "A label on the packet would say where it has been.",
+      "audience": "public"
+    },
+    {
+      "id": "s-film-6",
+      "title": "The film, at 0:44",
+      "kind": "film",
+      "address": "https://example.org/seed-library/film",
+      "selector": {
+        "type": "FragmentSelector",
+        "value": "t=44,53"
+      },
+      "words": "The keeper writes the loan in a notebook.",
+      "audience": "public"
+    },
+    {
+      "id": "s-film-7",
+      "title": "The film, at 0:58",
+      "kind": "film",
+      "address": "https://example.org/seed-library/film",
+      "selector": {
+        "type": "FragmentSelector",
+        "value": "t=58,66"
+      },
+      "words": "In autumn, the borrower brings seeds back.",
+      "audience": "public"
+    },
+    {
+      "id": "s-visit",
+      "title": "Note of a visit, labels",
+      "kind": "note",
+      "address": "https://example.org/seed-library/visit-note",
+      "revision": "2026-05-02",
+      "selector": {
+        "type": "TextQuoteSelector",
+        "exact": "forty packets carry a label"
+      },
+      "audience": "public"
+    },
+    {
+      "id": "s-visit-nb",
+      "title": "Note of a visit, notebook",
+      "kind": "note",
+      "address": "https://example.org/seed-library/visit-note",
+      "revision": "2026-05-02",
+      "selector": {
+        "type": "TextQuoteSelector",
+        "exact": "the keeper showed us the notebook, twelve pages of loans"
+      },
+      "audience": "public"
+    },
+    {
+      "id": "s-lending-history",
+      "title": "How villages lend seeds, a short history",
+      "kind": "page",
+      "address": "https://example.org/lending-history",
+      "selector": {
+        "type": "TextQuoteSelector",
+        "exact": "a packet out in spring, a packet back in autumn"
+      },
+      "audience": "public"
+    },
+    {
+      "id": "s-loan-pages",
+      "title": "Scans of twelve loan pages, with full names",
+      "kind": "record",
+      "address": "https://example.org/seed-library/loan-pages",
+      "revision": "2026-05-02",
+      "selector": {
+        "type": "TextQuoteSelector",
+        "exact": "page 1 of 12"
+      },
+      "audience": "named"
+    }
+  ]
+}

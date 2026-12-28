@@ -1,0 +1,30 @@
+name: github-participation
+version: 0.1.0
+description: Verified GitHub issue replies with numeric-ID admission and isolated Hermes session continuity.
+author: Miadi
+requires_hermes: ">=1.0.8"
+provides_tools: []
+provides_hooks: []
+python_dependencies:
+  - "markdown-it-py>=4,<5"
+config_schema:
+  policy_file:
+    type: str
+    description: Absolute path to a private operator-owned JSON policy, beside repositories.txt.
+  worker_provider:
+    type: str
+    description: Explicit provider for the isolated Hermes worker.
+  worker_model:
+    type: str
+    description: Explicit model for the isolated Hermes worker.
+  worker_base_url:
+    type: str
+    description: Optional trusted model endpoint; HTTPS or loopback HTTP.
+  reader_token:
+    type: secret
+    env: GITHUB_PARTICIPATION_READER_TOKEN
+    description: GitHub credential for verifying exact source and destination.
+  writer_token:
+    type: secret
+    env: GITHUB_PARTICIPATION_WRITER_TOKEN
+    description: Separate GitHub credential for the configured agent account.

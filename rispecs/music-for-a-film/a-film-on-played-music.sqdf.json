@@ -1,0 +1,93 @@
+{
+  "settings": {
+    "namespace": "miadi.kit.music_for_a_film",
+    "name": "AFilmOnPlayedMusic",
+    "description": "The scenario of music-for-a-film.spec.md: Noor asks for their own recording under a film, and the film is cut on its bars."
+  },
+  "participants": [
+    {
+      "name": "Noor",
+      "actor": "Noor",
+      "description": "Makes the film, and played the music"
+    },
+    {
+      "name": "FilmSeat",
+      "actor": "FilmSeat",
+      "description": "Prepares the timeline"
+    },
+    {
+      "name": "Orpheus",
+      "actor": "Orpheus",
+      "description": "Answers with a sound and a cue sheet"
+    },
+    {
+      "name": "JamaiCore",
+      "actor": "JamaiCore",
+      "description": "Reads the beat"
+    }
+  ],
+  "messages": [
+    {
+      "from": "Noor",
+      "to": "FilmSeat",
+      "label": "put what I played on Sunday under it, and ask Orpheus"
+    },
+    {
+      "from": "FilmSeat",
+      "to": "Noor",
+      "label": "what do you want to feel in each scene?"
+    },
+    {
+      "from": "Noor",
+      "to": "FilmSeat",
+      "label": "a few words for each scene"
+    },
+    {
+      "from": "FilmSeat",
+      "to": "Orpheus",
+      "label": "request.json: scenes, words, speech, and Noor's yes for this file"
+    },
+    {
+      "from": "Orpheus",
+      "to": "JamaiCore",
+      "label": "read the beat of this recording"
+    },
+    {
+      "from": "JamaiCore",
+      "to": "Orpheus",
+      "label": "each beat, each first beat, and the doubts",
+      "object": "bar",
+      "event": "BarFound",
+      "state": "Listen"
+    },
+    {
+      "from": "Orpheus",
+      "to": "Noor",
+      "label": "your recording with a click on each beat"
+    },
+    {
+      "from": "Noor",
+      "to": "Orpheus",
+      "label": "yes, that is where I count one",
+      "object": "bar",
+      "event": "Accepted",
+      "state": "Yes"
+    },
+    {
+      "from": "Orpheus",
+      "to": "FilmSeat",
+      "label": "the sound, then cue-sheet.json with rely on each bar"
+    },
+    {
+      "from": "FilmSeat",
+      "to": "FilmSeat",
+      "label": "each scene starts on its bar, never on a bar marked no"
+    },
+    {
+      "from": "FilmSeat",
+      "to": "Noor",
+      "label": "the film to watch, and the cues nobody has heard yet"
+    }
+  ],
+  "fragments": []
+}

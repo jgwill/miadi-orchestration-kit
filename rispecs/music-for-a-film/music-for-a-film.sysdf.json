@@ -1,0 +1,38 @@
+{
+  "settings": {
+    "namespace": "miadi.kit.music_for_a_film",
+    "name": "MusicForAFilm",
+    "description": "A film asks for its music, and gets a sound and a cue sheet it can be cut on. Spec: music-for-a-film.spec.md.",
+    "notes": "jgwill/miadi-orchestration-kit#224. Specified, not built. The data is in the spec and in check.mjs."
+  },
+  "members": [
+    {
+      "path": "a-played-bar.smdf.json"
+    },
+    {
+      "path": "a-film-on-played-music.sqdf.json"
+    }
+  ],
+  "actors": [
+    {
+      "name": "Noor",
+      "kind": "person",
+      "description": "Invented for the example"
+    },
+    {
+      "name": "FilmSeat",
+      "kind": "agent",
+      "description": "A session with miadi-film"
+    },
+    {
+      "name": "Orpheus",
+      "kind": "agent",
+      "description": "The companion for music"
+    },
+    {
+      "name": "JamaiCore",
+      "kind": "service",
+      "description": "Jerry's music tools, called through their own server"
+    }
+  ]
+}

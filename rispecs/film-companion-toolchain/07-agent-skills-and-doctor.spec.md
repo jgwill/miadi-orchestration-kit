@@ -8,7 +8,7 @@ An agent that has never seen a companion reads one short skill, asks the host wh
 
 ## The commands
 
-`companion` is a working name (H6). Every command answers in text, and with `--json` in JSON. Exit code 0 is done, 1 is refused with a reason, 2 is could not look.
+Written on 2026-12-26: `book`, `lint`, `check`, `install` and `doctor`. The others are specified. Every command answers in text, and with `--json` in JSON. Exit code 0 is done, 1 is refused with a reason, 2 is could not look.
 
 | command | what it does | writes |
 |---|---|---|
@@ -16,13 +16,14 @@ An agent that has never seen a companion reads one short skill, asks the host wh
 | `companion scaffold <film folder>` | starts a manifest from the cue file: windows, phrases, and one concept per named shape with the phrase during which it appears, with every passage empty and every claim without a status | `companion.json`, when there is none |
 | `companion lint <manifest>` | LN1 to LN8 | nothing |
 | `companion check <manifest> --film <film folder>` | C1 to C13, on the film and cue files of that folder. `--media <file>` names a film that is elsewhere. Asks the platform about the audience of the episode, the film and each source | `audience.json`, beside the manifest |
+| `companion book <manifest> --film <film folder>` | the story alone, for a person who reads it or opens it in Twine: the lint, the checks, the reader's form, the Twee, the page and parity, in one run. A check that could not be taken is written as not taken | `book.html`, `book.twee` and `book.json` in `book/<version>/`, beside the manifest. A version that was built is not changed |
 | `companion build <manifest> --film <film folder>` | the run of [`04`](./04-format-and-compiler.spec.md). `--with-film` puts a copy of the film in `reader/` | `builds/<version>/`, beside the manifest. Nothing in the film folder |
 | `companion preview <build folder>` | serves its `reader/` on `127.0.0.1`, on a free port, until it is stopped, and prints the address. `--open` opens a browser | nothing |
 | `companion parity <build folder>` | PA1 to PA5 on files that already exist | nothing |
 | `companion read-back <file.html or .twee> --build <build folder>` | shows what a person changed in Twine since that build, passage by passage, and with `--take <manifest>` puts the words in the manifest | the manifest, with `--take` |
 | `companion packet <manifest> --passage <id> --at <seconds> --question <text or file>` | writes a draft of the inquiry packet of the Film Companion family. `--drafted-by <agent>` when an agent wrote the question | one file, on this device |
 | `companion install` | plan, then place ([`03`](./03-upstream-and-install.spec.md)). At the end it prints the address of Miadi Companion, which a person gives to Twine once | the host, with its owner's agreement |
-| `companion doctor` | says what the host has and what differs from the lock. `--baseline <file>` writes what it saw to a file the caller names, on a host where nothing was installed | nothing, or that one file |
+| `companion doctor` | says what the host has and what differs from the lock. `--write-baseline <file>` writes what it saw to a file the caller names, on a host where nothing was installed, and `--baseline <file>` compares with it | nothing, or that one file |
 
 ### Behaviour shared by all
 
@@ -53,7 +54,7 @@ A person may edit the story in Twine. What they bring back is sorted.
 
 ## The doctor
 
-It reads and compares. It repairs nothing. What was there before is in the baseline that `companion install` wrote, or in the file named with `--baseline`.
+It reads and compares. It repairs nothing. What was there before is in the baseline that `companion install` wrote, or in the file named with `--baseline`. A line without a code says whether Twine is there, whether this account added the format to it, and the address to give it.
 
 | | asks | says when it differs |
 |---|---|---|

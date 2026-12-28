@@ -242,6 +242,14 @@ export function takeRecord(episodeRoot, take, participation, { via, now = new Da
   };
 }
 
+/**
+ * Every take a reply answers: the one it was given under (`answers` on an exchange line, `take` in phone-capture's own
+ * record), and those `reply --also` named beside it. A line from before `also` answers the one take it names.
+ */
+export function takesAnswered(reply) {
+  return [reply?.answers ?? reply?.take, ...(Array.isArray(reply?.also) ? reply.also : [])].filter(Boolean);
+}
+
 /** A reply or a walk, with the id phone-capture gave it. Steps are kept inline, at most MAX_STEPS. */
 export function replyRecord(episodeRoot, reply, participation, { via, now = new Date() } = {}) {
   const steps = (Array.isArray(reply.steps) ? reply.steps : []).slice(0, MAX_STEPS).map((step) => {
@@ -255,6 +263,7 @@ export function replyRecord(episodeRoot, reply, participation, { via, now = new 
     ...head(participation, kind, reply.id, str(reply.at) || now.toISOString()),
     item_id: reply.id,
     answers: reply.take ?? null,
+    ...(Array.isArray(reply.also) && reply.also.length ? { also: reply.also } : {}),
     text,
     ...(Array.isArray(reply.related) && reply.related.length ? { related: reply.related } : {}),
     ...(steps.length ? { steps } : {}),
@@ -275,6 +284,20 @@ export function markRecord(episodeRoot, mark, answeredBy, participation, { via, 
     words: mark.text,
     ...(mark.author ? { author: mark.author } : {}),
     answered_by: answeredBy || null,
+    written_at: now.toISOString(),
+    via,
+  };
+}
+
+/**
+ * A message this seat pinned at the top of the conversation, or took down (jgwill/miadi-orchestration-kit#337). Each is a
+ * line of its own, with the id phone-capture gave it. What a person pins is in phone-capture's record, not here.
+ */
+export function pinRecord(pin, participation, { via, now = new Date() } = {}) {
+  return {
+    ...head(participation, pin.pinned === false ? "unpin" : "pin", pin.id, str(pin.at) || now.toISOString()),
+    item_id: pin.id,
+    message: pin.message,
     written_at: now.toISOString(),
     via,
   };
@@ -365,7 +388,7 @@ export function importExchange(episode, participation, { replies = [], takes = [
     if (session && reply.origin?.occupantId === session) own.push(reply);
     else others.push(reply);
   }
-  const wanted = new Set([...heard, ...own.map((reply) => reply.take).filter(Boolean)]);
+  const wanted = new Set([...heard, ...own.flatMap(takesAnswered)]);
   const byId = new Map(takes.map((take) => [take.takeId, take]));
   const missing = [...wanted].filter((id) => !byId.has(id)).sort();
   const records = [

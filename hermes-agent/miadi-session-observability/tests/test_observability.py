@@ -232,9 +232,14 @@ class RedactionTests(unittest.TestCase):
     def test_vendor_shapes_are_removed(self):
         for value in ("ghp_" + "Z" * 32, "sk-ant-" + "A" * 32, "mwt_" + "B" * 36,
                       "mr_" + "C" * 36, "hf_" + "D" * 25, "npm_" + "E" * 35,
-                      "AKIA" + "Q" * 16, "eyJ" + "A" * 12 + "." + "B" * 12 + "." + "C" * 12):
+                      "AKIA" + "Q" * 16, "eyJ" + "A" * 12 + "." + "B" * 12 + "." + "C" * 12,
+                      "pplx-" + "F" * 48, "gsk_" + "G" * 52, "xai-" + "H" * 80, "tvly-" + "I" * 32,
+                      "pcsk_" + "J" * 60, "sk_" + "1a" * 24, "lsv2_pt_" + "2b" * 20, "AQ." + "K" * 50,
+                      "cfut_" + "L" * 48, "vercel_blob_rw_" + "M" * 40, "dckr_pat_" + "N" * 27,
+                      "pypi-Ag" + "O" * 100, "tskey-auth-" + "P" * 30, "ntn_" + "R" * 46):
             with self.subTest(kind=value[:5]):
                 self.assertNotIn(value, self.cleaner.text("prefix " + value + " suffix"))
+                self.assertNotIn(value, self.cleaner.text(json.dumps({"stdout": "one\n" + value})))
 
     def test_urls_assignments_bearer_and_private_keys(self):
         examples = [("postgres://alice:private-pass@db/x", "private-pass"),
@@ -342,6 +347,14 @@ other: unchanged # keep inline
         self.assertFalse(INSTALL.legacy_command({"command": "/opt/binscripts/hooks/hermes_hooks/unknown.sh"}))
         self.assertFalse(INSTALL.legacy_command({"command": "/opt/binscripts/hooks/hermes_hooks/pre_tool_use_hook.sh && /custom/a"}))
         self.assertTrue(INSTALL.legacy_command({"command": 'bash "${MIADI_HOOKS_SCRIPT_DIR}/hermes_hooks/session_end_hook.sh"'}))
+
+    def test_older_src_scripts_copy_is_recognized_as_legacy_capture(self):
+        for root in ("/a/src/scripts/hermes_hooks/", "/src/scripts/hermes_hooks/"):
+            for name in INSTALL.LEGACY_SCRIPTS:
+                with self.subTest(command=root + name):
+                    self.assertTrue(INSTALL.legacy_command({"command": root + name}))
+            self.assertFalse(INSTALL.legacy_command({"command": root + "unknown.sh"}))
+        self.assertFalse(INSTALL.legacy_command({"command": "/custom/hermes_hooks/session_end_hook.sh"}))
 
     def test_cutover_is_semantically_and_textually_idempotent(self):
         updated, _ = INSTALL.transform(self.CONFIG)

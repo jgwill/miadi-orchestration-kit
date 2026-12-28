@@ -21,13 +21,14 @@
 # A registered ancestor holding another session is a parent agent: `claude -p` started
 # from inside a session is not registered, and until 0.1.12 its binding line took the
 # parent's pid, name and command line. Past one, the nearest claude below it is the answer.
-# _TB_AGENT_PID, when set, is the answer already found by a hook that detached its work.
+# _TB_AGENT_PID, when set, is the answer already found by a hook that detached its work, and
+# _TB_FROM_PID the process to look from, for a hook that detached it without looking.
 _tb_agent_pid() {
     if [ -n "${_TB_AGENT_PID:-}" ]; then
         printf '%s' "$_TB_AGENT_PID"
         return 0
     fi
-    local want="${1:-}" pid="$PPID" first_claude="" comm i reg
+    local want="${1:-}" pid="${_TB_FROM_PID:-$PPID}" first_claude="" comm i reg
     for i in 1 2 3 4 5 6 7 8; do
         case "$pid" in ''|0|1) break ;; esac
         if [ -f "$HOME/.claude/sessions/$pid.json" ]; then
@@ -98,19 +99,55 @@ _tb_account_person() {
     printf '%s' "$p"
 }
 
+# The team this session was last declared on, and the tmux session it was in. A restart ends the tmux
+# server and every @miadi-team with it (jgwill/Miadi#1124, N17). The lines written after it say
+# `unassigned`, or a rule of the list, so the last line is not the one to read: the last declared one
+# is, and a session declared `unassigned`, taken off its team, stays so.
+_tb_held_team() {  # <session id>: sets _TB_HELD_TEAM and _TB_HELD_TMUX, and answers false when there is none
+    local line file="$CLAUDE_SESSIONDATA_ROOT/${1:-}/_terminal_binding.jsonl"
+    _TB_HELD_TEAM="" _TB_HELD_TMUX=""
+    [ -n "${1:-}" ] && [ -r "$file" ] || return 1
+    # Read without jq: it runs at each line written. The other agents' writers may put a space after a colon.
+    line=$(grep -E '"team": ?\{"id": ?"[^"]+", ?"source": ?"declared"' "$file" 2>/dev/null | tail -n 1)
+    [[ $line =~ \"team\":\ ?\{\"id\":\ ?\"([^\"]+)\" ]] || return 1
+    _TB_HELD_TEAM="${BASH_REMATCH[1]}"
+    [[ $line =~ \"tmux\":\ ?\{\"session\":\ ?\"([^\"]*)\" ]] && _TB_HELD_TMUX="${BASH_REMATCH[1]}"
+    return 0
+}
+
+# Sets @miadi-team again where a restart lost it: in the tmux session where the team was declared, and
+# only when that session has none. An agent resumed in another tmux session keeps its own team in its
+# line, and does not name the team of whoever works there.
+# Prints `set <id>`, `held <id> <where it was declared>`, `kept <id>`, or nothing when no team was declared.
+_tb_team_again() {  # <session id> <tmux session> <pane id> <socket, or empty> [--dry-run]
+    local now server=()
+    [ -n "$4" ] && server=(-S "$4")
+    now=$(tmux "${server[@]}" show-options -qv -t "$3" @miadi-team 2>/dev/null)
+    if [ -n "$now" ]; then printf 'kept %s' "$now"; return 0; fi
+    _tb_held_team "$1" || return 0
+    if [ "$_TB_HELD_TMUX" != "$2" ]; then printf 'held %s %s' "$_TB_HELD_TEAM" "${_TB_HELD_TMUX:-outside tmux}"; return 0; fi
+    [ "${5:-}" = "--dry-run" ] || tmux "${server[@]}" set-option -t "$3" @miadi-team "$_TB_HELD_TEAM" 2>/dev/null || return 1
+    printf 'set %s' "$_TB_HELD_TEAM"
+}
+
 # {id, source} for the session's team (jgwill/miadi-orchestration-kit#56, D9 and D10 on its page).
-# Order: a declared team (MIADI_TEAM, or the tmux session option @miadi-team), then the list's
-# session names, then its folders (the longest prefix wins), then its name patterns, else
-# unassigned. The list is teams/teams.json in the kit: MIADI_TEAMS_FILE, else
-# $MIADI_ORCHESTRATION_KIT_ROOT/teams/teams.json. An installed plugin is a copy of this folder,
-# so it cannot reach the kit by a relative path. `source` says which rule answered.
-_tb_team_json() {
+# Order: a declared team (MIADI_TEAM, or the tmux session option @miadi-team), then the team this
+# session was last declared on (`binding`, _tb_held_team), then the list's session names, then
+# its folders (the longest prefix wins), then its name patterns, else unassigned. The list is
+# teams/teams.json in the kit: MIADI_TEAMS_FILE, else $MIADI_ORCHESTRATION_KIT_ROOT/teams/teams.json.
+# An installed plugin is a copy of this folder, so it cannot reach the kit by a relative path.
+# `source` says which rule answered.
+_tb_team_json() {  # <folder> <tmux session> <agent name> [<session id>]
     local cwd="$1" tmux_session="$2" agent_name="$3" declared="${MIADI_TEAM:-}" teams_file
     if [ -z "$declared" ] && [ -n "${TMUX_PANE:-}" ] && [ -n "${TMUX:-}" ] && command -v tmux >/dev/null 2>&1; then
         declared=$(tmux -S "${TMUX%%,*}" show-options -qv -t "$TMUX_PANE" @miadi-team 2>/dev/null)
     fi
     if [ -n "$declared" ]; then
         jq -cn --arg id "$declared" '{id: $id, source: "declared"}' 2>/dev/null || printf 'null'
+        return 0
+    fi
+    if _tb_held_team "${4:-}"; then
+        printf '{"id":"%s","source":"binding"}' "$_TB_HELD_TEAM"
         return 0
     fi
     teams_file="${MIADI_TEAMS_FILE:-}"
@@ -260,8 +297,46 @@ claude_check_terminal_binding_mission() {
     done
 }
 
+# The ceremonies this start names, as an array of {id, role, source} (jgwill/Miadi#1124, A5).
+# MIADI_CEREMONY in the agent's environment (`mct new --ceremony` sets it, with MIADI_CEREMONY_ROLE),
+# else the tmux session option @miadi-ceremony for a launcher that sets no environment. Each is an id,
+# or miadi-ceremony://<id>, and several are separated by commas: the role is the same in each.
+_tb_given_ceremonies_json() {
+    local given="${MIADI_CEREMONY:-}" role="${MIADI_CEREMONY_ROLE:-}" source="env"
+    if [ -z "$given" ] && [ -n "${TMUX_PANE:-}" ] && [ -n "${TMUX:-}" ] && command -v tmux >/dev/null 2>&1; then
+        given=$(tmux -S "${TMUX%%,*}" show-options -qv -t "$TMUX_PANE" @miadi-ceremony 2>/dev/null)
+        source="tmux"
+    fi
+    case "$role" in worker|witness|coordinator|companion) ;; *) role="worker" ;; esac
+    local id ids=() seen="," out=""
+    IFS=$', \t\n' read -r -d '' -a ids <<< "$given"
+    for id in "${ids[@]}"; do
+        id="${id#miadi-ceremony:}"
+        id="${id#//}"
+        [[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$ ]] && [[ $seen != *",$id,"* ]] || continue
+        seen+="$id,"
+        out+="${out:+,}{\"id\":\"$id\",\"role\":\"$role\",\"source\":\"$source\"}"
+    done
+    printf '[%s]' "$out"
+}
+
+# {id, role, source} for the one ceremony a line names, or null: the first this start names, else what
+# this session's last line said.
+_tb_ceremony_json() {  # <session id> [<the array of _tb_given_ceremonies_json>]
+    local given="${2:-}" held
+    [ -n "$given" ] || given=$(_tb_given_ceremonies_json)
+    if [ "$given" != "[]" ]; then
+        given="${given#[}"
+        printf '%s}' "${given%%\}*}"
+        return 0
+    fi
+    held=$(grep -F '"ceremony":{' "$CLAUDE_SESSIONDATA_ROOT/$1/_terminal_binding.jsonl" 2>/dev/null | tail -n 1 \
+        | jq -c 'if (.ceremony.id? // "") == "" then null else .ceremony + {source: "binding"} end' 2>/dev/null)
+    printf '%s' "${held:-null}"
+}
+
 # claude_write_terminal_binding <event> <hook input json>
-# event: session.start | session.end | session.rename | session.observed | session.mission
+# event: session.start | session.end | session.rename | session.observed | session.mission | session.ceremony
 claude_write_terminal_binding() {
     local event="$1" input="$2" session_id
     session_id=$(printf '%s' "$input" | jq -r '.session_id // empty' 2>/dev/null)
@@ -290,13 +365,26 @@ claude_write_terminal_binding() {
     team_json=$(_tb_team_json \
         "$cwd" \
         "$(printf '%s' "${tmux_json:-null}" | jq -r '.session? // empty' 2>/dev/null)" \
-        "$(printf '%s' "${name_json:-null}" | jq -r '.name? // empty' 2>/dev/null)")
+        "$(printf '%s' "${name_json:-null}" | jq -r '.name? // empty' 2>/dev/null)" \
+        "$session_id")
+    # It came back without its team: the tmux session names it again, for every agent started there next.
+    if [ "$event" = "session.start" ] && [ "${tmux_json:-null}" != "null" ] && [[ $team_json == *'"source":"binding"'* ]]; then
+        _tb_team_again "$session_id" "$(jq -r .session <<< "$tmux_json")" "$TMUX_PANE" "${TMUX%%,*}" >/dev/null
+    fi
     episode_json=$(_tb_episode_json "$cwd" "${argv_json:-[]}")
     local mission_json="${_TB_MISSION_JSON:-}"
     [ -n "$mission_json" ] || mission_json=$(_tb_env_mission_json)
+    local given_json ceremony_json="${_TB_CEREMONY_JSON:-}"
+    given_json=$(_tb_given_ceremonies_json)
+    [ -n "$ceremony_json" ] || ceremony_json=$(_tb_ceremony_json "$session_id" "$given_json")
+    # The end is the instant claude exited, which its participations carry too (`left_at`): that is how the
+    # next start knows that this session's own end suspended them (scripts/session-participation.mjs).
+    local at=""
+    [ "$event" = "session.end" ] && at="${_TB_END_AT:-}"
+    [ -n "$at" ] || at=$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)
 
     line=$(printf '%s' "$input" | jq -c \
-        --arg at "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" \
+        --arg at "$at" \
         --arg event "$event" \
         --arg host "$(hostname -s 2>/dev/null)" \
         --arg user "$(id -un 2>/dev/null)" \
@@ -309,12 +397,16 @@ claude_write_terminal_binding() {
         --argjson episode "${episode_json:-null}" \
         --arg account_person "$(_tb_account_person)" \
         --argjson mission "${mission_json:-null}" \
+        --argjson ceremony "${ceremony_json:-null}" \
+        --argjson given "${given_json:-[]}" \
         '{at: $at, event: $event, source: (.source // .reason // ""), agent: "claude",
           session_id: .session_id, cwd: (.cwd // ""), transcript_path: (.transcript_path // ""),
           host: $host, user: (if $user == "" then null else $user end),
           pid: ($pid | tonumber? // null), argv: $argv,
           launch_alias: $launch_alias, name: $name, tmux: $tmux, team: $team,
           episode: $episode} + (if $mission then {mission: $mission} else {} end)
+          + (if $ceremony then {ceremony: $ceremony} else {} end)
+          + (if ($given | length) > 1 then {ceremonies: $given} else {} end)
           + (if $account_person != "" then {account_person: $account_person} else {} end)' 2>/dev/null) || return 0
     [ -n "$line" ] || return 0
 

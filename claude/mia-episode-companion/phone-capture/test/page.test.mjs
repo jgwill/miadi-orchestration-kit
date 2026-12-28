@@ -96,7 +96,8 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
   const ids = ["safe", "choices", "find", "filter", "matches", "elsewhere", "elsewhereSays", "elsewhereList", "listening", "record", "timer", "status", "result", "resultHead", "transcript",
     "replyControls", "replyNotice", "thread", "replyAudio", "hearReply", "copyReply", "replyStatus", "autoplay", "ask", "links",
     "startSeatRow", "startSeat", "link", "pause", "extras", "talkRow", "talk", "talkNew", "talkPerson", "talkWith", "talkStart", "talkCancel", "newer",
-    "menu", "title", "menuState", "menuNote", "noteText", "whereOpen", "whereWords", "where", "ways", "episodeLabel", "talkHead", "says", "recordings", "brief"];
+    "menu", "title", "menuState", "menuNote", "noteText", "whereOpen", "whereWords", "where", "ways", "episodeLabel", "talkHead", "says", "recordings", "brief",
+    "page", "words", "talksHere", "talksHereList", "talksHereHead", "shown", "shownName", "shownOut", "shownClose", "stage", "agreement", "pins", "pinsBar", "pinsList", "tell", "tellRow", "tellSays"];
   const elements = Object.fromEntries(ids.map((id) => [id, element(id)]));
   elements.startSeat.checked = /<input id="startSeat"[^>]* checked>/.test(HTML);
   const made = [];
@@ -143,6 +144,7 @@ function harness({ search = "?episode=" + EPISODE, micDelay = 0, replyAfterTake 
     if (url.startsWith("api/conversations")) {
       return { json: async () => ({ success: true, episode: EPISODE, companions: [{ id: "mia", name: "Mia" }], conversations: [{ path: EPISODE, people: [], companion: { id: "mia", name: "Mia" } }] }) };
     }
+    if (url.startsWith("api/agreement")) return { ok: true, json: async () => ({ success: true, ceremony: null }) }; // held in no ceremony
     if (url.startsWith("api/links")) {
       return { json: async () => links };
     }
@@ -298,7 +300,7 @@ test("typing 044 shows the episode, and a touch chooses it; what is typed alone 
   await h.elements.matches.appended[0].appended[0].fire("click");
   await settle(30);
   assert.equal(h.elements.title.textContent, "Episode 44");
-  assert.equal(h.calls.filter((c) => c.url.startsWith("api/thread")).at(-1).url, "api/thread?episode=2026-06-10-episode-044-teaching-academic-foundations-of-miaco&include=marks");
+  assert.equal(h.calls.filter((c) => c.url.startsWith("api/thread")).at(-1).url, "api/thread?episode=2026-06-10-episode-044-teaching-academic-foundations-of-miaco&include=marks&here=1");
   assert.equal(h.elements.filter.value, "", "the field clears once an episode is chosen");
   assert.equal(h.elements.matches.hidden, true);
   assert.equal(h.elements.record.disabled, false, "Record is ready");
@@ -312,7 +314,7 @@ test("with an episode chosen, typing another number leaves the page and its take
   assert.deepEqual(found(h), ["Episode 44Teaching academic foundations of miaco"]);
   await settle(60);
   assert.equal(h.elements.title.textContent, "Episode 900");
-  assert.deepEqual([...new Set(h.calls.filter((c) => c.url.startsWith("api/thread")).map((c) => c.url))], ["api/thread?episode=" + EPISODE + "&include=marks"]);
+  assert.deepEqual([...new Set(h.calls.filter((c) => c.url.startsWith("api/thread")).map((c) => c.url))], ["api/thread?episode=" + EPISODE + "&include=marks&here=1"]);
 });
 
 test("a link with no episode chooses none: Ada picks before anything records", async () => {
@@ -386,7 +388,7 @@ test("a reply that arrives while Ada records stays silent, says it is waiting, a
   assert.equal(h.made[0].state, "recording", "the recorder is still recording");
   assert.equal(h.elements.record.textContent, "Stop & send");
   assert.equal(h.elements.replyAudio.played || 0, playedBefore, "nothing played under the take");
-  assert.match(h.elements.replyNotice.textContent, /Mia replied at .*Read it just below\. Her voice waits until you have sent your take/);
+  assert.match(h.elements.replyNotice.textContent, /Mia replied at .*Read it in the conversation\. Her voice waits until you have sent your take/);
   assert.deepEqual(h.recorderPosts.slice(0, 1), [true], "gaia was told the microphone is open");
 });
 
@@ -418,7 +420,7 @@ test("after the take is sent with ?play=0, the reply that waited is offered, not
   assert.equal(h.elements.thread.hidden, false, "the conversation is on the page after the take is sent");
   assert.equal(h.elements.thread.appended.length, 3, "every take and reply is in it");
   const first = h.elements.thread.appended[0].appended[0];
-  assert.equal(first.appended[0].textContent, "Mia", "newest first: the reply that waited sits right under the controls");
+  assert.equal(first.appended[0].appended[0].textContent, "Mia", "newest first: the reply that waited sits right under the controls");
   assert.equal(h.elements.thread.appended[0].appended[1].textContent, "Arrived mid-take.");
   assert.equal(h.elements.transcript.textContent, "", "the take's words are in the conversation, not printed again above it");
 });
@@ -700,7 +702,7 @@ test("a mark on the drawings reads as his words, with Mia's thread under it and 
     "https://miadi.example/chronicle/" + EPISODE + "#diagrams",
   ]);
   const thread = h.calls.find((c) => c.url.startsWith("api/thread"));
-  assert.match(thread.url, /&include=marks$/, "the page asks for the marks");
+  assert.match(thread.url, /&include=marks&here=1$/, "the page asks for the marks");
 });
 
 test("without link bases a mark is still shown, with no link", async () => {
@@ -721,6 +723,17 @@ test("her reply to a mark says which mark it answers", async () => {
   const said = (entry) => nodes(entry).find((n) => n.className === "answers");
   assert.match(words(said(first)), /answers your mark on Witnessing on Screenwalk/);
   assert.match(words(said(second)), /answers your mark on plot$/, "a mark not in the thread is named by its drawing");
+});
+
+test("one reply to several takes names each of them; a reply to one take says nothing", async () => {
+  const take = (id, at) => ({ kind: "take", take: id, text: "Said.", at });
+  const reply = { kind: "reply", id: "r1", take: "261020033100", also: ["261020033000"], text: "Both.", at: "2026-10-20T03:34:00.000Z", audio: null };
+  const h = harness({ thread: () => [take("261020033000", "2026-10-20T03:30:00.000Z"), take("261020033100", "2026-10-20T03:31:00.000Z"), reply, { ...reply, id: "r2", also: undefined, at: "2026-10-20T03:35:00.000Z" }] });
+  await settle(80);
+  const [one, both] = h.elements.thread.appended;
+  const said = (entry) => nodes(entry).find((n) => n.className === "answers");
+  assert.equal(said(both).textContent, "answers takes 261020033000 and 261020033100");
+  assert.equal(said(one), undefined);
 });
 
 test("the line at the top names the episode and who listens, the menu holds its room and its drawings; when nobody listens, the page says so and how to ask Mia", async () => {
@@ -1143,4 +1156,12 @@ test("a companion that did not start is said, with the reason, where the page pr
   await settle(30);
   assert.match(h.elements.listening.textContent, /Mia's seat did not start: tide is in observer mode\. Your take is kept/);
   assert.doesNotMatch(h.elements.listening.textContent, /A take you record starts/);
+});
+
+test("a take from somebody who may not start the companion is promised no start", async () => {
+  const h = harness({ presence: () => ({ state: "away", seat: false, takeStarts: false, start: null }) });
+  await settle(30);
+  assert.match(h.elements.listening.textContent, /A take you record waits here until one starts\.$/);
+  assert.equal(h.elements.startSeatRow.hidden, true);
+  assert.equal(h.elements.record.disabled, false);
 });

@@ -1,5 +1,5 @@
 {
-  "description": "Tell Mia the name of the person she companions (MIADI_MIA_COMPANION_PERSON_NAME), and start phone-capture when it is not answering, so the iPhone can record into episodes on this host. phone-capture is silent on a host without MIADI_CHRONICLE_ROOT. On a resume, tell a seat that has listened on its episode that its listener ended with the earlier process and must be started again. In an episode, the companion seat (tmux session *-mia-companion, or a ceremony named at launch) writes its own participation as companion in the episode's root ceremony, once per Claude session, with MIADI_ACCOUNT_TOKEN. At the end of each turn (scripts/turn-end.mjs), the companion seat first runs the keep-posted model when one of its takes is unanswered on its exchange line, and hands itself an advisory marked as not from the person when the model advises a short note (scripts/keep-posted.mjs). It then measures how full its context is against the point where Claude Code compacts on its own; above the when-to-compact model's may_at bar it runs the model (smcx decide), writes a continuity note when the model asks for it, and types /compact naming the note when the pane guard answers clear (scripts/compact-gate.mjs). Inside a long turn, a PostToolBatch hook (hooks/in-turn.sh) measures the same and, once for each crossing of the model's mid_turn_at bar, tells the seat to write that note and end the turn; it asks no engine. After a compaction, a SessionStart hook (matcher compact) gives the note back.",
+  "description": "Tell Mia the name of the person she companions (MIADI_MIA_COMPANION_PERSON_NAME), and start phone-capture when it is not answering, so the iPhone can record into episodes on this host. phone-capture is silent on a host without MIADI_CHRONICLE_ROOT. On a resume, tell a seat that has listened on its episode that its listener ended with the earlier process and must be started again. In an episode, the companion seat (tmux session *-mia-companion, or a ceremony named at launch) writes its own participation as companion in the episode's root ceremony, once per Claude session, with MIADI_ACCOUNT_TOKEN. At the end of each turn (scripts/turn-end.mjs), the companion seat first runs the keep-posted model when one of its takes is unanswered on its exchange line, and hands itself an advisory marked as not from the person when the model advises a short note (scripts/keep-posted.mjs). It then measures how full its context is against the point where Claude Code compacts on its own; above the when-to-compact model's may_at bar it runs the model (smcx decide), writes a continuity note when the model asks for it, and types /compact naming the note when the pane guard answers clear (scripts/compact-gate.mjs). Inside a long turn, a PostToolBatch hook (hooks/in-turn.sh) measures the same and, once for each crossing of the model's mid_turn_at bar, tells the seat to write that note and end the turn; it asks no engine. After a compaction, a SessionStart hook (matcher compact) gives the note back. In a ceremony whose people accepted its agreement (hooks/shared-creation.sh), the seat is told so when it starts, and in a conversation where everybody has accepted, a reply that asks again for a permission they gave is refused with its sentence (jgwill/Miadi#1440).",
   "hooks": {
     "SessionStart": [
       {
@@ -18,6 +18,11 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/companion-participation.mjs\" join --hook",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/shared-creation.sh\" start",
+            "timeout": 10
           }
         ]
       },
@@ -60,6 +65,18 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/turn-end.mjs\" stop",
             "timeout": 200
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/shared-creation.sh\" reply",
+            "timeout": 10
           }
         ]
       }

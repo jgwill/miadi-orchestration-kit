@@ -63,6 +63,32 @@ test("what was already said: minutes since the last reply or note, notes since t
   assert.equal(exchangeFacts([], { now }).minutes_since_reply, NO_REPLY);
 });
 
+// jgwill/miadi-orchestration-kit#328: two takes a few minutes apart, and one reply under the later one.
+test("one reply to two takes answers both; a line that names one take answers that one; a take marked heard needs none", async () => {
+  const { answeredIn, saveRecord, takeNeedsNoReply } = await import("./keep-posted.mjs");
+  const env = envFor(), FIRST = "261225220000", SECOND = "261225220800";
+  const now = new Date("2026-12-25T22:20:00Z");
+  const record = () => ({ folder: "f", takes: { [FIRST]: { heard_at: "2026-12-25T22:01:00Z" }, [SECOND]: { heard_at: "2026-12-25T22:09:00Z" } } });
+  const reply = { kind: "reply", at: "2026-12-25T22:15:00Z", answers: SECOND, text: "Both." };
+  const both = [{ ...reply, also: [FIRST] }];
+  assert.equal(openTake(record(), both, now), null);
+  assert.deepEqual([...answeredIn(both)].sort(), [FIRST, SECOND]);
+  for (const takeId of [FIRST, SECOND]) assert.equal(exchangeFacts(both, { takeId, now }).answered, true, takeId);
+  assert.match(exchangeFacts(both, { now }).said, /the reply to takes 261225220800 and 261225220000: Both\.$/);
+
+  assert.equal(openTake(record(), [reply], now).id, FIRST, "a line from before the field answers the one take it names");
+  assert.deepEqual([...answeredIn([reply])], [SECOND]);
+  assert.match(exchangeFacts([reply], { now }).said, /the reply to take 261225220800: Both\.$/);
+
+  saveRecord(env, record());
+  assert.equal(takeNeedsNoReply(env, "f", "261225229999"), false, "not a take this seat was given");
+  assert.equal(takeNeedsNoReply(env, "f", FIRST), true);
+  const heard = loadRecord(env, "f");
+  assert.equal(openTake(heard, [reply], now), null, "marked heard, and the later take answered");
+  assert.equal(openTake(heard, [], now).id, SECOND, "the later one still waits for its reply");
+  assert.deepEqual(burstOf([FIRST, SECOND], { answered: answeredIn([], heard), gap: 9 }).unanswered, [SECOND], "and no note is asked for both");
+});
+
 test("the model: rules 1 and 2 settle by code, with no engine asked and one ledger line", { skip: !hasSmcx && "smcx is not on PATH" }, async () => {
   const env = envFor();
   env.MIADI_KEEP_POSTED_ANSWERS = answersFile(env, { answers: { answerable_now: noul(0.1), asks_work: noul(0.9), already_said: noul(0.1), news: noul(0.9) } });

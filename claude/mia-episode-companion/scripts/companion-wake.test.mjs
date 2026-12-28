@@ -274,6 +274,7 @@ test("a wake is answered when every take and mark it carries has a reply", () =>
   const wake = { takes: ["261207124555", "261207124700"], marks: ["m-1"] };
   assert.equal(wakeAnswered(wake, [{ take: "261207124555" }]), false);
   assert.equal(wakeAnswered(wake, [{ take: "261207124555" }, { take: "261207124700" }, { take: null, mark: { id: "m-1" } }]), true);
+  assert.equal(wakeAnswered(wake, [{ take: "261207124700", also: ["261207124555"], mark: { id: "m-1" } }]), true, "one reply that names both takes");
   assert.equal(wakeAnswered({ takes: [], marks: [] }, [{ take: "1" }]), false, "an empty wake is not answered");
   assert.equal(wakeAnswered(wake, [{ take: null, text: "a typed message" }]), false);
 });

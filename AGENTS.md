@@ -13,6 +13,14 @@ used by nothing (Guillaume, 2026-11-19). This holds for every agent, Claude Code
 Gemini, Copilot, pi or any other: never read that folder, compare against it, carry a change to
 it or report on its state. Claude Code capture is `claude/miadi-session-observability` only.
 
+`/opt/binscripts/hooks/secret_capture_sanitizer.sh` is not used either (Guillaume, 2026-12-26): no
+agent sources it, compares against it or carries a change to it. The sanitizer is
+`claude/miadi-session-observability/hooks/secret_capture_sanitizer.sh`. A change to it is copied
+as it is to `codex/miadi-session-observability`, `pi/miadi-session-observability` and
+`claude/miadi-session-issue`, and its patterns to
+`hermes-agent/miadi-session-observability/redaction.py` and to the two alerts
+(`secret_exposure_alert.sh`, `exposure_alert.sh`).
+
 ## The Factory's installed CLIs
 
 A script, timer or skill calls the CLI the packaging installs, on the PATH a service gets: `/usr/bin/tide` runs tide from its own venv, `/usr/lib/miadi-tide/tide-runtime`, built by the `miadi-tide` package (`packages/miadi/deb/README.md`). A shell may find another copy first (on gaia, jgi's anaconda). Never point a script at it and never install a second copy. A new tide arrives through the package (Guillaume, 2026-11-04).

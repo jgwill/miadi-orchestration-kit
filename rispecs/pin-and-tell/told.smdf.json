@@ -1,0 +1,136 @@
+{
+  "settings": {
+    "namespace": "miadi.kit.pin_and_tell",
+    "name": "Told",
+    "description": "One person in one conversation: whether a mail leaves for them. Built in claude/mia-episode-companion/phone-capture/tell.mjs (nextFor).",
+    "asynchronous": false,
+    "objects": [
+      {
+        "instance": "choice",
+        "class": "Choice"
+      }
+    ]
+  },
+  "events": [
+    {
+      "name": "ThePerson",
+      "events": [
+        {
+          "id": "Chosen",
+          "description": "Their own touch on the page, on a device they are signed in on"
+        },
+        {
+          "id": "Stopped",
+          "description": "The same tick, taken off"
+        },
+        {
+          "id": "OnThePage",
+          "description": "The conversation is in front of them"
+        }
+      ]
+    },
+    {
+      "name": "TheConversation",
+      "events": [
+        {
+          "id": "SomethingCame",
+          "description": "An answer to them, a message the companion gives to nobody by name, or somebody else's pin, which they may read"
+        },
+        {
+          "id": "TwoMinutesPassed"
+        },
+        {
+          "id": "MailLeft",
+          "description": "Miadi answered that it was sent"
+        },
+        {
+          "id": "MailDidNotLeave",
+          "description": "Asked again after ten minutes, six times at most"
+        }
+      ]
+    }
+  ],
+  "state": {
+    "name": "Told",
+    "states": [
+      {
+        "name": "Off",
+        "description": "Nobody is told. Everybody begins here",
+        "transitions": [
+          {
+            "event": "Chosen",
+            "nextState": "NothingNew"
+          }
+        ]
+      },
+      {
+        "name": "NothingNew",
+        "description": "They have seen what is there",
+        "transitions": [
+          {
+            "event": "SomethingCame",
+            "nextState": "Waits"
+          },
+          {
+            "event": "Stopped",
+            "nextState": "Off"
+          }
+        ]
+      },
+      {
+        "name": "Waits",
+        "description": "Something is there and they may still be coming",
+        "transitions": [
+          {
+            "event": "OnThePage",
+            "nextState": "NothingNew"
+          },
+          {
+            "event": "TwoMinutesPassed",
+            "nextState": "MailAsked"
+          },
+          {
+            "event": "Stopped",
+            "nextState": "Off"
+          }
+        ]
+      },
+      {
+        "name": "MailAsked",
+        "description": "Miadi is asked to mail the person. It holds the address",
+        "transitions": [
+          {
+            "event": "MailLeft",
+            "nextState": "OneMailStands"
+          },
+          {
+            "event": "MailDidNotLeave",
+            "nextState": "Waits"
+          },
+          {
+            "event": "OnThePage",
+            "nextState": "NothingNew"
+          },
+          {
+            "event": "Stopped",
+            "nextState": "Off"
+          }
+        ]
+      },
+      {
+        "name": "OneMailStands",
+        "description": "No other mail leaves, whatever comes",
+        "transitions": [
+          {
+            "event": "OnThePage",
+            "nextState": "NothingNew"
+          },
+          {
+            "event": "Stopped",
+            "nextState": "Off"
+          }
+        ]
+      }
+    ]
+  }
+}

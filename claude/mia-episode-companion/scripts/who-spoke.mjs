@@ -23,7 +23,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { readConversation, rootCeremony } from "./companion-place.mjs";
+import { peopleIn, rootCeremony } from "./companion-place.mjs";
 
 const str = (value) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "");
 const same = (a, b) => str(a).toLowerCase() === str(b).toLowerCase();
@@ -42,12 +42,30 @@ export function headerText(value) {
   }));
 }
 
-/** Who a request comes from: { login, display, unsigned }. `unsigned`: it came through a proxy that named no login. */
+// Miadi passes a person's request on and says who they are itself, by their sign-in there. Only an application of this
+// machine is read so: whatever `tailscale serve` passes on carries x-forwarded-host.
+const byMiadi = (headers) => Boolean(headers["x-forwarded-for"]) && !headers["x-forwarded-host"] && !headers["tailscale-user-login"];
+function relayedSince(headers) {
+  const at = byMiadi(headers) ? Date.parse(str(headers["x-miadi-since"])) : NaN;
+  return Number.isNaN(at) ? "" : new Date(at).toISOString();
+}
+function relayedLogins(headers) {
+  if (!byMiadi(headers)) return [];
+  try { return str(headers["x-miadi-login"]).split(",").map((one) => str(decodeURIComponent(one)).slice(0, 200)).filter(Boolean); } catch { return []; }
+}
+
+/**
+ * Who a request comes from: { login, display, unsigned }. `unsigned`: it came through a proxy that named no login.
+ * `relayed`: Miadi passed them on, and `logins` are all those it knows them by, `login` the first. `since`: it lets
+ * them read by a seat alone, from that moment.
+ */
 export function requester(headers = {}) {
-  const login = headerText(headers["tailscale-user-login"]).slice(0, 200);
+  const logins = relayedLogins(headers), since = relayedSince(headers), relayed = logins.length > 0 || Boolean(since);
+  const login = logins[0] || headerText(headers["tailscale-user-login"]).slice(0, 200);
   return {
-    login, display: login ? headerText(headers["tailscale-user-name"]).slice(0, 80) : "",
+    login, display: login && !relayed ? headerText(headers["tailscale-user-name"]).slice(0, 80) : "",
     unsigned: !login && Boolean(headers["x-forwarded-for"]),
+    ...(relayed ? { relayed, logins, ...(since ? { since } : {}) } : {}),
   };
 }
 
@@ -107,12 +125,12 @@ export async function actorOf({ login = "", display = "" } = {}, { people = [], 
  * say, or null when the take keeps no record of it. `maybeHost`: only the login's own name is known, and this host has
  * not said which login is its person's, so it may be them.
  */
-export function speakerOf(root, takeId, { people = (root && readConversation(root)?.people) || [], env = process.env } = {}) {
+export function speakerOf(root, takeId, { people = root ? peopleIn(root) : [], env = process.env } = {}) {
   let message;
   try { message = JSON.parse(readFileSync(join(root, "captures", takeId, "message.json"), "utf8")); } catch { message = null; }
   const actor = message?.actor?.kind === "person" ? message.actor : null;
   const login = str(actor?.id);
-  if (!login) return message?.source?.unsigned === true || people.length > 1 ? { login: "", name: SOMEONE, by: "", unsigned: true } : null;
+  if (!login) return message?.source?.unsigned === true || people.filter((one) => !one.invited).length > 1 ? { login: "", name: SOMEONE, by: "", unsigned: true } : null;
   // A name given to the login since, in the conversation or on this host, comes before the one the take kept.
   const known = knownHere(login, people, env);
   if (known) return { login, ...known };

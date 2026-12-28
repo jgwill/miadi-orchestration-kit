@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,13 +18,14 @@ const LISTENER = fileURLToPath(new URL("../../scripts/mia-listen.mjs", import.me
 // Hermetic: the listener these tests run never reads the live stateloom hub.
 process.env.STATELOOM_BRIDGE_URL = "http://127.0.0.1:9";
 delete process.env.SMCRAFT_BRIDGE_URL;
+// The phone of these tests is the host's person's.
+process.env.MIADI_MIA_COMPANION_PERSON_LOGIN = "jgi@example";
 const EPISODE = "2026-09-20-episode-901-phone-fixture";
 
-async function bridge({ transcriber, voice = null, language = "fr", locate, links, publicBaseUrl = "https://gaia.example:8443", cancelWake, transcriptRetryMs, openCompanion, ...more } = {}) {
+async function bridge({ transcriber, voice = null, language = "fr", locate, links, publicBaseUrl = "https://gaia.example:8443", cancelWake, transcriptRetryMs, openCompanion, base = mkdtempSync(join(tmpdir(), "phone-capture-")), register = null, ...more } = {}) {
   // A take with nobody there opens Mia's seat through tide: no test may open a real one.
   const opened = [];
   const stubOpen = async ({ folder, takes }) => { opened.push({ folder, takes }); return { state: "starting", takes }; };
-  const base = mkdtempSync(join(tmpdir(), "phone-capture-"));
   const chronicleRoot = join(base, "chronicle");
   mkdirSync(join(chronicleRoot, EPISODE), { recursive: true });
   writeFileSync(join(chronicleRoot, EPISODE, "episode.yaml"), "episode: 901\n");
@@ -38,7 +39,7 @@ async function bridge({ transcriber, voice = null, language = "fr", locate, link
     driver: new FileImportDriver(),
     joiner: new ConcatSegmentJoiner(),
     transcriber,
-    registryClient: { register: async (record) => { registrations.push(record); return { success: true, id: record.id ?? "capture:stub" }; } },
+    registryClient: { register: async (record) => { registrations.push(record); await register?.(registrations.length); return { success: true, id: record.id ?? "capture:stub" }; } },
   });
   const logged = [];
   const readGateLedger = join(base, "decisions", "read-gate.jsonl");
@@ -169,6 +170,15 @@ test("a reply posted from this host waits for the page; one forwarded from the t
     assert.equal(byTake.replies[0].origin, undefined, "the page never sees pane ids");
     const other = await (await fetch(`${b.url}/api/replies?episode=${EPISODE}&take=260920235499`)).json();
     assert.equal(other.replies.length, 0);
+
+    // One reply to several takes is found under each of them.
+    assert.equal((await post({}, { ...reply, take: "260920235499", also: ["260920235450"], text: "🧠: Both." })).status, 200);
+    for (const take of ["260920235499", "260920235450"]) {
+      const [found, ...more] = (await (await fetch(`${b.url}/api/replies?episode=${EPISODE}&take=${take}`)).json()).replies;
+      assert.deepEqual([found.text, found.take, found.also, more.length], ["🧠: Both.", "260920235499", ["260920235450"], 0], take);
+    }
+    assert.equal("also" in byTake.replies[0], false, "a reply to one take reads as it did");
+    for (const wrong of [{ also: ["the first"] }, { also: "260920235450" }, { take: undefined, also: ["260920235450"] }]) assert.equal((await post({}, { ...reply, ...wrong })).status, 400, JSON.stringify(wrong));
   } finally {
     b.close();
   }
@@ -1549,6 +1559,189 @@ test("a whole recording sent after gaia recovered only its start is stored, not 
     assert.notEqual(answer.take, partial.take);
     assert.equal(answer.supersedes, partial.take);
     assert.ok(b.logged.some((line) => line.includes(`recording ${rec}: the whole recording, 35 bytes, is take ${answer.take}; take ${partial.take} held the first 11 bytes`)));
+  } finally {
+    b.close();
+  }
+});
+
+// The network comes back while gaia writes the words of the start it held: what comes then is the end of the recording.
+test("what reaches gaia while it stores the start it held is kept: the whole recording is a take, and the start names it", async () => {
+  let written, wait = new Promise((done) => { written = done; }), asked = 0;
+  const b = await bridge({ transcriber: { name: "stub", async transcribe() { asked += 1; await wait; return { transcription: "Words.", translation: "Words.", model: "stub", language: "en" }; } } });
+  const start = Buffer.from("the start, "), whole = Buffer.from("the start, the middle, and the end");
+  const send = async (rec) => (await fetch(`${b.url}/api/takes?episode=${EPISODE}&rec=${rec}`, { method: "POST", headers: { "content-type": "audio/mp4" }, body: whole })).json();
+  const where = async (rec) => (await fetch(`${b.url}/api/takes/part?rec=${rec}`)).json();
+  const note = (take) => JSON.parse(readFileSync(join(b.chronicleRoot, EPISODE, "captures", take, "recovery.json"), "utf8"));
+  const sound = (take) => readFileSync(join(b.base, "takes", `${take}.m4a`), "utf8");
+  const until = async (ready) => { for (let turn = 0; turn < 200 && !(await ready()); turn += 1) await new Promise((done) => setTimeout(done, 20)); };
+  const storing = async (rec) => {
+    await part(b, rec, 0, start);
+    const before = asked, swept = b.recover({ now: Date.now() + 10 * 60_000 });
+    await until(() => asked > before);
+    return swept;
+  };
+  try {
+    // The phone sends the whole recording.
+    const first = "rec-test-0201";
+    let going = { swept: storing(first) };
+    await until(() => asked === 1);
+    const sent = send(first);
+    await until(async () => (await where(first)).whole);
+    written();
+    const [partial] = await going.swept, answer = await sent;
+    assert.equal(sound(partial.take), "the start, ");
+    assert.equal(answer.already, undefined, "the start alone is not the recording");
+    assert.equal(sound(answer.take), String(whole));
+    assert.equal(answer.supersedes, partial.take);
+    assert.equal(note(partial.take).supersededBy, answer.take);
+    assert.deepEqual([(await where(first)).state, (await where(first)).take, (await send(first)).take], ["stored", answer.take, answer.take]);
+
+    // The phone still records: only its next part comes, and the page is closed after it.
+    wait = new Promise((done) => { written = done; });
+    const second = "rec-test-0202";
+    going = { swept: storing(second) };
+    await until(() => asked === 3);
+    assert.equal((await (await part(b, second, start.length, whole.subarray(start.length))).json()).bytes, whole.length);
+    written();
+    const [early] = await going.swept;
+    assert.equal((await where(second)).state, "open", "gaia still has what came after the start");
+    const [found] = await b.recover({ now: Date.now() + 10 * 60_000 });
+    assert.equal(sound(found.take), String(whole));
+    assert.equal(note(early.take).supersededBy, found.take);
+    assert.deepEqual(await b.recover({ now: Date.now() + 10 * 60_000 }), []);
+  } finally {
+    written();
+    b.close();
+  }
+});
+
+test("a start gaia could not store keeps what came meanwhile: the next part is not refused, and nothing is held twice", async () => {
+  let go, asked = false;
+  const held = new Promise((done) => { go = done; });
+  const b = await bridge({ transcriber: { name: "stub", async transcribe() { asked = true; await held; return { transcription: "Words.", translation: "Words.", model: "stub", language: "en" }; } } });
+  const rec = "rec-test-0203", captures = join(b.chronicleRoot, EPISODE, "captures");
+  try {
+    await part(b, rec, 0, Buffer.from("the start, "));
+    const swept = b.recover({ now: Date.now() + 10 * 60_000 });
+    for (let turn = 0; turn < 200 && !asked; turn += 1) await new Promise((done) => setTimeout(done, 20));
+    await part(b, rec, 11, Buffer.from("the middle, "));
+    writeFileSync(captures, "a file where the folder goes");
+    go();
+    assert.deepEqual(await swept, [], "it could not be stored");
+    const next = await (await part(b, rec, 23, Buffer.from("and the end"))).json();
+    assert.deepEqual([next.success, next.bytes], [true, 34]);
+    assert.equal(readFileSync(join(b.base, "uploads", `rec-${rec}.part`), "utf8"), "the start, the middle, and the end");
+    rmSync(captures);
+    const [found] = await b.recover({ now: Date.now() + 10 * 60_000 });
+    assert.equal(readFileSync(join(b.base, "takes", `${found.take}.m4a`), "utf8"), "the start, the middle, and the end");
+  } finally {
+    go();
+    b.close();
+  }
+});
+
+// A disk that is full for one take. The recorder of the capture service stayed in that take, and refused every one after it.
+test("one take whose copy fails is refused alone: the same recording sent again is stored, and so is the next one", { skip: process.getuid?.() === 0 && "root writes anywhere" }, async () => {
+  const b = await bridge({ transcriber: stubTranscriber });
+  const takes = join(b.base, "takes");
+  const send = async (rec) => (await fetch(`${b.url}/api/takes?episode=${EPISODE}&rec=${rec}`, { method: "POST", headers: { "content-type": "audio/mp4" }, body: Buffer.from(`all of ${rec}`) })).json();
+  try {
+    assert.equal((await send("rec-test-0301")).success, true);
+    chmodSync(takes, 0o555);
+    assert.match((await send("rec-test-0302")).error, /did not finalize/);
+    chmodSync(takes, 0o755);
+    const again = await send("rec-test-0302"), next = await send("rec-test-0303");
+    assert.deepEqual([again.error, next.error], [undefined, undefined]);
+    assert.equal(readFileSync(join(takes, `${again.take}.m4a`), "utf8"), "all of rec-test-0302");
+    assert.equal((await (await fetch(`${b.url}/api/takes/part?rec=rec-test-0302`)).json()).state, "stored");
+  } finally {
+    chmodSync(takes, 0o755);
+    b.close();
+  }
+});
+
+// The wheel can take ten seconds to answer, and the service is restarted many times a day.
+test("a service stopped after a recording became a take, and before its record said so, finishes that take: it is never heard twice", async () => {
+  const captures = (b) => { try { return readdirSync(join(b.chronicleRoot, EPISODE, "captures")); } catch { return []; } };
+  const library = (b) => readdirSync(join(b.base, "takes")).filter((name) => /^\d{12}\.m4a$/.test(name));
+  const send = async (b, rec, signal) => (await fetch(`${b.url}/api/takes?episode=${EPISODE}&rec=${rec}`, { method: "POST", headers: { "content-type": "audio/mp4" }, body: Buffer.from("all of it"), signal })).json();
+  const never = () => new Promise(() => {});
+  // Stopped while the wheel is told of it, and while its words are written. Then the sweep finds it, or the phone sends it again.
+  for (const [what, stops] of [["wheel", { transcriber: stubTranscriber, register: (n) => (n > 1 ? never() : null) }], ["words", { transcriber: { name: "stub", transcribe: never } }]]) {
+    for (const again of ["sweep", "phone"]) {
+      const rec = `rec-test-${what}-${again}`, gone = new AbortController();
+      const first = await bridge(stops);
+      const lost = send(first, rec, gone.signal).catch(() => null);
+      const ready = () => (what === "wheel" ? captures(first).some((take) => existsSync(join(first.chronicleRoot, EPISODE, "captures", take, "capture.json"))) : first.registrations.length === 1);
+      for (let turn = 0; turn < 200 && !ready(); turn += 1) await new Promise((done) => setTimeout(done, 20));
+      await new Promise((done) => setTimeout(done, 50));
+      gone.abort();
+      await lost;
+      first.close();
+
+      await nextSecond();
+      const back = await bridge({ transcriber: stubTranscriber, base: first.base });
+      try {
+        const take = again === "sweep" ? (await back.recover())[0].take : (await send(back, rec)).take;
+        assert.deepEqual([captures(back), library(back)], [[take], [`${take}.m4a`]], `${what}, ${again}`);
+        assert.equal((await thread(back)).filter((entry) => entry.kind === "take")[0].text, "Mia, I am speaking from the iPhone.");
+        const said = await send(back, rec);
+        assert.deepEqual([said.take, said.already], [take, "stored"]);
+      } finally {
+        back.close();
+      }
+    }
+  }
+});
+
+// ---------- what this service writes, the factory commits (jgwill/Miadi#1229) ----------
+
+/** Stands for scripts/land-files.mjs: what was handed over, by name inside the episode. */
+function landings() {
+  const handed = [];
+  const land = (files, { door, subject, root, onEnd }) => {
+    handed.push({ files: files.map((file) => file.slice(root.length + 1)), door, subject, onEnd });
+    return true;
+  };
+  const until = async (count) => {
+    for (let i = 0; i < 100 && handed.length < count; i++) await new Promise((done) => setTimeout(done, 50));
+    assert.equal(handed.length, count);
+    return handed.at(-1);
+  };
+  return { handed, until, more: { land, landAfterMs: 5 } };
+}
+
+test("a stored take's text records are handed over to be committed at once, never its recording", async () => {
+  const l = landings();
+  const b = await bridge({ transcriber: stubTranscriber, ...l.more });
+  try {
+    const { take } = await (await fetch(`${b.url}/api/takes`, { method: "POST", headers: { "content-type": "audio/mp4" }, body: Buffer.from("bytes") })).json();
+    const one = await l.until(1);
+    assert.equal(one.door, "phone service");
+    assert.equal(one.subject, `Store ${take} in Episode 901`, "the subject holds no word of the take");
+    assert.ok(one.files.includes(`captures/${take}/capture.json`) && one.files.includes(`captures/${take}/transcription_${take}_EN.txt`), one.files.join(" "));
+    assert.ok(existsSync(join(b.chronicleRoot, EPISODE, "captures", take, `${take}.m4a`)));
+    assert.ok(!one.files.some((file) => /\.(m4a|webm|wav|mp3)$/.test(file)), one.files.join(" "));
+    one.onEnd(1, "kept as owed");
+    assert.ok(b.logged.some((line) => line.includes(`Store ${take} in Episode 901: not committed yet: kept as owed`)), "a landing that did not go through is said");
+  } finally {
+    b.close();
+  }
+});
+
+test("words that come later are handed over when they come, and why they failed is not", async () => {
+  const f = flaky();
+  const l = landings();
+  const b = await bridge({ transcriber: f.transcriber, transcriptRetryMs: [60_000], ...l.more });
+  try {
+    const { take } = await (await fetch(`${b.url}/api/takes`, { method: "POST", headers: { "content-type": "audio/mp4" }, body: Buffer.from("bytes") })).json();
+    const first = await l.until(1);
+    assert.ok(first.files.includes(`captures/${take}/capture.json`));
+    assert.ok(existsSync(join(b.chronicleRoot, EPISODE, "captures", take, "transcript-error.json")));
+    assert.ok(!first.files.some((file) => /transcript-error|_EN\.txt/.test(file)), first.files.join(" "));
+    f.state.down = false;
+    await b.retry({ now: Date.now() + 61_000 });
+    assert.ok((await l.until(2)).files.includes(`captures/${take}/transcription_${take}_EN.txt`));
   } finally {
     b.close();
   }

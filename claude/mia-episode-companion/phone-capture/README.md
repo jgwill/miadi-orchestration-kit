@@ -85,9 +85,20 @@ door, so what a ceremony is for stays out of the list of episodes. Every route t
 conversation's `path` as well, and the page keeps it in its address. A take stored there names its ceremony and
 its conversation in `message.json` (`payload.room`, `payload.companion`). See the plugin's README.
 
+## The phone's layout and the tablet's
+
+On a phone the words have the height, and the controls are under the thumb: what goes with a recording, Record, then the
+companion's voice, whose place Pause takes while recording. On a tablet the controls stand at the left with the episode's other
+conversations. The parts, their sizes, the rules and the two other layouts that were tried are in
+[`rispecs/companion-page/`](../../../rispecs/companion-page/companion-page.spec.md) (jgwill/miadi-orchestration-kit#294).
+
+A drawing or a page that a message names opens in the page, so a recording goes on: over the words on a phone, beside them on
+a tablet. Its bar has a cross to close it and a way to a tab of its own. An address that is neither Miadi's, the loom's nor a page or a
+picture gaia serves opens in a tab.
+
 ## The menu
 
-With an episode or a composition chosen, one line stands above Record: a menu button, the episode, and who is
+With an episode or a composition chosen, one line stands at the top: a menu button, the episode, and who is
 listening. A second line gives the episode's name, after its circle when it has one, or the circle and the title of a further conversation. The menu opens
 over the page, so nothing under it moves. It holds a search field, the conversations, the room and the drawings. With
 nothing chosen, the field and the newest episodes stand in the page. A recording locks the choices until it is sent. The menu
@@ -103,12 +114,12 @@ several. Enter takes the only match, or the episode whose number was typed.
 that the field narrowed: typing a number moved the page, a take would have gone there, the address kept the earlier episode
 and a reload put it back. An address that names an episode gaia does not hold chooses none. It used to open the newest.
 
-Where nobody listens and a companion is there in another conversation of the episode, the page says so above Record, with
+Where nobody listens and a companion is there in another conversation of the episode, the page says so above the words, with
 the way there. The read gate's verdicts are one line that opens.
 
-What the page says stands in one place under the time, two lines high whatever it says, so nothing under it moves. One
+What the page says stands in one place, above Record on a phone and under the time on a tablet, two lines high whatever it says, so nothing moves. One
 text shows at a time: what went wrong, a reply that waits, what the recorder does, what is awaited, then who listens. A
-longer text ends with an ellipsis and a tap lays it whole over what is below. An error is whole at once (take
+longer text ends with an ellipsis and a tap lays it whole over what is beside it, never over Record. An error is whole at once (take
 261223110718).
 
 The line is `<companion-menu>` of `@miadi/companion-message`, which any companion's page can hold. What it contains
@@ -117,11 +128,11 @@ is this page's own markup: a new entry is one more element in `<div class="menu"
 
 ## The talking circle a conversation is held in
 
-A conversation held in a ceremony has two links beside the plus, "Ceremony" and "Circle". One touch opens either on
+A conversation held in a ceremony has two links with the controls, "Ceremony" and "Circle". One touch opens either on
 Miadi, in another tab. They leave while a take is in hand: an iPhone stops the microphone of the page it leaves. A touch
 anywhere on the top, but for the menu's button, says where the conversation is held, over the page: the circle, who is
 seated, how many turns were spoken, and the intention in full (jgwill/Miadi#1197, Episode 587, take 261223173153). The top
-keeps its height. What opens there covers Stop and the time, so while a take is in hand the top says that it is recorded,
+keeps its height. What opens there can cover the time on a small screen, so while a take is in hand the top says that it is recorded,
 paused or not arriving, and for how long.
 
 - **What gaia says here**: the ceremony's id, its circle's name and id, and the first words of its intention, as the
@@ -156,7 +167,7 @@ take for it (`ceremony.mjs`, jgwill/Miadi#1197). This page names none and works 
 
 ## Pictures and typed words
 
-Under Record, a small plus opens a text box and a picture picker (`<companion-extras>` of
+Beside Record, a plus opens a text box and a picture picker (`<companion-extras>` of
 `@miadi/companion-message`). What the person adds is sent as they add it (`/api/messages/<id>`), kept
 on the phone until gaia has it, and goes with the recording on Stop & send. Before a recording it
 waits for the next one. The service writes `message.json`, which names the take's transcription once there is one, and `pictures/` in `captures/<take>/`
@@ -187,12 +198,20 @@ session start will bring it back unless the plugin is disabled.
 | `MIADI_CHRONICLE_ROOT` | required | where episodes live |
 | `MIADI_PHONE_CAPTURE_EPISODE` | none | the preselected episode |
 | `MIADI_PHONE_CAPTURE_PORT` / `_HOST` | `8771` / `127.0.0.1` | loopback only. `tailscale serve` is the way in |
+| `MIADI_PHONE_CAPTURE_GUEST_PORT` | none | a second port on `127.0.0.1`, for the guests of another network ("Who reads a conversation") |
+| `MIADI_PHONE_CAPTURE_GUEST_LOGINS` | none | the logins of that network for which a seat in Miadi counts at that port |
+| `MIADI_PHONE_CAPTURE_SITE_ORIGINS` | none | the other addresses of the Miadi site, separated by commas, whose ceremony page may send the agreement's button here. The one of `MIADI_PHONE_CAPTURE_ROOM_URL` always may ("The agreement of a ceremony") |
+| `MIADI_TAILSCALE_BIN` | `tailscale` | the command that says which device a touch came from |
+| `MIADI_IDENTITY_DIR` | `/srv/miadi/identity` | Miadi's identity records, where `agreements.jsonl` is kept. The folder has to exist |
 | `MIADI_PHONE_CAPTURE_HTTPS_PORT` | `8443` | the `tailscale serve` port `ensure.sh` maps |
 | `MIADI_PHONE_CAPTURE_PUBLIC_URL` | `http://<host>:<port>` | base of the audio `uri` each registration carries |
 | `MIADI_PHONE_CAPTURE_STATE_DIR` | `$XDG_STATE_HOME/miadi-phone-capture` | the take library (`takes/`) and in-flight uploads |
 | `MIADI_PHONE_CAPTURE_ENV_FILE` | `/a/src/Miadi/.env` | `start.sh` reads only its `GROQ_API_KEY` and `MIADI_API_TOKEN_WRITER` lines (`MIADI_PHONE_CAPTURE_GROQ_ENV_FILE` still honored) |
-| `MIADI_API_URL` | `http://127.0.0.1:3335` | the Miadi voice layer that renders Mia's voice |
+| `MIADI_API_URL` | `http://127.0.0.1:3335` | Miadi: the voice layer that renders Mia's voice, and what a login may do ("Who reads a conversation") |
+| `MIADI_ACCOUNT_TOKEN` | none | this account's token in Miadi. To ask about another login it needs `manage_people`. Without it a seat opens nothing here |
+| `MIADI_COMPANION_TELL` | none | whom the page offers to tell by mail: its own person, `everybody`, or `0` for nobody ("A person told by mail") |
 | `MIADI_MIA_COMPANION_PERSON_NAME` / `_LOGIN` | none | the host's person, and the Tailscale logins they record with (comma-separated). `ensure.sh --install-unit` writes both into the unit |
+| `MIADI_MIA_COMPANION_PERSON_ID` | none | who the host's person is in Miadi, `node:human:…`, when Miadi does not hold the login they have here. Used for "The agreement of a ceremony", "The files of a card, and who is given them" and "A person told by mail" |
 | `MIADI_CAPTURE_LANGUAGE` | `en` | the spoken language. `en` files one English transcript. Any other language files the original plus an English translation |
 | `MIADI_CHRONICLE_MW_URL` | `http://127.0.0.1:8040` | registration. A failure queues the take and never loses it |
 | `MIADI_PHONE_CAPTURE_LOOM_URL` | `https://loomino.tail3b11eb.ts.net` (set in `start.sh`) | the stateloom loom a mark opens on (`/?doc=<drawing>`). Empty: no link |
@@ -216,7 +235,7 @@ latest reply for the selected episode.
   and the wake prints that command. It reads the seat's tmux origin in that same
   invocation. `POST /api/replies` is refused (403) for anything `tailscale serve`
   forwarded, so only a process on this host can post a reply. Replies are kept in
-  `<state>/replies/<episode>.jsonl`.
+  `<state>/replies/<episode>.jsonl`. One reply to several takes carries the others as `also`, and the page names them all.
 - **Hear Mia.** A reply is voiced when it is posted, through `@miadi/voice-client`:
   persona `mia`, `en`, bound to the episode, with the reply's origin, so an answer routes
   back to that seat. The post waits up to 20 s, so the seat is told when the voice layer
@@ -309,12 +328,165 @@ A take that came through a proxy with no login, as from a tagged device, Funnel 
 - **Two takes sent in the same second** are both kept. A take's id is its time to the second, so the later one waits
   for the next second.
 
-**A login that is not one of the ceremony's people.** Today the service refuses nobody the tailnet lets reach `:8443`:
-any such login can read every conversation it can address and record into it. Before 0.6.66 the wake gave their words
-as the host's person's. Now they are named by their own login, and the wake says that this login is not known as one of
-the people the conversation or its ceremony names, with nothing private to repeat to them and no go-ahead to act on.
-What should exist, and does not yet: a conversation opens only to the people it names, and another login is told whom to
-ask. That changes who can enter, so it is not done here. Nothing is open to more people than before.
+- **Whom a reply answers** is `to: {name, you?}` on it: the person of the take it answers. The page writes it beside the
+  companion's name.
+
+## Who reads a conversation
+
+Since 0.6.83 (`readers.mjs`), and by a seat in Miadi since 0.6.87. A request comes from one of four:
+
+| who | how it is known | what they read |
+|---|---|---|
+| this machine | no `X-Forwarded-For`, no `X-Forwarded-Host`, no login | everything: the seats post replies |
+| the host's person | their login is in `MIADI_MIA_COMPANION_PERSON_LOGIN` | everything |
+| a relay on this machine | `X-Forwarded-For` without `X-Forwarded-Host` and without a login (Miadi's room). Miadi names its reader in `X-Miadi-Login`, and in `X-Miadi-Since` the moment from which a seat alone lets them read | what that application lets its reader see, from the hour a conversation gives that reader, or else from that moment |
+| a guest | any other login, or a request `tailscale serve` passed on with no login | the conversations that name their login, and those their seat in Miadi opens |
+
+### By a name in the conversation
+
+A guest is named with their login where the conversation is kept: in `people` of its `conversation.json`, or, for the
+conversation every episode has, in `companion-people.json` beside `episode.yaml`. With `since`, they read what was said
+from then on: no earlier take or mark, no reply to one however late it came, and no picture, sound, step or file of
+them. Without `since` they read it from its start, also when their seat alone would open less. The command writes it:
+
+```bash
+mia-listen.mjs invite --episode <the conversation's folder> --login "<the login their phone shows>" --name "<name>" [--from start|now|<time>]
+```
+
+- Whoever is named there reads, records, hears the voices and gives a thumb, with or without a seat or a permission in Miadi.
+
+### By a seat in Miadi, and with which permissions
+
+`miadi-access.mjs` asks Miadi what a login may do, `GET $MIADI_API_URL/api/companion/access?login=<login>`, with this
+account's `MIADI_ACCOUNT_TOKEN` (jgwill/Miadi#1427, `rispecs/companion-access/SPEC.md` there). The rule is Miadi's:
+
+- A seat in the episode's Root Circle opens the episode and its own conversation. A further conversation opens as the
+  ceremony that holds it does. A composition has no circle, so only a name opens a conversation about one.
+- The administrator's role alone opens nothing here. It gives the permissions.
+- A seat reads from one moment, the same for everybody: `seat_from` in Miadi's answer. What was said before it stays with
+  those who could read it then, and a conversation begun later opens whole. An answer without that moment opens nothing.
+- Where a conversation limits somebody by a later hour, a reader who comes by a seat reads from that hour.
+- `--from start` above opens the past of one conversation to one person. Only the person whose conversation it is decides it.
+- A seat reads and listens. To answer, a person needs "Talk with" that companion. The page says so before they record.
+- To start a companion, by a take or by a touch, and to begin a conversation of their own, a person needs "Start" that
+  companion. A take from somebody without it is kept and waits. `takeStarts: false` in `presence` says it to the page.
+- An answer is used for 30 seconds, and once more while the next one is asked for. When Miadi does not answer, only the
+  names in the conversations count, and nobody but the host's person starts a companion.
+
+### For everybody
+
+- Every route that `admit` in `server.mjs` does not name is refused to a guest, so a new route is closed until opened there.
+- A refusal is a 403 that says whom to ask, and holds nothing of what is there. The page writes it and offers no recording.
+- Without `MIADI_MIA_COMPANION_PERSON_LOGIN` nobody can be told from the host's person: every reader is taken for them,
+  and the service says so in its log when it starts.
+- `MIADI_PHONE_CAPTURE_GUEST_PORT` opens a second port on `127.0.0.1` for a tunnel from another network. Whatever comes
+  there is a guest's, whatever it says of itself. A name in a conversation counts there. A seat counts only for the logins
+  in `MIADI_PHONE_CAPTURE_GUEST_LOGINS`, the people of that network, separated by commas. None is named unless you name one.
+
+## A message pinned at the top
+
+A person pins a message with the tack beside it, their own words or a companion's. It stands in one bar at the top of the
+words, for everybody who may read it, until it is unpinned. A touch on the bar lays the message under it with its cards. A
+companion pins with its reply, or a message it gave before:
+
+```bash
+mia-listen.mjs reply <take-id> --pin
+mia-listen.mjs pin <reply-id>
+mia-listen.mjs unpin <reply-id>
+```
+
+Another program on this machine sends `pin: true` with its reply to `POST /api/replies`, or
+`POST /api/pins {"episode": "<place>", "message": "reply:<id>", "pinned": true}`. Whoever may talk there pins. Whoever
+pinned takes it down, and the host's person takes down any. For a person who came later, a pin on a message from before
+their hour is not shown, and nothing says that one exists. The rules are in
+[`rispecs/pin-and-tell/`](../../../rispecs/pin-and-tell/pin-and-tell.spec.md) (jgwill/miadi-orchestration-kit#337).
+
+## A person told by mail
+
+A person ticks "Tell me by mail" in the menu, for the conversation they are in. When something is there for them and the
+conversation was not in front of them for two minutes, one mail leaves from the factory's address. It says from whom, and has a
+link to the message. No other leaves until they come back. They untick it in the same place.
+
+Miadi sends the mail and holds the address. This service names the person, with `MIADI_ACCOUNT_TOKEN`, which needs
+`manage_people`. `MIADI_COMPANION_TELL` says whom this page offers it to:
+
+| value | who sees the choice |
+|---|---|
+| none | the host's own person |
+| `everybody` | whoever reads a conversation here |
+| `0` | nobody, and no mail leaves |
+
+When Miadi does not hold the login the host's person has here, `MIADI_MIA_COMPANION_PERSON_ID` says who they are in Miadi.
+
+To offer it to everybody, once the host's person has seen it:
+
+```bash
+mkdir -p ~/.config/systemd/user/miadi-phone-capture.service.d
+printf '[Service]\nEnvironment=MIADI_COMPANION_TELL=everybody\n' > ~/.config/systemd/user/miadi-phone-capture.service.d/tell.conf
+systemctl --user daemon-reload && systemctl --user restart miadi-phone-capture
+```
+
+The rules, and why it is a mail, are in
+[`rispecs/pin-and-tell/`](../../../rispecs/pin-and-tell/pin-and-tell.spec.md) (jgwill/miadi-orchestration-kit#337).
+
+## The agreement of a ceremony
+
+Since 0.6.89 (`shared-creation.mjs`, `touch.mjs`, jgwill/Miadi#1440). What a person puts in a ceremony becomes part of a
+creation made together. They accept it once, in words they read, and no companion asks afterwards. The words, their versions
+and the answer "who accepted" are Miadi's: `GET /api/ceremony/<id>/agreement`, specified there in
+`rispecs/shared-creation/SPEC.md`. The touch is this page's.
+
+- "Where this conversation is held" always has it: the six points in English or in French, then one button, and later the way
+  to read it again or to stop for what comes after. Where nobody holds the agreement, nothing of it is among the words.
+- Where somebody holds it, whoever has a seat in the ceremony and has not accepted its present text finds one closed line at
+  the top of the words: its title and who accepted. A touch opens the card there, and closes it. It blocks nothing. Once
+  accepted it leaves. An address that ends in `#agreement` opens the card.
+- `GET /api/agreement?episode=<the conversation's folder>` is what the card reads. `POST /api/agreement` is the touch.
+- Only a person's own touch accepts. The login is the one their network gives to their device, and the device is a phone, a
+  tablet or a computer of theirs. A token accepts nothing, whoever it answers as, and neither does a program of this machine,
+  a relay, a server or a Linux computer. The refusal says where to touch instead.
+- A new version of the text is met again. The one a person accepted holds until then, and they can still read it.
+- The button of the ceremony's page on the site posts a form here, from the addresses listed above, and is sent back there
+  with `agreement=accepted` or with the code of a refusal, which the site says in its own words. The form names the person the
+  page was shown to, and a device that is signed in to its network as somebody else is refused. No other site can send it.
+- Miadi may not hold the login the host's person has here. `MIADI_MIA_COMPANION_PERSON_ID` then says who they are in Miadi.
+  It counts for them alone, on this host's own network: the same login by a gateway or at the guests' port is nobody's. The
+  line kept still names the login of the touch.
+- Somebody else whose login Miadi does not hold reads why in that menu, in place of the button. So does a person of another
+  network whom `MIADI_PHONE_CAPTURE_GUEST_LOGINS` does not name.
+- An act is one line added to `agreements.jsonl`: the person, their login, the ceremony, the version of the text and its
+  checksum, the language they read, the time. It is never written in an episode, and nothing is kept when Miadi does not answer.
+
+## The files of a card, and who is given them
+
+Since 0.6.91 (`card-files.mjs`, jgwill/Miadi#1440; the first phase of `rispecs/sharing-rules/` in jgwill/Miadi). A card may
+name a file of the episode. The host's person reads every one. A guest, whether named in the conversation or there by a seat,
+is given a file by one of these, read in this order:
+
+1. What its person said about this very file, for this guest.
+2. The agreement of the ceremony, when both accepted it and the file was put or made in that ceremony. What was brought from
+   elsewhere is not covered, and neither is a take's own recording. Somebody who stopped keeps what was given before.
+3. What its person said about a piece (`made/<piece>`) or a conversation. The stricter answer holds. It reaches a sound only
+   when the line says so (`"sounds": true`), because no fact says whether a sound holds somebody's voice.
+
+Otherwise the file does not go. The reply comes without its card, its address answers as one that names no file, and the guest
+is told nothing of it. The person of a file is whoever recorded the take that holds it, else whoever the conversation was
+opened for. When Miadi does not answer, no agreement is known, and the lines of this host still hold.
+
+- Under a card, the host's person reads who does not have it: "Give this one", "Give every written file of this piece" or
+  "Keep it", for the files they answer for. Somebody there by a seat is named once they accepted the agreement or came to a
+  card. The answer is their own touch, by the rules of the agreement's button: no token, no program and no Linux computer.
+- `POST /api/replies/<id>/files/<n>/sharing` with `{ "to", "say": "this" | "piece" | "keep" }` is that touch. A later answer
+  about the same thing replaces the earlier one.
+- What was said is one line of `sharing-rules.jsonl`, and what was shown, opened or held one line of `sharing-trace.jsonl`,
+  both beside `agreements.jsonl`. Neither holds a word of a file, and neither is ever in an episode.
+
+## A recording without sound
+
+While somebody records, the page sends what it has after five seconds and then every ten. gaia measures the loudest point
+of what it holds until it finds sound, and answers `silent: <seconds>` when there is none (under -70 dB). The page says so
+while the recording goes on, and takes it back when sound comes in. A take that ends without sound keeps its audio, and its
+words are "(26 seconds without sound: …)": the words service is not asked, because it answers "you" or "Thank you" to silence.
 
 ## What it holds to
 
@@ -330,7 +502,11 @@ ask. That changes who can enter, so it is not done here. Nothing is open to more
     conversation and for every companion, with nothing to press. Such a take is `"unreached": true`. The time the
     service was away uses none of the tries below.
     A service that answers and is lost while it is asked is asked again a minute later, ten times at most.
-  - *The service answered and refused*: gaia tries again after 1, 5 and 15 minutes, then stops.
+  - *The service has reached a limit* (Groq's 429, for example two hours of sound a day): gaia waits what the service
+    asks, and at least 1, 5, 15 and 30 minutes, then an hour each time, for 48 hours. Such a take is `"limited": true`,
+    the page says it in plain words, and these refusals use none of the tries below. Spoken English costs its own length
+    once: the service is asked for a translation only when the language is another one, or when no words came.
+  - *The service answered and refused for another reason*: gaia tries again after 1, 5 and 15 minutes, then stops.
 - **gaia not receiving is said at once.** A part that fails, or gets no answer in 15 s, shows a
   red line while recording; parts resend from what gaia holds. A recording gaia recovered while
   the phone went on is reopened by the phone's next part and sent again from its start; the whole
@@ -359,8 +535,10 @@ ask. That changes who can enter, so it is not done here. Nothing is open to more
 - **Who recorded** is the `Tailscale-User-Login` header that `tailscale serve` adds. It is
   kept as `recorded_by` in the take's context, and with their name as `actor` in `message.json`
   (see "Two people in one conversation").
-- **No git.** The bundle lands uncommitted in gaia's checkout. Mia commits its textual
-  files by name when she hears it.
+- **The factory commits it.** This service runs no git. A second after a take is stored, or its late words, or the
+  note of a recovery, it names the take's text records and pictures to `inquiry-weave land-files`
+  (`../scripts/land-files.mjs`), never the recording. A landing that did not go through is said in this service's log
+  and kept as owed for the next one. On a host without that command, the companion commits them when it hears the take.
 
 ## Test
 
@@ -390,12 +568,20 @@ the same reason.
 what was heard, or was there before, stays silent. `test/widths.test.mjs` gives every place that shows words a long one,
 and nothing scrolls sideways at 320, 375, 390, 430 and 440 px.
 
+`test/shared-creation.test.mjs` touches the agreement by every way in: the person's own phone, a tunnel's guest, a token, a
+relay, a program of this machine, a server, another site. `test/agreement-page.test.mjs` runs its card in WebKit, and
+`AGREEMENT_SHOTS=<folder>` keeps a picture of each state.
+
 `test/safe-recording.test.mjs` runs the page in WebKit against the real service on an invented chronicle, through a proxy
 that drops the connection, or leaves it silent, for minutes of the page's own time. `SAFE_SHOTS=<folder>` keeps a
 picture of each state.
 
+`test/layouts.test.mjs` runs the page in WebKit at five sizes, two iPhones, one of them on its side too, and an iPad both ways. Record keeps
+its place and its touch through a recording, the menu and a drawing, every control is 44 px or more, and nothing is wider than
+its part. `LAYOUT_SHOTS=<folder>` keeps a picture of each state.
+
 `test/scrolled-stop.test.mjs` runs the page in WebKit at an iPhone's size: scrolled down to the last
-reply while recording, the document itself has not scrolled, the controls stay at the top, and one tap
+reply while recording, the document itself has not scrolled, the controls stay in place, and one tap
 on Stop sends the take (jgwill/miadi-orchestration-kit#208). It needs Playwright and is skipped without
 it. On gaia:
 

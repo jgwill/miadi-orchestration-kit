@@ -336,21 +336,22 @@ test("the recordings a closed page left on this phone are said when it opens aga
   try {
     const first = await phone(road);
     road.cut();
-    await first.record(5);
-    await first.stop();
-    await first.saying(/gaia does not answer/, 20);
-    await first.record(7);
-    await first.stop();
-    await first.saying(/\(0:05\)\nSafe on this phone, whole\.[^]+\(0:07\)\nSafe on this phone, whole\. gaia does not answer/, 20);
+    // Shorter than the five seconds after which a first part leaves: none of them has tried gaia before Stop.
     await first.record(3);
     await first.stop();
-    await first.saying(/\nYour 2 recordings of .+ \(0:07\) and .+ \(0:03\)\nSafe on this phone, whole\. gaia does not answer, so this page cannot say if any of them arrived\.\nThey go by themselves/, 20);
+    await first.saying(/gaia does not answer/, 20);
+    await first.record(4);
+    await first.stop();
+    await first.saying(/\(0:03\)\nSafe on this phone, whole\.[^]+\(0:04\)\nSafe on this phone, whole\. gaia does not answer/, 20);
+    await first.record(2);
+    await first.stop();
+    await first.saying(/\nYour 2 recordings of .+ \(0:04\) and .+ \(0:02\)\nSafe on this phone, whole\. gaia does not answer, so this page cannot say if any of them arrived\.\nThey go by themselves/, 20);
     await first.page.close();
     road.back();
     const later = await phone(road, { place: g.orpheus, context: first.context });
     await later.saying(/Your 3 recordings of .+ for Mia\nArrived whole on gaia/, 30);
     const sounds = g.takesOf().map((take) => g.audio(EPISODE, take).split(";").length - 1).sort();
-    assert.deepEqual(sounds, [3, 5, 7]);
+    assert.deepEqual(sounds, [2, 3, 4]);
     assert.equal(road.whole(), 3);
     await later.shot("11-all-sent-from-the-other-page");
     await later.context.close();
@@ -389,6 +390,22 @@ test("reopened while gaia does not answer, the page says what it cannot know, an
     assert.equal(road.whole(), 2, "the first was not sent again");
     assert.equal(g.takesOf().length, 2);
     await first.context.close();
+  } finally { road.close(); g.close(); }
+});
+
+test("when the service that writes the words has reached its limit, the page says so, and when gaia asks again", { skip, timeout: 180_000 }, async () => {
+  const g = await gaia();
+  g.words.refusal = "Groq refused (429): Rate limit reached for model whisper. Please try again in 48s.";
+  const road = await way(g.port);
+  try {
+    const p = await phone(road);
+    await p.record(5);
+    await p.stop();
+    await p.saying(/Its words are not written yet: the service that writes them has reached its limit for now\. gaia asks again at /, 20);
+    assert.doesNotMatch(await p.page.innerText("body"), /429|Groq refused|Rate limit/, "never the raw refusal");
+    assert.match(await p.page.innerText("body"), /This recording is safe, and gaia asks again at /);
+    await p.shot("15-words-after-the-limit");
+    await p.context.close();
   } finally { road.close(); g.close(); }
 });
 
@@ -464,6 +481,77 @@ test("a recording gaia refuses stays on this phone, with the reason and a way to
     await p.shot("10-refused-open");
     await p.page.tap("#safe button");
     await p.saying(/Arrived whole on gaia/, 15);
+    await p.context.close();
+  } finally { road.close(); g.close(); }
+});
+
+// A long text pasted under the plus was refused by gaia, and the recording it went with never left the phone: the page
+// said for ever that gaia did not answer.
+test("a recording goes without the words or the picture gaia refuses, the page says so, and the words come back to the box", { skip, timeout: 180_000 }, async () => {
+  const g = await gaia();
+  const road = await way(g.port);
+  const message = (take) => JSON.parse(readFileSync(join(g.captures(EPISODE), take, "message.json"), "utf8")).payload;
+  try {
+    const p = await phone(road);
+    const box = () => p.page.evaluate(() => document.getElementById("extras").shadowRoot.querySelector("textarea").value);
+    const type = (words) => p.page.evaluate((words) => { const area = document.getElementById("extras").shadowRoot.querySelector("textarea"); area.value = words; area.dispatchEvent(new Event("input")); }, words);
+    const long = "lamp ".repeat(4200);
+    await type(long);
+    await p.record(4);
+    await p.stop();
+    await p.saying(/Arrived whole on gaia[^]*The words you typed did not go with it: they are longer than gaia takes in one message\. They come back to the box\./, 20);
+    const [first] = g.takesOf();
+    assert.equal(message(first).text, "");
+    await p.until(() => !document.getElementById("extras").empty, 5);
+    assert.equal(await box(), long);
+
+    // Shortened, they go with the next one.
+    await type("The lamp, in short.");
+    await p.record(4);
+    await p.stop();
+    for (let turn = 0; turn < 20 && g.takesOf().length < 2; turn += 1) await p.go(1);
+    const second = g.takesOf().find((take) => take !== first);
+    assert.equal(message(second).text, "The lamp, in short.");
+    assert.equal(await box(), "");
+
+    // A picture that reached the page empty.
+    await p.page.evaluate(() => {
+      const input = document.getElementById("extras").shadowRoot.querySelector("input"), files = new DataTransfer();
+      files.items.add(new File([], "lamp.jpg", { type: "image/jpeg" }));
+      input.files = files.files;
+      input.dispatchEvent(new Event("change"));
+    });
+    await p.record(4);
+    await p.stop();
+    await p.saying(/Not every picture went with it: lamp\.jpg was not received \(400\)\./, 20);
+    for (let turn = 0; turn < 20 && g.takesOf().length < 3; turn += 1) await p.go(1);
+    assert.equal(g.takesOf().length, 3);
+    await p.context.close();
+  } finally { road.close(); g.close(); }
+});
+
+test("refused words of a recording the page closed on wait for the box, also while the next one is recorded and an answer is lost", { skip, timeout: 180_000 }, async () => {
+  const g = await gaia();
+  const road = await way(g.port);
+  try {
+    const first = await phone(road), long = "lamp ".repeat(4200);
+    await first.page.evaluate((words) => { const area = document.getElementById("extras").shadowRoot.querySelector("textarea"); area.value = words; area.dispatchEvent(new Event("input")); }, long);
+    await first.record(4);
+    await first.page.close();
+
+    // Opened again, it finds the recording. Their words cannot go yet, and they record the next one meanwhile.
+    const p = await phone(road, { context: first.context });
+    await p.page.route("**/api/messages/**", (route) => route.abort());
+    await p.saying(/It ends where the page closed or reloaded/, 20);
+    await p.record(2);
+    road.loseAnswerTo("/api/takes");
+    await p.page.unroute("**/api/messages/**");
+    for (let turn = 0; turn < 30 && !g.takesOf().length; turn += 1) await p.go(1);
+    road.back();
+    await p.saying(/Arrived on gaia as take[^]*The words you typed did not go with it/, 30);
+    await p.stop();
+    await p.until(() => !document.getElementById("extras").empty, 20);
+    assert.equal(await p.page.evaluate(() => document.getElementById("extras").shadowRoot.querySelector("textarea").value), long);
     await p.context.close();
   } finally { road.close(); g.close(); }
 });

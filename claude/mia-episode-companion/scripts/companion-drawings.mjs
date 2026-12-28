@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 
 import { homeOf, listConversations, readCeremony, rootCeremony } from "./companion-place.mjs";
 import { companionOf } from "./companions.mjs";
+import { landFiles } from "./land-files.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
 export const ORIGIN_SCHEMA = "miadi.drawing-origin.v1";
@@ -268,10 +269,11 @@ async function main(argv) {
   const brought = bringDrawing(episode, source, { as: args.as, ceremony });
   const home = homeOf(episode).root;
   const files = brought.files.map((file) => `"${file}"`).join(" ");
+  const landing = Boolean(episode.git) && landFiles(brought.files.map((file) => join(home, file)), { door: "companion-drawings", subject: `Bring ${brought.file} into the ceremony`, root: home });
   console.log([
     `companion-drawings: ${brought.file} is in ceremony ${brought.ceremony}, copied from ${brought.origin.source}`,
     ...(drawingsPage(brought.ceremony, brought.file) ? [`  open it: ${drawingsPage(brought.ceremony, brought.file)}`] : []),
-    ...(episode.git ? [`  commit it by name: git -C "${home}" add -- ${files} && git -C "${home}" commit -q -m "Bring ${brought.file} into the ceremony" -- ${files}`] : []),
+    ...(landing ? ["  the factory commits it"] : episode.git ? [`  commit it by name: git -C "${home}" add -- ${files} && git -C "${home}" commit -q -m "Bring ${brought.file} into the ceremony" -- ${files}`] : []),
   ].join("\n"));
   return 0;
 }

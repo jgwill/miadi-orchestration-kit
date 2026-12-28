@@ -1,0 +1,126 @@
+{
+  "source": "invented for the example, in the shape of the pilots' cue sheets",
+  "fin_film_s": 84,
+  "scenes": [
+    {
+      "scene": 1,
+      "nom": "What is already there",
+      "start_s": 0,
+      "duree_s": 26
+    },
+    {
+      "scene": 2,
+      "nom": "A packet is lent",
+      "start_s": 26,
+      "duree_s": 30
+    },
+    {
+      "scene": 3,
+      "nom": "It comes back",
+      "start_s": 56,
+      "duree_s": 28
+    }
+  ],
+  "formes": [
+    {
+      "scene": 1,
+      "forme": "Seed library",
+      "t": 3.2
+    },
+    {
+      "scene": 1,
+      "forme": "Drawer",
+      "t": 8.6
+    },
+    {
+      "scene": 1,
+      "forme": "Keeper",
+      "t": 15.4
+    },
+    {
+      "scene": 2,
+      "forme": "Loan",
+      "t": 32.1
+    },
+    {
+      "scene": 2,
+      "forme": "Label",
+      "t": 35.7
+    },
+    {
+      "scene": 2,
+      "forme": "Notebook",
+      "t": 51.3
+    },
+    {
+      "scene": 3,
+      "forme": "Return",
+      "t": 60
+    }
+  ],
+  "phrases": [
+    {
+      "id": "L1",
+      "voix": "Ana",
+      "de": 2,
+      "a": 7,
+      "texte": "This is the seed library: a cupboard in the village hall."
+    },
+    {
+      "id": "L2",
+      "voix": "Ana",
+      "de": 8,
+      "a": 14,
+      "texte": "Each drawer holds packets from one garden."
+    },
+    {
+      "id": "L3",
+      "voix": "Luis",
+      "de": 15,
+      "a": 22,
+      "texte": "A keeper opens the hall on Saturdays."
+    },
+    {
+      "id": "L4",
+      "voix": "Ana",
+      "de": 28,
+      "a": 34,
+      "texte": "Anyone may borrow a packet. That is a loan."
+    },
+    {
+      "id": "L5",
+      "voix": "Luis",
+      "de": 35,
+      "a": 42,
+      "texte": "A label on the packet would say where it has been."
+    },
+    {
+      "id": "L6",
+      "voix": "Ana",
+      "de": 44,
+      "a": 53,
+      "texte": "The keeper writes the loan in a notebook."
+    },
+    {
+      "id": "L7",
+      "voix": "Luis",
+      "de": 58,
+      "a": 66,
+      "texte": "In autumn, the borrower brings seeds back."
+    },
+    {
+      "id": "L8",
+      "voix": "Ana",
+      "de": 67,
+      "a": 75,
+      "texte": "The return goes in the same drawer, with the year."
+    },
+    {
+      "id": "L9",
+      "voix": "Luis",
+      "de": 76,
+      "a": 82,
+      "texte": "Next spring, someone else plants them."
+    }
+  ]
+}

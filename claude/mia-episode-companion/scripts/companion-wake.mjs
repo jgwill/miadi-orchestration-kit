@@ -26,6 +26,7 @@ import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { accountsDir, answeredBy } from "./companion-account.mjs";
+import { takesAnswered } from "./companion-exchange.mjs";
 import { folderOf, homeOf, personOf, placeAt, placeKey } from "./companion-place.mjs";
 import { companionOfCommand, companionOfSession } from "./companions.mjs";
 import { sendLeftText } from "./seat-box.mjs";
@@ -98,7 +99,7 @@ export const cancelJob = (job, { tide = "tide" } = {}) => runApart(tide, ["sched
 
 // Every take and mark a wake carries has a reply on the phone page.
 export function wakeAnswered(wake, replies) {
-  const takes = new Set(replies.map((reply) => reply?.take).filter(Boolean));
+  const takes = new Set(replies.flatMap(takesAnswered));
   const marks = new Set(replies.map((reply) => reply?.mark?.id).filter(Boolean));
   const wanted = [...(wake?.takes ?? []).map((take) => takes.has(take)), ...(wake?.marks ?? []).map((mark) => marks.has(mark))];
   return wanted.length > 0 && wanted.every(Boolean);

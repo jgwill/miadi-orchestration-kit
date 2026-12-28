@@ -1,0 +1,72 @@
+{
+  "schema": "miadi.companion-audience/1",
+  "manifest_sha256": "dfe14edcc726474b65e36544d54798881818012c3a0ceada60f4a01d4726481d",
+  "film_sha256": "2b7e5a10c4d96f38e1b0a7d25c93f846710eacb48d5f29363b81f07c6ea4d952",
+  "audience": "named",
+  "asked_at": "2026-05-03T09:10:00Z",
+  "asked_as": "example agent, for the example authors",
+  "platform": "https://example.org",
+  "approval": {
+    "address": "https://example.org/seed-library/approval-note",
+    "revision": "2026-05-02"
+  },
+  "episode": "yes",
+  "film": "yes",
+  "sources": [
+    {
+      "id": "s-film-1",
+      "open": "yes",
+      "basis": "platform"
+    },
+    {
+      "id": "s-film-2",
+      "open": "yes",
+      "basis": "platform"
+    },
+    {
+      "id": "s-film-3",
+      "open": "yes",
+      "basis": "platform"
+    },
+    {
+      "id": "s-film-4",
+      "open": "yes",
+      "basis": "platform"
+    },
+    {
+      "id": "s-film-5",
+      "open": "yes",
+      "basis": "platform"
+    },
+    {
+      "id": "s-film-6",
+      "open": "yes",
+      "basis": "platform"
+    },
+    {
+      "id": "s-film-7",
+      "open": "yes",
+      "basis": "platform"
+    },
+    {
+      "id": "s-visit",
+      "open": "yes",
+      "basis": "platform"
+    },
+    {
+      "id": "s-visit-nb",
+      "open": "yes",
+      "basis": "platform"
+    },
+    {
+      "id": "s-lending-history",
+      "open": "yes",
+      "basis": "platform"
+    },
+    {
+      "id": "s-loan-pages",
+      "open": "no",
+      "basis": "approval_record"
+    }
+  ]
+}

@@ -8,11 +8,11 @@ Someone who receives a companion can answer three questions without asking its m
 
 ## The package
 
-`miadi-twine` (working name, H6), a Debian package beside those of `packages/miadi/deb/`, for a host that builds companions. It is separate from `miadi-chronicle-client` until H6 says otherwise, because a machine that reads the chronicle does not need a compiler.
+`miadi-twine` (H6), a Debian package beside those of `packages/miadi/deb/`, for a host that builds companions. It is separate from `miadi-chronicle-client` until H6 says otherwise, because a machine that reads the chronicle does not need a compiler.
 
 | it holds | from |
 |---|---|
-| **the story format `Miadi Companion`** (working name, H6): `format.js` with Chapbook's engine inside, at the digest of the lock, with its notices | built in this repository from `packages/miadi-twine/format/` and Chapbook's file |
+| **the story format `Miadi Companion`** (H6): `format.js` with Chapbook's engine inside, at the digest of the lock, with its notices | built in this repository from `packages/miadi-twine/format/` and Chapbook's file |
 | its grammar page `GRAMMAR.md` and its starter | this repository |
 | `companion` and its checks | this repository |
 | the archive of the compiler, at the digest of the lock, with its licence and notice | fetched once, when the package is built |

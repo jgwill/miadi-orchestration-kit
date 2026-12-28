@@ -28,7 +28,7 @@ Two facts weigh on the compiler. Its last release is of 2020-02-25, the last com
 {
   "schema": "miadi.companion-toolchain-lock/1",
   "lock_version": "0.1.0",
-  "complete": false,
+  "complete": true,
   "pins": [
     { "pin_id": "tweego@2.1.1", "role": "compiler",
       "upstream": "https://github.com/tmedwards/tweego",
@@ -46,22 +46,22 @@ Two facts weigh on the compiler. Its last release is of 2020-02-25, the last com
       "taken_from": "klembot/twinejs 2.12.1, public/story-formats/chapbook-2.3.1/format.js",
       "sha256": "a3a4d223ba57d7e04f103ff838b44057f7de385f21d8e59f253dc8b2c18523ca",
       "measured": "2026-12-24, on the bytes GitHub serves, not kept" },
-    { "pin_id": "miadi-companion@0.1.0", "role": "story_format",
-      "name_in_twine": "Miadi Companion",
+    { "pin_id": "miadi-companion@1.0.0", "role": "story_format",
+      "name_in_twine": "Miadi Companion", "version": "1.0.0",
       "upstream": "https://github.com/jgwill/miadi-orchestration-kit",
       "path": "packages/miadi-twine/format/",
-      "commit": null,
       "built_from": "chapbook@2.3.1",
-      "licence": "undecided", "needed_on": "headless",
+      "licence": "MIT", "needed_on": "headless",
       "artefact": "format.js",
-      "sha256": null }
+      "sha256": "measured at each build: see the file" }
   ]
 }
 ```
 
 - `complete` is true when every pin a build uses has a `sha256` measured on the file itself. A build with an incomplete lock stops (guard on `Checked` to `Compiled` in [`companion-build.smdf.json`](./companion-build.smdf.json)).
 - The digest of the gaia binary describes that binary. Whether it is the file of the official release is a check of slice L1: V6 in [`05-export.md`](./05-export.md).
-- The third pin is ours. `commit` is the one of this repository its source was at, `built_from` names the engine's pin, and `sha256` is that of the built `format.js`. Its licence is `undecided` while H9 is open. Built again from both, the file gives that digest, or no package is made from it. L3 writes this digest when it builds the format.
+- The third pin is ours. `built_from` names the engine's pin, and `sha256` is that of the built `format.js`. Its source is beside the lock, in the same commit, so the pin names no commit. Built again from both, the file gives that digest, or no package is made from it.
+- The pins of Tweego and Chapbook also hold `taken_from`, the address of the file, and for Tweego `archive_sha256`, the digest of the release's archive. The text above leaves them out. The file is `packages/miadi-twine/companion-toolchain.lock.json`.
 - When the page without an engine is kept, the lock has no third pin, and the story names the engine's own format, Chapbook.
 - The digest of Chapbook's file was measured on bytes whose git blob is the one written here [S31] (V8). Slice L1 compares the file it fetches with it.
 - A lock version is never edited once a receipt names it. A change is a new version.
@@ -95,7 +95,7 @@ A person does this once, in the Twine they already have.
 
 - **Twine itself is not changed.** No fork, no patch, no file placed in its folders. Its list of formats gains one line, by the person's own act.
 - Twine keeps the address, and reads the file there again [S28]. So the file stays where it is: the folder of an earlier lock is not removed by an upgrade.
-- A file address serves the desktop application only [S6]. A person who uses Twine in a browser needs a public address, or the desktop application. A public address for the format would be a publication, and waits for H6 and H9. Twine's own help speaks of an address that begins like `https://` [S28], and a file address was not tried: V17.
+- A file address serves the desktop application only [S6]. A person who uses Twine in a browser needs a public address, or the desktop application. A public address for the format would be a publication, and waits for H6 and H9. Twine's own help speaks of an address that begins like `https://` [S28], and a file address works in the desktop application, tried with 2.12.0 (V17).
 - The order matters. A story opened before the format is added receives the person's preferred format, and Twine says so only in its console [S4] [OB27]. No words are lost: the person adds the format, then chooses it in the story's details, or opens the file again.
 - Adding a newer minor version leaves the earlier one in the person's list and their stories on it. They choose the newer one in the story's details, or remove the earlier one, and Twine moves its stories at the next start. Twine's help says that this happens by itself. The code of 2.12.1 does it only for the formats Twine brings [S28] [OB41]. The contract of 04 keeps those stories readable.
 
@@ -119,6 +119,8 @@ The issue asks for the comparison. It is made in L1 on a disposable container, a
 HYPOTHESIS: a build of Tweego at the pinned commit gives a binary that compiles the fixtures to the same bytes as the release. Settled by building both in L1 and comparing the pages.
 
 ## Install, update, rollback
+
+**Installing the package places its lock.** The person who installs `miadi-twine` agreed to it by that act, so the package runs the plan of its own lock when it is set up, and the format is there. `companion install` is for an update or a return, and for a host without the package. A removal leaves the format in place, because Twine keeps its address. A purge takes it away.
 
 **`companion install --plan`**
 - **Behavior** Prints each file, its digest, its size, its place, and what is left alone. Changes nothing. The plan has an identifier. It says which account would place the files, because the folders above belong to the system.

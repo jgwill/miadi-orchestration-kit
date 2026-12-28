@@ -63,11 +63,26 @@ ceremony named in `MIADI_MIA_COMPANION_CEREMONY`) writes its participation, role
 episode's root ceremony, signed with `$MIADI_ACCOUNT_TOKEN`, once per Claude session, and is told its id.
 Other seats write nothing. Spec: `rispecs/companion-in-circle/` (jgwill/miadi-orchestration-kit#54).
 
+Two hooks follow the agreement of a ceremony (`hooks/shared-creation.sh`, jgwill/Miadi#1440), which its people accept with
+one button. At its start, a seat in such a ceremony is told who accepted and that it does not ask them again. Before it
+sends a reply in a conversation where everybody has accepted, a sentence that asks for a permission they gave already is
+refused, with the sentence. Miadi says who accepted. When it does not answer, nothing is refused. The rule is the skill's
+part "A shared creation", and `scripts/shared-creation.mjs` is what another companion's plugin can use for the same.
+
 The companion's exchange is kept in that ceremony (`scripts/companion-exchange.mjs`). `mia-listen heard`, the
 listener's wake and `reply` write one line per take heard, reply, walk and mark answered in
 `ceremonies/<id>/companion/p<n>.jsonl`, under the ids phone-capture already gives, once per id. The seat finds
 its participation through Miadi the first time and remembers it beside its state. `status` and each wake name
-the ceremony, its circle and the participation, and the wake's commit line carries the exchange file.
+the ceremony, its circle and the participation.
+
+What a conversation writes, the factory commits, without waiting for the companion's turn (jgwill/Miadi#1229,
+`scripts/land-files.mjs`). The phone service hands over a take's text records and pictures as soon as they are stored,
+again when words come late, and a new conversation's `conversation.json`. `mia-listen` hands over the exchange file
+each time it writes a line. The files are named one by one to `inquiry-weave land-files`, which makes one landing at a
+time in the shared checkout, keeps what it cannot push as owed for the next landing, and never takes a recording.
+`inquiry-weave uncommitted` lists what is still uncommitted and since when. On a host whose `inquiry-weave` does not
+have that command, or with `MIADI_LAND_FILES=off`, the wake prints the commit command, which carries the exchange file.
+
 `mia-listen exchange import` writes the lines for replies given before, from phone-capture's
 `replies/<episode>.jsonl`: only the replies this participation's session posted.
 
@@ -108,6 +123,8 @@ phone-capture makes the take unheard again. The seat's listener gives it, or the
 runs, as `UNANSWERED TAKE FROM <NAME>` with the time it was first heard. The next return waits 30 minutes, then
 one hour, up to four hours. While a usage limit holds the seat, nothing is given back: Claude Code or tide has it go
 on at the reset first (`tide usage`, jgwill/Miadi#850). `reply <take>` and `heard <take>` end it, and `status` lists what is owed.
+One reply that answers several takes names the others with `--also <take>`, and every reader of the exchange sees each
+of them as answered (0.6.95, jgwill/miadi-orchestration-kit#328).
 
 ### In another account of the host
 
@@ -134,6 +151,41 @@ node …/mia-listen.mjs move jgi --episode <dir>      # an episode's folder, or 
 
 `mia-listen.mjs status` says which account answers. `scripts/companion-account.mjs` keeps the record in
 `.companion-accounts/`, beside the chronicle root.
+
+### What a seat hears besides people
+
+A seat can be woken by a fact of the ceremony it works in, such as a pull request (0.6.97, jgwill/Miadi#1461, specified
+there in `rispecs/events/04-a-seat-hears-its-ceremony.spec.md`). It hears nothing until it asks:
+
+```bash
+node …/mia-listen.mjs subscribe pull-requests --about <owner/name> --by <GitHub account> --episode <dir>
+node …/mia-listen.mjs subscriptions --episode <dir>
+node …/mia-listen.mjs unsubscribe h1 --episode <dir>
+```
+
+- The ceremony is the conversation's, or the one the seat takes part in. `--ceremony <id>` names another, and a seat may
+  have lines for several.
+- `--about` takes a page or a clone address of GitHub, and a folder of the shared folder, as they are pasted. An event
+  name that no source here announces is kept, and said.
+- A subscriptions file that does not read is said by `status` and kept as it is: nothing writes over it, and the events
+  that came for it wait.
+- `--by` is required: only the accounts named wake it. Accounts that sessions of this host share wake it for its own acts.
+- The factory writes each fact once in `.companion-events/inbox/<seat>/`, beside the chronicle root
+  (`MIADI_SEAT_EVENTS_DIR` names another folder). `await` moves it to `done/` before it prints the wake, and puts it
+  back when the wake cannot be written. The last wake is kept in `last-wake.txt` there, and `status` names it: a session
+  that ended before it read its wake reads it again. A seat that was closed finds what it missed as one list, for 30 days
+  after it last began to listen.
+- A person goes first. An event waits while a take or a mark waits, and while the words of a recording made in the last
+  ten minutes are being written. Events that come together make one wake: `await` waits for 30 seconds with no new one,
+  5 minutes at most (`MIADI_EVENTS_SETTLE_S`). Those of one subject, by one account, are one entry in it, with a line for
+  each: forty files of one arrival are forty lines. A wake tells 100 events, and the next one tells the rest.
+- The wake starts `EVENT, no person wrote this`. Words from outside are quoted, on one line, and cut. A file that is not
+  a fact this seat asked for goes to `rejected/`.
+- `scripts/companion-events.mjs` holds all of it, and names no source: other events are asked for by their full names.
+  Every companion that uses this listener has it.
+- A file that a studio put in the shared folder is `miadi.shared-files.file.arrived` (0.6.98), `--about` the piece's
+  folder, `--by studio:<name>`. A file that lies in no folder is about the shared folder itself, such as `from-studio`.
+  jgwill/Miadi `scripts/ops/miadi-shared-files.mjs` announces it.
 
 ### A text left in the seat's input box
 
@@ -311,7 +363,7 @@ failed, the reason was dropped, and nothing tried again.
   the two takes names the other in `recovery.json`, read by the page and by `mia-listen`'s wake.
 - **A take stored without its transcript** keeps why in `captures/<take>/transcript-error.json`
   and in the service log, on every path, the recovery path included. gaia tries again by itself
-  after 1, 5 and 15 minutes. The page shows the reason and a **Retry transcription** button,
+  after 1, 5 and 15 minutes, and for 48 hours when the service had reached its limit. The page shows the reason and a **Retry transcription** button,
   `POST /api/takes/<take>/transcribe`, which runs transcribe and assign for that take.
   `mia-listen status` names the reason for a take waiting without words.
 - **Leaving the page and coming back** (take 261210220958): each slice of the recording is kept in
@@ -335,6 +387,10 @@ and cards for what the reply names, passed with `mia-listen.mjs reply --related
 conversation's folder opens on the phone page, without the room's sign-in (0.6.45). A page (`.html`) of the episode
 opens there too, since the room gives it as a download only (0.6.67). It runs with the styles, scripts and pictures it
 holds, in a sandbox: it reads nothing of the phone page and loads nothing from the network, so write it as one file.
+A finished film or piece of music, named by its address, plays in its card (0.6.88, jgwill/Miadi#1430). The person's browser
+asks Miadi which file it is, with their own sign-in there, so each person plays only what they may open.
+Since 0.6.84 the page and a drawing of Miadi open inside the phone page, beside the words on a tablet, and the recording goes on
+(jgwill/miadi-orchestration-kit#294).
 
 While Mia answers a take, the room says so until the reply to that take lands or the listener runs
 again (0.6.35, Episode 587, take 261214144354). A note posted with `reply` and no take id, as
@@ -476,6 +532,7 @@ node --test claude/mia-episode-companion/scripts/mia-listen.test.mjs
 node --test claude/mia-episode-companion/scripts/compact-gate.test.mjs
 node --test claude/mia-episode-companion/scripts/keep-posted.test.mjs
 node --test claude/mia-episode-companion/scripts/companion-account.test.mjs
+node --test claude/mia-episode-companion/scripts/companion-events.test.mjs
 ```
 
 This builds a bare origin, a gaia clone, and an ilex clone. It proves five things: the

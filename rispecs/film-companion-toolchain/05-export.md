@@ -17,17 +17,17 @@
 
 | piece | place in jgwill/miadi-orchestration-kit |
 |---|---|
-| **the story format `Miadi Companion`** (working name, H6): source of our inserts and our look, its name and its version | `packages/miadi-twine/format/` |
+| **the story format `Miadi Companion`** (H6): source of our inserts and our look, its name and its version | `packages/miadi-twine/format/` |
 | its `format.js` | built from that source and the engine's file, at the digest of the lock. Never edited by hand. It goes in the package |
 | its grammar page | `packages/miadi-twine/format/GRAMMAR.md` |
-| its starter, a story ready to open in Twine | `packages/miadi-twine/format/starter/` |
+| its starter, a story ready to open in Twine | built from `fixtures/companion/example/` when the package is made, and placed in `/usr/share/miadi-twine/starter/` |
 | lock, commands, checks, the two other renderers, fixtures, tests | `packages/miadi-twine/` (working name, H6) |
 | the skill | `skills/miadi-film-companion/` |
 | its link for Claude Code | `claude/miadi-chronicle-episode-kit/skills/miadi-film-companion` |
 | its link for Codex | `~/.agents/skills/miadi-film-companion`, on each host |
 | the package | `packages/miadi/deb/miadi-twine/` |
 
-The first four rows are the story format, at the places proposed in the study that asked for them [S25]. They exist from slice L3, and they ship when Miadi Companion is the renderer kept (H7). If the page without an engine is kept, they do not ship, and the story names Chapbook.
+The first four rows are the story format, at the places proposed in the study that asked for them [S25]. They exist since 2026-12-26 and ship with the package, as the brief of 2026-12-25 asks. H7 still says which renderer draws a companion beside its film.
 
 The pull request that builds this is a draft until L5 is done, as jgwill/miadi-orchestration-kit#257 asks. A slice can be its own pull request.
 
@@ -39,16 +39,16 @@ L1, then L2, then L3. L4 and L5 can run side by side after L3. L6 is last. The o
 
 | | check | before |
 |---|---|---|
-| **V6** | The `tweego` binary of gaia is the file of the v2.1.1 release: fetch the release file in a container, unpack it, compare its digest with the lock's | L1 ends |
+| **V6** | Answered on 2026-12-26: the `tweego` of the v2.1.1 release, taken from its archive in a container, has the digest of the lock, which was measured on the binary of gaia | L1 ends |
 | **V7** | A binary built from the pinned commit gives the same pages as the release on the fixtures | the choice of file for the package |
 | **V8** | Answered on 2026-12-24: `format.js` of Chapbook 2.3.1, as Twine 2.12.1 carries it, has the git blob of the lock, and its SHA-256 is written there [S31] | L1 ends |
 | **V9** | What `hu` has today, read by the doctor. The survey this family cites is of 2026-12-17 | a plan is shown to its owner |
 | **V10** | The generated Twee opens in Twine 2.12.1, a person changes a passage, and read-back finds that change and no other | ME7 is written |
 | **V11** | In a clean container of each harness, an agent asked for "a companion for this film" finds the skill, and an agent asked for an episode's book does not | L5 ends |
 | **V12** | An agent's sign-in may list films and read the audience of an episode through its door, on the host where `discover` and `check` run | either is relied on |
-| **V16** | Chapbook 2.3.1 shows every character of the encoding table and runs none, and read-back gives the same words | L3 ends |
-| **V17** | In Twine 2.12.1 a person adds Miadi Companion by a file address, opens the generated story and the starter, sees that name, plays them and publishes one. Their other formats and stories are as before | ME7 is written for this format |
-| **V18** | In Chromium, Firefox and WebKit, in the frame with the policy of I4, the first passage already shows our inserts, and Chapbook shows no error | L3 ends |
+| **V16** | The first half was answered on 2026-12-26 in the three browsers. Read-back is not written. Chapbook 2.3.1 shows every character of the encoding table and runs none, and read-back gives the same words | L3 ends |
+| **V17** | Answered on 2026-12-26 with Twine 2.12.0, the version of gaia, and not with 2.12.1: all of it held ([`STATUS.md`](./STATUS.md)). In Twine 2.12.1 a person adds Miadi Companion by a file address, opens the generated story and the starter, sees that name, plays them and publishes one. Their other formats and stories are as before | ME7 is written for this format |
+| **V18** | Answered on 2026-12-26, all three: [`STATUS.md`](./STATUS.md). In Chromium, Firefox and WebKit, in the frame with the policy of I4, the first passage already shows our inserts, and Chapbook shows no error | L3 ends |
 | **V14** | Which account places files in `/var/lib/miadi-twine` and `/etc/miadi` on that host, and whether the agent has it or the owner runs that step. On gaia `/etc/miadi` belongs to root [S8] | L6 begins |
 
 V11, V12 and V14 depend on how a harness, a door and a host treat a given agent. V13 and V15 are the other family's. Their answers go in [`06-source-ledger.md`](./06-source-ledger.md) with their date and the account used.

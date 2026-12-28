@@ -9,7 +9,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { cachedParticipation, readExchange } from "../scripts/companion-exchange.mjs";
+import { cachedParticipation, readExchange, takesAnswered } from "../scripts/companion-exchange.mjs";
 import { listConversations, parseComposition, parsePlace, readCeremony } from "../scripts/companion-place.mjs";
 
 const EXCHANGE_FILE = /^p[1-9]\d*\.jsonl$/;
@@ -63,10 +63,10 @@ export function inRootCeremony({ episode, episodeRoot, ceremony, takes, replies,
     !said.retracted.has(take) && (said.takes.has(take) || named === ceremony || (!named && at > said.until)));
   const here = new Set(shownTakes.map((one) => one.take));
   const shownReplies = replies.filter((one) =>
-    !said.retracted.has(one.id) && (said.replies.has(one.id) || (one.take && here.has(one.take)) || (one.mark && said.marks.has(one.mark.id))));
+    !said.retracted.has(one.id) && (said.replies.has(one.id) || takesAnswered(one).some((take) => here.has(take)) || (one.mark && said.marks.has(one.mark.id))));
   const held = new Set(replies.map((one) => one.id));
   const elsewhere = said.lines.filter((one) => (one.kind === "reply" || one.kind === "walk") && !held.has(one.item_id)).map((one) => ({
-    kind: "reply", id: one.item_id, episode, take: one.answers ?? null, text: String(one.text ?? ""), seat: "", at: one.at, audio: null,
+    kind: "reply", id: one.item_id, episode, take: one.answers ?? null, ...(one.also ? { also: one.also } : {}), text: String(one.text ?? ""), seat: "", at: one.at, audio: null,
     unvoiced: "This reply was given on another host, and its voice is there.",
     ...(one.mark ? { mark: one.mark } : {}),
   }));
