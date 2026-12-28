@@ -17,7 +17,7 @@ body #page article p{margin:0 0 12px;color:var(--md)}
 #page .link:hover,#page>footer .link:hover,#page article a:hover{background:none;color:var(--mauh)}
 #page :focus-visible{outline:3px solid var(--mau);outline-offset:3px;border-radius:4px}
 #page article .miadi-open{margin:20px 0 16px}
-#page a.miadi-film{display:inline-flex;gap:9px;align-items:center;min-height:44px;padding:8px 16px;border-radius:10px;background:var(--mau);color:var(--mon);font-weight:700;text-decoration:none}
+#page a.miadi-film,#page a.miadi-film:hover{display:inline-flex;gap:9px;align-items:center;min-height:44px;padding:8px 16px;border-radius:10px;background:var(--mau);color:var(--mon);font-weight:700;text-decoration:none}
 #page a.miadi-film:hover{background:var(--mauh);color:var(--mon)}
 #page .miadi-open small{display:block;margin-top:6px}
 #page .miadi-back{margin:6px 0 0;color:var(--mt)}
