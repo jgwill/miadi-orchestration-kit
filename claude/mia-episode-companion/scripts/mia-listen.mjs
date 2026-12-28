@@ -2618,7 +2618,8 @@ function changeSubscriptions(episode, command, args) {
     if (command === "unsubscribe") {
       const ended = unsubscribe(episode, args._[1]);
       if (!ended) throw new Error(`no subscription ${args._[1] ?? "(missing id)"} here; subscriptions lists them`);
-      console.log(`mia-listen: ${ended.id} ended`);
+      const left = waitingEvents(episode).events.length;
+      console.log(`mia-listen: ${ended.id} ended${left ? `. ${left === 1 ? "1 event that" : `${left} events that`} came before ${left === 1 ? "waits" : "wait"} here, still to be told` : ""}`);
       return 0;
     }
     // The place that an earlier session took in a ceremony is not this one's.

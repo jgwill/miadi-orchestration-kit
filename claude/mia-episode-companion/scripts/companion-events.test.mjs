@@ -320,6 +320,14 @@ test("status says that a seat's 30 days have ended, until a listener starts agai
   assert.doesNotMatch(run(fx, ["status"]).stdout, /no event comes since/);
 });
 
+test("unsubscribe says how many events that came before are still to be told", () => {
+  const fx = world();
+  hear(fx);
+  arrive(fx);
+  assert.match(run(fx, ["unsubscribe", "h1"]).stdout, /^mia-listen: h1 ended\. 1 event that came before waits here, still to be told\n$/);
+  assert.match(listen(fx).stdout, /^EVENT, no person wrote this/);
+});
+
 test("a seat that listens renews what it asked for, and one that asked for nothing writes nothing", () => {
   const fx = world();
   assert.equal(listen(fx).code, 4);
