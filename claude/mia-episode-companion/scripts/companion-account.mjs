@@ -110,6 +110,29 @@ export function runs(pid) {
   }
 }
 
+// A process's name, state, parent and the moment it started, on a host with /proc. The moment tells it from a later one with its id.
+export function processAt(pid) {
+  const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+  const after = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+  return { name: stat.slice(stat.indexOf("(") + 1, stat.lastIndexOf(")")), state: after[0], parent: Number(after[1]), started: after[19] };
+}
+
+/** This process, as another one can look for it later: { pid, started }, or its id alone on a host without /proc. */
+export function thisProcess() {
+  try { return { pid: process.pid, started: processAt(process.pid).started }; } catch { return { pid: process.pid }; }
+}
+
+/** Whether the process that thisProcess named has ended. */
+export function hasEnded(one) {
+  if (!one?.started) return !runs(one?.pid);
+  try {
+    const now = processAt(one.pid);
+    return now.started !== one.started || now.state === "Z";
+  } catch (error) {
+    return error?.code === "ENOENT" || error?.code === "ESRCH";
+  }
+}
+
 // companion-account.mjs service <chronicle root>: the other account the capture service runs in, or an empty line.
 // phone-capture/ensure.sh asks it, so that a session in one account never starts or stops the service of another.
 if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.url))) {

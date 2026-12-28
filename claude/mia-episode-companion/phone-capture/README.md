@@ -407,6 +407,9 @@ A person ticks "Tell me by mail" in the menu, for the conversation they are in. 
 conversation was not in front of them for two minutes, one mail leaves from the factory's address. It says from whom, and has a
 link to the message. No other leaves until they come back. They untick it in the same place.
 
+The page shows the last 40 messages. When the message of a link is further back and not pinned, the page says when it was
+sent and that it is older than what the page shows. Of a message the reader is not shown, it says nothing.
+
 Miadi sends the mail and holds the address. This service names the person, with `MIADI_ACCOUNT_TOKEN`, which needs
 `manage_people`. `MIADI_COMPANION_TELL` says whom this page offers it to:
 
@@ -530,8 +533,16 @@ words are "(26 seconds without sound: …)": the words service is not asked, bec
 - **What gaia holds is said from its last byte.** `GET /api/takes/part?rec=` answers `whole: true` as soon as the whole
   recording is on gaia's disk, while the words are still being written, and `words` and `heard` once it is a take. A
   recording sent twice is one take, a short one too. One that comes longer than what was stored is stored as well and
-  names the shorter in `recovery.json`: it is never answered "already stored". A service that stops before it stored a
-  whole recording stores it when it is back.
+  names the shorter in `recovery.json`: it is never answered "already stored". One that comes shorter than the parts
+  gaia holds never replaces them: when it is their beginning, what gaia holds is the take, and when it is not, both are
+  takes and the wake says so (`beside` in `recovery.json`). A service that stops before it stored a whole recording stores
+  it when it is back.
+- **A recording gaia cannot store is tried again, and its companion is told.** After three tries, one a minute, gaia tries
+  once an hour and once after each start of the service, for as long as it holds the recording. The third failure puts one
+  line in the seat of that conversation, once, through tide's queue (the wake loop, so not with `MIADI_COMPANION_WAKE=0`,
+  nor for a conversation answered from another account). The page says that the recording is safe and when the next try
+  is. All the tries share one copy in the take library: a copy is whole when the library's `.take.json` beside it names its
+  size, and one that was cut short is removed and made anew.
 - **Who recorded** is the `Tailscale-User-Login` header that `tailscale serve` adds. It is
   kept as `recorded_by` in the take's context, and with their name as `actor` in `message.json`
   (see "Two people in one conversation").
@@ -546,7 +557,9 @@ words are "(26 seconds without sound: …)": the words service is not asked, bec
 npm test
 ```
 
-Six hermetic tests with a temp chronicle, a stub transcriber, a stub wheel, and a stub voice layer:
+The tests are hermetic: a temp chronicle, a stub transcriber, a stub wheel and a stub voice layer. Those that run the page in
+WebKit find Playwright in the folder `PHONE_CAPTURE_PLAYWRIGHT` names. Without it they are skipped, and the run still passes:
+read the count of skipped tests. `test/phone-capture.test.mjs` began with these six:
 - an upload becomes a bundle that `mia-listen show` validates;
 - a failed transcription still stores the take;
 - the refusals: webm, an unknown episode, traversal, and an empty body;

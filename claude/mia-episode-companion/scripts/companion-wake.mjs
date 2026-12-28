@@ -201,11 +201,14 @@ export function companionSeen(folder, now = Date.now()) {
   return lastSeats.companions.get(folder) ?? null;
 }
 
+// tide's own words, not the command line: its --at changes every pass, and the journal logs a hold once.
+const refusalOf = (error) => String(error?.stderr || "").trim().split("\n").filter(Boolean).pop() || String(error?.message || error).split("\n")[0];
+
 // One pass. Returns one record per companion episode with a live seat: what was done, or why nothing.
 export async function wakeTick({
   root = process.env.MIADI_CHRONICLE_ROOT, panes, folders, schedule = scheduleWake, status = jobStatus,
   compose = composeWake, at = () => new Date(), starting = () => false, answered = () => false, cancel = cancelJob,
-  listening = (episode) => listenerOf(episode)?.state === "listening", heard = markWakeHeard, giveBack = returnOwed, limited = limitHolds, boxes = new Map(), sendBox = sendLeftText,
+  untold = () => [], told = () => {}, listening = (episode) => listenerOf(episode)?.state === "listening", heard = markWakeHeard, giveBack = returnOwed, limited = limitHolds, boxes = new Map(), sendBox = sendLeftText,
 } = {}) {
   if (!root) return [{ skipped: "no MIADI_CHRONICLE_ROOT" }];
   const listed = panes ?? await tidePanesApart();
@@ -244,6 +247,16 @@ export async function wakeTick({
     }
     const episode = findEpisode(folderOf(root, folder));
     if (!episode) continue;
+    // What the capture service holds for this conversation and could not store: one line, handed once, listener or not.
+    for (const { rec, line } of untold(folder)) {
+      try {
+        const job = await schedule(seat, line, { at: at() });
+        told(rec);
+        results.push({ folder, about: `recording ${rec}`, seat: seat.session, told: job });
+      } catch (error) {
+        results.push({ folder, about: `recording ${rec}`, seat: seat.session, held: `the seat is not told yet: ${refusalOf(error)}` });
+      }
+    }
     const handed = readWake(episode);
     if (handed?.state === "handed" && handed.job) {
       const got = await status(handed.job);
@@ -325,8 +338,7 @@ export async function wakeTick({
         } catch { /* typed already: the next pass closes it */ }
       }
     } catch (error) {
-      // tide's own words, not the command line: its --at changes every pass, and the journal logs a hold once.
-      const said = String(error?.stderr || "").trim().split("\n").filter(Boolean).pop() || String(error?.message || error).split("\n")[0];
+      const said = refusalOf(error);
       // The page says why the take is not with the seat yet.
       if (wake.heldReason !== said) writeWake(episode, { ...wake, heldReason: said, heldAt: at().toISOString(), seat: seat.session });
       results.push({ folder, seat: seat.session, held: `not handed, kept for the next pass: ${said}` });
@@ -342,7 +354,7 @@ export function wakeLogger(log) {
   return (records) => {
     const seen = new Set();
     for (const record of records) {
-      const key = record.box ? `${record.folder} input box` : record.folder ?? "*";
+      const key = record.box ? `${record.folder} input box` : record.about ? `${record.folder} ${record.about}` : record.folder ?? "*";
       seen.add(key);
       const why = record.skipped ?? record.held ?? "";
       if (why) {
@@ -350,7 +362,7 @@ export function wakeLogger(log) {
         said.set(key, why);
         continue;
       }
-      if (record.handed || record.cancelled || record.back || record.sent || said.has(key)) log(`[companion-wake] ${JSON.stringify(record)}`);
+      if (record.handed || record.cancelled || record.back || record.sent || record.told || said.has(key)) log(`[companion-wake] ${JSON.stringify(record)}`);
       said.delete(key);
     }
     for (const key of [...said.keys()]) {

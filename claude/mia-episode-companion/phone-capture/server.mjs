@@ -14,7 +14,7 @@
 import { execFile, execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
-  appendFileSync, createReadStream, createWriteStream, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync,
+  appendFileSync, closeSync, createReadStream, createWriteStream, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync,
 } from "node:fs";
 import { copyFile, rm } from "node:fs/promises";
 import { promisify } from "node:util";
@@ -34,7 +34,8 @@ import { ceremonyDrawings, ceremonyOf, drawingHomes, drawingsPage } from "../scr
 import { companionById, companionsFor, DEFAULT_COMPANION } from "../scripts/companions.mjs";
 import { takesAnswered } from "../scripts/companion-exchange.mjs";
 import { landFiles, takeRecords } from "../scripts/land-files.mjs";
-import { accountsDir, announceService, answeredBy, myAccount, runs } from "../scripts/companion-account.mjs";
+import { accountsDir, announceService, answeredBy, hasEnded, myAccount, runs } from "../scripts/companion-account.mjs";
+import { clean } from "../scripts/companion-events.mjs";
 import { companionSeen, seatSeen, wakeAnswered } from "../scripts/companion-wake.mjs";
 import { actorOf, miadiPeople, requester, speakerOf } from "../scripts/who-spoke.mjs";
 import { miadiAccess, permissionsFor, seatOpens } from "./miadi-access.mjs";
@@ -75,6 +76,9 @@ const PART_STALE_MS = 3 * 60 * 1000;
 // The person paused: the phone may be locked or in a pocket, and the recording is not over.
 const PAUSED_STALE_MS = 60 * 60 * 1000;
 const RECOVER_EVERY_MS = 60 * 1000;
+// A recording gaia holds and could not store this many times is tried again this often, and once after each start.
+const TRIES_AT_ONCE = 3;
+const TRY_AGAIN_MS = 60 * 60 * 1000;
 // Pictures and typed words no recording took with it are deleted after this long.
 const MESSAGE_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 // The control the page loads, as the package ships it.
@@ -138,6 +142,23 @@ async function playable(partFile, extension) {
   }
   await copyFile(partFile, out);
   return out;
+}
+
+// Whether `file` holds, from its first byte, all of the shorter `start`.
+function beginsWith(file, start) {
+  const files = [openSync(file, "r"), openSync(start, "r")];
+  const [held, wanted] = [Buffer.alloc(1024 * 1024), Buffer.alloc(1024 * 1024)];
+  try {
+    for (;;) {
+      const bytes = readSync(files[1], wanted);
+      if (!bytes) return true;
+      let read = 0;
+      for (let more; read < bytes && (more = readSync(files[0], held, read, bytes - read, null)); read += more);
+      if (read < bytes || held.compare(wanted, 0, bytes, 0, bytes)) return false;
+    }
+  } finally {
+    files.forEach(closeSync);
+  }
 }
 
 class Refusal extends Error {
@@ -354,7 +375,7 @@ export function listenerState(dir, episode) {
     const age = Date.now() - Date.parse(beat.at);
     const takes = Array.isArray(beat.takes) ? beat.takes.filter((take) => /^\d{12}$/.test(take)) : [];
     const marks = Array.isArray(beat.marks) ? beat.marks.filter((id) => typeof id === "string" && MARK_ID.test(id)).slice(0, 40) : [];
-    if (beat.state === "answering") return age > ANSWERING_STALE_MS ? AWAY : { state: "answering", takes, marks };
+    if (beat.state === "answering") return age > ANSWERING_STALE_MS || (beat.giving && hasEnded(beat.giving)) ? AWAY : { state: "answering", takes, marks };
     if (age > LISTENER_STALE_MS) return AWAY;
     if (beat.state === "answered") return { state: "answered", takes, marks };
     return runs(beat.pid) ? { state: "listening" } : AWAY;
@@ -1004,7 +1025,7 @@ export function createApp({
   tellTo = "", ownPerson = "", tellAfterMs = 120_000, tellEveryMs = 0, sendMail = async () => false, hasAddress = async () => false,
   askMiadi = ((people) => async (login) => (await people(login)) ?? (await askAccess(login))?.person ?? null)(miadiPeople()),
   cancelWake = (job) => execFileAsync("tide", ["schedule", "cancel", job], { timeout: 20_000 }),
-  openCompanion = startCompanion, newConversation = startConversation, messagesDir = join(uploadsDir, "messages"), eventsFile = "", pausedStaleMs = PAUSED_STALE_MS,
+  openCompanion = startCompanion, newConversation = startConversation, messagesDir = join(uploadsDir, "messages"), eventsFile = "", pausedStaleMs = PAUSED_STALE_MS, tryAgainMs = TRY_AGAIN_MS,
   // Commits files of the chronicle by name, in the background (scripts/land-files.mjs). Without it nothing here is committed.
   land = null, landAfterMs = 1000,
 }) {
@@ -1572,11 +1593,14 @@ export function createApp({
     const all = withPins(episode, cut(limit, episode, [...listTakes(dir), ...await repliesOf(episode, { guest, viewer, asker })]), { viewer, asker });
     const who = saidBy(all, viewer, guest ? personOf(episode) : null);
     const said = all.sort(byTime).slice(-THREAD_LIMIT).map(who.show);
+    // The message a link names, when it is further back than what is answered here. Of one this reader is not shown, nothing is said.
+    const named = url.searchParams.get("message") || "";
+    const older = MESSAGE.test(named) ? all.slice(0, -THREAD_LIMIT).find((item) => messageOf(item) === named) : null;
     // Among what this reader is shown, so a pin on something from before their hour is not there, and nothing says so.
     const pinned = [...pins.standing(episode).keys()].reverse().flatMap((message) => all.filter((item) => messageOf(item) === message)).map(who.show);
     // `include=marks` adds the marks this place's companion answers, capped on their own so they never push a take out.
     const items = wantsMarks(url) ? [...said, ...shownTo(limit, marksOf(episode))].sort(byTime) : said;
-    return { success: true, episode, presence: presenceFor(guest, viewer, episode), recorder: recorderState(episode), ...(who.several ? { several: true } : {}), ...(limit?.since ? { since: limit.since } : {}), ...hushed(guest, episode), ...(pinned.length ? { pinned } : {}), ...(offered(viewer) ? { tell: { on: Boolean(tells.of(episode, viewer.login)) } } : {}), items };
+    return { success: true, episode, presence: presenceFor(guest, viewer, episode), recorder: recorderState(episode), ...(who.several ? { several: true } : {}), ...(limit?.since ? { since: limit.since } : {}), ...hushed(guest, episode), ...(pinned.length ? { pinned } : {}), ...(older ? { older: { message: named, at: older.at } } : {}), ...(offered(viewer) ? { tell: { on: Boolean(tells.of(episode, viewer.login)) } } : {}), items };
   }
 
   // ---------- pinned messages (./pins.mjs) ----------
@@ -1960,25 +1984,36 @@ export function createApp({
   }
 
   // Audio already on disk, copied into the take library under an id of its own.
-  async function intoLibrary(path, episode, actor) {
+  // `begun` is told the name of the copy before it is made. A copy that fails is removed: what it copies stays where it is.
+  async function intoLibrary(path, episode, actor, begun = null) {
     // A take's id is its time to the second. Two people who send at once would get one id, and the second take would
     // replace the first: it waits for the next second.
     while (Math.floor(Date.now() / 1000) <= storedIn) await new Promise((done) => setTimeout(done, 1005 - (Date.now() % 1000)));
-    await service.start({
+    const { filename } = await service.start({
       import_path: path,
       episode_path: episode,
       source: "phone-capture",
       ...(actor ? { recorded_by: actor.id } : {}),
     });
     storedIn = Math.floor(Date.now() / 1000);
+    begun?.(filename);
     try {
       return await service.stop({ episode_path: episode });
     } catch (error) {
       // Its recorder stays in a take it could not write (a full disk), and refuses every take after it: this one is
       // over, and the next one gets a recorder of its own.
       service.recorder = null;
+      if (begun) dropCopy(filename);
       throw new Refusal(500, `the take did not finalize: ${error instanceof Error ? error.message : error}`);
     }
+  }
+
+  // The take library knows a whole copy by the `.take.json` beside it, which it writes once the copy has ended, with its size.
+  function copyIsWhole(filename) {
+    try { return JSON.parse(readFileSync(service.store.sidecarPath(filename), "utf8")).bytes === statSync(service.store.takePath(filename)).size; } catch { return false; }
+  }
+  function dropCopy(filename) {
+    for (const file of [service.store.takePath(filename), service.store.sidecarPath(filename)]) rmSync(file, { force: true });
   }
 
   // The take pipeline for audio already on disk: import, finalize, transcribe, assign.
@@ -1987,10 +2022,13 @@ export function createApp({
     const actor = await nameActor(from, episode);
     // The service can stop once a recording is a take and before its record says so, while its words are written or the
     // wheel is told of it. The take begun then is finished. A second one would be heard twice, and answered twice.
+    // The same when it could not be bound to its episode: each try takes the copy of the one before. A copy that was cut
+    // short is made anew.
     const begun = rec ? readPartMeta(rec)?.storing : null;
-    const stopped = begun?.bytes === bytes && existsSync(service.store.takePath(begun.filename)) ? begun : await intoLibrary(path, episode, actor);
-    const storing = (one) => { const meta = rec ? readPartMeta(rec) : null; if (meta) writePartMeta({ ...meta, storing: one }); };
-    storing({ tlid: stopped.tlid, filename: stopped.filename, bytes });
+    const same = begun?.bytes === bytes, whole = same && copyIsWhole(begun.filename);
+    if (same && !whole) dropCopy(begun.filename);
+    const storing = (filename) => { const meta = readPartMeta(rec); if (meta) keepPartMeta({ ...meta, storing: { tlid: basename(filename, extname(filename)), filename, bytes } }); };
+    const stopped = whole ? begun : await intoLibrary(path, episode, actor, rec ? storing : null);
 
     let english = "";
     let transcriptError = "", away = false;
@@ -2025,7 +2063,6 @@ export function createApp({
     } catch (error) {
       // Nothing was stored, and the phone sends the recording again: leave no folder without a take.
       if (!existsSync(join(folder, "capture.json"))) rmSync(folder, { recursive: true, force: true });
-      storing(undefined);
       throw error;
     }
     sent = nameTranscript(folder, stopped.tlid) ?? sent;
@@ -2253,18 +2290,42 @@ export function createApp({
   }
   const partPath = (rec) => join(uploadsDir, `rec-${rec}.part`);
   const metaPath = (rec) => join(uploadsDir, `rec-${rec}.json`);
+  const unkept = new Map(); // recording → its record, while the disk refuses to keep it
   function readPartMeta(rec) {
+    if (unkept.has(rec)) return unkept.get(rec);
     try { return JSON.parse(readFileSync(metaPath(rec), "utf8")); } catch (_) { return null; }
   }
+  // Written beside it and put in its place: on a full disk the record stays as it was, and gaia still knows what it holds.
   function writePartMeta(meta) {
     mkdirSync(uploadsDir, { recursive: true });
-    writeFileSync(metaPath(meta.rec), `${JSON.stringify(meta)}\n`, { mode: 0o600 });
+    const tmp = `${metaPath(meta.rec)}.tmp`;
+    try {
+      writeFileSync(tmp, `${JSON.stringify(meta)}\n`, { mode: 0o600 });
+      renameSync(tmp, metaPath(meta.rec));
+    } catch (error) {
+      rmSync(tmp, { force: true });
+      throw error;
+    }
+    unkept.delete(meta.rec);
   }
+  // What gaia learns of a recording while it stores it. A disk that refuses it does not stop the storing.
+  function keepPartMeta(meta) {
+    try { writePartMeta(meta); } catch (_) { unkept.set(meta.rec, meta); }
+  }
+  const UNTRIED = { storing: undefined, attempts: undefined, triedAt: undefined, lastError: undefined, told: undefined };
   async function closePart(rec, fields) {
     const meta = readPartMeta(rec);
-    if (meta) writePartMeta({ ...meta, storing: undefined, ...fields, closedAt: new Date().toISOString() });
+    // The parts it is held beside are a take too, or will be one: that take names this one.
+    const parts = meta?.beside && fields.take ? readPartMeta(meta.beside) : null;
+    if (parts) keepPartMeta({ ...parts, beside: fields.take });
+    if (parts?.take) noteRecovery(parts.episode, parts.take, { beside: fields.take });
+    if (meta) writePartMeta({ ...meta, ...UNTRIED, ...fields, closedAt: new Date().toISOString() });
     await rm(partPath(rec), { force: true });
   }
+  // Three times gaia could not put it in the episode. It holds it, and tries again when `nextTry` says.
+  const isStuck = (meta) => meta?.state === "open" && (meta.attempts ?? 0) >= TRIES_AT_ONCE;
+  const openedAt = Date.now();
+  const nextTry = (meta) => (Date.parse(meta.triedAt) >= openedAt ? Date.parse(meta.triedAt) + tryAgainMs : 0);
   // A stored recording that may still have an end: gaia stored what it held while no part came, or a page sent it as
   // the whole and gaia kept how long that was. More of it is then never answered "already stored".
   const cutShort = (meta) => Boolean(meta?.take) && (meta.state === "recovered" || (meta.state === "stored" && meta.whole === true));
@@ -2272,9 +2333,18 @@ export function createApp({
   // The whole recording is on gaia's disk. Said from this moment, while the answer to the phone still waits for the words,
   // and kept in the place of its parts, so a service that stops here stores it when it is back (recoverParts). A
   // recording of a few seconds sent no part: it had no record, and sent again after a lost answer it became two takes.
+  // Answers the recording it is held as. A phone whose storage refused some slices, or that was closed as it wrote the
+  // last one, sends less than the parts gaia has. When gaia has all of it, what gaia has is the whole recording. When it
+  // does not, the parts stay as they are, and what the phone sent is held beside them as a recording of its own.
   function holdWhole(rec, upload, fields) {
     const meta = readPartMeta(rec);
-    if (meta && meta.state !== "open") return;
+    if (meta && meta.state !== "open") return rec;
+    if (meta?.bytes > upload.bytes) {
+      if (!beginsWith(partPath(rec), upload.path)) return holdWhole(`${rec}-${upload.bytes}`, upload, { ...fields, beside: rec });
+      rmSync(upload.path, { force: true });
+      linkSync(partPath(rec), upload.path);
+      upload.bytes = meta.bytes;
+    }
     const now = new Date().toISOString();
     rmSync(`${partPath(rec)}.whole`, { force: true });
     linkSync(upload.path, `${partPath(rec)}.whole`);
@@ -2283,6 +2353,7 @@ export function createApp({
       state: "open", startedAt: now, diagnostics: [], ...meta, rec, ...Object.fromEntries(Object.entries(fields).filter(([, value]) => value)),
       bytes: upload.bytes, whole: true, paused: false, updatedAt: now,
     });
+    return rec;
   }
 
   // Where the words of a stored take are: here, being written, waiting for gaia's next try, or given up until someone asks.
@@ -2296,11 +2367,12 @@ export function createApp({
     return { state: "waiting", error: String(kept.error ?? "").slice(0, 500), nextAt: new Date(next).toISOString(), ...(kept.unreached ? { unreached: true } : {}), ...(kept.limited ? { limited: true } : {}) };
   }
 
-  // Whether the companion has a take: its listener gave it to the seat, the seat answers it now, or a reply names it.
+  // Whether the companion has a take: its listener gave it to the seat, the seat answers it now, or a reply names it. What
+  // the listener wrote down and is still giving (`giving`, mia-listen.mjs) has not reached the seat.
   function heardThere(episode, take, presence) {
     const seat = readJsonFile(join(listenerDir, `${placeKey(episode)}.json`));
-    return (Array.isArray(seat?.delivered) ? seat.delivered : []).some((key) => String(key).startsWith(`${take}:`))
-      || (["answering", "answered"].includes(presence.state) && presence.takes.includes(take))
+    const among = (keys) => (Array.isArray(keys) ? keys : []).some((key) => String(key).startsWith(`${take}:`));
+    return (!among(seat?.giving?.keys) && (among(seat?.delivered) || (["answering", "answered"].includes(presence.state) && presence.takes.includes(take))))
       || readReplies(repliesDir, episode).some((reply) => takesAnswered(reply).includes(take));
   }
 
@@ -2323,8 +2395,7 @@ export function createApp({
       success: true, rec, state: meta?.state ?? "none", bytes: meta?.bytes ?? 0, take: meta?.take ?? null, whole: meta?.whole === true,
       updatedAt: meta?.updatedAt ?? null, ...(meta?.message ? { message: meta.message } : {}), ...(meta?.recoveredTake ? { recovered: meta.recoveredTake } : {}),
       ...(coming.has(rec) ? { coming: coming.get(rec) } : {}),
-      // Three times gaia could not put it in the episode: it holds it, and does not try again by itself.
-      ...(meta?.state === "open" && (meta.attempts ?? 0) >= 3 ? { stuck: String(meta.lastError ?? "").slice(0, 300) } : {}),
+      ...(isStuck(meta) ? { stuck: String(meta.lastError ?? "").slice(0, 300), nextTry: new Date(nextTry(meta) || Date.now()).toISOString() } : {}),
     };
     if (!meta?.take || meta.state === "open") return said;
     try {
@@ -2404,6 +2475,21 @@ export function createApp({
     return { success: true, rec, held: meta?.bytes ?? 0, state: meta?.state ?? "none" };
   }
 
+  // What the seat of a conversation is told once: a recording that gaia holds for it and could not store.
+  const stuck = new Set(); // as the last sweep found them
+  function untold(episode) {
+    return [...stuck].map(readPartMeta).filter((meta) => isStuck(meta) && !meta.told && meta.episode === episode).map((meta) => ({
+      rec: meta.rec,
+      line: `A RECORDING WAITS ON GAIA in ${placeWords(episode)}, no person wrote this. The capture service could not put the recording ${meta.rec}, begun ${String(meta.startedAt).slice(0, 16).replace("T", " ")} UTC, `
+        + `in the conversation after ${TRIES_AT_ONCE} tries: ${clean(meta.lastError, 200).replace(/\.$/, "")}. gaia holds ${meta.whole ? "it whole" : "what arrived of it"}, and tries again every hour and after each start of the service. `
+        + "Nobody has heard it yet. Find what stops it and repair that. You are told this once.",
+    }));
+  }
+  function toldSeat(rec) {
+    const meta = readPartMeta(rec);
+    if (meta) keepPartMeta({ ...meta, told: new Date().toISOString() });
+  }
+
   // Parts that stopped growing and were never finished become takes, so a phone that
   // crashed, lost its network or threw away its recorder still leaves what gaia received.
   async function recoverParts({ now = Date.now() } = {}) {
@@ -2413,7 +2499,8 @@ export function createApp({
     for (const name of names) {
       const rec = name.slice(4, -5);
       const meta = readPartMeta(rec);
-      if (!meta || meta.state !== "open" || !meta.bytes || (meta.attempts ?? 0) >= 3) continue;
+      if (isStuck(meta)) stuck.add(rec); else stuck.delete(rec);
+      if (!meta || meta.state !== "open" || !meta.bytes || (isStuck(meta) && now < nextTry(meta))) continue;
       if (coming.has(rec)) continue; // its whole recording is coming in, or is being stored
       if (!meta.whole && now - Date.parse(meta.updatedAt ?? meta.startedAt) < (meta.paused ? Math.max(partStaleMs, pausedStaleMs) : partStaleMs)) continue;
       const answer = await serial(async () => {
@@ -2431,9 +2518,9 @@ export function createApp({
           const more = held.bytes > fresh.bytes;
           const whole = fresh.whole === true || (held.whole === true && held.bytes === fresh.bytes);
           // Whole, its end is not missing, and the page has nothing to say about it.
-          if (!whole || supersedes) noteRecovery(fresh.episode, stored.take, { rec, bytes: fresh.bytes, ...(whole ? {} : { lastPartAt }), recoveredAt: new Date().toISOString(), ...(supersedes ? { supersedes } : {}) });
+          if (!whole || supersedes) noteRecovery(fresh.episode, stored.take, { rec, bytes: fresh.bytes, ...(whole ? {} : { lastPartAt }), recoveredAt: new Date().toISOString(), ...(supersedes ? { supersedes } : {}), ...(TAKE_ID.test(held.beside) ? { beside: held.beside } : {}) });
           if (supersedes) noteRecovery(fresh.episode, supersedes, { supersededBy: stored.take });
-          if (more) writePartMeta({ ...held, storing: undefined, recoveredTake: stored.take });
+          if (more) writePartMeta({ ...held, ...UNTRIED, recoveredTake: stored.take });
           else await closePart(rec, { state: whole ? "stored" : "recovered", take: stored.take, ...(supersedes ? { supersedes } : {}) });
           log(`recording ${rec}: recovered ${fresh.bytes} bytes as take ${stored.take} in ${fresh.episode}; ${whole ? "it had arrived whole" : `no part reached gaia after ${lastPartAt}`}${supersedes ? `; it holds more than take ${supersedes}` : ""}${more ? `; ${held.bytes} bytes are here now, and are stored next` : ""}`);
           if (fresh.start === "0") alone.add(stored.take);
@@ -2442,8 +2529,10 @@ export function createApp({
         } catch (error) {
           const why = error instanceof Error ? error.message : String(error);
           // Its record as it is now: what came meanwhile is in the file, and stays counted.
-          writePartMeta({ ...(readPartMeta(rec) ?? fresh), attempts: (fresh.attempts ?? 0) + 1, lastError: why });
-          log(`recording ${rec}: recovery failed: ${why}`);
+          const attempts = (fresh.attempts ?? 0) + 1;
+          keepPartMeta({ ...(readPartMeta(rec) ?? fresh), attempts, triedAt: new Date().toISOString(), lastError: why });
+          if (attempts >= TRIES_AT_ONCE) stuck.add(rec);
+          log(`recording ${rec}: recovery failed (try ${attempts}): ${why}${attempts === TRIES_AT_ONCE ? "; gaia tries again every hour and after each start, and its companion is told once" : ""}`);
           return null;
         } finally {
           if (file) await rm(file, { force: true });
@@ -2484,10 +2573,10 @@ export function createApp({
       .catch((error) => { coming.delete(rec); throw error; });
     const from = requester(req.headers);
     try {
-      if (rec) holdWhole(rec, upload, { episode, ceremony, type, extension, purpose, canvas: given, start, message, from });
+      const held = rec ? holdWhole(rec, upload, { episode, ceremony, type, extension, purpose, canvas: given, start, message, from }) : "";
       const answer = await serial(async () => {
         // Sent again after gaia already stored its parts: answer with that take, never a second one.
-        const earlier = rec ? readPartMeta(rec) : null;
+        const earlier = held ? readPartMeta(held) : null;
         // Unless gaia recovered only the start: the phone sends more than gaia held, and that is the
         // end the recovered take is missing. It is stored too, and the partial take names it.
         // Or unless more of it comes than what was stored as the whole: a second page of the phone once sent what the
@@ -2495,7 +2584,7 @@ export function createApp({
         const longer = cutShort(earlier) && upload.bytes > (earlier.bytes ?? 0);
         if (earlier && earlier.state !== "open" && earlier.take && !longer) return doneAnswer(earlier);
         const canvas = given ?? earlier?.canvas ?? null;
-        const answer = await storeFile({ path: upload.path, bytes: upload.bytes, episode, ceremony, purpose, from, canvas, message, start, rec });
+        const answer = await storeFile({ path: upload.path, bytes: upload.bytes, episode, ceremony, purpose, from, canvas, message, start, rec: held });
         const partial = longer ? earlier.take : earlier?.recoveredTake;
         if (partial) {
           noteRecovery(earlier.episode || episode, partial, { supersededBy: answer.take });
@@ -2503,7 +2592,7 @@ export function createApp({
           answer.supersedes = partial;
           log(`recording ${rec}: the whole recording, ${upload.bytes} bytes, is take ${answer.take}; take ${partial} held the first ${earlier.bytes || "?"} bytes gaia received`);
         }
-        if (rec) await closePart(rec, { state: "stored", take: answer.take, bytes: upload.bytes, whole: true, ...(partial ? { supersedes: partial } : {}) });
+        if (held) await closePart(held, { state: "stored", take: answer.take, bytes: upload.bytes, whole: true, ...(partial ? { supersedes: partial } : {}) });
         return answer;
       });
       // Once the transcript is ready. A take sent again (already stored) starts nothing. One without a
@@ -2770,6 +2859,8 @@ export function createApp({
   handle.recoverParts = recoverParts;
   handle.retryTranscripts = retryTranscripts;
   handle.answeredWake = answeredWake;
+  handle.untold = untold;
+  handle.toldSeat = toldSeat;
   return handle;
 }
 
@@ -2885,7 +2976,7 @@ async function main() {
   // schedule queue (scripts/companion-wake.mjs, jgwill/miadi-orchestration-kit#193). MIADI_COMPANION_WAKE=0 turns it off.
   if (process.env.MIADI_COMPANION_WAKE !== "0") {
     import("../scripts/companion-wake.mjs")
-      .then(({ startWakeLoop }) => startWakeLoop({ root: chronicleRoot, starting: (folder) => startState(folder)?.state === "starting", answered: handle.answeredWake, log: (line) => console.log(`[phone-capture] ${line}`) }))
+      .then(({ startWakeLoop }) => startWakeLoop({ root: chronicleRoot, starting: (folder) => startState(folder)?.state === "starting", answered: handle.answeredWake, untold: handle.untold, told: handle.toldSeat, log: (line) => console.log(`[phone-capture] ${line}`) }))
       .catch((error) => console.error(`[phone-capture] companion wake not started: ${error.message}`));
   }
 }

@@ -371,7 +371,7 @@ failed, the reason was dropped, and nothing tried again.
   whether it is still recording and what gaia holds, or that iOS stopped the recorder. A page
   reloaded or closed while recording sends what the phone kept when it opens again, after
   `GET /api/takes/part?rec=` says what gaia holds. A Stop & send that cannot reach gaia goes again
-  by itself after 5, 15, 30, 60 and 120 s, and at once when the phone is back online or the page
+  by itself every 3 s (30 s after gaia answered and refused it), and at once when the phone is back online or the page
   is back in front. A page that cannot reach gaia when it opens tries again every 10 s.
 
 A take that held only the start of a recording is not repeated (0.6.32, Q1 of Episode 587's
@@ -398,6 +398,14 @@ keep-posted advises, answers nothing the wake carried: `mia-listen status` keeps
 `listening now: answering <take>` and the phone page "Mia is answering take <take>.". Before, the
 note turned the beat to answered, stale two minutes later, and the page said the companion seat ran
 with no listener while she drafted.
+
+A listener takes some seconds between hearing a take and giving it to its seat. One that ends in between (stopped, killed,
+a reboot) has given it to nobody: the page stops saying that Mia answers, and the take is unheard again, for the next
+listener or for the capture service's own wake.
+
+`mia-listen reply` waits about 20 seconds for a phone service whose port refuses it, as during a restart, and sends the
+reply once. When the connection is lost while the reply is on its way, it is not sent again, and the seat is told to look at
+the page first.
 
 ## Cost of a turn
 

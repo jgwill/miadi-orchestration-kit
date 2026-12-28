@@ -7,7 +7,7 @@
 // PHONE_CAPTURE_PLAYWRIGHT as in scrolled-stop.test.mjs, and are skipped without it.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, request as ask } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -420,6 +420,27 @@ test("when gaia stopped asking for the words, the page says what the person has 
     await p.saying(/\nArrived whole on gaia as take \d{12}\. Its words are not written, and gaia has stopped asking: Groq refused \(400\): the file has no sound\.\nTap Retry transcription on the take below\. Until then Mia does not hear it\./, 30);
     assert.equal(await p.page.getAttribute("#safe .recording", "class"), "recording wait", "not the sign of something finished");
     await p.shot("14-words-stopped");
+    await p.context.close();
+  } finally { road.close(); g.close(); }
+});
+
+test("a recording gaia holds and could not store three times is said to be safe, with when gaia tries again", { skip, timeout: 180_000 }, async () => {
+  const g = await gaia();
+  const road = await way(g.port), inTheWay = join(g.root, "captures");
+  try {
+    writeFileSync(inTheWay, "a file where the folder goes");
+    const p = await phone(road);
+    await p.record(5);
+    await p.stop();
+    await p.saying(/\nArrived whole on gaia/, 30);
+    for (let n = 0; n < 3; n += 1) await g.app.recoverParts();
+    await p.saying(/\nArrived whole on gaia\. gaia could not put it in the conversation: [^]+\.\nIt is safe there, and gaia tries again at \d\d?:\d\d [AP]M\. You can close this page\./, 30);
+    assert.doesNotMatch(await p.said(), /has to repair/);
+    await p.shot("16-gaia-tries-again");
+    rmSync(inTheWay);
+    await g.app.recoverParts({ now: Date.now() + 61 * 60_000 });
+    await p.saying(/\nArrived whole on gaia as take \d{12}, with its words\./, 30);
+    assert.equal(g.takesOf().length, 1);
     await p.context.close();
   } finally { road.close(); g.close(); }
 });
