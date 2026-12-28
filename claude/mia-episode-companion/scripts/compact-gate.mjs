@@ -42,7 +42,7 @@
 // - A PreCompact hook cannot add instructions to the compaction (its hookSpecificOutput is refused).
 //   The /compact argument reaches the compaction as custom_instructions, so the note is named there,
 //   kept short (a long one sent at once arrived as pasted text on 2026-12-07), and given back after.
-import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, statSync, unlinkSync, writeFileSync, accessSync, constants as fsConstants } from "node:fs";
+import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync, unlinkSync, writeFileSync, accessSync, constants as fsConstants } from "node:fs";
 import { homedir, hostname, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -643,4 +643,5 @@ async function cli() {
   return 2;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === SCRIPT) cli().then((c) => process.exit(c));
+// orpheus-companion reaches this folder through a link, and Node gives the link in argv.
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === SCRIPT) cli().then((c) => process.exit(c));
