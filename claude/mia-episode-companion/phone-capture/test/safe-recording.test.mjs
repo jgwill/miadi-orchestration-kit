@@ -508,7 +508,7 @@ test("a recording gaia refuses stays on this phone, with the reason and a way to
 
 // A long text pasted under the plus was refused by gaia, and the recording it went with never left the phone: the page
 // said for ever that gaia did not answer.
-test("a recording goes without the words or the picture gaia refuses, the page says so, and the words come back to the box", { skip, timeout: 180_000 }, async () => {
+test("a recording goes without the words that are too long or an empty picture, the page says so, and the words stay in the box", { skip, timeout: 180_000 }, async () => {
   const g = await gaia();
   const road = await way(g.port);
   const message = (take) => JSON.parse(readFileSync(join(g.captures(EPISODE), take, "message.json"), "utf8")).payload;
@@ -520,10 +520,9 @@ test("a recording goes without the words or the picture gaia refuses, the page s
     await type(long);
     await p.record(4);
     await p.stop();
-    await p.saying(/Arrived whole on gaia[^]*The words you typed did not go with it: they are longer than gaia takes in one message\. They come back to the box\./, 20);
+    await p.saying(/Arrived whole on gaia[^]*The words you typed did not go with it: they are longer than gaia takes in one message\. They are still in the box\./, 20);
     const [first] = g.takesOf();
     assert.equal(message(first).text, "");
-    await p.until(() => !document.getElementById("extras").empty, 5);
     assert.equal(await box(), long);
 
     // Shortened, they go with the next one.
@@ -542,16 +541,16 @@ test("a recording goes without the words or the picture gaia refuses, the page s
       input.files = files.files;
       input.dispatchEvent(new Event("change"));
     });
+    await p.until(() => /lamp\.jpg was not taken: the picture arrived empty\./.test(document.getElementById("extras").shadowRoot.querySelector(".note").textContent), 10);
     await p.record(4);
     await p.stop();
-    await p.saying(/Not every picture went with it: lamp\.jpg was not received \(400\)\./, 20);
     for (let turn = 0; turn < 20 && g.takesOf().length < 3; turn += 1) await p.go(1);
     assert.equal(g.takesOf().length, 3);
     await p.context.close();
   } finally { road.close(); g.close(); }
 });
 
-test("refused words of a recording the page closed on wait for the box, also while the next one is recorded and an answer is lost", { skip, timeout: 180_000 }, async () => {
+test("words too long for the recording the page closed on stay in the box, also while the next one is recorded and an answer is lost", { skip, timeout: 180_000 }, async () => {
   const g = await gaia();
   const road = await way(g.port);
   try {
