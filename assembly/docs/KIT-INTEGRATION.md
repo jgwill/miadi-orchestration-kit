@@ -26,6 +26,15 @@ npm install -g ./assembly
 assembly-install
 ```
 
+On a Miadi host, the optional Debian package `miadi-assembly` (`packages/miadi/deb/`) carries the published release 0.1.0 with the kit's private Node (`miadi-node`), so the host needs no Node or npm of its own:
+
+```bash
+sudo apt install miadi-assembly
+assembly-install
+```
+
+Its 41 files are the same bytes as the ones in this folder. It does not carry the questions-and-answers service or the tests. Its commands are in `/usr/bin` already, so the `source` line below is for the two npm installs only. Until the maintainers publish it to the apt repository, build it with `bash packages/miadi/deb/build.sh miadi-assembly`.
+
 `assembly-install` seeds missing personal templates, links the host commands, and copies the two Hermes skills. It preserves existing personal configuration and never edits shell startup files. Add this once to the shell configuration yourself, then start a new shell:
 
 ```bash

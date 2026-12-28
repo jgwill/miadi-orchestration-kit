@@ -38,6 +38,7 @@ sudo apt update && sudo apt install miadi
 | `miadi-retext` | optional desktop Markdown editor with clean paste for Miadi references, paths and Markdown source | 8.1.0-mia3 |
 | `miadi-feedback` | for a maintainer's host: an issue opened with one of the kit's forms wakes a seat that ships a minor fix, answers a question, or brings the rest to a maintainer | 0.1.0 |
 | `miadi-kit` | `miadi-kit update`: each account updates the kit's plugins in every harness it uses (Claude Code, Codex, Copilot CLI, Gemini CLI, hermes-agent since 0.1.1, Pi) with one command. `miadi-kit install --seat codex-terminal` (0.2.0) adds the plugins a Codex terminal seat needs. Not part of `miadi` | 0.1.0 |
+| `miadi-assembly` | the G.Music Assembly's launchers from the pinned npm release `@gmusicassembly/asgo` 0.1.0, run by `miadi-node`: `asgo` (Claude Code), `asgox` (Codex), `asgoh` (Hermes) and `assembly-install`, with the `mct` the release pins. The 41 files it installs are the ones in [`assembly/`](../../../assembly/), which also holds their tests. Not part of `miadi`, and nothing depends on it | 0.1.0 |
 
 Kit-built packages have a directory here with `DEBIAN/control` and the files
 they install. Their license is in `LICENSE`. The Retext add-on carries the
