@@ -12,6 +12,7 @@
 // 11%. The first reached its five-hour limit at 08:35, and three missions stopped before their end.
 import { execFileSync } from "node:child_process";
 import { userInfo } from "node:os";
+import { existsSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 // What one mission takes of a five-hour window. That morning four long missions took a whole one in about two hours.
@@ -71,4 +72,5 @@ function main(argv) {
   return answer.waiting ? 3 : 0;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || "").href) process.exitCode = main(process.argv.slice(2));
+// The plugin reaches this file through a link, and Node gives the link in argv.
+if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) process.exitCode = main(process.argv.slice(2));
