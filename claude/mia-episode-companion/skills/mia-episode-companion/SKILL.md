@@ -214,8 +214,8 @@ with `message.json` and no `capture.json`. Answer it as a take, with its number:
 exchange line. Do not wait for a transcript, and do not call it a recording that failed.
 
 **When a sound file came**, the wake says which of two ways the person chose. `a sound file the person sent as if they had just
-said it` is a take, and its words are the person's. A file under `sounds/` came with a message that says what to do
-with it, and the words heard in it are printed apart. They may be somebody else's, so never answer them as the person's. You are given the
+said it` is a take, and its words are the person's. A file under `sounds/` came with their recording or their words, which say
+what to do with it, and the words heard in it are printed apart. They may be somebody else's, so never answer them as the person's. You are given the
 file's path and its words, or why there are none. You do not hear it, so say nothing of its voice or its music.
 
 **When he spoke at the canvas** (the take carries `canvas.json`, and the wake says

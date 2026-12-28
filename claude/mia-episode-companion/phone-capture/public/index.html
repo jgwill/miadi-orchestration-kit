@@ -2297,7 +2297,7 @@
   var reaching = {};
   var onLinux = /Linux/.test(navigator.userAgent || "") && !/Android/.test(navigator.userAgent || "");
   function whoHas(into, card) {
-    (card.readers || []).forEach(function (reader) {
+    (card.readers || []).forEach(function (reader, index) {
       var key = card.open + " " + reader.to, now = reaching[key] || {};
       var row = piece(into, "div", "", "reach");
       row.setAttribute("role", "group");
@@ -2305,8 +2305,9 @@
       stateLine(row, reader.has ? "closed" : "outside", reader.has ? reader.name + " has this one." : reader.kept ? "You keep this one from " + reader.name + "." : reader.name + " does not have this one.", "aside");
       if (now.off) stateLine(row, "silent", now.off, "off");
       if (onLinux) { piece(row, "p", "Answer on your phone or your tablet.", "aside"); return; }
+      if (!index) piece(row, "p", "What you give opens for that person only, on this page. You can change your answer.", "aside");
       var acts = piece(row, "div", "", "acts");
-      [reader.has ? null : ["give", "Give this one", "this"], reader.piece ? ["stack", "Give every written file of this piece", "piece"] : null, reader.kept ? null : ["pause", "Keep it", "keep"]].forEach(function (one) {
+      [reader.has ? null : ["give", "Give it to " + reader.name, "this"], reader.piece ? ["stack", "Give " + reader.name + " every written file of this piece", "piece"] : null, reader.kept ? null : ["pause", reader.has ? "Stop giving it" : "Do not give it", "keep"]].forEach(function (one) {
         if (!one) return;
         var button = piece(acts, "button", "");
         button.type = "button";
