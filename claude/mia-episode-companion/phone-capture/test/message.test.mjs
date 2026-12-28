@@ -114,7 +114,7 @@ test("the message names the take's words, and it does once they arrive when the 
       return { path, language: "en", sha256: createHash("sha256").update(readFileSync(join(b.root, "captures", take, path))).digest("hex") };
     };
     const heard = await send();
-    assert.equal(stored(heard).schema_version, "0.2.0");
+    assert.equal(stored(heard).schema_version, "0.3.0");
     assert.deepEqual(stored(heard).payload.room, { kind: "episode", episode: EPISODE });
     assert.equal(stored(heard).payload.purpose, "message");
     assert.deepEqual(stored(heard).payload.voice.transcript, words(heard));
