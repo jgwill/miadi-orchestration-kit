@@ -200,6 +200,38 @@ What the file is, is read from its first bytes, and not from its name. A file wi
 what was typed is in the box again. Neither kind of sound is ever committed or put in the wake: the companion is given the
 path and the words. The episode's `.gitignore` has to name these kinds of file.
 
+### The beat of a recording
+
+In a conversation with a companion that measures sound (Orpheus), on a host that has `jamai_beats`, `GET /api/thread` answers
+`findBeat: true`. A person then asks for the beat of a take, and corrects it:
+
+`POST /api/takes/<take>/beat {episode, do, at, part}`
+
+| `do` | what it does |
+|---|---|
+| `find` | Orpheus's own beat, in seconds. Where Orpheus is unsure, Beat This! starts by itself and takes minutes |
+| `stop` | ends what is being looked for, with every program it started |
+| `twice`, `half` | the same beats, twice or half as fast |
+| `one` | the beat at `at` begins a bar. With the times of two in a row, the beats between them are the length of the bar |
+| `other` | "It is something else": the other reading plays, or is asked for. When there is none, the companion is told |
+
+`at` is in seconds of the recording: the time of the player, less `click.lead`, plus the `from` of the part. `part` counts from 0.
+Each take of the thread carries its `beat`: `{ state?, parts: [{ from, to, by, sure, bpm, between, bars, beatsPerBar, unsure?,
+corrected?, click: { file, lead }, looking?, both?, asked?, noOther? }] }`. `looking` is `waiting` while another recording is read
+on this host, then `looking`. The recording with its clicks is `GET /api/takes/<take>/beat/<click.file>?episode=`, by ranges.
+
+- Nothing starts by itself: the first act is a person's.
+- Whoever may record in the conversation may ask and touch. Whoever does not read the recording gets neither the beat nor the
+  clicks, which hold the person's voice.
+- `twice`, `half` and `one` settle the beat under the name of the person who touched. No reading that comes later replaces it.
+- The companion's seat gets one line, a minute after the last touch, when a person settled the beat or said that it is something
+  else and there is no other. Any other beat waits for its next turn, in the wake. A line not yet given when the service
+  stops is read there too.
+- `<take>.beat.json` is committed with the take. The clicks are not.
+
+The work is `music.mjs beat` ([orpheus-companion](../../orpheus-companion/README.md#the-beat-of-a-recording)), run by `beat.mjs` in
+a process of its own.
+
 **Pause** is beside the time while recording. The clock counts what is recorded. A paused phone that
 stops answering is given an hour before gaia stores what it holds, instead of three minutes.
 
@@ -660,6 +692,9 @@ read the count of skipped tests. `test/phone-capture.test.mjs` began with these 
 `test/circle.test.mjs` runs the page in WebKit against the service, with a stand-in for Miadi at another address of the
 same site: the two links, what the panel says to a person of the circle, to one not signed in and to one outside it, and that
 the top keeps its height.
+
+`test/beat.test.mjs` finds, corrects and stops the beat of synthetic recordings, as the host's person, a guest and a stranger,
+with a stand-in for jamai-core.
 
 `test/reading-place.test.mjs` runs the page in WebKit too: while the person reads further down, what they
 read stays at the same pixel when the lines above change and when a reply arrives, and a button says that a

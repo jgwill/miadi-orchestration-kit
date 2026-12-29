@@ -47,6 +47,8 @@ import { personAt, sentFrom } from "./touch.mjs";
 import { mayUnpin, MESSAGE, messageOf, pinRecords } from "./pins.mjs";
 import { miadiHasAddress, miadiMail, nextFor, notice, tellRecords } from "./tell.mjs";
 import { failureOf, pieceFailures } from "./piece-failures.mjs";
+import { beatAsked, beatFinder } from "./beat.mjs";
+import { beatShown, isClick } from "../scripts/beat-beside.mjs";
 import {
   CaptureService,
   ConcatSegmentJoiner,
@@ -507,11 +509,11 @@ function listTakes(dir) {
           ...(sent.sounds.length ? { sounds: sent.sounds.map((sound) => soundShown(folder, sound)) } : {}),
         }
         : null;
-      const speaker = speakerOf(dir, take, { people });
+      const speaker = speakerOf(dir, take, { people }), beat = beatShown(folder, take);
       return {
         kind: "take", take, at: at || statSync(folder).mtime.toISOString(), text, ...(speaker ? { speaker } : {}), ...(canvas ? { canvas } : {}), ...(message ? { message } : {}),
         ...(written ? { written: true } : {}), ...(sent?.voice?.file ? { file: sent.voice.file.name || "a sound file" } : {}),
-        ...(transcriptError ? { transcriptError } : {}), ...(recovered ? { recovered } : {}), ...(ceremony ? { ceremony } : {}),
+        ...(transcriptError ? { transcriptError } : {}), ...(recovered ? { recovered } : {}), ...(ceremony ? { ceremony } : {}), ...(beat ? { beat } : {}),
       };
     });
 }
@@ -1088,6 +1090,7 @@ export function createApp({
   openCompanion = startCompanion, newConversation = startConversation, messagesDir = join(uploadsDir, "messages"), eventsFile = "", pausedStaleMs = PAUSED_STALE_MS, tryAgainMs = TRY_AGAIN_MS,
   // Commits files of the chronicle by name, in the background (scripts/land-files.mjs). Without it nothing here is committed.
   land = null, landAfterMs = 1000,
+  beatOptions = {}, // what a test gives to "Find the beat" (./beat.mjs)
 }) {
   // The pictures and typed words of a message, held here until its recording is stored.
   const drafts = new MessageDrafts(messagesDir);
@@ -1541,9 +1544,9 @@ export function createApp({
     if (reads && ["/api/handoff", "/api/thread", "/api/replies", "/api/recorder", "/api/agreement"].includes(pathname)) return named();
     if (reads && pathname === "/api/takes/part") return ofTheirs(named());
     if (sends && ["/api/takes", "/api/takes/part", "/api/takes/written", "/api/takes/quiet"].includes(pathname)) return ofTheirs(talks(named()));
-    const take = pathname.match(/^\/api\/takes\/(\d{12})\/((?:pictures|sounds)\/[\w.-]{1,20}|transcribe)$/);
+    const take = pathname.match(/^\/api\/takes\/(\d{12})\/((?:pictures|sounds)\/[\w.-]{1,20}|transcribe|beat(?:\/[\w.-]{1,40})?)$/);
     if (take) {
-      const seat = take[2] === "transcribe" ? talks(at((await readJson(req)).episode || defaultEpisode)) : named();
+      const seat = take[2] === "transcribe" || take[2] === "beat" ? talks(at((await readJson(req)).episode || defaultEpisode)) : named();
       if (!seesTake(seat, seat.place, take[1])) throw closed();
       return seat;
     }
@@ -1674,7 +1677,7 @@ export function createApp({
     const pinned = [...pins.standing(episode).keys()].reverse().flatMap((message) => all.filter((item) => messageOf(item) === message)).map(who.show);
     // `include=marks` adds the marks this place's companion answers, capped on their own so they never push a take out.
     const items = wantsMarks(url) ? [...said, ...shownTo(limit, marksOf(episode).filter((mark) => !withdrawn.has(mark.id)))].sort(byTime) : said;
-    return { success: true, episode, presence: presenceFor(guest, viewer, episode), recorder: recorderState(episode), ...(who.several ? { several: true } : {}), ...(limit?.since ? { since: limit.since } : {}), ...hushed(guest, episode), ...(pinned.length ? { pinned } : {}), ...(more ? { more } : {}), ...(earlier ? { earlier } : {}), ...(offered(viewer) ? { tell: { on: Boolean(tells.of(episode, viewer.login)) } } : {}), items };
+    return { success: true, episode, presence: presenceFor(guest, viewer, episode), recorder: recorderState(episode), ...(who.several ? { several: true } : {}), ...(limit?.since ? { since: limit.since } : {}), ...hushed(guest, episode), ...(companionAt(episode).hearsSound && finder.possible() ? { findBeat: true } : {}), ...(pinned.length ? { pinned } : {}), ...(more ? { more } : {}), ...(earlier ? { earlier } : {}), ...(offered(viewer) ? { tell: { on: Boolean(tells.of(episode, viewer.login)) } } : {}), items };
   }
 
   // The last messages of a conversation, and those before them that the page asks for: `from`, the moment its first message
@@ -2326,6 +2329,20 @@ export function createApp({
     return name;
   }
 
+  // ---------- the beat of a recording (./beat.mjs) ----------
+  const finder = beatFinder({ log, ...beatOptions, changed: ({ place, take }) => landTake(place, take) });
+  // POST /api/takes/<take>/beat {episode, do: "find" | "stop" | "twice" | "half" | "one" | "other", at, part}
+  async function postBeat(req, take) {
+    const body = await readJson(req), episode = typeof body.episode === "string" && body.episode ? body.episode : defaultEpisode, asked = beatAsked(body);
+    if (!asked) throw new Refusal(400, "do is find, stop, twice, half, one or other, and one names one or two times of the recording in at");
+    if (!companionAt(episode).hearsSound) throw new Refusal(409, `${companionAt(episode).name} does not measure sound: the beat is found in a conversation with a companion for music`);
+    if (!(await finder.ready())) throw new Refusal(501, "this host cannot look for the beat of a recording");
+    const folder = takeFolder(episode, take), file = join(folder, takeFilename(folder, take));
+    if (!existsSync(file)) throw new Refusal(404, `the sound of take ${take} is not on this host`);
+    const by = asked.act === "find" || asked.act === "stop" ? "" : (await nameActor(requester(req.headers), episode))?.name ?? "";
+    return { success: true, episode, take, beat: await finder.act({ place: episode, take, file, ...asked, by }) };
+  }
+
   // When gaia asks again after a refusal for a limit, or null once it has asked for long enough.
   function afterLimit(asks, count = 0, since = Date.now()) {
     if (Date.now() - since > limitForMs) return null;
@@ -2720,17 +2737,20 @@ export function createApp({
     }
   }
 
-  // What the seat of a conversation is told once: a recording that gaia holds for it and could not store.
+  // What the seat of a conversation is told once: a recording that gaia holds for it and could not store, and a beat that a
+  // person settled or refused (./beat.mjs).
   const stuck = new Set(); // as the last sweep found them
   function untold(episode) {
-    return [...stuck].map(readPartMeta).filter((meta) => isStuck(meta) && !meta.told && meta.episode === episode).map((meta) => ({
+    const beats = finder.untold(episode, placeWords(episode));
+    return [...beats, ...[...stuck].map(readPartMeta).filter((meta) => isStuck(meta) && !meta.told && meta.episode === episode).map((meta) => ({
       rec: meta.rec,
       line: `A ${meta.written ? "MESSAGE" : "RECORDING"} WAITS ON GAIA in ${placeWords(episode)}, no person wrote this. The capture service could not put the ${meta.written ? "written message" : "recording"} ${meta.rec}, begun ${String(meta.startedAt).slice(0, 16).replace("T", " ")} UTC, `
         + `in the conversation after ${TRIES_AT_ONCE} tries: ${clean(meta.lastError, 200).replace(/\.$/, "")}. gaia holds ${meta.whole || meta.written ? "it whole" : "what arrived of it"}, and tries again every hour and after each start of the service. `
         + `Nobody has ${meta.written ? "read" : "heard"} it yet. Find what stops it and repair that. You are told this once.`,
-    }));
+    }))];
   }
   function toldSeat(rec) {
+    if (finder.toldSeat(rec)) return;
     const meta = readPartMeta(rec);
     if (meta) keepPartMeta({ ...meta, told: new Date().toISOString() });
   }
@@ -3041,6 +3061,15 @@ export function createApp({
         const body = await readJson(req);
         const out = await retryTranscript({ episode: typeof body.episode === "string" && body.episode ? body.episode : defaultEpisode, take: transcribeRoute[1], by: "person", start: url.searchParams.get("start") === "0" ? "0" : "" });
         sendJson(res, out.success ? 200 : 502, out);
+        return;
+      }
+      const beatRoute = url.pathname.match(/^\/api\/takes\/(\d{12})\/beat(?:\/([\w.-]{1,40}))?$/);
+      if (beatRoute && !beatRoute[2] && req.method === "POST") { sendJson(res, 200, await postBeat(req, beatRoute[1])); return; }
+      // The recording with its clicks. It holds a person's voice, so whoever does not read the take does not hear it.
+      if (beatRoute?.[2] && (req.method === "GET" || req.method === "HEAD")) {
+        const file = join(takeFolder(url.searchParams.get("episode") || defaultEpisode, beatRoute[1]), beatRoute[2]);
+        if (!isClick(beatRoute[2], beatRoute[1]) || !existsSync(file)) throw new Refusal(404, `take ${beatRoute[1]} has no clicks ${beatRoute[2]}`);
+        await serveFileRanged(req, res, file, "audio/mp4");
         return;
       }
       if (req.method === "POST" && ["/api/takes", "/api/takes/written", "/api/takes/quiet"].includes(url.pathname)) {

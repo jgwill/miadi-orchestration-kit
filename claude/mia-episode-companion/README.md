@@ -369,6 +369,10 @@ failed, the reason was dropped, and nothing tried again.
   after 1, 5 and 15 minutes, and for 48 hours when the service had reached its limit. The page shows the reason and a **Retry transcription** button,
   `POST /api/takes/<take>/transcribe`, which runs transcribe and assign for that take.
   `mia-listen status` names the reason for a take waiting without words.
+- **The beat of a recording**, in a conversation with a companion that measures sound:
+  `POST /api/takes/<take>/beat`. What is found and what a person touched are beside the take
+  (`scripts/beat-beside.mjs`), and the wake lists them
+  ([phone-capture](phone-capture/README.md#the-beat-of-a-recording)).
 - **Leaving the page and coming back** (take 261210220958): each slice of the recording is kept in
   the phone's own storage (IndexedDB) until gaia stores the take. Back on the page, a line says
   whether it is still recording and what gaia holds, or that iOS stopped the recorder. A page
