@@ -82,13 +82,14 @@ function withoutPairs(beats, downbeats) {
 }
 
 /**
- * The tempo that is said for a reading of Beat This!: that of the whole part, or jamai-core's own number when the two are more
- * than 4 % apart, because the count of the beats is then lost in long notes. From one and a half times that number, the count is
- * right: most of the gaps hide a beat, and jamai-core gives the slow one. Tried on eleven parts of M47, ten are within 3 %.
+ * The tempo that is said for a reading of Beat This!: { bpm, lost? }. It is that of the whole part, or jamai-core's own number
+ * when the two are more than 4 % apart, because the count of the beats is then `lost` in long notes. From one and a half times
+ * that number, the count is right: most of the gaps hide a beat, and jamai-core gives the slow one. Tried on eleven parts of
+ * M47, ten are within 3 %.
  */
 function saidTempo(beats, bpm) {
   const whole = tempoOf(beats), ratio = whole / bpm;
-  return whole === null || !(bpm > 0) || Math.abs(ratio - 1) <= 0.04 || ratio >= 1.5 ? whole : Math.round(bpm * 10) / 10;
+  return whole === null || !(bpm > 0) || Math.abs(ratio - 1) <= 0.04 || ratio >= 1.5 ? { bpm: whole } : { bpm: Math.round(bpm * 10) / 10, lost: true };
 }
 
 /**
@@ -96,7 +97,8 @@ function saidTempo(beats, bpm) {
  * unsure? }. jamai-core read the part cut out of the recording, so the start of the part is added to every time.
  *
  * `beatsPerBar` and `bars` are null when it is not known where a bar begins. It is known when two bars at least, and four out
- * of five of them, have the same number of beats: its first beats were poor on eleven parts. `unsure` says each doubt.
+ * of five of them, have the same number of beats: its first beats were poor on eleven parts. `unsure` says each doubt. Where the
+ * count is `lost`, no slowest and fastest stretch is given, because they come from that count: a steady piece had 81 and 164.
  */
 export function beatOf(read, from = 0) {
   const time = (at) => near(from + at - LATE), { beats, downbeats } = withoutPairs(read.beats.map(time), read.downbeats.map(time));
@@ -105,7 +107,9 @@ export function beatOf(read, from = 0) {
   const known = times(usual) >= 2 && times(usual) >= 0.8 * counts.length, odd = counts.length - times(usual);
   const unsure = (read.warnings ?? []).filter((warning) => known || !ABOUT_BARS.test(warning)).map((warning) => said(warning, from));
   if (!known) unsure.push("it does not know where a bar begins"); else if (odd) unsure.push(`${odd} of ${counts.length} bars do not have ${usual} beats`);
-  return { bpm: saidTempo(beats, read.bpm), ...barsOf(beats, downbeats, known ? usual : null, places), beats, downbeats, unsure };
+  const tempo = saidTempo(beats, read.bpm);
+  if (tempo.lost) unsure.push("it loses the count in long notes");
+  return { ...tempo, ...barsOf(beats, downbeats, known ? usual : null, places), ...(tempo.lost ? { between: null } : {}), beats, downbeats, unsure };
 }
 
 /** The beat Orpheus hears in a part (beatsOf in recording.mjs). It does not claim to know where a bar begins. Null when it hears none. */
@@ -187,14 +191,14 @@ function firstBar(beats, downbeats, count) {
 export function playing({ readings, plays, level, one, attacks }) {
   const read = readings[plays];
   if (!read) return null;
-  const { bpm, between, bars, beatsPerBar, beats, downbeats } = read;
+  const { bpm, between, bars, beatsPerBar, beats, downbeats, lost } = read;
   if (!level && !one) return { bpm, between, bars, beatsPerBar, beats, downbeats };
   // a beat made twice or half as fast keeps its count and its "one"
   const mark = one ?? (beatsPerBar ? { at: firstBar(beats, downbeats, beatsPerBar), count: beatsPerBar } : null);
   const { grid, places } = atLevel(beats, level, mark && nearest(beats, mark.at), attacks);
   if (grid.length < 2) return { bpm: null, between: null, bars: null, beatsPerBar: null, beats: grid, downbeats: [] };
   const start = mark && places[grid.indexOf(nearest(grid, mark.at))], ones = mark ? grid.filter((_, i) => (places[i] - start) % mark.count === 0) : [];
-  return { bpm: Math.round(bpm * 2 ** level * 10) / 10, ...barsOf(grid, ones, mark?.count ?? null, places), beats: grid, downbeats: ones };
+  return { bpm: Math.round(bpm * 2 ** level * 10) / 10, ...barsOf(grid, ones, mark?.count ?? null, places), ...(lost ? { between: null } : {}), beats: grid, downbeats: ones };
 }
 
 /** The four touches on the card. */

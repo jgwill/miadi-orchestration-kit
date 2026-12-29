@@ -225,7 +225,7 @@ path and the words. The episode's `.gitignore` has to name these kinds of file.
 In a conversation with a companion that measures sound (Orpheus), on a host that has `jamai_beats`, `GET /api/thread` answers
 `findBeat: true`. A person then asks for the beat of a take, and corrects it:
 
-`POST /api/takes/<take>/beat {episode, do, at, part}`
+`POST /api/takes/<take>/beat {episode, do, at, part, heard}`
 
 | `do` | what it does |
 |---|---|
@@ -236,11 +236,13 @@ In a conversation with a companion that measures sound (Orpheus), on a host that
 | `other` | "It is something else": the other reading plays, or is asked for. When there is none, the companion is told |
 
 `at` is in seconds of the recording: the time of the player, less `click.lead`, plus the `from` of the part. `part` counts from 0.
-Each take of the thread carries its `beat`: `{ state?, parts: [{ from, to, by, sure, bpm, between, bars, beatsPerBar, unsure?,
+`heard` is the `click.file` they were listening to: a touch about clicks that no longer play is refused (409).
+Each take of the thread carries its `beat`: `{ state?, at?, parts: [{ from, to, by, sure, bpm, between, bars, beatsPerBar, unsure?,
 corrected?, click: { file, lead }, looking?, both?, asked?, noOther? }] }`. `looking` is `waiting` while another recording is read
 on this host, then `looking`. The recording with its clicks is `GET /api/takes/<take>/beat/<click.file>?episode=`, by ranges.
 
-- Nothing starts by itself: the first act is a person's.
+- Nothing starts by itself: the first act is a person's. In the page it is **Find the beat**, under their recording
+  (`rispecs/companion-page/companion-page.spec.md`, "The beat of a recording").
 - Whoever may record in the conversation may ask and touch. Whoever does not read the recording gets neither the beat nor the
   clicks, which hold the person's voice.
 - `twice`, `half` and `one` settle the beat under the name of the person who touched. No reading that comes later replaces it.
@@ -715,6 +717,8 @@ the top keeps its height.
 
 `test/beat.test.mjs` finds, corrects and stops the beat of synthetic recordings, as the host's person, a guest and a stranger,
 with a stand-in for jamai-core.
+
+`test/beat-page.test.mjs` touches the same in the page, on a phone and on a tablet, with sounds that WebKit really plays.
 
 `test/reading-place.test.mjs` runs the page in WebKit too: while the person reads further down, what they
 read stays at the same pixel when the lines above change and when a reply arrives, and a button says that a

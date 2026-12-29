@@ -69,9 +69,10 @@ export function beatFinder({ music = MUSIC, log = () => {}, changed = () => {}, 
 
   /**
    * One act of a person on the recording `file` of a take. `part` counts from 0, `at` is one or two times in the recording, and
-   * `by` is the person's name. Answers the beat as the page draws it.
+   * `by` is the person's name. `heard` names the clicks they were listening to: when others play now, the touch was not about
+   * them, and it is refused. Answers the beat as the page draws it.
    */
-  async function act({ place, take, file, act: did, part = 0, at = [], by = "" }) {
+  async function act({ place, take, file, act: did, part = 0, at = [], heard = "", by = "" }) {
     const where = { place, take, file };
     if (did === "stop") {
       if (!(await stopBeat(dirname(file), nameOf(file)))) throw new BeatRefusal(409, "it is being looked for from another account of this host, and only that one stops it");
@@ -85,6 +86,8 @@ export function beatFinder({ music = MUSIC, log = () => {}, changed = () => {}, 
         if (parts.some((one) => one.sure === false && unread(one)) && !beatRuns(dirname(file), nameOf(file)).length) await look(where);
         return shown(file);
       }
+      const now = shown(file).parts[part]?.click?.file;
+      if (heard && now && heard !== now) throw new BeatRefusal(409, "The beat has changed since you heard it. Listen to this one first.");
       const { parts } = await run(["--touch", did, "--part", String(part), ...(at.length ? ["--at", at.join(",")] : []), ...(by ? ["--by", by] : [])], file);
       note(where);
       if (did === "other" && unread(parts[part])) await look(where, part);
@@ -126,9 +129,9 @@ export function beatFinder({ music = MUSIC, log = () => {}, changed = () => {}, 
 }
 const BEAT = "beat ";
 
-/** What the page asks for, checked: { act, part, at }. Null when it says something else. */
+/** What the page asks for, checked: { act, part, at, heard? }. Null when it says something else. */
 export function beatAsked(body) {
-  const { do: act = "find", part = 0 } = body ?? {}, at = body?.at === undefined ? [] : [body.at].flat();
-  const fits = BEAT_ACTS.includes(act) && Number.isInteger(part) && part >= 0 && at.every((time) => typeof time === "number" && Number.isFinite(time) && time >= 0) && (act === "one" ? at.length === 1 || at.length === 2 : at.length === 0);
-  return fits ? { act, part, at } : null;
+  const { do: act = "find", part = 0, heard = "" } = body ?? {}, at = body?.at === undefined ? [] : [body.at].flat();
+  const fits = BEAT_ACTS.includes(act) && typeof heard === "string" && Number.isInteger(part) && part >= 0 && at.every((time) => typeof time === "number" && Number.isFinite(time) && time >= 0) && (act === "one" ? at.length === 1 || at.length === 2 : at.length === 0);
+  return fits ? { act, part, at, ...(heard ? { heard } : {}) } : null;
 }

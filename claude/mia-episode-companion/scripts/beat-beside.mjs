@@ -1,7 +1,7 @@
 // The beat that is kept beside a recording: `<recording>.beat.json`, written by `music.mjs beat` (claude/orpheus-companion/music),
 // with `<recording>.beat-<n>.m4a`, the recording with its clicks. While something is being looked for, the process that looks
 // says so in `<recording>.beat.run-<pid>.json`. The phone service, the listener and music.mjs read them here.
-import { readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { hasEnded, thisProcess } from "./companion-account.mjs";
@@ -39,7 +39,7 @@ export async function stopBeat(folder, name, { seconds = 8 } = {}) {
   return false;
 }
 
-/** The beat as a page draws it, without the beats themselves: { parts, state? }. Null when nobody asked for one. */
+/** The beat as a page draws it, without the beats themselves: { parts, at?, state? }, `at` being when it last changed. Null when nobody asked for one. */
 export function beatShown(folder, name) {
   const names = list(folder), runs = beatRuns(folder, name, names), kept = names.includes(`${name}.beat.json`) ? keptBeat(folder, name) : null;
   if (!kept && !runs.length) return null;
@@ -47,7 +47,7 @@ export function beatShown(folder, name) {
     const run = runs.find((one) => one.parts?.includes(part.from));
     return { ...part, ...(run ? { looking: run.state } : {}), ...(other ? { other } : {}), ...(asked ? { asked } : {}), ...(noOther ? { noOther } : {}), ...(readings.beatThis ? { both: true } : {}) };
   });
-  return { ...(runs.some((run) => run.state === "finding") ? { state: "finding" } : {}), parts };
+  return { ...(runs.some((run) => run.state === "finding") ? { state: "finding" } : {}), ...(kept ? { at: statSync(join(folder, `${name}.beat.json`)).mtimeMs } : {}), parts };
 }
 
 /** One part in words: "72 beats a minute, in bars of 4". */

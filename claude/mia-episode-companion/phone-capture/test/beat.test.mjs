@@ -32,7 +32,7 @@ const steady = `(tool, { json_out }) => {
   return { content: [{ type: "text", text: "read" }] };
 }`;
 
-async function trial(name, { server = null, make = loose } = {}) {
+async function trial(name, { server = null, make = loose, landAfterMs = 10 } = {}) {
   const base = join(dir, `service-${name}`), chronicleRoot = join(base, "chronicle"), root = join(chronicleRoot, PLACE), landed = [];
   mkdirSync(root, { recursive: true }); mkdirSync(join(base, "tmp"));
   writeFileSync(join(chronicleRoot, EPISODE, "episode.yaml"), "episode: 906\n");
@@ -50,7 +50,7 @@ async function trial(name, { server = null, make = loose } = {}) {
   const service = new CaptureService({ config, driver: new FileImportDriver(), joiner: new ConcatSegmentJoiner(), transcriber: null, registryClient: { register: async () => ({ ok: true, id: "capture:stub" }) } });
   const app = createApp({
     service, chronicleRoot, repliesDir: join(base, "replies"), uploadsDir: join(base, "uploads"), listenerDir: stateDir, recoverEveryMs: 0, defaultEpisode: EPISODE,
-    askMiadi: async () => null, askAccess: async () => null, landAfterMs: 10, land: (files) => { landed.push(...files); return true; },
+    askMiadi: async () => null, askAccess: async () => null, landAfterMs, land: (files) => { landed.push(...files); return true; },
     beatOptions: { tellAfterMs: 0, env: { ...none, TMPDIR: join(base, "tmp"), MIADI_BEAT_THIS_LOCK: `${none.MIADI_BEAT_THIS_LOCK}-service-${name}`, PATH: server ? `${bare}:${server.root}` : bare } },
   });
   const http = createServer(app);
@@ -61,7 +61,7 @@ async function trial(name, { server = null, make = loose } = {}) {
   const thread = async (who, place = PLACE) => (await ask(`/api/thread?episode=${encodeURIComponent(place)}`, who)).json();
   const shown = async (who = ADA) => (await thread(who)).items.find((item) => item.take === TAKE).beat;
   const clicks = (file, who, take = TAKE, headers = {}) => ask(`/api/takes/${take}/beat/${file}?episode=${encodeURIComponent(PLACE)}`, { ...who, ...headers });
-  return { app, landed, folder: folderOf(PLACE, TAKE), touch, thread, shown, clicks, close: () => new Promise((done) => { http.close(done); http.closeAllConnections(); }) };
+  return { app, landed, root: join(chronicleRoot, EPISODE), folder: folderOf(PLACE, TAKE), touch, thread, shown, clicks, close: () => new Promise((done) => { http.close(done); http.closeAllConnections(); }) };
 }
 
 describe("find the beat, at the phone service", { skip, concurrency: 3 }, () => {
@@ -103,7 +103,9 @@ describe("find the beat, at the phone service", { skip, concurrency: 3 }, () => 
       assert.deepEqual([part.by, part.sure, part.looking, part.both], ["Orpheus", true, undefined, undefined], "Orpheus is sure: nothing else is asked");
       const twice = (await b.touch(GRACE, { do: "twice" })).beat.parts[0];
       assert.deepEqual([twice.bpm, twice.corrected.by], [2 * part.bpm, "Grace"]);
-      const half = (await b.touch(ADA, { do: "half" })).beat.parts[0];
+      const late = await b.touch(ADA, { do: "half", heard: part.click.file });
+      assert.deepEqual([late.status, late.error], [409, "The beat has changed since you heard it. Listen to this one first."], "a touch about clicks that no longer play");
+      const half = (await b.touch(ADA, { do: "half", heard: twice.click.file })).beat.parts[0];
       assert.deepEqual([half.bpm, half.corrected.by, half.click], [part.bpm, "Ada", part.click]);
       const one = (await b.touch(GRACE, { do: "one", at: part.from + 0.62 })).beat.parts[0];
       assert.deepEqual([one.beatsPerBar, one.corrected.by], [4, "Grace"]);
@@ -131,6 +133,18 @@ describe("find the beat, at the phone service", { skip, concurrency: 3 }, () => 
       for (const [body, status] of [[{ do: "one", at: 60 }, 422], [{ do: "twice", part: 4 }, 422], [{ do: "one" }, 400], [{ do: "louder" }, 400], [{ do: "twice", at: 1 }, 400]]) assert.equal((await b.touch(ADA, body)).status, status, JSON.stringify(body));
       const wrong = await b.touch(ADA, { do: "one", at: 60 });
       assert.match(wrong.error, /^that place is not in the part/);
+    } finally { await b.close(); }
+  });
+
+  test("an episode renamed while a beat waits to be committed does not end the service", async () => {
+    const b = await trial("renamed", { server: standIn("service-renamed", steady), make: tune, landAfterMs: 400 });
+    try {
+      assert.equal((await b.touch(ADA, { do: "find" })).status, 200);
+      renameSync(b.root, `${b.root}-renamed`);
+      await sleep(900); // the error would be nobody's, and end this process
+      assert.deepEqual(b.landed, []);
+      const { status } = await b.touch(ADA, { do: "find" });
+      assert.ok(status >= 400 && status < 500, `it still answers, and refuses: ${status}`);
     } finally { await b.close(); }
   });
 
@@ -169,5 +183,5 @@ describe("find the beat, at the phone service", { skip, concurrency: 3 }, () => 
 
 test("what a page asks for is one of six acts, with the times that 'this is one' needs", () => {
   assert.deepEqual([{}, { do: "one", at: 2.5 }, { do: "one", at: [1, 3], part: 1 }].map(beatAsked), [{ act: "find", part: 0, at: [] }, { act: "one", part: 0, at: [2.5] }, { act: "one", part: 1, at: [1, 3] }]);
-  for (const body of [{ do: "one" }, { do: "one", at: [1, 2, 3] }, { do: "one", at: "2" }, { do: "one", at: -1 }, { do: "twice", at: 2 }, { do: "find", part: -1 }, { do: "find", part: "0" }, { do: "render" }]) assert.equal(beatAsked(body), null, JSON.stringify(body));
+  for (const body of [{ do: "one" }, { do: "one", at: [1, 2, 3] }, { do: "one", at: "2" }, { do: "one", at: -1 }, { do: "twice", at: 2 }, { do: "find", part: -1 }, { do: "find", part: "0" }, { do: "render" }, { do: "twice", heard: 1 }]) assert.equal(beatAsked(body), null, JSON.stringify(body));
 });
