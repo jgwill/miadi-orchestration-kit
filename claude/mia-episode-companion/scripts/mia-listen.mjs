@@ -2012,7 +2012,8 @@ const USAGE = `usage: mia-listen.mjs <command> [--episode <dir>] [--no-fetch]
   send                press Enter on the text the person left in this seat's own input box, so it arrives whole
                       as their prompt; a command (/ or !) only with [--command] → exit 4 when no text waits,
                       3 when it was not sent. await does it when a take arrives, and the capture service does
-                      it once a text has been still for a minute. MIADI_SEAT_BOX=0 turns those two off
+                      it once a text has been still for a minute, ten when it is only an address.
+                      MIADI_SEAT_BOX=0 turns those two off
   wake                for the capture service, when no listener runs: write the wake that await would
                       print to a file, print {file, takes, marks}; its takes stay unheard until tide
                       types it or a reply answers them; a wake not yet handed is given again, never a

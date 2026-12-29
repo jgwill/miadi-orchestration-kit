@@ -1,7 +1,7 @@
 // node --test claude/mia-episode-companion/scripts/seat-box.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boxOff, seatBox, sendLeftText, sendNow, undimmed } from "./seat-box.mjs";
+import { ADDRESS_STILL_MS, boxOff, isAddressAlone, seatBox, sendLeftText, sendNow, undimmed } from "./seat-box.mjs";
 
 const rule = "\x1b[38;5;244m" + "─".repeat(40);
 const screen = (rows, { over = "", foot = "  ⏵⏵ bypass permissions on" } = {}) => ["● an answer", "", `${rule}${over}`, ...rows, rule, `\x1b[38;5;211m${foot}\x1b[39m`].join("\n");
@@ -50,6 +50,31 @@ test("a text left for a minute is sent with one Enter, never at the first look",
   assert.deepEqual(await sendLeftText({ ...s.options, memory }), { state: "sent", text: "read these paths", partial: false });
   assert.deepEqual([s.enters, s.sent], [1, ["read these paths"]]);
   assert.equal(await sendLeftText({ ...s.options, memory }), null);
+});
+
+test("an address alone waits ten minutes for its words, and goes at once with a take", async () => {
+  const address = "miadi-tmux://mia@gaia/a-session-with-a-draft";
+  const s = seat(address);
+  const memory = new Map();
+  await sendLeftText({ ...s.options, memory });
+  s.now += 5 * 60_000;
+  assert.equal((await sendLeftText({ ...s.options, memory })).state, "typing", "its author is still saying what it is for");
+  s.text = `${address} is a draft of mine`;
+  await sendLeftText({ ...s.options, memory });
+  s.now += 61_000;
+  assert.equal((await sendLeftText({ ...s.options, memory })).state, "sent", "with its words it is a message like another");
+  const left = seat(address);
+  const other = new Map();
+  await sendLeftText({ ...left.options, memory: other });
+  left.now += ADDRESS_STILL_MS + 1_000;
+  assert.equal((await sendLeftText({ ...left.options, memory: other })).state, "sent", "left for good, it still arrives");
+  const recorded = seat(address);
+  assert.equal((await sendNow(recorded.options)).state, "sent", "the recording says what it is for");
+});
+
+test("what is an address alone, and what is a word", () => {
+  for (const text of ["miadi-tmux://mia@gaia/x", "miadi-chronicle://587", "mia@eury:/srv/miadi/shared", "owner/repo", "https://example.org/a-long-\npage", "a/b\nc/d"]) assert.ok(isAddressAlone(text), text);
+  for (const text of ["yes", "go", "ok:", "merci!", "look at a/b", "yes\nplease", "read\nhttps://example.org now"]) assert.ok(!isAddressAlone(text), text);
 });
 
 test("a text still being written is left: it changed, or a key was pressed", async () => {

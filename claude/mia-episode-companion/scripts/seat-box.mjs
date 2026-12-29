@@ -6,6 +6,10 @@
 // the capture service's pass (companion-wake.mjs, every 30 s, listener or not) once the text has been still for a minute,
 // and the listener (mia-listen.mjs await) when a take arrives, since the person has then put the keyboard down.
 //
+// An address alone (a session, a path, a page) is most often the start of a message, or goes with a recording: the
+// service's pass gives it ten minutes. On 2026-12-29 it was sent after one, while its author was still saying what it was
+// for (Episode 587, take 261229110644).
+//
 // What is never sent: dim text, which is a suggestion of Claude Code's and nobody's words; a line that begins with "/"
 // or "!", which would run a command; a text while the account's usage limit holds, which the limit would refuse; and
 // anything while no input box is on the screen (a dialog, a menu). MIADI_SEAT_BOX=0 turns it off.
@@ -13,6 +17,7 @@ import { execFileSync } from "node:child_process";
 import { limitHolds } from "./compact-gate.mjs";
 
 export const STILL_MS = 60_000; // nobody has written for this long: the text is left, not being typed
+export const ADDRESS_STILL_MS = 10 * 60_000; // an address alone: the words that go with it are still to come
 export const TAKE_STILL_MS = 5_000; // a take has arrived: its author is on the phone, not at the keyboard
 const PRESSES_MAX = 3; // a text Enter does not send is named, never pressed for ever
 const READ_BACK_MS = 1_500;
@@ -64,6 +69,10 @@ export function seatBox(screen) {
   return { text, partial };
 }
 
+// Only addresses, no words: each row is one run of characters, and one of them holds a ":" or a "/" inside. Claude Code
+// breaks a long address over several rows.
+export const isAddressAlone = (text) => /^\S+(\n\S+)*$/.test(text) && /[\w)][:/]+[\w~.(]/.test(text.replaceAll("\n", ""));
+
 const isCommand = (box) => !box.partial && /^[/!]/.test(box.text);
 
 function runTmux(args) {
@@ -111,7 +120,8 @@ export async function sendLeftText({ pane, memory, stillMs = STILL_MS, commands 
   }
   if (isCommand(box) && !commands) return { state: "held", why: "it is a command", ...said };
   if (limitHolds(screen, now())) return { state: "held", why: "the usage limit holds", ...said };
-  if (now() - Math.max(seen.since, lastKey) < stillMs) return { state: "typing", ...said };
+  const wait = stillMs >= STILL_MS && !box.partial && isAddressAlone(box.text) ? Math.max(stillMs, ADDRESS_STILL_MS) : stillMs;
+  if (now() - Math.max(seen.since, lastKey) < wait) return { state: "typing", ...said };
   if (seen.presses >= PRESSES_MAX) return { state: "stuck", why: `Enter was pressed ${PRESSES_MAX} times and the text is still there`, ...said };
   try {
     tmux(["send-keys", "-t", pane, "Enter"]);

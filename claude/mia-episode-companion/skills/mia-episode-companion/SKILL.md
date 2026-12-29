@@ -185,7 +185,8 @@ the pane is not hearing it: a long text shows its last rows only ("↑ 5 more"),
 their own prompt, in the middle of your turn too. Keep working, and use it as context for what you are doing.
 
 - You rarely have to act. The listener presses Enter when a take arrives, and the capture service does it once the
-  text has been still for a minute, whether or not a listener runs. The wake says what became of the text.
+  text has been still for a minute, whether or not a listener runs. An address alone waits ten minutes, since its
+  words are often still to come. The wake says what became of the text.
 - When you see a text in your own box, or a take says that one is there, run
   `node "${CLAUDE_PLUGIN_ROOT}/scripts/mia-listen.mjs" send`. It waits until nobody types, presses Enter and says what
   it sent. Never copy the text out of the pane instead.
