@@ -1,6 +1,6 @@
 # Status
 
-As of 2026-12-26. **The story format, the command `companion` and the package are built and tested. The page that holds the film beside the book, the other two renderers, the measures and the skill are not.** This repository was read at `6395078` on 2026-12-22, and Chapbook and Twine again on 2026-12-24.
+As of 2026-12-26. **The story format, the command `companion` and the package are built and tested. So is the skill, since 2026-12-29. The page that holds the film beside the book, the other two renderers and the measures are not.** This repository was read at `6395078` on 2026-12-22, and Chapbook and Twine again on 2026-12-24.
 
 ## By phase
 
@@ -24,7 +24,7 @@ As of 2026-12-26. **The story format, the command `companion` and the package ar
 | the story format Miadi Companion 1.0.0: `format.js`, `GRAMMAR.md`, the starter | built |
 | the three renderers | the first draws a book alone, and answers the page's messages in its frame. The page itself and the two others are not written. Nothing is measured |
 | the decision on the renderer | the model is valid and its table was tried on made-up inputs. No real run |
-| the skill and its links | not written |
+| the skill and its links | written on 2026-12-29, `skills/miadi-film-companion/`, linked by the server plugin 0.3.107. It teaches the five commands that exist and names the six that do not |
 | the package `miadi-twine` 0.1.0 | built, installed in a clean Ubuntu 22.04 and 24.04, not published |
 | the editor's pin in jgwill/Miadi | not proposed there yet, H5 |
 
@@ -175,3 +175,16 @@ The cause is an empty field read as a fact. So `companion discover` answers "no 
 - H5 to H10, in [`SPEC.md`](./SPEC.md).
 - V7, V9 to V12, V14 and the second half of V16, in [`05-export.md`](./05-export.md).
 - The host `hu` was not visited. What is said of it is the survey of 2026-12-17.
+
+## The skill, 2026-12-29
+
+Asked by Guillaume, for jgwill/miadi-orchestration-kit#257. Tried on gaia with Claude Code and a test plugin that held this skill and `miadi-chronicle-to-twine`, with no other setting.
+
+| tried | result |
+|---|---|
+| "Make a companion for the film in the folder" (V11, first half) | the agent loaded `miadi-film-companion` |
+| "Turn Episode 14 of the chronicle into a Twine book" (V11, second half) | the agent loaded `miadi-chronicle-to-twine` |
+| a folder with a film of 20 seconds, its cue file and its author's notes, and nothing else said of the command | a manifest of two pages, passed at its first check: 25 checks, C11 not taken. The book was built. The test was stopped at 280 seconds, before the agent's last words |
+| what that agent looked for in the package's source | the address a source may have, and where the button opens. Both are now in the skill |
+
+**Not tried:** Codex, a clean container, which slice L5 asks for, and a film of an episode.

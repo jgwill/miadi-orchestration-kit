@@ -13,6 +13,8 @@ metadata:
 
 # Miadi Chronicle → Twine
 
+> For the book that goes with a **film**, load `miadi-film-companion` instead.
+
 ## ⚠️ The deliverable is a published `.html` — NOT a `.twee` (read first)
 
 The thing the user opens in the **Twine 2 desktop app** is a published
