@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""asgo-trace: everything eury knows about one Assembly session, as one JSON.
+"""asgo-trace: everything this host knows about one Assembly session, as one JSON.
 
 Usage:
   asgo-trace <session>            the trace, JSON on stdout
   asgo-trace <session> --no-text  the same, without the origin prompt's words
 
 Prototype by Nyro (A4), 2026-12-12, a4-asgo-flow-traceability-261212.
-Proposed home: Gerico1007/assembly-teams bin/asgo-trace. Standard library only.
+Standard library only.
 
 Reads, never writes:
   ~/.miadi/session-registry.jsonl         the launch line (asgo-notify)
@@ -20,7 +20,7 @@ contains "origin prompt". Inside it, a fenced block, else a blockquote,
 else the first paragraph (straight quotes around it dropped) is the
 verbatim text; the rest of the section is kept as reading notes.
 
-What eury cannot know is left null under "brain": the side chat, the
+What this host cannot know is left null under "brain": the side chat, the
 archive and the published pages. The brain that opened them fills them in.
 
 Exit 0 with a trace, 1 when the session is in no registry line and no

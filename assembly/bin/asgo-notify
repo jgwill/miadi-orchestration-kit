@@ -63,6 +63,8 @@ def load_config(path=CONFIG):
 
 _CONF = load_config()
 TO_ADDR = _CONF.get("ASSEMBLY_NOTIFY_TO", "").strip()
+if TO_ADDR == "notify-recipient@example.invalid":  # the template's value, never filled in
+    TO_ADDR = ""
 HOST_LABEL = _CONF.get("ASSEMBLY_HOST_LABEL", "").strip() or socket.gethostname()
 
 
@@ -93,8 +95,8 @@ def _read_jsonl(path):
 
 
 def add_thread_name(payload):
-    """A team with a studio (A7) names its side threads at Sugi's with its glyph:
-    "fil" is "🎹 <session>" (Gérico, 2026-12-26 00:42). A studio seat's bell
+    """A team with a studio (A7) names its side threads at the messenger's with its glyph:
+    "fil" is "🎹 <session>" (the lead, 2026-12-26 00:42). A studio seat's bell
     already carries it (asgo-studio); this adds it to the relayeur's bell.
     Other teams' bells are left as they were."""
     if payload.get("fil") or not payload.get("team"):
@@ -325,7 +327,7 @@ def main():
             # remote_name stays the session name: mct --remote opens Remote
             # Control under that name (--remote-control <session>). It was
             # overwritten with --thread-id, which asgo never passes, so every
-            # Claude line read "" (29 lines on eury by 2026-12-12).
+            # Claude line read "" (29 lines on one host by 2026-12-12).
         if args.tool == "hermes":
             if args.hermes_session_source:
                 payload["hermes_session_source"] = args.hermes_session_source

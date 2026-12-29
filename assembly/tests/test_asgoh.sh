@@ -8,6 +8,8 @@ export ASSEMBLY_TEAMS_HOME="$here" HOME="$tmp/home" ASSEMBLY_TEAMS_CONFIG="$tmp/
 mkdir -p "$HOME"
 printf '%s\n' ASSEMBLY_LEAD_NAME=Lead ASSEMBLY_LEAD_ID=lead ASSEMBLY_OWNER_NAME=Owner \
   ASSEMBLY_EMOTION_RENDER_TOKEN=test-token ASSEMBLY_STUDIO_ROOT=/studio > "$ASSEMBLY_TEAMS_CONFIG"
+# The seats' folders exist, as after a first launch: test_portable.sh covers the one that is missing.
+"$here/bin/asgo-teams" ids | while read -r id; do "$here/bin/asgo-teams" folders "$id"; done | xargs -d '\n' mkdir -p
 calls="$tmp/calls" bells="$tmp/bells"
 : > "$calls"; : > "$bells"
 mct() { printf '%s\n' "$@" > "$calls"; }

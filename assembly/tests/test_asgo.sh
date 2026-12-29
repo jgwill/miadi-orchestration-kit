@@ -11,6 +11,8 @@ export HOME="$tmp/home" ASSEMBLY_TEAMS_CONFIG="$tmp/config"
 mkdir -p "$HOME"
 printf '%s\n' ASSEMBLY_LEAD_NAME=Lead ASSEMBLY_LEAD_ID=lead ASSEMBLY_OWNER_NAME=Owner \
   ASSEMBLY_EMOTION_RENDER_TOKEN=test-token ASSEMBLY_STUDIO_ROOT=/studio > "$ASSEMBLY_TEAMS_CONFIG"
+# The seats' folders exist, as after a first launch: test_portable.sh covers the one that is missing.
+"$here/bin/asgo-teams" ids | while read -r id; do "$here/bin/asgo-teams" folders "$id"; done | xargs -d '\n' mkdir -p
 calls="$tmp/calls" bells="$tmp/bells"
 mct()         { printf 'mct %s\n' "$*" >> "$calls"; printf '%s\n' "${MIADI_DRAFT_SESSION_ID:-}" > "$tmp/sid"; }
 asco-launch() { printf 'asco-launch %s\n' "$*" >> "$calls"; printf '{"threadId": "t-1"}'; }
@@ -142,4 +144,11 @@ unset -f tmux
 help=$(asgo --help)
 for id in $("$teams" ids); do printf '%s' "$help" | grep -q "^  $id  " || bad "help lacks $id"; done
 printf '%s' "$help" | grep -q "LES ÉQUIPES" && ok "asgo help lists every team" || bad "asgo help"
+# asgox --dry-run (2026-12-29): the thread's request is shown, nothing is opened. It used to
+# become the thread's first message.
+: > "$calls"; : > "$bells"
+asgox A1 plan-only --dry-run >/dev/null 2>&1; rc=$?; settle
+[ $rc = 0 ] && grep -q -- "--title A1X-plan-only .*--dry-run$" "$calls" && ! grep -q "^mct\|--prompt" "$calls" && [ ! -s "$bells" ] \
+  && ok "asgox --dry-run: a plan, no tmux session, no bell" || { bad "asgox --dry-run (exit $rc)"; cat "$calls" "$bells"; }
+
 exit $fail

@@ -1,37 +1,56 @@
 #!/usr/bin/env python3
-"""asgo-agents: the team agents, kept as templates in agents/ and rendered here.
+"""asgo-agents: the seven team agents, composed for this host.
 
-Each agents/<name>.md is a Claude Code agent file (what `claude --agent
-<name>` loads from ~/.claude/agents/) in which personal values are
-placeholders, so the repo can be public. They are filled from the local config
-(never committed, see config.example) and the environment:
+An agent is one identity and what this host adds to it. The layers, in order:
 
-  {{LEAD}}                  ASSEMBLY_LEAD_NAME     the human lead's name
-  {{LEAD_ID}}               ASSEMBLY_LEAD_ID       the same, as an id (voices)
-  {{OWNER}}                 ASSEMBLY_OWNER_NAME    the account owner's name
-  {{EMOTION_RENDER_TOKEN}}  ASSEMBLY_EMOTION_RENDER_TOKEN
-  {{STUDIO_ROOT}}           ASSEMBLY_STUDIO_ROOT   where the phones' studio copies live
-  {{HOME}}                  $HOME
+  1. the core            agents/<name>.md: who the agent is, what it answers for, how it
+                         speaks and works. No path, no service, nobody's rule.
+                         ~/.config/assembly/agents/<name>.md takes its place when it
+                         exists: that is how a person has agents of their own.
+  2. the integrations    integrations/*.md that name the agent. One whose values are all
+                         there adds its tools and its text. One with a value missing adds
+                         nothing, and the agent is told what is missing: it starts anyway.
+  3. the profiles        profiles/<profile>/agents/<name>.md, for each profile named in
+                         ASSEMBLY_PROFILE. None by default.
+  4. the person's own    ~/.config/assembly/agents/<name>.extend.md
+  5. what needs a word   always last: the acts that need the lead's word, and the standing
+                         permissions this lead recorded on this host, if any
+                         (~/.config/assembly/permissions/, see lib/assembly_config.py)
 
-  asgo-agents list           the agents the repo holds
-  asgo-agents render <name>  the agent file, filled in
-  asgo-agents body <name>    the same without its header: the persona text a
-                             Codex thread gets as developer instructions
-  asgo-agents check [name…]  compare each rendered file with
-                             ~/.claude/agents/<name>.md: same, differs, missing
-  asgo-agents install <name> write the rendered file to ~/.claude/agents/<name>.md,
-                             where `claude --agent <name>` reads it. asgo runs it
-                             at each launch, so agents/ is the only place an
-                             agent is edited. It refuses (exit 3) when the file
-                             there was edited by hand since the last install,
-                             so that edit is never lost.
+Placeholders are filled from the local config (never committed, see config.example):
+
+  {{LEAD}}       ASSEMBLY_LEAD_NAME         the human lead's name
+  {{LEAD_ID}}    ASSEMBLY_LEAD_ID           the same, as an id
+  {{OWNER}}      ASSEMBLY_OWNER_NAME        the account owner's name (default: the lead's)
+  {{ASSEMBLY}}   ASSEMBLY_NAME              what this Assembly is called
+  {{MESSENGER}}  ASSEMBLY_MESSENGER_NAME    the agent that receives the emails
+  {{STUDIO_ROOT}} ASSEMBLY_STUDIO_ROOT
+  {{HOME}}       $HOME
+  {{ASSEMBLY_…}} any other key of the config
+
+  {{#KEY}}text{{/KEY}}   the text, when KEY has a value
+  {{^KEY}}text{{/KEY}}   the text, when it has none
+
+  asgo-agents list              the agents this host can start
+  asgo-agents has <name>        exit 0 when <name> is one of them
+  asgo-agents render <name>     the agent file, composed and filled in
+  asgo-agents body <name>       the same without its header: the persona text a
+                                Codex thread or a Hermes seat gets
+  asgo-agents sources <name>    the files it is composed from, in order
+  asgo-agents integrations      each integration: ready, or what is missing
+  asgo-agents check [name…]     compare each composed agent with
+                                ~/.claude/agents/<name>.md: same, differs, missing
+  asgo-agents install <name>    write it to ~/.claude/agents/<name>.md, where
+                                `claude --agent <name>` reads it. asgo runs it at each
+                                launch, so nobody edits that copy. It refuses (exit 3)
+                                when the file there was edited by hand since the last
+                                install, or was never the Assembly's: it is not lost.
   asgo-agents install <name> --dry-run
-                             the same checks and exit codes, nothing written:
-                             it says on stderr what it would write.
+                                the same checks and exit codes, nothing written:
+                                it says on stderr what it would write.
 
-A placeholder with no value refuses to render (exit 2), so an agent never
-starts with an empty token. Exit 1: no such agent, or check found a
-difference. Exit 3: install found a hand edit.
+A placeholder of the core with no value refuses to render (exit 2). Exit 1: no such
+agent, or check found a difference. Exit 3: install found a file that is not its own.
 """
 import difflib
 import hashlib
@@ -39,77 +58,210 @@ import os
 import re
 import sys
 
-HERE = os.path.dirname(os.path.realpath(__file__))
-AGENTS = os.environ.get("ASSEMBLY_AGENTS_DIR") or os.path.join(HERE, "..", "agents")
+sys.dont_write_bytecode = True   # a dry run writes nothing, not even a cache
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
+import assembly_config as ac  # noqa: E402
+
 LIVE = os.path.expanduser("~/.claude/agents")
 STATE = os.path.expanduser("~/.local/state/assembly-teams/agents")
-CONFIG = os.environ.get("ASSEMBLY_TEAMS_CONFIG") or os.path.expanduser(
-    "~/.config/assembly/config")
 KEYS = {
     "LEAD": "ASSEMBLY_LEAD_NAME",
     "LEAD_ID": "ASSEMBLY_LEAD_ID",
     "OWNER": "ASSEMBLY_OWNER_NAME",
-    "EMOTION_RENDER_TOKEN": "ASSEMBLY_EMOTION_RENDER_TOKEN",
+    "ASSEMBLY": "ASSEMBLY_NAME",
+    "MESSENGER": "ASSEMBLY_MESSENGER_NAME",
     "STUDIO_ROOT": "ASSEMBLY_STUDIO_ROOT",
 }
 PLACEHOLDER = re.compile(r"\{\{([A-Z_]+)\}\}")
+SECRET_KEY = re.compile(r"\{\{[A-Z_]*(TOKEN|PASSWORD|SECRET)\}\}")
+SECTION = re.compile(r"\{\{([#^])([A-Z_]+)\}\}(.*?)\{\{/\2\}\}", re.S)
 
 
 class Missing(Exception):
     pass
 
 
-def load_config(path=CONFIG):
-    """KEY=VALUE lines; # starts a comment; quotes around a value are dropped."""
-    conf = {}
-    try:
-        with open(path) as fh:
-            for line in fh:
-                line = line.strip()
-                if not line or line.startswith("#") or "=" not in line:
-                    continue
-                key, value = line.split("=", 1)
-                value = value.strip()
-                if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-                    value = value[1:-1]
-                conf[key.strip()] = value
-    except FileNotFoundError:
-        pass
-    return conf
+def agent_file(name):
+    """The file that says who the agent is: the person's own, else the repo's."""
+    if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_-]*$", name):
+        return None
+    for folder in (ac.PERSONAL_AGENTS, ac.AGENTS):
+        path = os.path.join(folder, name + ".md")
+        if os.path.isfile(path):
+            return path
+    return None
 
 
 def names():
-    try:
-        return sorted(f[:-3] for f in os.listdir(AGENTS) if f.endswith(".md"))
-    except FileNotFoundError:
-        return []
+    found = set()
+    for folder in (ac.AGENTS, ac.PERSONAL_AGENTS):
+        try:
+            found |= {f[:-3] for f in os.listdir(folder)
+                      if f.endswith(".md") and not f.endswith(".extend.md") and f != "README.md"}
+        except (FileNotFoundError, NotADirectoryError):
+            pass
+    return sorted(found)
+
+
+def read(path):
+    with open(path) as fh:
+        return fh.read()
+
+
+def load(name):
+    """(header, body, base, files). base is the core agent this one descends from: the
+    integrations and the profiles go by it, so an agent with another name keeps them."""
+    path = agent_file(name)
+    if not path:
+        raise FileNotFoundError(name)
+    head, body = ac.front_matter(read(path))
+    base, files = head.pop("assembly-base", "") or name, [path]
+    core = os.path.join(ac.AGENTS, base + ".md")
+    if base != name or not body.strip():
+        if not os.path.isfile(core):
+            if not body.strip():
+                raise FileNotFoundError("%s (its assembly-base, %s, is no core agent)" % (name, base))
+        else:
+            core_head, core_body = ac.front_matter(read(core))
+            if not body.strip():
+                body = core_body
+                files.append(core)
+            head = dict({k: v for k, v in core_head.items() if k not in head}, **head)
+    head["name"] = name
+    return head, body, base, files
+
+
+def layers(name, base, conf):
+    """The extensions that apply, in order: [(file, header, body)], and the integrations
+    that are not set up: [integration]."""
+    on, off = [], []
+    for item in ac.integrations(conf):
+        if "*" not in item["agents"] and base not in item["agents"]:
+            continue
+        if item["missing"]:
+            off.append(item)
+        else:
+            on.append((os.path.join(ac.INTEGRATIONS, item["name"] + ".md"), item["head"], item["body"]))
+    for _, folder in ac.profiles():
+        path = os.path.join(folder, "agents", base + ".md")
+        if os.path.isfile(path):
+            head, body = ac.front_matter(read(path))
+            if not ac.unmet(head.get("requires"), conf):
+                on.append((path, head, body))
+    for who in dict.fromkeys((base, name)):
+        path = os.path.join(ac.PERSONAL_AGENTS, who + ".extend.md")
+        if os.path.isfile(path):
+            on.append((path,) + ac.front_matter(read(path)))
+    return on, off
+
+
+def filler(name, conf, shell):
+    values = dict(conf, HOME=os.path.expanduser("~"), SHELL="yes" if shell else "")
+    values.update({short: conf.get(key, "") for short, key in KEYS.items()})
+
+    def fill(text):
+        text = SECTION.sub(lambda m: m.group(3) if bool(values.get(m.group(2))) == (m.group(1) == "#")
+                           else "", text)
+
+        def one(m):
+            value, key = values.get(m.group(1), ""), KEYS.get(m.group(1), m.group(1))
+            if not value:
+                raise Missing("%s needs %s in %s. `assembly-install` writes it" % (name, key, ac.CONFIG))
+            if not ac.usable(key, value):
+                raise Missing("%s: the value of %s in %s cannot go in an agent file (a quote, a brace "
+                              "or too long)" % (name, key, ac.CONFIG))
+            return value
+        return PLACEHOLDER.sub(one, text)
+    return fill
+
+
+def not_set_up(off):
+    """What the agent is told of the integrations this host has not set up."""
+    if not off:
+        return ""
+    lines = ["## Optional tools that are not set up here", "",
+             "You work without them. When a request needs one, say in one line what is missing and ask "
+             "{{LEAD}} whether to set it up: `assembly-install --configure`, or the file `%s`. A token or a "
+             "password is typed there by {{LEAD}}, never in this conversation." % ac.CONFIG, ""]
+    for item in off:
+        lines.append("- **%s.** Missing: %s.%s" % (
+            item["label"], ", ".join(item["missing"]), " " + item["without"] if item["without"] else ""))
+    return "\n".join(lines) + "\n"
+
+
+def needs_a_word(base, conf):
+    """The last section of every agent. Nothing above it can widen it."""
+    kept, refused = ac.permissions(base, conf)
+    for path, reason in refused:
+        print("asgo-agents: %s grants nothing: %s" % (path, reason), file=sys.stderr)
+    lines = ["## What needs {{LEAD}}'s word", "",
+             "Pushing, merging, publishing, writing to a person, spending money or credits, and deleting: each "
+             "needs {{LEAD}}'s word for that act, in this session or in the brief you were given. A yes to one "
+             "is not a yes to the next. When a line above seems to allow one of these, this section wins."
+             "{{#ASSEMBLY_NOTIFY_TO}} An email to {{MESSENGER}}, as said above, is not one of "
+             "them.{{/ASSEMBLY_NOTIFY_TO}}"]
+    if kept:
+        lines += ["", "{{LEAD}} recorded these standing permissions on this host. They cover what they say and "
+                  "nothing wider."]
+        for topic, head, body in kept:
+            lines += ["", "### %s, since %s" % (topic, head["date"]), "", body]
+    else:
+        lines += ["", "No standing permission is recorded on this host."]
+    return "\n".join(lines) + "\n"
+
+
+def compose(name, conf):
+    """(header, body, files), before the placeholders are filled."""
+    head, body, base, files = load(name)
+    on, off = layers(name, base, conf)
+    tools, servers = head.get("tools"), []
+    if head.get("mcpServers"):
+        servers.append(head["mcpServers"])
+    parts = [body.strip()]
+    if conf.get("ASSEMBLY_LANGUAGE"):
+        parts.append("{{LEAD}} reads this language: {{ASSEMBLY_LANGUAGE}}. Answer in it, unless {{LEAD}} "
+                     "writes to you in another one.")
+    for path, extra, text in on:
+        files.append(path)
+        # An agent with no "tools" line has every tool already.
+        if tools and extra.get("tools"):
+            tools = ", ".join(dict.fromkeys(ac.words(tools) + ac.words(extra["tools"])))
+        if extra.get("mcpServers"):
+            servers.append(extra["mcpServers"])
+        if text.strip():
+            parts.append(text.strip())
+    if tools:
+        # Skill stays last, where a reader looks for it.
+        kept = ac.words(tools)
+        head["tools"] = ", ".join([t for t in kept if t != "Skill"] + (["Skill"] if "Skill" in kept else []))
+    head.pop("mcpServers", None)
+    if servers:
+        head["mcpServers"] = "\n" + "\n".join(servers)
+    parts += [p.strip() for p in (not_set_up(off), needs_a_word(base, conf)) if p]
+    text = "\n\n".join(parts) + "\n"
+    # The text goes to the company that runs the model. A token belongs to the header alone,
+    # which Claude Code reads on this computer.
+    if SECRET_KEY.search(text):
+        raise Missing("%s: its text asks for a token ({{…TOKEN}}). A token goes in mcpServers only. Files: %s"
+                      % (name, ", ".join(files)))
+    return head, text, files
 
 
 def render(name, conf):
-    path = os.path.join(AGENTS, name + ".md")
-    if not os.path.isfile(path):
-        raise FileNotFoundError(name)
-    text = open(path).read()
-    values = {k: conf.get(v, "") for k, v in KEYS.items()}
-    values["HOME"] = os.path.expanduser("~")
-
-    def fill(m):
-        key = m.group(1)
-        value = values.get(key, "")
-        if not value:
-            raise Missing("%s needs %s in %s" % (
-                name, KEYS.get(key, key), CONFIG))
-        return value
-    return PLACEHOLDER.sub(fill, text)
+    head, body, _ = compose(name, conf)
+    tools = head.get("tools")
+    fill = filler(name, conf, tools is None or "Bash" in ac.words(tools))
+    order = [k for k in ("name", "description", "tools", "model") if k in head]
+    order += [k for k in head if k not in order and k != "mcpServers"]
+    lines = ["%s: %s" % (k, head[k]) for k in order]
+    if "mcpServers" in head:
+        lines.append("mcpServers:" + head["mcpServers"])
+    return fill("---\n%s\n---\n\n%s" % ("\n".join(lines), body))
 
 
 def body(text):
     """The text after the --- header, without leading blank lines."""
-    if text.startswith("---\n"):
-        end = text.find("\n---\n", 4)
-        if end != -1:
-            text = text[end + 5:]
-    return text.lstrip("\n")
+    return ac.front_matter(text)[1]
 
 
 def check(which, conf):
@@ -118,20 +270,22 @@ def check(which, conf):
         live = os.path.join(LIVE, name + ".md")
         try:
             rendered = render(name, conf)
-        except Missing as exc:
+        except (Missing, FileNotFoundError) as exc:
             print("cannot render %s: %s" % (name, exc))
             differs += 1
             continue
         if not os.path.isfile(live):
             print("missing  %s (no %s)" % (name, live))
             differs += 1
-        elif open(live).read() == rendered:
+        elif read(live) == rendered:
             print("same     %s" % name)
         else:
             print("differs  %s" % name)
-            sys.stdout.writelines(difflib.unified_diff(
-                open(live).read().splitlines(True), rendered.splitlines(True),
-                "live/" + name + ".md", "rendered/" + name + ".md", n=1))
+            shown = difflib.unified_diff(
+                read(live).splitlines(True), rendered.splitlines(True),
+                "live/" + name + ".md", "rendered/" + name + ".md", n=1)
+            # The header may hold a token: a diff shows that a line changed, not the token.
+            sys.stdout.writelines(re.sub(r"(Authorization:).*", r"\1 (not shown)", line) for line in shown)
             differs += 1
     return 1 if differs else 0
 
@@ -140,27 +294,47 @@ def sha(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def install(name, conf, dry=False):
-    """Write the rendered agent where Claude reads it, unless a hand edit is there."""
+def standing(name, conf):
+    """(state, live file, mark file, text) of the installed copy: "same", "missing", "older"
+    (the last one the Assembly installed), "edited" (changed since), "foreign" (never its own)."""
     rendered = render(name, conf)
     live = os.path.join(LIVE, name + ".md")
     mark = os.path.join(STATE, name + ".sha256")
-    current = open(live).read() if os.path.isfile(live) else None
+    current = read(live) if os.path.isfile(live) else None
     try:
-        last = open(mark).read().strip()
+        last = read(mark).strip()
     except FileNotFoundError:
         last = None
-    if current is not None and current != rendered and sha(current) != last:
-        print("asgo-agents: %s was edited by hand (it is neither the rendered "
-              "agent nor the last one installed). Put the change in agents/%s.md "
-              "of assembly-teams; `asgo-agents check %s` shows it."
-              % (live, name, name), file=sys.stderr)
+    if current is None:
+        state = "missing"
+    elif current == rendered:
+        state = "same"
+    elif last is None:
+        state = "foreign"
+    else:
+        state = "older" if sha(current) == last else "edited"
+    return state, live, mark, rendered
+
+
+def install(name, conf, dry=False):
+    """Write the composed agent where Claude reads it, unless the file there is not ours."""
+    state, live, mark, rendered = standing(name, conf)
+    if state == "foreign":
+        print("asgo-agents: %s is an agent of yours, not the Assembly's. It is left as it is. "
+              "Give the Assembly's another name: `asgo-teams agent-name %s <new-name>`."
+              % (live, name), file=sys.stderr)
+        return 3
+    if state == "edited":
+        print("asgo-agents: %s was edited by hand (it is neither the composed agent nor the last "
+              "one installed). Put the change in %s, which is added to the agent at each launch; "
+              "`asgo-agents check %s` shows it."
+              % (live, os.path.join(ac.PERSONAL_AGENTS, name + ".extend.md"), name), file=sys.stderr)
         return 3
     if dry:
-        if current != rendered:
+        if state != "same":
             print("asgo-agents: would write %s" % live, file=sys.stderr)
         return 0
-    if current != rendered:
+    if state != "same":
         os.makedirs(LIVE, exist_ok=True)
         tmp = live + ".tmp-asgo"
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -178,34 +352,46 @@ def main(argv):
         print(__doc__.strip())
         return 0 if argv else 2
     cmd, args = argv[0], argv[1:]
-    conf = load_config()
+    conf = ac.settings()
+    for name in ac.profile_names():
+        if not ac.profile_dir(name):
+            print("asgo-agents: no profile %s; the agents start without it" % name, file=sys.stderr)
     if cmd == "list":
         print("\n".join(names()))
         return 0
+    if cmd == "has" and len(args) == 1:
+        return 0 if agent_file(args[0]) else 1
+    if cmd == "integrations" and not args:
+        for item in ac.integrations(conf):
+            print("%-20s %-9s %s%s" % (item["name"], "ready" if not item["missing"] else "not set",
+                                      item["label"], "" if not item["missing"] else
+                                      " · missing: " + ", ".join(item["missing"])))
+        return 0
     if cmd == "check":
         return check(args or names(), conf)
-    if cmd == "install" and (len(args) == 1 or args[1:] == ["--dry-run"]):
-        try:
+    try:
+        if cmd == "install" and (len(args) == 1 or args[1:] == ["--dry-run"]):
             return install(args[0], conf, dry=len(args) == 2)
-        except FileNotFoundError:
-            print("asgo-agents: no agent %s in %s" % (args[0], AGENTS),
-                  file=sys.stderr)
-            return 1
-        except Missing as exc:
-            print("asgo-agents: %s" % exc, file=sys.stderr)
-            return 2
-    if cmd in ("render", "body") and len(args) == 1:
-        try:
+        if cmd == "sources" and len(args) == 1:
+            print("\n".join(compose(args[0], conf)[2]))
+            return 0
+        if cmd == "body" and len(args) == 1 and not agent_file(args[0]):
+            # An agent the person already had in Claude: a Codex thread or a Hermes seat gets its text too.
+            mine = os.path.join(LIVE, args[0] + ".md")
+            if ac.usable("ASSEMBLY_LEAD_ID", args[0]) and os.path.isfile(mine):
+                sys.stdout.write(body(read(mine)))
+                return 0
+        if cmd in ("render", "body") and len(args) == 1:
             text = render(args[0], conf)
-        except FileNotFoundError:
-            print("asgo-agents: no agent %s in %s" % (args[0], AGENTS),
-                  file=sys.stderr)
-            return 1
-        except Missing as exc:
-            print("asgo-agents: %s" % exc, file=sys.stderr)
-            return 2
-        sys.stdout.write(body(text) if cmd == "body" else text)
-        return 0
+            sys.stdout.write(body(text) if cmd == "body" else text)
+            return 0
+    except FileNotFoundError as exc:
+        print("asgo-agents: no agent %s in %s or %s" % (exc, ac.PERSONAL_AGENTS, ac.AGENTS),
+              file=sys.stderr)
+        return 1
+    except Missing as exc:
+        print("asgo-agents: %s" % exc, file=sys.stderr)
+        return 2
     print("asgo-agents: unknown command; asgo-agents --help", file=sys.stderr)
     return 2
 

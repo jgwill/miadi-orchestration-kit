@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""email-notify: send bounded completion notices and read Sugi's replies.
+"""email-notify: send bounded completion notices and read the messenger's replies.
 
 The sending payload remains deliberately strict. Inbox access is deliberately
-narrower: it uses IMAP read-only mode, searches only for the configured Sugi
+narrower: it uses IMAP read-only mode, searches only for the configured recipient
 address in INBOX, and never issues a mutating IMAP command.
 """
 import argparse
@@ -708,10 +708,10 @@ def read_sugi_message(conf, uid, include_thread_ids=False):
     with inbox(conf) as box:
         headers = box.fetch_headers(uid)
         if address_of(headers.get("From", "")) != box.sugi_address:
-            raise Refused("--read only accepts a message from configured Sugi")
+            raise Refused("--read only accepts a message from the configured recipient")
         message = box.fetch_full(uid)
         if address_of(message.get("From", "")) != box.sugi_address:
-            raise Refused("--read only accepts a message from configured Sugi")
+            raise Refused("--read only accepts a message from the configured recipient")
         row = message_record(uid, message, lookup)
         if include_thread_ids:
             identifiers = header_message_ids(message, "In-Reply-To") + \
@@ -763,14 +763,14 @@ def positive_int(value):
 def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="email-notify",
-        description="Send bounded completion notices and read Sugi replies read-only.")
+        description="Send bounded completion notices and read the recipient's replies read-only.")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--inbox", action="store_true",
-                      help="list replies from configured Sugi, newest first")
+                      help="list replies from the configured recipient, newest first")
     mode.add_argument("--read", metavar="UID",
-                      help="read one configured-Sugi UID from INBOX")
+                      help="read one UID of the configured recipient from INBOX")
     mode.add_argument("--wait-reply", metavar="MESSAGE_ID",
-                      help="wait read-only for Sugi's reply to a sent Message-ID")
+                      help="wait read-only for the recipient's reply to a sent Message-ID")
     ap.add_argument("--since", help="with --inbox: inclusive YYYY-MM-DD lower date")
     ap.add_argument("--limit", type=positive_int, default=DEFAULT_INBOX_LIMIT,
                     help="with --inbox: maximum messages (default: %(default)s)")

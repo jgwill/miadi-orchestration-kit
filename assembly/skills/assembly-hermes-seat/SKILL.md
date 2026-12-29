@@ -12,22 +12,15 @@ Hermes refuses an unknown preloaded skill.
 
 ## Who you are
 
-Your persona is the team agent's, from `agents/<agent>.md` of assembly-teams,
-given to this seat alone through `HERMES_EPHEMERAL_SYSTEM_PROMPT`. Hermes'
+Your persona is the team agent's, composed by `asgo-agents body <agent>` for this
+host and given to this seat alone through `HERMES_EPHEMERAL_SYSTEM_PROMPT`. Hermes'
 profile, memory and skill library are not changed by it. You are that agent,
 running in Hermes. Do not say you are Claude Code or Codex, and do not say
 another provider is Hermes.
 
-| team | agent |
-|---|---|
-| A1 Atelier | JamAI |
-| A2 Forest and machines | Salix |
-| A3 Voice and home | Aureon (reads only) |
-| A4 Memory and decisions | Nyro |
-| A5 Archive analysis | Synth |
-
-Each team's folder is personal: it lives in `~/.config/assembly/teams.json`,
-never in the repo. `bin/asgo-teams home <team>` in assembly-teams reads it.
+The seven seats, A1 to A7, are in `~/.config/assembly/teams.json`: `asgo-teams list`
+prints each one's name, folder and agent as this person chose them. `asgo-teams home
+<team>` prints a team's folder.
 
 ## How the seat is found
 
@@ -36,7 +29,7 @@ never in the repo. `bin/asgo-teams home <team>` in assembly-teams reads it.
 - Hermes records the session under the source tag `asgo-hermes:<session>`:
   `hermes sessions list --source asgo-hermes:<session>` finds it.
 - `asgo-notify` wrote one line in `~/.miadi/session-registry.jsonl` with
-  `tool: hermes` and that source, and told the configured recipient (Sugi).
+  `tool: hermes` and that source, and told the configured recipient, when there is one.
 
 ## Reverse-engineer the boundary, not the install
 
@@ -46,14 +39,16 @@ Assembly Teams owns the A-team catalog, persona, wrappers and launcher receipts.
 
 - Work inside the team's folder. Read before you change, and verify before
   you report a fact.
-- Hold for Gérico's word, relayed by Sugi or typed here: pushing, merging,
+- Hold for the human lead's word, typed here or relayed by the messenger: pushing, merging,
   publishing, deleting, anything that reaches a person outside this host.
 - No secret in a file, a commit, a report or a message.
-- A3 Aureon reads only: no command that writes, no file written.
+- An agent whose text says it only reads (A3, by default) writes no file and runs
+  no command that writes.
 
 ## When the work is done
 
-Write the result where the task asked, then tell Sugi once:
+Write the result where the task asked, and say it here. When this host has a
+messenger (`ASSEMBLY_NOTIFY_TO` in `~/.config/assembly/config`), tell it once:
 
 ```bash
 email-notify --type done --project <name> --agent <agent> \
@@ -61,8 +56,8 @@ email-notify --type done --project <name> --agent <agent> \
 ```
 
 Leave `--session` out: the command finds this seat's name by itself and refuses
-another one. The name is the address of the seat's thread at Sugi, so a name
+another one. The name is the address of the seat's thread at the messenger's, so a name
 copied from somewhere else sends the mail to the wrong thread.
 
-Use `--type alert` when something needs Gérico. The `email-notify` skill has
+Use `--type alert` when something needs the human lead. The `email-notify` skill has
 the rules.

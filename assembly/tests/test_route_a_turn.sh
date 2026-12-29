@@ -10,6 +10,8 @@ rat="$here/bin/route-a-turn"
 export HOME="$tmp/home" MIADI_ROUTE_STATE="$tmp/state" MIADI_ROUTE_LEDGER="$tmp/ledger.jsonl"
 export ASSEMBLY_TEAMS_FILE="$here/teams/teams.example.json"
 mkdir -p "$HOME/.agents/briefs/f" "$tmp/bin"
+export ASSEMBLY_TEAMS_CONFIG="$tmp/config"
+printf '%s\n' ASSEMBLY_LEAD_NAME=Robin ASSEMBLY_LEAD_ID=robin ASSEMBLY_MESSENGER_NAME=Post > "$ASSEMBLY_TEAMS_CONFIG"
 unset TMUX_PANE MIADI_ROUTE_MODE MIADI_BRIEF_DEPTH
 fail=0
 ok()  { echo "ok   $1"; }
@@ -66,17 +68,21 @@ rm "$HOME/.miadi/route-a-turn.off"
 
 # Relay blocks: the author's declared route, no engine.
 printf -- '---\nrelay: 1\nfrom: %s\nnext:\n  - team: A4\n    say: "Le dialogue."\n---\n# x\n' $seat > "$tmp/a4.md"
-printf -- '---\nrelay: 1\nfrom: %s\nnext:\n  - team: A1\nwait: "Gérico, Q1"\n---\n# x\n' $seat > "$tmp/wait.md"
+printf -- '---\nrelay: 1\nfrom: %s\nnext:\n  - team: A1\nwait: "Robin, Q1"\n---\n# x\n' $seat > "$tmp/wait.md"
 out=$("$rat" run --turn "$tmp/turn.txt" --seat $seat --brief "$tmp/wait.md")
-echo "$out" | grep -q "waits: Gérico, Q1" && ok "wait: holds" || bad "wait: $out"
+echo "$out" | grep -q "waits: Robin, Q1" && ok "wait: holds" || bad "wait: $out"
 out=$("$rat" run --turn "$tmp/turn.txt" --seat $seat --brief "$tmp/a4.md")
 echo "$out" | grep -q "A4 session for a4.md is proposed" && ok "relay block without a rule: proposed" || bad "relay block: $out"
 
 python3 - "$ASSEMBLY_TEAMS_FILE" "$tmp/rule.json" <<'EOF'
 import json, sys
-d = json.load(open(sys.argv[1])); d["relay"] = {"may_launch": {"A6": ["A4"]}, "words": "TEST", "date": "2026-12-14"}
+d = json.load(open(sys.argv[1])); d["relay"] = {"by": "robin", "may_launch": {"A6": ["A4"]}, "words": "TEST", "date": "2026-12-14"}
 json.dump(d, open(sys.argv[2], "w"))
 EOF
+# The same rule in the table of someone who is not this host's lead starts nothing here.
+sed 's/"by": "robin"/"by": "someone-else"/' "$tmp/rule.json" > "$tmp/other.json"
+out=$(ASSEMBLY_TEAMS_FILE="$tmp/other.json" MIADI_ROUTE_MODE=launch "$rat" run --turn "$tmp/turn.txt" --seat $seat --brief "$tmp/a4.md")
+echo "$out" | grep -q "A4 session for a4.md is proposed" && ok "another person's standing rule starts nothing: proposed" || bad "another lead's rule: $out"
 printf '#!/bin/sh\necho "$@" >> %s/launches\nexit 0\n' "$tmp" > "$tmp/bin/bash"
 chmod +x "$tmp/bin/bash"
 out=$(ASSEMBLY_TEAMS_FILE="$tmp/rule.json" MIADI_ROUTE_MODE=launch "$rat" run --turn "$tmp/turn.txt" --seat $seat --brief "$tmp/a4.md")
@@ -86,8 +92,8 @@ out=$(ASSEMBLY_TEAMS_FILE="$tmp/rule.json" MIADI_ROUTE_MODE=launch "$rat" run --
 out=$(ASSEMBLY_TEAMS_FILE="$tmp/rule.json" MIADI_ROUTE_MODE=launch MIADI_BRIEF_DEPTH=2 "$rat" run --turn "$tmp/turn.txt" --seat $seat --brief "$tmp/wait.md" --brief "$tmp/a4.md")
 [ "$(grep -c "^-ic asgo" "$tmp/launches")" -eq 1 ] && ok "depth 2: nothing more starts" || bad "started at depth 2"
 
-# A question left with Gérico: the open-question model says who settles it. Stand-in email-notify.
-oq=/workspace/repos/jgwill/miadi-orchestration-kit/claude/mia-episode-companion/decisions/open-question.dmdf.json
+# A question left with the lead: the open-question model says who settles it. Stand-in email-notify.
+oq="${MIADI_ORCHESTRATION_KIT_ROOT:-$here/..}/claude/mia-episode-companion/decisions/open-question.dmdf.json"
 if [ -r "$oq" ]; then
   export MIADI_OPEN_QUESTION_DOC="$oq" MIADI_OPEN_QUESTION_LEDGER="$tmp/oq.jsonl"
   printf '#!/bin/sh\necho "$@" >> %s/alerts\nexit 0\n' "$tmp" > "$tmp/bin/email-notify"; chmod +x "$tmp/bin/email-notify"
@@ -105,7 +111,7 @@ PY
   out=$(hook false | MIADI_ROUTE_ANSWERS="$tmp/ask.json" MIADI_OPEN_QUESTION_ANSWERS="$tmp/oq-agent.json" "$rat" hook)
   echo "$out" | grep -q '"decision": "block".*yours to settle' && ok "a question the seat may settle: it decides (director's cut)" || bad "settle: $out"
   out=$(hook false | MIADI_ROUTE_ANSWERS="$tmp/ask.json" MIADI_OPEN_QUESTION_ANSWERS="$tmp/oq-person.json" "$rat" hook)
-  echo "$out" | grep -q "is Gérico's" && grep -q -- "--type alert" "$tmp/alerts" && ok "a question for Gérico: desk card and an alert to Sugi" || bad "person: $out"
+  echo "$out" | grep -q "is Robin's.*Post is told" && grep -q -- "--type alert" "$tmp/alerts" && ok "a question for the lead: desk card and an alert to the messenger" || bad "person: $out"
   [ "$(grep -o "<article" "$MIADI_ROUTE_STATE/desk/index.html" | wc -l)" -eq 2 ] && ok "the desk lists both questions" || bad "desk"
 else
   echo "skip question path: no open-question model at $oq"

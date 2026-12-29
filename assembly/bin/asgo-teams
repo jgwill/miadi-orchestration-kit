@@ -14,6 +14,21 @@ their own copy.
   asgo-teams choices [fr|en]     "A1, A2, A3, A4 ou A5" (en: "… or A5")
   asgo-teams agent <id>          the agent name, for `claude --agent`
   asgo-teams home <id>           the team's folder (its first folder), ~ expanded
+  asgo-teams folders <id>        all its folders, one per line, ~ expanded
+  asgo-teams workspace <id> [--dry-run]
+                                 the same as home, for a launch: the folder must be there.
+                                 When it is not, a person at a terminal is asked: create it,
+                                 or name another one (then written in the personal table).
+                                 Without a terminal it creates nothing and stops, exit 4.
+                                 --dry-run writes nothing: it says on stderr that the folder
+                                 is missing and prints the nearest one that exists
+  asgo-teams set-folder <id> <path>
+                                 the team's first folder becomes <path> in the personal
+                                 table. The table as it was is kept beside it
+  asgo-teams agent-name <agent> <new-name>
+                                 every seat that starts <agent> starts <new-name>, a name of
+                                 this host for the same agent: for a person who already has
+                                 an agent called <agent>
   asgo-teams codex-sandbox <id>  the team's Codex sandbox ("codex": {"sandbox"}),
                                  empty when the table names none
   asgo-teams help                the team block of the asgo help, in French
@@ -21,15 +36,21 @@ their own copy.
 
 The table is $ASSEMBLY_TEAMS_TABLE, else ~/.config/assembly/teams.json.
 Ids are matched exactly. Exit 0 found, 1 unknown id, 2 usage or unreadable
-table.
+table, 4 the team's folder is not there.
 """
 import json
 import os
 import re
+import shutil
 import sys
 import textwrap
+import time
 
+sys.dont_write_bytecode = True   # a dry run writes nothing, not even a cache
 HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "lib"))
+import assembly_config as ac  # noqa: E402
+
 TABLE = os.environ.get("ASSEMBLY_TEAMS_TABLE") or os.path.expanduser(
     "~/.config/assembly/teams.json")
 README = os.path.join(os.path.dirname(TABLE), "README.md")
@@ -105,6 +126,132 @@ def render(teams_doc):
     return json.dumps(teams_doc, indent=1, ensure_ascii=False) + "\n"
 
 
+def write_table(doc):
+    """Write the personal table, the one before it kept beside it."""
+    shutil.copy2(TABLE, "%s.bak-%s" % (TABLE, time.strftime("%y%m%d%H%M%S")))
+    tmp = TABLE + ".tmp"
+    with open(tmp, "w") as fh:
+        json.dump(doc, fh, indent=1, ensure_ascii=False)
+        fh.write("\n")
+    shutil.copymode(TABLE, tmp)
+    os.replace(tmp, os.path.realpath(TABLE))
+
+
+def set_folder(tid, path):
+    with open(TABLE) as fh:
+        doc = json.load(fh)
+    t = team([t for t in doc["teams"] if isinstance(t, dict)], tid)
+    path = os.path.abspath(expand(path))
+    if (t.get("folders") or [None])[0] != path:
+        t["folders"] = [path] + [f for f in (t.get("folders") or [])[1:] if expand(f) != path]
+        write_table(doc)
+    return path
+
+
+def agent_name(old, new):
+    if not re.match(r"^[a-z][a-z0-9-]{1,40}$", new):
+        print("asgo-teams: an agent's name is lower case letters, digits and dashes", file=sys.stderr)
+        return 2
+    with open(TABLE) as fh:
+        doc = json.load(fh)
+    seats = [e for t in doc["teams"] for e in [t] + (t.get("studio") or []) if e.get("agent") == old]
+    if not seats:
+        print("asgo-teams: no seat starts %s" % old, file=sys.stderr)
+        return 1
+    path = os.path.join(ac.PERSONAL_AGENTS, new + ".md")
+    if os.path.exists(path):
+        print("asgo-teams: %s is already there" % path, file=sys.stderr)
+        return 2
+    os.makedirs(ac.PERSONAL_AGENTS, exist_ok=True)
+    mine = os.path.join(ac.PERSONAL_AGENTS, old + ".md")
+    if os.path.isfile(mine):
+        os.replace(mine, path)
+    else:
+        with open(path, "w") as fh:
+            fh.write("---\nname: %s\nassembly-base: %s\n---\n" % (new, old))
+    for e in seats:
+        e["agent"] = new
+    write_table(doc)
+    print("%d seat%s now start%s %s, the same agent as %s (%s)" % (
+        len(seats), "s" if len(seats) > 1 else "", "" if len(seats) > 1 else "s", new, old, path))
+    return 0
+
+
+FR = {
+    "missing": "{t} : son dossier n'existe pas encore : {p}",
+    "unset": "{t} : son dossier n'est pas encore choisi",
+    "ask": "  Entrée = le créer · un autre chemin = travailler là · n = arrêter : ",
+    "ask_unset": "  Écris le dossier où {t} travaille (Entrée = {p}) · n = arrêter : ",
+    "create": "  {p} n'existe pas. Le créer ? [o/N] ",
+    "kept": "{t} travaille dans {p} (écrit dans {f})",
+    "stop": "arrêté, rien n'est créé",
+    "how": "Pour le créer : mkdir -p {p}\nPour en choisir un autre : asgo-teams set-folder {i} <dossier>",
+    "dry": "essai à blanc : {p} n'existe pas encore. Au vrai lancement, on te propose de le créer. "
+           "Le plan montre {n} à sa place",
+}
+EN = {
+    "missing": "{t}: its folder does not exist yet: {p}",
+    "unset": "{t}: its folder is not chosen yet",
+    "ask": "  Enter = create it · another path = work there · n = stop: ",
+    "ask_unset": "  Write the folder {t} works in (Enter = {p}) · n = stop: ",
+    "create": "  {p} does not exist. Create it? [y/N] ",
+    "kept": "{t} works in {p} (written in {f})",
+    "stop": "stopped, nothing was created",
+    "how": "To create it: mkdir -p {p}\nTo choose another one: asgo-teams set-folder {i} <folder>",
+    "dry": "dry run: {p} does not exist yet. A real launch offers to create it. The plan shows {n} "
+           "in its place",
+}
+
+
+def workspace(t, dry):
+    """The folder a launch opens, or None. Only a person at a terminal creates one."""
+    lang = ac.settings().get("ASSEMBLY_LANGUAGE", "fr").lower()
+    say = FR if lang.startswith("fr") else EN
+    title = "%s · %s" % (t["id"], t.get("name") or t["id"])
+    chosen = (t.get("folders") or [""])[0]
+    path = expand(chosen) if chosen else os.path.expanduser("~/assembly/%s" % ac.slug(t.get("name") or t["id"]))
+    here = dict(t=title, p=path, i=t["id"], f=TABLE)
+
+    def tell(key, end="\n", **more):
+        print(say[key].format(**dict(here, **more)), end=end, file=sys.stderr, flush=True)
+
+    if chosen and os.path.isdir(path):
+        return path
+    if dry:
+        near = path
+        while not os.path.isdir(near):
+            near = os.path.dirname(near)
+        tell("dry", n=near)
+        return near
+    tell("missing" if chosen else "unset")
+    if not (sys.stdin.isatty() and sys.stderr.isatty()):
+        tell("how")
+        return None
+    while True:
+        tell("ask" if chosen else "ask_unset", end="")
+        answer = sys.stdin.readline()
+        word = answer.strip()
+        if not answer or word.lower() in ("n", "no", "non"):
+            print("", file=sys.stderr) if not answer else None
+            tell("stop")
+            return None
+        want = path if not word or (chosen and ac.says_yes(word)) else os.path.abspath(expand(word))
+        if not os.path.isdir(want):
+            if want != path:
+                tell("create", end="", p=want)
+                if not ac.says_yes(sys.stdin.readline()):
+                    continue
+            try:
+                os.makedirs(want)
+            except OSError as exc:
+                print("  %s" % exc, file=sys.stderr)
+                continue
+        if want != path or not chosen:
+            set_folder(t["id"], want)
+            tell("kept", p=want)
+        return want
+
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__.strip())
@@ -138,6 +285,31 @@ def main(argv):
             return 1
         print((t.get("codex") or {}).get("sandbox") or "")
         return 0
+    if cmd == "folders" and len(args) == 1:
+        t = team(teams, args[0])
+        if t is None:
+            return 1
+        print("\n".join(expand(f) for f in t.get("folders") or []))
+        return 0
+    if cmd == "workspace" and (len(args) == 1 or args[1:] == ["--dry-run"]):
+        t = team(teams, args[0])
+        if t is None:
+            return 1
+        path = workspace(t, len(args) == 2)
+        if not path:
+            return 4
+        print(path)
+        return 0
+    if cmd == "set-folder" and len(args) == 2:
+        if team(teams, args[0]) is None:
+            print("asgo-teams: no team %s" % args[0], file=sys.stderr)
+            return 1
+        path = set_folder(*args)
+        print("%s: %s%s" % (args[0], path, "" if os.path.isdir(path) else
+                            " (not there yet: the first launch offers to create it)"))
+        return 0
+    if cmd == "agent-name" and len(args) == 2:
+        return agent_name(*args)
     if cmd in ("agent", "home") and len(args) == 1:
         t = team(teams, args[0])
         if t is None:

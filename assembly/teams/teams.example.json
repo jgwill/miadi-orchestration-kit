@@ -64,7 +64,7 @@
    "agent_lead": "Synth",
    "agent": "synth",
    "folders": [
-    "~"
+    "~/assembly/archive"
    ],
    "human_lead": "your-name",
    "id": "A5",
@@ -79,7 +79,7 @@
    "agent_lead": "Populus",
    "agent": "populus",
    "folders": [
-    "~/studio-berceuse"
+    "~/assembly/film"
    ],
    "human_lead": "your-name",
    "id": "A6",
@@ -114,7 +114,7 @@
      "nom": "Communication",
      "agent": "jamai",
      "effort": "medium",
-     "role": "Speak to you through the room's speaker and show the other seats' work on the television and the tablet. The relayeur decides what to say, where and when."
+     "role": "Say and show the lead what the other seats make. With devices in the team table, on them; with none, in text and by the path of the file. The relayeur decides what to say, where and when."
     },
     {
      "id": "partitions",
@@ -122,7 +122,7 @@
      "nom": "Partitions",
      "agent": "jamai",
      "effort": "high",
-     "role": "Write the printable score: your score notebook, written page by page as the session goes."
+     "role": "Write the printable score: a score notebook, written page by page as the session goes."
     },
     {
      "id": "tablature",
@@ -130,7 +130,7 @@
      "nom": "Tablature",
      "agent": "jamai",
      "effort": "high",
-     "role": "JamAI's equivalent in the studio: make scores and accompany you musically, and keep the guitar (tablatures and chord grids)."
+     "role": "The music seat's equivalent in the studio: make scores and accompany the lead musically, and keep the guitar (tablatures and chord grids)."
     },
     {
      "id": "archives",
@@ -138,7 +138,9 @@
      "nom": "Archives",
      "agent": "nyro",
      "effort": "medium",
-     "role": "Nobody talks to it. It constantly watches all studio sessions and traces each seat's actions, and sends a message in its thread at each trace."
+     "role": "Nobody gives it a request. At each « passage » from the relayeur, it reads what is new in the studio's journal and on the shelf, and keeps in its folder a record of what each seat did.",
+     "premier_tour": "fais un premier passage, écris-le dans TRACE.md dans ton dossier, dis au relayeur en une ligne que tu suis le studio, puis attends son prochain « passage ».",
+     "sans_demande": true
     }
    ]
   }

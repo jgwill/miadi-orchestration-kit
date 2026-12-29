@@ -48,8 +48,13 @@ Switches: `~/.miadi/route-a-turn.off` (nothing runs), `MIADI_ROUTE_TEAMS` (defau
 Nothing starts without Gérico's standing rule in `~/.config/assembly/teams.json`:
 
 ```json
-"relay": {"may_launch": {"A6": ["A1", "A4"]}, "words": "<his words>", "date": "<yyyy-mm-dd>"}
+"relay": {"by": "<ASSEMBLY_LEAD_ID>", "may_launch": {"A6": ["A1", "A4"]}, "words": "<his words>", "date": "<yyyy-mm-dd>"}
 ```
+
+`by` must be the lead id of this host's config. A rule without it, or copied from another person's table,
+starts nothing: the route is only proposed. The model's own text still names Gérico, whose turns it was
+measured on; on another host the lines it prints use that host's lead. This hook is never installed by
+`assembly-install`.
 
 Each start cites his words and date in the new session's primer. Guards: one start per brief and team,
 depth below 2, the off switch.

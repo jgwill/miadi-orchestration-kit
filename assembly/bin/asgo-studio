@@ -50,9 +50,9 @@ stays in French; only a usage line follows the name that was typed.
                                              put the studio's side threads in the Fil
                                              app on Tilia (~/tilia/fils.json, through
                                              tilia-fils): relayeur=<id> and one
-                                             <role>=<id> per seat. Only Sugi knows the
-                                             Muse ids, so Sugi runs it once she has
-                                             opened the threads. With no pair, it says
+                                             <role>=<id> per seat. Only the messenger
+                                             knows the Muse ids, and runs it once the
+                                             threads are open. With no pair, it says
                                              whether Tilia is plugged and which threads
                                              Fil has (the lead, 2026-12-26 01:37)
                                              (same name in French)
@@ -81,7 +81,7 @@ Where things are:
                          and P: parts of the newest ABC when the card has none
   the bell               each studio session rings its own launch bell (the
                          [asgo] mail, asgo-notify) before its tmux session exists,
-                         so Sugi opens one side thread per seat, named by "fil"
+                         so the messenger opens one side thread per seat, named by "fil"
                          (🎹 A7-<session>-<role>), and the seat's email-notify
                          lands in it. The registry line carries "parent",
                          "grappe", "role", "emoji", "glyph" and "fil". The
@@ -93,11 +93,17 @@ Control, so it does not show in the lead's conversations. Its first message says
 its responsibility, its folder, the shelf, how to reach the relayeur, the song,
 the house's devices (the team's "appareils" in the table) and the TV rule: what
 the lead reads at the piano is a 1280x720 TV page first, then the printable page,
-and only Communication shows it, proved by the TV server's log line (A4,
-2026-12-26, after the 25 Dec studio showed a Letter page on the TV). When the
+and only Communication shows it, proved by the TV server's log line. The TV rule is
+left out when the table names no television. When the
 table names an iPad, it adds the iPad rule: the iPad keeps a public page open,
 Communication puts a printable page or a TV page on it with jamai-show, proved by
-the version jamai-show reads back on the public link (A2, 2026-12-26).
+the version jamai-show reads back on the public link. A page on that link is
+published: it waits for the lead's word, or for the standing permission the lead
+recorded on this host (~/.config/assembly/permissions/studio.ecran-public.md).
+
+None of these is needed: without tide a request is pasted by tmux, without
+jamai-composition the song's card is written here, and with no device the seats
+show the path of what is ready.
 """
 import contextlib
 import fcntl
@@ -106,19 +112,21 @@ import json
 import os
 import re
 import shutil
-import socket
 import subprocess
 import sys
 import uuid
 from datetime import datetime, timezone
+
+sys.dont_write_bytecode = True   # a dry run writes nothing, not even a cache
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
+import assembly_config as ac  # noqa: E402
 
 HOME_REPO = os.environ.get("ASSEMBLY_TEAMS_HOME") or os.path.dirname(
     os.path.dirname(os.path.realpath(__file__)))
 TABLE = os.environ.get("ASSEMBLY_TEAMS_TABLE") or os.path.expanduser(
     "~/.config/assembly/teams.json")
 NOTIFY = os.path.join(HOME_REPO, "bin", "asgo-notify")
-CONFIG = os.environ.get("ASSEMBLY_TEAMS_CONFIG") or os.path.expanduser(
-    "~/.config/assembly/config")
+CONFIG = ac.CONFIG
 REGISTRY = os.path.expanduser("~/.miadi/session-registry.jsonl")
 # Tilia's Fil app (Gerico1007/tilia): it lists ~/tilia/fils.json, served by tilia-eury on
 # 8919, which reaches Tilia through `adb reverse` on the USB cable. tilia-fils writes it.
@@ -143,28 +151,9 @@ def fail(msg, code=2):
     sys.exit(code)
 
 
-def load_config(path=CONFIG):
-    """KEY=VALUE lines, read as asgo-agents reads them."""
-    conf = {}
-    try:
-        with open(path) as fh:
-            for line in fh:
-                line = line.strip()
-                if not line or line.startswith("#") or "=" not in line:
-                    continue
-                key, value = line.split("=", 1)
-                value = value.strip()
-                if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-                    value = value[1:-1]
-                conf[key.strip()] = value
-    except FileNotFoundError:
-        pass
-    return conf
-
-
 def lead():
     """The name the seats call the human lead by: the one asgo-agents fills {{LEAD}} with."""
-    nom = load_config().get("ASSEMBLY_LEAD_NAME", "").strip()
+    nom = ac.settings().get("ASSEMBLY_LEAD_NAME", "")
     if not nom:
         fail("ASSEMBLY_LEAD_NAME manque dans %s : les sièges ne sauraient pas pour qui ils "
              "travaillent" % CONFIG)
@@ -173,8 +162,75 @@ def lead():
 
 def hote():
     """This host's name, as asgo-notify writes it in the relayeur's bell."""
-    return load_config().get("ASSEMBLY_HOST_LABEL", "").strip() or socket.gethostname()
+    return ac.host()
 
+
+def messager():
+    """The agent that receives the emails, or "" when this host sends none: then no side
+    thread exists, and nothing the seats read speaks of one."""
+    conf = ac.settings()
+    return conf["ASSEMBLY_MESSENGER_NAME"] if conf.get("ASSEMBLY_NOTIFY_TO") else ""
+
+
+def tilia_ici():
+    """Whether this host has the lead's phone app: tilia-fils, or its list of threads."""
+    return os.path.exists(TILIA_FILS) or os.path.exists(os.path.join(TILIA_DIR, "fils.json"))
+
+
+def mct():
+    """mct as a command: the one on PATH, the one the npm command brings (npm/run.js),
+    or the copy package.json pins. asgo finds it the same way, in shell/asgo.sh."""
+    if shutil.which("mct"):
+        return ["mct"]
+    if os.environ.get("ASGO_NODE") and os.environ.get("ASGO_MCT"):
+        return [os.environ["ASGO_NODE"], os.environ["ASGO_MCT"]]
+    pinned = os.path.join(HOME_REPO, "node_modules", ".bin", "mct")
+    if os.access(pinned, os.X_OK):
+        return [pinned]
+    fail("mct manque : (cd %s && npm ci), ou npm install -g @miadi/chronicle-tui" % HOME_REPO, 127)
+
+
+def attente():
+    """How long mct waits for a binding line before a seat's first message: 5 s on a host
+    without Miadi's session hooks, which has no such line (_assembly_mct in shell/asgo.sh)."""
+    if os.environ.get("MIADI_PRIMER_BINDING_WAIT_MS"):
+        return {}
+    records = next((os.environ[n] for n in ("CLAUDE_SESSIONDATA_ROOT", "MIADI_SESSION_DIR",
+                    "MIADI_SESSIONDATA_ROOT", "SESSION_DATA_ROOT") if os.environ.get(n)), "/src/_sessiondata")
+    if os.path.exists(os.path.join(records, "data", "terminal_bindings.jsonl")):
+        return {}
+    return {"MIADI_PRIMER_BINDING_WAIT_MS": "5000"}
+
+
+def remettre(session, texte):
+    """Give a text to a running seat: (exit code, what was said). `tide message` when the host
+    has tide. Without it, tmux pastes the text and presses Enter, and refuses a pane where a
+    shell waits, so that a request is never run as a command."""
+    tide = shutil.which("tide")
+    if tide:
+        p = subprocess.run([tide, "message", session, "--file", "-", "--wait", "5"], input=texte,
+                           text=True, capture_output=True)
+        return p.returncode, (p.stdout or p.stderr).strip()
+    cible = "=%s:" % session
+    vu = subprocess.run(["tmux", "display-message", "-p", "-t", cible, "#{pane_current_command}"],
+                        text=True, capture_output=True)
+    if vu.returncode or vu.stdout.strip() in ("", "bash", "zsh", "sh", "fish", "dash"):
+        return 1, "aucun agent n'attend dans %s" % session
+    tampon = "asgo-studio-%d" % os.getpid()
+    for args, entree in ((["load-buffer", "-b", tampon, "-"], texte),
+                         (["paste-buffer", "-d", "-p", "-b", tampon, "-t", cible], None),
+                         (["send-keys", "-t", cible, "Enter"], None)):
+        p = subprocess.run(["tmux"] + args, input=entree, text=True, capture_output=True)
+        if p.returncode:
+            return p.returncode, p.stderr.strip()
+    return 0, "collé par tmux"
+
+
+def vers_relayeur(session, texte):
+    """The command a seat runs to write to the relayeur."""
+    if shutil.which("tide"):
+        return "printf '%%s\\n' \"%s\" | tide message %s" % (texte, session)
+    return "printf '%%s\\n' \"%s\" | asgo-studio send %s relayeur" % (texte, session)
 
 def team_of(team_id):
     with open(TABLE) as fh:
@@ -233,26 +289,29 @@ def appareils_of(team):
 
 def texte_appareils(team):
     a = appareils_of(team)
-    if not a.get("tele"):
-        return ("Les appareils ne sont pas dans la table (champ « appareils » de A7 dans %s) : "
-                "demande au relayeur leurs noms avant de montrer ou de dire quoi que ce soit. "
-                % TABLE)
-    t = "Les appareils : la télé « %s »" % a["tele"]
-    if a.get("enceinte_piano"):
-        t += ", l'enceinte du piano « %s »" % a["enceinte_piano"]
-    if a.get("enceinte_cuisine"):
-        t += ", celle de la cuisine « %s »" % a["enceinte_cuisine"]
+    noms = [mot % a[cle] for cle, mot in (("tele", "la télé « %s »"),
+                                          ("enceinte_piano", "l'enceinte du piano « %s »"),
+                                          ("enceinte_cuisine", "celle de la cuisine « %s »")) if a.get(cle)]
     if a.get("ipad"):
-        t += ", l'iPad « %s », devant %s au piano" % (a["ipad"], lead())
-    t += (". Le studio est au piano : parle sur l'enceinte du piano, sauf si on te dit que "
-          "%s est ailleurs. " % lead())
+        noms.append("l'iPad « %s », devant %s au piano" % (a["ipad"], lead()))
+    if not noms:
+        return ("Ce studio n'a pas d'appareil, et il n'en a pas besoin : ce qui est prêt se montre par "
+                "son chemin sur l'étagère et se dit en texte. Si %s veut l'entendre ou le voir sur un "
+                "appareil, dis au relayeur qu'il faut d'abord l'écrire dans la table (champ "
+                "« appareils » de A7 dans %s). " % (lead(), TABLE))
+    t = "Les appareils : " + ", ".join(noms) + ". "
+    if a.get("enceinte_piano"):
+        t += ("Le studio est au piano : parle sur l'enceinte du piano, sauf si on te dit que "
+              "%s est ailleurs. " % lead())
     return t
 
 
 def texte_tele(team):
-    """The TV rule every seat gets (A4, 2026-12-26). The 25 Dec Orpheus studio showed
+    """The TV rule every seat gets, empty when the table names no television (A4, 2026-12-26). The 25 Dec Orpheus studio showed
     a Letter page (1275x1650) on the TV: 41 % of its height, chords about 10 px."""
-    tele = appareils_of(team).get("tele") or "<la télé>"
+    tele = appareils_of(team).get("tele")
+    if not tele:
+        return ""
     exemples = ", ".join(team.get("exemples_tele") or []) or "aucun dans la table"
     return (
         "La télé, pour tout le studio : ce que %(lead)s lit au piano ou à la guitare passe "
@@ -264,7 +323,7 @@ def texte_tele(team):
         "google-chrome --headless=new --hide-scrollbars --window-size=1280,720 "
         "--screenshot=<page>.png file://<page>.html, puis regarde la capture. Chaque doigté "
         "et chaque note de la page est vérifié contre son accord, basse comprise. Exemples "
-        "qui ont marché le 24 décembre : %(exemples)s. Une page faite pour l'impression "
+        "qui ont marché : %(exemples)s. Une page faite pour l'impression "
         "(PDF, PNG en portrait) ne va jamais sur la télé, même dans un cadre. Seule 🗣️ "
         "Communication montre (jamai-cast -d \"%(tele)s\" <page.html>) et parle "
         "(jamai-say) ; la preuve qu'une page est montrée est la ligne du journal du serveur "
@@ -273,8 +332,7 @@ def texte_tele(team):
 
 
 def texte_ipad(team):
-    """The iPad rule (A2, 2026-12-26, Gérico 21:50: « un moyen de m'afficher des choses sur
-    [l'iPad] [...] lui qui va être devant moi quand je demande les partitions de piano »).
+    """The iPad rule (A2, 2026-12-26).
     The iPad is off the tailnet: it keeps a public page open,
     which rereads what to show every 5 s. Empty when the table names no iPad."""
     a = appareils_of(team)
@@ -292,10 +350,20 @@ def texte_ipad(team):
         "montrée est la ligne « relu sur le lien public : version <v> » de jamai-show ; "
         "l'iPad affiche la même « v <v> » en bas à gauche, et seul %(lead)s peut le confirmer. "
         "Le lien est public et non listé : rien de privé n'y va (ni voix, ni document "
-        "personnel). Mettre sur l'iPad ce que le relayeur te passe, c'est montrer, comme sur "
-        "la télé : %(lead)s a demandé cette page sur le site média pour ça (26 déc. 21 h 50), "
-        "il n'y a pas d'autre mot à attendre. "
-        % {"ipad": a["ipad"], "page": a.get("ipad_page") or "<sa page, dans la table>", "lead": lead()})
+        "personnel). %(mot)s "
+        % {"ipad": a["ipad"], "page": a.get("ipad_page") or "<sa page, dans la table>", "lead": lead(),
+           "mot": mot_public()})
+
+
+def mot_public():
+    """Whether a page may go on the public link without asking each time. That is the lead's
+    to say, on this host, in ~/.config/assembly/permissions/studio.ecran-public.md: until
+    2026-12-29 one lead's permission was written in this program, in every lead's name."""
+    for sujet, _, texte in ac.permissions("studio")[0]:
+        if sujet == "ecran-public":
+            return " ".join(texte.split())
+    return ("Une page mise sur ce lien est publiée : attends le mot de %s pour chacune, que le "
+            "relayeur te passe avec la demande." % lead())
 
 
 def texte_chanson(chanson):
@@ -314,8 +382,8 @@ def texte_chanson(chanson):
 
 
 def fil_of(team, name):
-    """The side thread's name at Sugi's: the team's glyph, then the session
-    (Gérico, 2026-12-26 00:42: the A7 threads are named 🎹 A7-...)."""
+    """The side thread's name at the messenger's: the team's glyph, then the session
+    (the lead, 2026-12-26 00:42: the A7 threads are named 🎹 A7-...)."""
     return ("%s %s" % (team.get("glyph"), name)) if team.get("glyph") else name
 
 
@@ -335,7 +403,7 @@ def registered(name):
 
 def sonner(payload, attente=5.0):
     """Ring the seat's launch bell: asgo-notify registers it and sends the
-    [asgo] mail, from which Sugi opens the seat's side thread. It runs in the
+    [asgo] mail, from which the messenger opens the seat's side thread. It runs in the
     background (a mail takes about 2 s), and the seat starts once its registry
     line exists, so asgo-watch never rings a second bell for it."""
     import time
@@ -383,7 +451,39 @@ def tilia_branchee():
     return True, "Tilia branchée, port %d porté" % TILIA_PORT
 
 
+def texte_fil(team, session, role):
+    """How a finished piece and a call reach the lead away from this host: only when a
+    messenger receives this host's emails."""
+    sugi = messager()
+    if not sugi:
+        return "Tes questions pour %s passent par le relayeur. " % lead()
+    t = ("Chez %(sugi)s, tu as ton propre fil, « %(fil)s » : quand un travail est fini et "
+         "vérifié, envoie aussi email-notify --type done --agent %(agent)s (skill "
+         "email-notify), il arrive dans ce fil tout seul, par ton nom de session. Le fil "
+         "principal, « %(fil_parent)s », reste celui du relayeur : c'est par lui que "
+         "%(lead)s parle au studio. ")
+    if tilia_ici():
+        t += ("Ton fil apparaît aussi dans l'app Fil de Tilia, quand "
+              "%(sugi)s l'y inscrit (asgo-studio tilia) : tu n'écris jamais dans "
+              "~/tilia/fils.json. ")
+    t += ("Un appel de %(lead)s dans ton fil va à toi, pas au relayeur : %(sugi)s te passe ce qui "
+          "est dit, et tu réponds toi-même dans ton fil, par email-notify depuis ta session. En "
+          "dehors d'un appel, tes questions pour %(lead)s passent par le relayeur. ")
+    return t % {"sugi": sugi, "lead": lead(), "agent": role["agent"], "fil_parent": fil_of(team, session),
+                "fil": fil_of(team, "%s-%s" % (session, role["id"]))}
+
+
+def texte_langue():
+    """The primer is in French. A lead who reads another language is answered in it."""
+    langue = ac.settings().get("ASSEMBLY_LANGUAGE", "")
+    if not langue or langue.lower().startswith("fr"):
+        return ""
+    return "%s lit cette langue : %s. Écris et parle dans cette langue, pas en français. " % (lead(), langue)
+
+
 def primer(team, session, role, folder, shelf, chanson=None):
+    portail = (", et %s le voit et l'entend en l'ouvrant dans le portail JamAI" % lead()
+               if shutil.which("jamai-composition") else "")
     return (
         "Tu es %(emoji)s %(nom)s, une session du studio %(parent)s (🎹 A7) de %(lead)s, "
         "ouverte par le plugin studio. Ta responsabilité : %(role)s "
@@ -391,40 +491,48 @@ def primer(team, session, role, folder, shelf, chanson=None):
         "vérifiés, une ligne chacun dans %(shelf)s/MANIFESTE.md, qui dit qui l'a fait, "
         "d'où il part et ce qu'on peut en faire). Juste après la ligne, lance "
         "asgo-studio inscrire %(parent)s : le fichier entre dans le composition.json de la "
-        "chanson, et %(lead)s le voit et l'entend en l'ouvrant dans le portail JamAI. Tu "
-        "n'écris jamais ce composition.json à la main. Le 🔀 relayeur est la "
+        "chanson%(portail)s. Tu n'écris jamais ce composition.json à la main. Le 🔀 relayeur est la "
         "session %(parent)s : %(relais)s "
-        "Chez Sugi, tu as ton propre fil, « %(fil)s » : quand un travail est fini et "
-        "vérifié, envoie aussi email-notify --type done --agent %(agent)s (skill "
-        "email-notify), il arrive dans ce fil tout seul, par ton nom de session. Le fil "
-        "principal, « %(fil_parent)s », reste celui du relayeur : c'est par lui que "
-        "%(lead)s parle au studio. Ton fil apparaît aussi dans l'app Fil de Tilia, quand "
-        "Sugi l'y inscrit (asgo-studio tilia) : tu n'écris jamais dans "
-        "~/tilia/fils.json. Un appel de %(lead)s dans ton fil va à toi, pas au relayeur "
-        "(son mot, 26 déc. 16 h 18 : « Un appel dans le A7 tablature va dans "
-        "tablature ») : Sugi te passe ce qu'il dit, et tu lui réponds toi-même dans ton "
-        "fil, par email-notify depuis ta session. En dehors d'un appel, tes questions "
-        "pour %(lead)s passent par le relayeur. "
-        "%(chanson)s%(appareils)s%(tele)s%(ipad)s"
+        "%(fils)s"
+        "%(chanson)s%(appareils)s%(tele)s%(ipad)s%(langue)s"
         "Tu ne pousses, ne publies et ne dépenses rien sans le mot de %(lead)s. "
         "Maintenant : lis %(studio)s/studio.json, %(premier)s"
         % {"emoji": role["emoji"], "nom": role["nom"], "parent": session, "lead": lead(),
-           "fil": fil_of(team, "%s-%s" % (session, role["id"])), "agent": role["agent"],
-           "fil_parent": fil_of(team, session),
+           "portail": portail, "fils": texte_fil(team, session, role), "langue": texte_langue(),
            "role": role["role"], "folder": folder, "shelf": shelf,
            "chanson": texte_chanson(chanson), "appareils": texte_appareils(team),
            "tele": texte_tele(team), "ipad": texte_ipad(team), "studio": os.path.dirname(shelf),
-           # A seat that takes no request (🗄️ Archives, Gérico 2026-12-26 01:35) says
+           # A seat that takes no request (🗄️ Archives, the lead, 2026-12-26 01:35) says
            # in the table what it does at its first turn.
-           "relais": ("il ne te passe aucune demande. Pour lui écrire, "
-                      "printf '%s\\n' \"…\" | tide message " + session + " ."
+           "relais": ("il ne te passe aucune demande. Pour lui écrire, " + vers_relayeur(session, "…") + " ."
                       if role.get("sans_demande") else
                       "c'est lui qui te passe les demandes de " + lead() + ", et c'est à lui que tu "
-                      "dis « prêt : … » quand un travail est fait, avec printf '%s\\n' "
-                      "\"prêt : …\" | tide message " + session + " ."),
+                      "dis « prêt : … » quand un travail est fait, avec "
+                      + vers_relayeur(session, "prêt : …") + " ."),
            "premier": role.get("premier_tour") or (
                "dis au relayeur en une ligne que tu es prête, puis attends sa première "
                "demande.")})
+
+
+def carte_simple(carte, titre, tonalite, tempo, sources):
+    """A song's card without jamai-composition: the same fields, empty where nothing is known."""
+    le = iso(datetime.now().timestamp())
+    d = {"title": titre, "slug": os.path.basename(os.path.dirname(carte)), "created": le, "updated": le,
+         "chords": [], "sections": [], "key": tonalite or "",
+         "bpm": int(tempo) if str(tempo or "").isdigit() else None,
+         "notes": "sources : %s" % os.path.realpath(sources) if sources else "", "clips": []}
+    with open(carte, "w") as fh:
+        json.dump(d, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+
+
+def verifier_carte(dossier):
+    """(exit code, words) of `jamai-composition check`; (0, "") when the host has no such program."""
+    outil = shutil.which("jamai-composition")
+    if not outil:
+        return 0, ""
+    p = subprocess.run([outil, "check", dossier], capture_output=True, text=True)
+    return p.returncode, (p.stdout or p.stderr).strip()
 
 
 def resoudre_chanson(team, spec, titre=None, tonalite=None, tempo=None, sources=None,
@@ -446,8 +554,8 @@ def resoudre_chanson(team, spec, titre=None, tonalite=None, tempo=None, sources=
         if not titre:
             fail("%s n'a pas de composition.json : donne --titre (et --tonalite, --tempo "
                  "si tu les sais) pour la créer" % dossier)
-        cmd = [shutil.which("jamai-composition") or "jamai-composition", "new", dossier,
-               "--title", titre]
+        outil = shutil.which("jamai-composition")
+        cmd = [outil or "jamai-composition", "new", dossier, "--title", titre]
         if tonalite:
             cmd += ["--key", tonalite]
         if tempo:
@@ -458,9 +566,12 @@ def resoudre_chanson(team, spec, titre=None, tonalite=None, tempo=None, sources=
             print("créerait %s : %s" % (carte, " ".join(cmd)))
         else:
             os.makedirs(dossier, exist_ok=True)
-            p = subprocess.run(cmd, capture_output=True, text=True)
-            if p.returncode != 0:
-                fail("jamai-composition new : %s" % (p.stderr or p.stdout).strip(), 1)
+            if outil:
+                p = subprocess.run(cmd, capture_output=True, text=True)
+                if p.returncode != 0:
+                    fail("jamai-composition new : %s" % (p.stderr or p.stdout).strip(), 1)
+            else:
+                carte_simple(carte, titre, tonalite, tempo, sources)
             creee = True
     lu = {}
     if os.path.exists(carte):
@@ -468,9 +579,8 @@ def resoudre_chanson(team, spec, titre=None, tonalite=None, tempo=None, sources=
             lu = json.load(fh)
     verifie = None
     if os.path.exists(carte):
-        p = subprocess.run([shutil.which("jamai-composition") or "jamai-composition",
-                            "check", dossier], capture_output=True, text=True)
-        verifie = "ok" if p.returncode == 0 else (p.stdout or p.stderr).strip()
+        code, dit = verifier_carte(dossier)
+        verifie = "ok" if code == 0 else dit or "non vérifiée"
     return {"dossier": dossier, "carte": carte, "titre": lu.get("title") or titre,
             "tonalite": lu.get("key") or tonalite, "tempo": lu.get("bpm") or tempo,
             "sources": os.path.realpath(sources) if sources else None,
@@ -714,7 +824,7 @@ def rattraper(g):
         print("composition : %s, dans %s" % (dire_inscrits(f), g["chanson"]["carte"]))
 
 
-# The English names (Gérico, 2026-12-28 17:57). Each one becomes the French name where the
+# The English names (the lead, 2026-12-28 17:57). Each one becomes the French name where the
 # command line is read, so there is one command, and one value, behind the two names.
 ENGLISH_COMMANDS = {"has-studio": "a-un-studio", "launch-options": "options-lancement",
                     "open": "ouvrir", "song": "chanson", "status": "statut", "send": "envoyer",
@@ -789,14 +899,16 @@ CHANSON_OPTIONS = ("chanson", "titre", "tonalite", "tempo", "sources")
 
 
 def dire_tilia(session, roles):
-    """The launch's « connecter Tilia » step (Gérico's word, 2026-12-26 01:37): whether
-    Tilia is plugged, and the one call that puts the studio's threads in Fil once Sugi
-    has opened them and knows their Muse ids."""
+    """The launch's « connecter Tilia » step (the lead's word, 2026-12-26 01:37): whether
+    Tilia is plugged, and the one call that puts the studio's threads in Fil once the
+    messenger has opened them and knows their Muse ids. Nothing on a host without Tilia's app."""
+    if not tilia_ici():
+        return
     ok, etat = tilia_branchee()
     print("tilia : %s%s" % (etat, "" if ok else " · demande à %s de brancher Tilia "
                             "sur %s : les fils du studio s'y ajoutent" % (lead(), hote())))
-    print("tilia : quand Sugi a ouvert les fils, elle les met dans Fil : asgo-studio tilia "
-          "%s relayeur=<id> %s" % (session, " ".join("%s=<id>" % r for r in roles)))
+    print("tilia : quand %s a ouvert les fils, les mettre dans Fil : asgo-studio tilia "
+          "%s relayeur=<id> %s" % (ac.settings()["ASSEMBLY_MESSENGER_NAME"], session, " ".join("%s=<id>" % r for r in roles)))
 
 
 def cmd_ouvrir(args):
@@ -820,6 +932,7 @@ def cmd_ouvrir(args):
                                    opts.get("tonalite"), opts.get("tempo"),
                                    opts.get("sources"), dry)
         print("🎵 chanson : %s" % texte_chanson(chanson).strip())
+    lanceur = [] if dry else mct()   # without mct, stop before anything is written
     if not dry:
         os.makedirs(shelf, exist_ok=True)
         manifest = os.path.join(shelf, "MANIFESTE.md")
@@ -830,7 +943,7 @@ def cmd_ouvrir(args):
                          "ce qu'on peut en faire.\n\n" % session)
         if os.path.exists(AGENTS):
             for agent in sorted({r["agent"] for r in roles}):
-                if os.path.exists(os.path.join(HOME_REPO, "agents", agent + ".md")):
+                if subprocess.run([AGENTS, "has", agent]).returncode == 0:
                     subprocess.run([AGENTS, "install", agent], check=False)
     for r in roles:
         name = "%s-%s" % (session, r["id"])
@@ -838,14 +951,14 @@ def cmd_ouvrir(args):
         launch = "claude --agent %s" % r["agent"]
         if r.get("effort"):
             launch += " --effort %s" % r["effort"]
-        mct = ["mct", "new", team["id"], name, primer(team, session, r, folder, shelf, chanson),
+        cmd = ["new", team["id"], name, primer(team, session, r, folder, shelf, chanson),
                "--cwd", folder, "--launch", launch, "--no-remote", "-d"]
         entry = {"session": name, "role": r["id"], "emoji": r["emoji"], "nom": r["nom"],
                  "agent": r["agent"], "effort": r.get("effort"),
                  "confirme": bool(r.get("confirme")), "dossier": folder}
         entry["fil"] = fil_of(team, name)
         if dry:
-            print("%s %s : %s" % (r["emoji"], r["nom"], " ".join(mct[:4] + ["\"…\""] + mct[5:])))
+            print("%s %s : %s" % (r["emoji"], r["nom"], " ".join(["mct"] + cmd[:3] + ["\"…\""] + cmd[4:])))
             print("   cloche [asgo] %s · fil « %s »" % (name, entry["fil"]))
             continue
         if tmux_alive(name):
@@ -857,9 +970,9 @@ def cmd_ouvrir(args):
         sid = str(uuid.uuid4())
         entry["claude_session_id"] = sid
         # The seat's own bell first (it writes the registry line, so asgo-watch never
-        # rings a second one): Sugi opens the seat's side thread from it. Until
+        # rings a second one): the messenger opens the seat's side thread from it. Until
         # 2026-12-26 this was --registry-only, so a seat had no thread and its
-        # email-notify had nowhere to land (Gérico, 00:40).
+        # email-notify had nowhere to land (the lead, 00:40).
         payload = {"session": name, "team": team["id"], "agent": r["agent"], "cwd": folder,
                    "host": hote(), "started_at": now(),
                    "launched_by": os.environ.get("USER", ""), "remote_name": "",
@@ -869,8 +982,8 @@ def cmd_ouvrir(args):
                    "fil_parent": fil_of(team, session)}
         entry["cloche"] = ("sonnée" if sonner(payload)
                            else "pas inscrite (voir ~/.miadi/asgo-notify.log)")
-        env = dict(os.environ, MIADI_DRAFT_SESSION_ID=sid, MIADI_TEAMS_FILE=TABLE)
-        rc = subprocess.run(mct, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+        env = dict(os.environ, MIADI_DRAFT_SESSION_ID=sid, MIADI_TEAMS_FILE=TABLE, **attente())
+        rc = subprocess.run(lanceur + cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                             text=True).returncode
         entry["etat"] = "ouverte" if rc == 0 else "échec (mct %d)" % rc
         (members if rc == 0 else failed).append(entry)
@@ -919,15 +1032,18 @@ def cmd_statut(args):
         except (OSError, ValueError, KeyError) as exc:
             print("portail  la carte ne se lit pas (%s)" % exc)
     a = g.get("appareils") or appareils_of(team)
+    if not a:
+        print("appareils  aucun : ce qui est prêt se montre par son chemin sur l'étagère")
     if a:
         print("appareils  " + " · ".join("%s « %s »" % (k, v) for k, v in sorted(a.items())))
-    ok, etat = tilia_branchee()
     dans_fil = fils_tilia()
     noms = [session] + [m["session"] for m in g["sessions"]]
     manquent = [n for n in noms if n not in dans_fil]
-    print("tilia    %s · Fil : %d fils du studio sur %d%s" % (
-        etat, len(noms) - len(manquent), len(noms),
-        (" · manquent : " + ", ".join(manquent)) if manquent else ""))
+    if tilia_ici():
+        ok, etat = tilia_branchee()
+        print("tilia    %s · Fil : %d fils du studio sur %d%s" % (
+            etat, len(noms) - len(manquent), len(noms),
+            (" · manquent : " + ", ".join(manquent)) if manquent else ""))
     print("🔀 Relayeur      %-46s %s · fil « %s »%s" % (
         session, "tourne" if tmux_alive(session) else "fermée", fil_of(team, session),
         " · dans Fil" if session in dans_fil else ""))
@@ -950,29 +1066,31 @@ def cmd_envoyer(args):
         usage()
     session, which = args
     team = team_from_session(session)
-    r = find_role(team, which)
-    target = "%s-%s" % (session, r["id"])
+    if which.strip().lower() in ("relayeur", "🔀"):
+        # A seat's answer, on a host without tide (vers_relayeur).
+        r, target = {"id": "relayeur", "emoji": "🔀"}, session
+    else:
+        r = find_role(team, which)
+        target = "%s-%s" % (session, r["id"])
     text = sys.stdin.read().strip()
     if not text:
         fail("rien à envoyer : le texte se lit sur l'entrée standard")
     if not tmux_alive(target):
         fail("%s ne tourne pas" % target, 1)
-    line = "[%s %s, par le 🔀 relayeur %s] %s" % (r["emoji"], r["id"], session, text)
-    tide = shutil.which("tide") or "tide"
-    p = subprocess.run([tide, "message", target, "--file", "-", "--wait", "5"], input=line,
-                       text=True, capture_output=True)
+    line = text if target == session else "[%s %s, par le 🔀 relayeur %s] %s" % (
+        r["emoji"], r["id"], session, text)
+    rc, out = remettre(target, line)
     sdir = studio_dir(team, session)
     os.makedirs(sdir, exist_ok=True)
     with open(os.path.join(sdir, "journal.jsonl"), "a") as fh:
         fh.write(json.dumps({"le": now(), "de": session, "a": target, "role": r["id"],
-                             "texte": text, "tide": p.returncode}, ensure_ascii=False) + "\n")
-    out = (p.stdout or p.stderr).strip()
-    print("%s %s ← %s%s" % (r["emoji"], target, "remis" if p.returncode == 0 else
-                             "échec (tide %d)" % p.returncode, (" · " + out) if out else ""))
+                             "texte": text, "tide": rc}, ensure_ascii=False) + "\n")
+    print("%s %s ← %s%s" % (r["emoji"], target, "remis" if rc == 0 else
+                             "échec (code %d)" % rc, (" · " + out) if out else ""))
     with contextlib.suppress(OSError, ValueError):
         with open(os.path.join(sdir, "studio.json")) as fh:
             rattraper(json.load(fh))
-    return p.returncode
+    return rc
 
 
 def cmd_chanson(args):
@@ -1001,22 +1119,19 @@ def cmd_chanson(args):
     with open(path, "w") as fh:
         json.dump(g, fh, ensure_ascii=False, indent=1)
         fh.write("\n")
-    tide = shutil.which("tide") or "tide"
     rc = 0
     for m in g["sessions"]:
         if not tmux_alive(m["session"]):
             print("%s %s : fermée, rien d'envoyé" % (m["emoji"], m["session"]))
             continue
-        p = subprocess.run([tide, "message", m["session"], "--file", "-", "--wait", "5"],
-                           input="[🔀 relayeur %s] %s" % (session, line), text=True,
-                           capture_output=True)
-        rc = rc or p.returncode
+        code, _ = remettre(m["session"], "[🔀 relayeur %s] %s" % (session, line))
+        rc = rc or code
         with open(os.path.join(sdir, "journal.jsonl"), "a") as fh:
             fh.write(json.dumps({"le": now(), "de": session, "a": m["session"],
-                                 "role": m["role"], "texte": line, "tide": p.returncode},
+                                 "role": m["role"], "texte": line, "tide": code},
                                 ensure_ascii=False) + "\n")
         print("%s %s ← %s" % (m["emoji"], m["session"],
-                              "remis" if p.returncode == 0 else "échec (tide %d)" % p.returncode))
+                              "remis" if code == 0 else "échec (code %d)" % code))
     rattraper(g)
     return rc
 
@@ -1052,16 +1167,15 @@ def cmd_inscrire(args):
                      ("refuses", "refusés")):
         if f[cle] and not (fichiers and cle != "refuses"):
             print("   %s : %s" % (dit, ", ".join(f[cle])))
-    p = subprocess.run([shutil.which("jamai-composition") or "jamai-composition", "check",
-                        g["chanson"]["dossier"]], capture_output=True, text=True)
-    if p.returncode:
-        print("   jamai-composition check : %s" % (p.stdout or p.stderr).strip())
-    return 1 if p.returncode or f["refuses"] else 0
+    code, dit = verifier_carte(g["chanson"]["dossier"])
+    if code:
+        print("   jamai-composition check : %s" % dit)
+    return 1 if code or f["refuses"] else 0
 
 
 def cmd_tilia(args):
     """Put the studio's side threads in Tilia's Fil list, one tilia-fils call per thread.
-    Only Sugi knows a thread's Muse id: she opens the threads from the launch bells, then
+    Only the messenger knows a thread's Muse id, opens the threads from the launch bells, then
     gives them here as relayeur=<id> communication=<id> ... in one call."""
     dry = "--dry-run" in args
     args = [a for a in args if a != "--dry-run"]
@@ -1086,7 +1200,7 @@ def cmd_tilia(args):
             rc = 2
             continue
         nom, emoji, libelle = cible[role]
-        par = "Sugi · %s studio %s · %s %s" % (team.get("glyph", ""), session, emoji, libelle)
+        par = "%s · %s studio %s · %s %s" % (ac.settings()["ASSEMBLY_MESSENGER_NAME"], team.get("glyph", ""), session, emoji, libelle)
         cmd = [TILIA_FILS, "ajouter", nom, thread, "--par", par]
         if dry:
             print("%s %s : %s" % (emoji, libelle, " ".join(cmd[1:4]) + " --par \"%s\"" % par))

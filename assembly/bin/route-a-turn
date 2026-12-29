@@ -8,16 +8,17 @@ line in ~/.miadi/decisions/route-a-turn.jsonl). The model's `act` outcome is the
 machine decisions/route-a-turn.smdf.json, and this script does what that event says:
 
   back_to_seat   block the stop once, and tell the seat to write one relay block per piece of work
-  start          mode launch only, and only under Gérico's standing rule: start the team's session
+  start          mode launch only, and only under the lead's standing rule: start the team's session
                  with asgo, the brief as its first read. In mode propose (the default) it proposes
-  propose        a line on Gérico's screen: which team, which brief, the run's id
+  propose        a line on the lead's screen: which team, which brief, the run's id
   propose_relay  the same, naming that a running session holds the work
-  hold           a line on Gérico's screen, nothing else
-  ask            the question the turn leaves with Gérico goes to the open-question model (Mia episode
+  hold           a line on the lead's screen, nothing else
+  ask            the question the turn leaves with the lead goes to the open-question model (Mia episode
                  companion, jgwill/miadi-orchestration-kit): when the seat may settle it (a reversible
                  detail of the work, or a record that answers it), the stop is blocked once and the seat
-                 decides and says why; otherwise it waits for Gérico. Either way it is a card on the
-                 decision desk, ~/.miadi/route-a-turn/desk/index.html, and a question for Gérico rings Sugi
+                 decides and says why; otherwise it waits for the lead. Either way it is a card on the
+                 decision desk, ~/.miadi/route-a-turn/desk/index.html, and a question for the lead rings the
+                 messenger (ASSEMBLY_MESSENGER_NAME)
   nothing        nothing
 
 Nothing here may stop a seat because of its own failure: every error ends with exit 0 and a line in
@@ -31,14 +32,17 @@ Switches:
   MIADI_SMCX                     the smcx binary, default smcx on PATH
   MIADI_ROUTE_ANSWERS            a JSON answers file in place of the engine (tests)
   MIADI_OPEN_QUESTION_ANSWERS    the same for the open-question model; MIADI_OPEN_QUESTION_LEDGER its ledger
-  MIADI_OPEN_QUESTION_DOC        the open-question model, default the kit checkout, then the plugin cache
-  MIADI_ROUTE_ALERT              0: a question for Gérico rings nobody (default 1: email-notify --type alert)
+  MIADI_OPEN_QUESTION_DOC        the open-question model, default the kit ($MIADI_ORCHESTRATION_KIT_ROOT, else
+                                 the one this folder is in), then the plugin cache
+  MIADI_ROUTE_ALERT              0: a question for the lead rings nobody (default 1: email-notify --type alert)
   MIADI_ROUTE_LEDGER             where the run's line goes, default the model's rulings.ledger (tests)
   MIADI_ROUTE_STATE              where acts.jsonl and errors.log go, default ~/.miadi/route-a-turn
 
-The standing rule is Gérico's, in ~/.config/assembly/teams.json:
-  "relay": {"may_launch": {"A6": ["A1", "A4"]}, "words": "<his words>", "date": "<yyyy-mm-dd>"}
-Without it every rule_aN is 0 and `start` cannot happen.
+The standing rule is the lead's, in ~/.config/assembly/teams.json:
+  "relay": {"by": "<ASSEMBLY_LEAD_ID>", "may_launch": {"A6": ["A1", "A4"]},
+            "words": "<the lead's words>", "date": "<yyyy-mm-dd>"}
+Without it every rule_aN is 0 and `start` cannot happen. "by" must be this host's lead: a table
+copied from another person's machine starts nothing here.
 
 Usage:
   route-a-turn hook                       Stop hook, JSON on stdin
@@ -57,6 +61,10 @@ import sys
 import time
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+import assembly_config as ac  # noqa: E402
+
 HOME = Path.home()
 HERE = Path(__file__).resolve().parent
 DOC = Path(os.environ.get("MIADI_ROUTE_DOC", HERE.parent / "decisions" / "route-a-turn.dmdf.json"))
@@ -65,6 +73,8 @@ OFF = HOME / ".miadi" / "route-a-turn.off"
 REGISTRY = HOME / ".miadi" / "session-registry.jsonl"
 TEAMS = Path(os.environ.get("ASSEMBLY_TEAMS_FILE", HOME / ".config" / "assembly" / "teams.json"))
 BRIEFS = HOME / ".agents" / "briefs"
+LEAD = ac.settings().get("ASSEMBLY_LEAD_NAME") or "the lead"
+MESSENGER = ac.settings()["ASSEMBLY_MESSENGER_NAME"]
 MAX_TURN = 48000
 REDIRECT = re.compile(r"(?:>>?|\btee\s+(?:-a\s+)?)\s*([^\s;|&<>]+\.md)")
 
@@ -193,7 +203,9 @@ def relay_block(path):
 
 
 def standing_rule(table, seat_team):
-    may = (table.get("relay") or {}).get("may_launch", {}).get(seat_team or "", [])
+    rule = table.get("relay") or {}
+    mine = bool(rule.get("by")) and rule["by"] == ac.settings().get("ASSEMBLY_LEAD_ID")
+    may = rule.get("may_launch", {}).get(seat_team or "", []) if mine else []
     return {f"rule_a{n}": int(f"A{n}" in may) for n in (1, 4, 5)}
 
 
@@ -260,21 +272,22 @@ def launch(team, brief, seat, run_id, depth, table):
     name = f"{stem}-{time.strftime('%y%m%d%H%M')}"
     primer = (f"Lis {brief} en entier d'abord, puis fais ce qu'il demande.\n\n"
               f"Lancé par route-a-turn depuis {seat}, run {run_id}, profondeur {depth + 1}, "
-              f"règle de Gérico du {date} : « {words} ».\n"
-              "Ne pousse rien, ne publie rien, ne fusionne rien sans le mot de Gérico.")
+              f"règle de {LEAD} du {date} : « {words} ».\n"
+              f"Ne pousse rien, ne publie rien, ne fusionne rien sans le mot de {LEAD}.")
     cmd = f"asgo {shlex.quote(team)} {shlex.quote(name)} {shlex.quote(primer)}"
     env = dict(os.environ, MIADI_BRIEF_DEPTH=str(depth + 1))
     r = subprocess.run(["bash", "-ic", cmd], capture_output=True, text=True, env=env, timeout=120)
     return name, r.returncode
 
 
-# ── A question the turn leaves with Gérico: does the seat settle it, or does it reach a person? ──────────────
+# ── A question the turn leaves with the lead: does the seat settle it, or does it reach a person? ──────────────
 
-KIT = Path("/workspace/repos/jgwill/miadi-orchestration-kit/claude/mia-episode-companion/decisions/open-question.dmdf.json")
+KIT = (Path(os.environ.get("MIADI_ORCHESTRATION_KIT_ROOT") or HERE.parent.parent)
+       / "claude/mia-episode-companion/decisions/open-question.dmdf.json")
 SETTLED = {"apply_the_record", "agent_answers", "agent_answers_person_reviews"}
 STATUS = {"apply_the_record": "settled by the seat from the record", "agent_answers": "settled by the seat, for review",
-          "agent_answers_person_reviews": "settled by the seat, Gérico reviews", "defer": "can wait",
-          "person_answers": "waiting for Gérico"}
+          "agent_answers_person_reviews": f"settled by the seat, {LEAD} reviews", "defer": "can wait",
+          "person_answers": f"waiting for {LEAD}"}
 
 
 def open_question_doc():
@@ -346,13 +359,13 @@ def answer_or_reach(text, seat, rid, hook, by):
         qid, outs = None, {}
     who = outs.get("who_answers") or "person_answers"
     card = {"at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "seat": seat, "question": q, "route_run": rid,
-            "open_question_run": qid, "who_answers": who, "status": STATUS.get(who, "waiting for Gérico")}
+            "open_question_run": qid, "who_answers": who, "status": STATUS.get(who, f"waiting for {LEAD}")}
     if who in SETTLED and not hook.get("stop_hook_active"):
         add_card(card)
         print(json.dumps({"decision": "block", "reason": (
-            f"route-a-turn {rid}, open-question {qid} = {who} (not from Gérico): this question is yours to settle. "
+            f"route-a-turn {rid}, open-question {qid} = {who} (not from {LEAD}): this question is yours to settle. "
             "Choose, say why in one sentence, apply it, and end the turn. It is listed on the decision desk "
-            f"({STATE / 'desk' / 'index.html'}) for Gérico's review, and he can reverse it.")}, ensure_ascii=False))
+            f"({STATE / 'desk' / 'index.html'}) for {LEAD}'s review, who can reverse it.")}, ensure_ascii=False))
         return 0
     add_card(card)
     if who == "defer":
@@ -361,10 +374,10 @@ def answer_or_reach(text, seat, rid, hook, by):
         return 0
     if os.environ.get("MIADI_ROUTE_ALERT", "1") != "0" and shutil.which("email-notify"):
         subprocess.run(["email-notify", "--type", "alert", "--project", "decision-desk", "--agent", "route-a-turn",
-                        "--session", seat, "--summary", f"{seat} asks Gérico: {q[:400]}",
-                        "--instruction", f"Tell Gérico. The question is on the decision desk, {STATE / 'desk' / 'index.html'}."],
+                        "--session", seat, "--summary", f"{seat} asks {LEAD}: {q[:400]}",
+                        "--instruction", f"Tell {LEAD}. The question is on the decision desk, {STATE / 'desk' / 'index.html'}."],
                        capture_output=True, text=True, timeout=60)
-    print(json.dumps({"systemMessage": f"route-a-turn {rid}: this question is Gérico's (open-question {qid}). It is on the decision desk and Sugi is told."},
+    print(json.dumps({"systemMessage": f"route-a-turn {rid}: this question is {LEAD}'s (open-question {qid}). It is on the decision desk and {MESSENGER} is told."},
                      ensure_ascii=False))
     return 0
 
@@ -529,10 +542,10 @@ def main():
     if act == "back_to_seat" and not hook.get("stop_hook_active"):
         record(entry)
         print(json.dumps({"decision": "block", "reason": (
-            f"route-a-turn {rid} (not from Gérico): this turn hands on work and its route is not declared. "
+            f"route-a-turn {rid} (not from {LEAD}): this turn hands on work and its route is not declared. "
             "For each piece of work another session must do, put a relay block at the head of its brief in "
             f"{BRIEFS}/<folder>/ (relay: 1, from: {seat}, next: [team: A1|A4|A5, say: one line]), "
-            "one brief per team, then end the turn. Do not ask Gérico to carry it.")}, ensure_ascii=False))
+            f"one brief per team, then end the turn. Do not ask {LEAD} to carry it.")}, ensure_ascii=False))
         return 0
 
     if act == "start" and team and brief and mode == "launch" and depth < 2 and not acted_before(brief, team):

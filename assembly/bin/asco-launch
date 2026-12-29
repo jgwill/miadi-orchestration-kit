@@ -32,12 +32,13 @@ import base64
 import json
 import os
 import queue
+import shutil
 import socket
 import struct
 import sys
 import threading
 
-CODEX = os.path.expanduser("~/.local/bin/codex")
+CODEX = shutil.which("codex") or os.path.expanduser("~/.local/bin/codex")
 SOCK = os.path.expanduser(
     "~/.codex/app-server-control/app-server-control.sock")
 CLIENT = {"name": "asco-launch", "title": "ASCO launcher", "version": "1.0.0"}

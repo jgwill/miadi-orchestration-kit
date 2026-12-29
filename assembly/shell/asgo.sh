@@ -2,7 +2,8 @@
 # (through mct), Codex or Hermes. One family: no suffix is Claude, X is
 # Codex, H is Hermes, as in the session titles (A4-, A4X-, A4H-).
 # asco and ashe, the names until 2026-12-18, still work and say the new one.
-# Source this file from ~/.bashrc.
+# Source this file from ~/.bashrc, or let assembly-install --launchers do it. It only
+# defines functions: nothing here ends the shell that sources it.
 
 # The repo this file lives in. bin/asgo-teams reads the personal team
 # table (~/.config/assembly/teams.json),
@@ -29,6 +30,33 @@ _assembly_fresh_sid() {
     sid=$(_assembly_uuid)
   fi
   printf '%s\n' "$sid"
+}
+
+# mct, the team launcher: the one on PATH (or a function the npm command defines), else
+# the copy package.json pins, once `npm ci` has put it beside this file. Without either,
+# say how to get it: a launch must never look as if it had started.
+#
+# mct pastes a seat's first message once a Miadi binding line says the agent started, and
+# waits 90 s for that line. A host without Miadi's session hooks has no such file: there it
+# waits 5 s, then for a still screen that holds an agent and no question, as it always does.
+_assembly_mct() {
+  local records="${CLAUDE_SESSIONDATA_ROOT:-${MIADI_SESSION_DIR:-${MIADI_SESSIONDATA_ROOT:-${SESSION_DATA_ROOT:-/src/_sessiondata}}}}"
+  if [ -z "${MIADI_PRIMER_BINDING_WAIT_MS:-}" ] && [ ! -e "$records/data/terminal_bindings.jsonl" ]; then
+    local -x MIADI_PRIMER_BINDING_WAIT_MS=5000
+  fi
+  if command -v mct >/dev/null 2>&1; then mct "$@"; return; fi
+  if [ -x "$ASSEMBLY_TEAMS_HOME/node_modules/.bin/mct" ]; then
+    "$ASSEMBLY_TEAMS_HOME/node_modules/.bin/mct" "$@"; return
+  fi
+  echo "mct manque : (cd $ASSEMBLY_TEAMS_HOME && npm ci), ou npm install -g @miadi/chronicle-tui" >&2
+  return 127
+}
+
+# _assembly_dry <words…>: 0 when --dry-run is one of them.
+_assembly_dry() {
+  local word
+  for word in "$@"; do [ "$word" = --dry-run ] && return 0; done
+  return 1
 }
 
 # _assembly_draft <asgo|asgox> <draft name> <detach 0|1> [team]: a tmux session of
@@ -73,7 +101,7 @@ _assembly_draft() {
 }
 
 # ── Assembly Teams (A1-A5): asgo, installé 2026-11-21, A5 ajouté 2026-11-21 ──
-# asgo <A1-A5> <session> ["prompt"]: start an Assembly session
+# asgo <A1-A7> <session> ["prompt"]: start an Assembly session
 # A5 Archive analysis : agent pas encore nommé, Synth le roule en attendant
 # (il a le shell et la recherche); dossier = ~ pour fouiller partout.
 # v2 (2026-11-21) : même patron que mctgo, le wrapper de mct (scripts/fn_miadi.sh
@@ -84,7 +112,7 @@ _assembly_draft() {
 # Ici on garde le --launch par équipe de la page Assembly (l'agent de l'équipe : JamAI / Synth / Nyro).
 # Pour suivre mctgo à 100 % : enlever le --launch et laisser MIADI_TEAM_LAUNCH agir.
 asgo() {
-  local agent dir session rc word sid dry=0
+  local agent dir session rc sid dry=0
   local teams="$ASSEMBLY_TEAMS_HOME/bin/asgo-teams"
   local -a plan=()
   case "${1:-}" in
@@ -147,11 +175,16 @@ AVANCÉ
 ASGO_AIDE
       return 0 ;;
   esac
-  # The team's agent and folder, from the personal table.
-  if ! agent=$("$teams" agent "$1") || ! dir=$("$teams" home "$1"); then
+  # --dry-run starts nothing, so nothing is written, registered or mailed
+  # (F3, 2026-11-29; the agent file too since 2026-12-19).
+  _assembly_dry "$@" && { dry=1; plan=(--dry-run); }
+  # The team's agent and folder, from the personal table. A folder that is not there
+  # yet is asked about, once, when a person is at the terminal.
+  if ! agent=$("$teams" agent "$1"); then
     echo "asgo: $("$teams" choices en)" >&2
     return 2
   fi
+  dir=$("$teams" workspace "$1" "${plan[@]}") || return $?
   session="${2:-}"
   # The name starts with its team, as asgox's titles do: asgo A1 studio gives
   # A1-studio. A name that already starts with "A1-" is kept as typed.
@@ -159,13 +192,11 @@ ASGO_AIDE
     session="$1-$session"
     set -- "$1" "$session" "${@:3}"
   fi
-  # --dry-run starts nothing, so nothing is written, registered or mailed
-  # (F3, 2026-11-29; the agent file too since 2026-12-19).
-  for word in "$@"; do [ "$word" = --dry-run ] && { dry=1; plan=(--dry-run); }; done
-  # The team's agent comes from agents/<agent>.md in this repo, the one place it
-  # is edited: asgo writes it to ~/.claude/agents/ where claude --agent reads it.
-  # A hand edit there stops the launch instead of being overwritten.
-  if [ -f "$ASSEMBLY_TEAMS_HOME/agents/$agent.md" ]; then
+  # The team's agent is composed by asgo-agents (the core, what this host has set up, the
+  # person's own words) and written to ~/.claude/agents/, where claude --agent reads it.
+  # A file there that is not the Assembly's stops the launch instead of being overwritten.
+  # An agent asgo-agents does not know is one the person already has: it starts as it is.
+  if "$ASSEMBLY_TEAMS_HOME/bin/asgo-agents" has "$agent"; then
     "$ASSEMBLY_TEAMS_HOME/bin/asgo-agents" install "$agent" "${plan[@]}" || return $?
   fi
   # The Claude session id, chosen now so the registry holds it (M8): the
@@ -177,12 +208,12 @@ ASGO_AIDE
   local studio="$ASSEMBLY_TEAMS_HOME/bin/asgo-studio" extra=""
   [ -x "$studio" ] && extra=$("$studio" options-lancement "$1" 2>/dev/null)
   MIADI_DRAFT_SESSION_ID="$sid" MIADI_TEAMS_FILE=~/.config/assembly/teams.json \
-    mct new --remote -d --launch "claude --agent $agent${extra:+ $extra}" --cwd "$dir" "$@"
+    _assembly_mct new --remote -d --launch "claude --agent $agent${extra:+ $extra}" --cwd "$dir" "$@"
   rc=$?
   # asgo-notify (2026-11-28): PUSH the session handle to the configured recipient (registry + email).
   # Backgrounded and fail-silent: never breaks or delays the launch.
   # Rung before the studio opens (2026-12-26): the relayeur's bell, and so its
-  # side thread at Sugi's, comes before its seats' bells, and asgo-watch cannot
+  # side thread at the messenger's, comes before its seats' bells, and asgo-watch cannot
   # register the session first without its Claude session id while the seats
   # open (it did on 2026-12-25, A7-orpheus-partition-261225, source watcher).
   if [ $rc -eq 0 ] && [ $dry -eq 0 ] && [ -n "$session" ] && command -v asgo-notify >/dev/null 2>&1; then
@@ -201,7 +232,7 @@ ASGO_AIDE
   return $rc
 }
 
-# asgox <A1-A5> <short-name> ["prompt"]: start a Codex thread (ASGO's twin)
+# asgox <A1-A7> <short-name> ["prompt"]: start a Codex thread (ASGO's twin)
 # Ajouté le 2026-11-28. Contrairement à asgo (Claude, tmux + mct), asgox crée
 # un fil Codex dans le démon app-server local (contrôle à distance activé) :
 # le fil apparaît dans l'app ChatGPT (cet hôte) et son titre est
@@ -210,10 +241,10 @@ ASGO_AIDE
 # ~/.miadi/session-registry.jsonl et envoyé par courriel via asgo-notify
 # (--tool codex), en arrière-plan, sans jamais bloquer le lancement.
 asgox() {
-  local dir title short out rc tid agent sandbox instr prompt="" attach="" word
+  local dir title short out rc tid agent sandbox instr prompt="" attach="" word dry=0
   local teams="$ASSEMBLY_TEAMS_HOME/bin/asgo-teams"
   local launch="${ASCO_LAUNCH:-$ASSEMBLY_TEAMS_HOME/bin/asco-launch}"
-  local -a extra=()
+  local -a extra=() plan=()
   case "${1:-}" in
     -h|--help|"")
       cat <<'ASGOX_AIDE'
@@ -222,13 +253,14 @@ asgox : ouvre un fil Codex dans le démon local (visible dans ChatGPT), et une
         Famille : asgo = Claude, asgox = Codex (X), asgoh = Hermes (H).
 
 UTILISATION
-  asgox <équipe> <nom-court> ["premier message"] [-a]
+  asgox <équipe> <nom-court> ["premier message"] [-a] [--dry-run]
 
 ASGOX_AIDE
       printf '  <équipe>       %s — même dossier que l'"'"'équipe asgo\n' "$("$teams" choices fr)"
       cat <<'ASGOX_AIDE'
   <nom-court>    sans espace; le titre complet devient <équipe>X-<nom-court>
   "premier message"  facultatif; envoyé comme premier tour du fil
+  --dry-run      montrer ce qui serait ouvert, sans rien ouvrir
   -a             entrer dans la session tmux tout de suite. Sans -a, elle
                  démarre en arrière-plan et tu restes où tu es.
 
@@ -246,11 +278,13 @@ EXEMPLE
 ASGOX_AIDE
       return 0 ;;
   esac
+  _assembly_dry "$@" && { dry=1; plan=(--dry-run); }
   # The team's folder, from the personal table.
-  if ! dir=$("$teams" home "$1"); then
+  if ! "$teams" agent "$1" >/dev/null; then
     echo "asgox: $("$teams" choices en)" >&2
     return 2
   fi
+  dir=$("$teams" workspace "$1" "${plan[@]}") || return $?
   short="${2:-}"
   # The title is <team>X-<name>, with the team once: asgox A1 A1-studio and
   # asgox A1 A1X-studio both give A1X-studio, like asgox A1 studio.
@@ -260,6 +294,7 @@ ASGOX_AIDE
   for word in "${@:3}"; do
     case "$word" in
       -a) attach=1 ;;
+      --dry-run) ;;   # read above
       *)  [ -z "$prompt" ] && prompt=$word ;;
     esac
   done
@@ -280,6 +315,15 @@ ASGOX_AIDE
   fi
   sandbox=$("$teams" codex-sandbox "$1")
   [ -n "$sandbox" ] && extra+=(--sandbox "$sandbox")
+  # A dry run asks asco-launch for its request and stops there: no thread, no tmux
+  # session, no bell. Until 2026-12-29 asgox read --dry-run as the first message.
+  if [ $dry -eq 1 ]; then
+    "$launch" --title "$title" --cwd "$dir" "${extra[@]}" ${prompt:+--prompt "$prompt"} --dry-run
+    rc=$?
+    rm -f "$instr"
+    [ $rc -eq 0 ] && echo "asgox: essai à blanc, fil et session tmux $title non ouverts"
+    return $rc
+  fi
   if [ -n "$prompt" ]; then
     out=$("$launch" --title "$title" --cwd "$dir" "${extra[@]}" --prompt "$prompt")
   else
@@ -305,20 +349,20 @@ ASGOX_AIDE
   # ChatGPT app show one thread.
   if [ -n "$tid" ]; then
     MIADI_TEAMS_FILE=~/.config/assembly/teams.json \
-      mct new "$1" "$title" --cwd "$dir" --launch "codex resume $tid" --no-name -d ${attach:+-a} \
+      _assembly_mct new "$1" "$title" --cwd "$dir" --launch "codex resume $tid" --no-name -d ${attach:+-a} \
       || echo "asgox: le fil existe, mais pas sa session tmux $title" >&2
   fi
   return 0
 }
 
-# asgoh <A1-A5> <short-name> [-a|--dry-run]: start a Hermes-native Assembly
+# asgoh <A1-A7> <short-name> [-a|--dry-run]: start a Hermes-native Assembly
 # seat. It intentionally does not install a Claude agent or reuse a Codex
 # thread: the default Hermes profile stays native and receives the selected
 # Assembly persona only as a process-scoped system prompt.
 asgoh() {
   local team="${1:-}" agent dir short session persona source source_q tmux_target_q model="" model_q toolsets="" toolsets_q launch rc word dry=0 attach=""
   local teams="$ASSEMBLY_TEAMS_HOME/bin/asgo-teams"
-  local -a mct_args=()
+  local -a mct_args=() plan=()
   case "${1:-}" in
     -h|--help|"")
       cat <<'ASGOH_AIDE'
@@ -334,10 +378,12 @@ les identifiants, les options Remote Control ou les agents de Claude.
 ASGOH_AIDE
       return 0 ;;
   esac
-  if ! agent=$("$teams" agent "$team") || ! dir=$("$teams" home "$team"); then
+  if ! agent=$("$teams" agent "$team"); then
     echo "asgoh: $("$teams" choices en)" >&2
     return 2
   fi
+  _assembly_dry "$@" && plan=(--dry-run)
+  dir=$("$teams" workspace "$team" "${plan[@]}") || return $?
   short="${2:-}"
   if [[ ${short,,} == "${team,,}h-"* ]]; then
     short=${short:${#team}+2}
@@ -394,7 +440,7 @@ ASGOH_AIDE
   mct_args+=(--env "HERMES_EPHEMERAL_SYSTEM_PROMPT=$persona")
   [ "$dry" -eq 1 ] && mct_args+=(--dry-run)
   # The rendered table, as asgo and asgox give mct: folders written in full.
-  MIADI_TEAMS_FILE=~/.config/assembly/teams.json mct "${mct_args[@]}"
+  MIADI_TEAMS_FILE=~/.config/assembly/teams.json _assembly_mct "${mct_args[@]}"
   rc=$?
   if [ $rc -eq 0 ] && [ $dry -eq 0 ] && command -v asgo-notify >/dev/null 2>&1; then
     ( asgo-notify --session "$session" --team "$team" --agent "$agent" --cwd "$dir" \
