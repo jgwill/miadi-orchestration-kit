@@ -35,7 +35,7 @@ sudo apt update && sudo apt install miadi
 | `miadi-music-wheels-cp310`, `-cp311`, `-cp312` | the wheels for that venv, one package per Python (Ubuntu 22.04, Debian 12, Ubuntu 24.04); apt installs the one matching `python3` | 0.1.0 |
 | `miadi-music-video` | score videos for an episode: ImageMagick and ffmpeg beside the two above (recommended by `miadi-music`) | 0.1.0 |
 | `miadi-film` | a film made with an episode: Kdenlive (editing), Ardour (sound design), ffmpeg, mediainfo, exiftool, sox, v4l-utils, and the `miadi-film` command; recommends `miadi-music`, OBS Studio, frei0r, mkvtoolnix | 0.1.0 |
-| `miadi-twine` | a story format of our own for Twine, `Miadi Companion`, and the `companion` command that builds a book that goes with a film, with no Twine window. Needs `miadi-node` | 0.2.4 |
+| `miadi-twine` | a story format of our own for Twine, `Miadi Companion`, and the `companion` command that builds a book that goes with a film, with no Twine window. Needs `miadi-node` | 0.2.5 |
 | `miadi-retext` | optional desktop Markdown editor with clean paste for Miadi references, paths and Markdown source | 8.1.0-mia3 |
 | `miadi-feedback` | for a maintainer's host: an issue opened with one of the kit's forms wakes a seat that ships a minor fix, answers a question, or brings the rest to a maintainer | 0.1.0 |
 | `miadi-kit` | `miadi-kit update`: each account updates the kit's plugins in every harness it uses (Claude Code, Codex, Copilot CLI, Gemini CLI, hermes-agent since 0.1.1, Pi) with one command. `miadi-kit install --seat codex-terminal` (0.2.0) adds the plugins a Codex terminal seat needs. Not part of `miadi` | 0.1.0 |

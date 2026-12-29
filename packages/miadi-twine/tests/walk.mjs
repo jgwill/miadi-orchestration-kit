@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Walks a built book in one browser, without the network: the film opened at a scene, the way back, the kept place, each
 // scene pressed once by mouse and by finger, a newer book at the same address, a storage with no room left, a long word,
-// a fade the browser drops, and the same story in the frame of a companion's page, under that frame's policy (I2 to I6
-// of the Film Companion family).
+// a fade the browser drops, the keyboard after a page turns, and the same story in the frame of a companion's page, under
+// that frame's policy (I2 to I6 of the Film Companion family).
 //   node tests/walk.mjs <book.html> [--browser chromium|firefox|webkit] [--shots <folder>] [--width 400]
 // Playwright is a tool of the test and not of the package: PLAYWRIGHT_CORE names its folder when Node does not find it.
 import assert from "node:assert/strict";
@@ -71,6 +71,14 @@ try {
   await step("every link and button is at least 34 px high, or is in a line of text", async () => {
     const small = await page.evaluate(() => [...document.querySelectorAll("#page a, #page button, #page summary")].filter((e) => e.getClientRects().length && e.getBoundingClientRect().height < 34).map((e) => e.textContent));
     assert.deepEqual(small, []);
+  });
+  await step("a link in a line of text takes a finger 24 px high or more, on each page", async () => {
+    const low = [];
+    for (const p of data.passages) {
+      await page.evaluate((id) => window.go(id), p.id); await page.locator("#page .miadi-label", { hasText: label(p.id) }).waitFor(); await page.waitForTimeout(250);
+      low.push(...await page.evaluate(() => [...document.querySelectorAll("#page article .link")].flatMap((e) => [...e.getClientRects()].map((r) => [e.textContent, r.height])).filter(([, high]) => high < 24)));
+    }
+    assert.deepEqual(low, []);
   });
   const second = data.passages[Math.min(3, data.passages.length - 1)].id;
   await page.evaluate((id) => window.go(id), second);
@@ -226,6 +234,33 @@ try {
     assert.equal(await keys.evaluate(() => document.activeElement.localName), "passage-link");
     await keys.keyboard.press("Enter"); await keys.waitForFunction((was) => document.querySelector("#page .miadi-label")?.textContent !== was, from); await keys.close();
   });
+  const Tab = o.browser === "webkit" ? "Alt+Tab" : "Tab";
+  const reaches = (at) => at.evaluate(() => { // the first control of the page a Tab can reach, and whether the focus is on it
+    const first = [...document.querySelectorAll("#page a[href], #page button, #page summary, #page input, #page [tabindex='0']")].find((e) => e.getClientRects().length && !e.disabled);
+    return { on: document.activeElement.textContent.trim().slice(0, 60), first: first.textContent.trim().slice(0, 60), same: document.activeElement === first || (first.type === "radio" && document.activeElement.name === first.name) };
+  });
+  /** Opens, by keyboard, a page of the list at the foot. `at` is the book, `keyboard` the page it is in. */
+  const fromTheFoot = async (at, keyboard) => {
+    const from = await at.locator("#page .miadi-label").innerText(), to = data.passages.findLast((p) => label(p.id) !== from).id;
+    if (!(await at.locator(".miadi-scenes").evaluate((box) => box.open))) await at.locator(".miadi-scenes > summary").click();
+    await at.locator(`.miadi-scenes passage-link[to="${to}"]`).first().focus(); await keyboard.press("Enter");
+    await at.locator("#page .miadi-label", { hasText: label(to) }).waitFor();
+    await at.waitForFunction(() => document.activeElement.matches(".miadi-label")).catch(() => assert.fail(`the focus is not on the page's name: ${to}`));
+    assert.equal(await at.evaluate(() => scrollY), 0, "the page is shown from its top");
+    await keyboard.press(Tab);
+    const got = await reaches(at); assert.ok(got.same, `the next Tab reaches "${got.on}", and the page begins with "${got.first}"`);
+    return `${label(to)}, then ${got.on}`;
+  };
+  await step("by keyboard, a page opened from the list at the foot: the next Tab is at its beginning", () => apart(async (keys) => {
+    await keys.goto(`${origin}/book.html`); await keys.locator("#page .miadi-label").waitFor();
+    return fromTheFoot(keys.mainFrame(), keys.keyboard);
+  }));
+  await step("with a mouse, no box is drawn around the page's name", () => apart(async (mouse, shows) => {
+    await mouse.goto(`${origin}/book.html`); await shows(start);
+    const link = mouse.locator("#page article passage-link").first(), to = await link.getAttribute("to"); await link.click(); await shows(to);
+    await mouse.waitForFunction(() => document.activeElement.matches(".miadi-label"));
+    assert.equal(await mouse.evaluate(() => document.activeElement.matches(":focus-visible")), false);
+  }));
   await step("nothing was asked of the network but the film, by a press", async () => assert.deepEqual(asked.filter((u) => !film || !u.startsWith(film)), []));
   await step("no error in the book", async () => assert.deepEqual(wrong.splice(0), []));
 
@@ -235,6 +270,7 @@ try {
   await step("in the frame: the page's message opens a passage and shows the flag and the return", async () => {
     await host.evaluate((message) => document.querySelector("iframe").contentWindow.postMessage(message, "*"), { version: 1, type: "companion.state", companion: data.companion_version, passage: second, kept: [second] });
     await frame.locator(".miadi-label", { hasText: label(second) }).waitFor();
+    assert.equal(await frame.locator("body").evaluate(() => document.activeElement === document.body), true, "the page opened it, so the keyboard stays where the reader is");
     assert.equal(await frame.locator("a.miadi-film:visible").count(), 0);
     assert.equal(await frame.locator("[data-miadi-flag]").getAttribute("aria-pressed"), "true");
     await frame.locator("[data-miadi-flag]").click(); await frame.locator("[data-miadi-return]").click();
@@ -246,6 +282,11 @@ try {
     await shot(host, "4-in-the-page");
     return got.join(", ");
   });
+  await step("in a frame, by keyboard, a page opened from the list at the foot: the next Tab stays in the book", () => apart(async (site) => {
+    await site.goto(`${origin}/page.html`); const inside = await (await site.locator("iframe").elementHandle()).contentFrame();
+    await inside.locator("#page .miadi-label").waitFor();
+    return fromTheFoot(inside, site.keyboard);
+  }));
   await step("in the frame: no error, nothing refused by the policy", async () => assert.deepEqual(wrong, []));
 } finally {
   console.log(`${o.browser} ${browser.version()}, ${o.width} px`); console.log(did.join("\n"));

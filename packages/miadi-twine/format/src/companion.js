@@ -200,6 +200,22 @@
   };
   document.addEventListener("visibilitychange", back);
 
+  // The link a reader follows goes away with its page, and a browser takes the next Tab from where that link was: after a page
+  // opened from the list at the foot, the next Tab left the book. The keyboard now goes to the name of the new page. A page
+  // opened by the companion's page moves nothing, because the reader is there and not in the book.
+  let followed = false;
+  document.addEventListener("passage-navigate", () => { followed = true; });
+  document.addEventListener("body-content-change", () => {
+    if (!followed) return;
+    followed = false;
+    // Chapbook writes the head of a page right after its text.
+    queueMicrotask(() => {
+      const start = document.querySelector("#page .miadi-label") || document.querySelector("#page article");
+      start.tabIndex = -1;
+      start.focus({ preventScroll: true });
+    });
+  });
+
   // Chapbook escapes a link's words, so a character written as a reference would show its number. Read once per link.
   const linksRead = new WeakSet();
   new MutationObserver(() => {
