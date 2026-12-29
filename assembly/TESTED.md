@@ -1,6 +1,6 @@
 # Tested versions
 
-The versions `asgo` and `asco` were last tested on. An upgrade of any of them
+The versions `asgo` and `asgox` were last tested on. An upgrade of any of them
 adds a dated entry below, with the test session that proved it.
 
 | dependency | version | how it is held |
@@ -105,3 +105,14 @@ By ♠️ Nyro (session `A4-ouvrir-pr-a7-261228`) on eury, on the kit's copy wit
 - Eleven suites, 286 checks, none failing: `test_agents.sh` 21, `test_asgoh.sh` 17, `test_asgo.sh` 55, `test_asgo_trace.sh` 14, `test_email_notify.sh` 52, `test_install.sh` 17, `test_manifest.sh` 7, `test_route_a_turn.sh` 13, `test_studio.sh` 73, `test_teams.sh` 11 ("pinned mct reads a summary for 7 teams"), `test_watch.sh` 6. The questions-and-answers suite: 12 tests, OK.
 - Nothing opened and nothing rang: 210 tmux sessions, 671 bell-log lines and 332 registry lines before the run and 65 seconds after it.
 - `test_studio.sh` runs each `asgo-studio` command by its French and its English name and compares output, calls and files. Its five checks on the lead's and the host's names fail on the program as imported.
+
+## 2026-12-29, the portable core
+
+By ♠️ Nyro (session `A4-portable-assembly-261229`) on eury, on the kit's copy, from `3ba3bb11`. mct 0.28.1 from `npm ci`, Python 3.13.5, tmux 3.7c, `ASSEMBLY_TEAMS_TABLE` on `teams/teams.example.json`. Every session below is a stand-in for Claude on a tmux server of its own: no real agent ran.
+
+- Fourteen suites, 369 checks, none failing. Three are new: `test_portable.sh` 25, `test_profiles.sh` 28, `test_init.sh` 24. The questions-and-answers suite: 12 tests, OK. Before the work, at `3ba3bb11`: eleven suites, 286.
+- An empty home, a `PATH` without `tide`, `jamai-*`, Node or any of the Assembly's programs: `assembly-install --dry-run` wrote no file, one command with no question made the seven seats ready, `asgo A1` to `asgo A7` opened each agent in its folder and pasted its first message, A7 opened its four seats, A3 ran in text, A6 worked in the folder the person chose, and a second install changed no file.
+- The tarball of `npm pack`, installed in an empty folder: the seven `--dry-run` exit 0. The Debian tree, built from that tarball with the kit's own `prep/miadi-chronicle-npm.sh`, read-only, with `miadi-node`'s Node 24.21.0 and no other Node on `PATH`: the same, `asgox` and `asgoh` too, and `/usr/bin/assembly-init` appears with no change to the packaging. The two trees are the same bytes as the source.
+- `npm install -g ./assembly`, as documented until today, links the folder and installs no `mct`: a new host could not launch. With `--install-links` it does. The guides say so now.
+- On a host without Miadi's session hooks, `mct` waited 90 s for a binding line before each first message. `asgo` and `asgo-studio` now give it 5 s there, then its own check of a still screen.
+- Not run: a real Claude Code, Codex, Hermes, Antigravity or Gemini session on the new texts, and anything on gaia.

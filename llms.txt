@@ -10,7 +10,7 @@ Guides, served raw at the same paths on the docs site:
 - [`docs/glossary.md`](docs/glossary.md): episode, vessel, receipt, wheel, ceremony, circle, seat, binding line, screenwalk, tide.
 - [`docs/machine-setup-and-recovery.md`](docs/machine-setup-and-recovery.md): set up a Miadi host, and bring agents back after a reboot or a crash.
 - [`docs/adding-to-the-kit.md`](docs/adding-to-the-kit.md): where a plugin, skill or package goes, the plugin rules, releasing a change.
-- [`assembly/docs/KIT-INTEGRATION.md`](assembly/docs/KIT-INTEGRATION.md): the optional G.Music Assembly team layer, its personal-data boundary, installation, and ask-to-archive flow.
+- [`assembly/docs/KIT-INTEGRATION.md`](assembly/docs/KIT-INTEGRATION.md): the optional Assembly team layer, seven seats anyone can install, its personal-data boundary, installation (`assembly-install`, `assembly-init`), and ask-to-archive flow.
 
 - Docs site: `https://docs.miadi-orchestration-kit.jgwill.com`
 - Repository: `https://github.com/jgwill/miadi-orchestration-kit`
