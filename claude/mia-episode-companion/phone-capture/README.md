@@ -126,6 +126,26 @@ The line is `<companion-menu>` of `@miadi/companion-message`, which any companio
 is this page's own markup: a new entry is one more element in `<div class="menu">`
 (jgwill/miadi-orchestration-kit#282, Episode 587, take 261223095248).
 
+## On the go
+
+For somebody who walks, in the cold, with gloves, with one hand (jgwill/miadi-orchestration-kit#390, Episode 587). The first row
+of the menu, **On the go**, turns it on, and so does `?mode=on-the-go`, for an icon on the Home Screen. The device keeps it for the
+next visit. Three places of 20 mm or more stand over the page: the recording, what holds and goes on, and the companion's voice.
+**Whole page** brings the page back, and what runs goes on.
+
+- **Stop waits five seconds.** The recorder is held open, and the same place goes on with it. It leaves at the end, or at once
+  when the page goes to the back.
+- **The page says what happens**, in sentences recorded beforehand, in English or French, in a voice that is no companion's. It
+  never speaks while the recorder runs: a microphone that gives nothing is held first, and an answer that comes waits.
+- **The three values a trial may change** are in one line of `public/index.html`:
+  `<companion-on-the-go wait="5" place-mm="20" say-in-pause="yes">`. With `say-in-pause="no"` nothing is said while a recording is held.
+- `?lang=fr` or `?lang=en` chooses the language. Without it, the agreement's language, then the browser's.
+
+The places and the sentences are `<companion-on-the-go>` of `@miadi/companion-message`. The recorder, what is on its way and the
+player stay in the page: `goFacts()` tells the element what the page knows, and `goTouched(...)` does what a place asks. gaia gives
+the sentences from the package, at `/lib/companion-message/sounds/`. The rules G1 to G14, and what proves each, are in
+[`rispecs/companion-page/on-the-go.spec.md`](../../../rispecs/companion-page/on-the-go.spec.md).
+
 ## The talking circle a conversation is held in
 
 A conversation held in a ceremony has two links with the controls, "Ceremony" and "Circle". One touch opens either on
@@ -175,6 +195,64 @@ before `capture.json`, so the listener finds them when it wakes. Every message, 
 included, is also one line of `~/.miadi/companion/events.jsonl` (`MIADI_COMPANION_EVENTS`), the event
 `companion.message.sent`, for a reader on this host. The pictures are committed with the take's
 textual records. At most 10 pictures of 20 MB, PNG, JPEG, WebP or GIF.
+
+### A message without a recording
+
+While nothing is recorded, the box has a **Send** button, which waits for words: a picture alone is not sent. The message
+goes to `POST /api/takes/written?episode=&rec=&message=` and becomes a folder of its own, `captures/<take>/`, with
+`message.json` and no `capture.json`. Its message has no `voice` (`miadi.companion-message` 0.3.0). The listener wakes on it,
+and a reply answers it by its number like any take. Until gaia has it, it stays on the phone with its pictures, through a
+reload too, and a message sent twice is one message. A listener that started before this version does not know such a
+folder. gaia then types the line in the seat itself.
+
+### A sound file made elsewhere
+
+**Add a sound file** takes an m4a, mp3, wav, ogg or webm of 100 MB at most. The file waits for no answer: it goes with what the
+person records or writes next, as a picture does. While nothing is recorded, one button sends it alone instead:
+
+- **Send it now, as if I had just said it**: it is a take, `POST /api/takes?…&file=<name>`. Its sound is `captures/<take>/<take>.<ext>`,
+  the same bytes, and `message.json` keeps the name it had (`voice.file.name`). It is transcribed and answered as a recording is.
+- **With the recording or the words**, when that button is not touched: at most three, as `captures/<take>/sounds/<n>.<ext>`.
+  Its words are written in `sounds/<n>_<LANGUAGE>.txt`, apart from the person's own. When they could not be written,
+  `message.json` holds the reason (`transcript_error`), and gaia does not try that file again by itself.
+
+What the file is, is read from its first bytes, and not from its name. A file without sound is refused with its reason, and
+what was typed is in the box again. Neither kind of sound is ever committed or put in the wake: the companion is given the
+path and the words. The episode's `.gitignore` has to name these kinds of file.
+
+### The beat of a recording
+
+In a conversation with a companion that measures sound (Orpheus), on a host that has `jamai_beats`, `GET /api/thread` answers
+`findBeat: true`. A person then asks for the beat of a take, and corrects it:
+
+`POST /api/takes/<take>/beat {episode, do, at, part, heard}`
+
+| `do` | what it does |
+|---|---|
+| `find` | Orpheus's own beat, in seconds. Where Orpheus is unsure, Beat This! starts by itself and takes minutes |
+| `stop` | ends what is being looked for, with every program it started |
+| `twice`, `half` | the same beats, twice or half as fast |
+| `one` | the beat at `at` begins a bar. With the times of two in a row, the beats between them are the length of the bar |
+| `other` | "It is something else": the other reading plays, or is asked for. When there is none, the companion is told |
+
+`at` is in seconds of the recording: the time of the player, less `click.lead`, plus the `from` of the part. `part` counts from 0.
+`heard` is the `click.file` they were listening to: a touch about clicks that no longer play is refused (409).
+Each take of the thread carries its `beat`: `{ state?, at?, parts: [{ from, to, by, sure, bpm, between, bars, beatsPerBar, unsure?,
+corrected?, click: { file, lead }, looking?, both?, asked?, noOther? }] }`. `looking` is `waiting` while another recording is read
+on this host, then `looking`. The recording with its clicks is `GET /api/takes/<take>/beat/<click.file>?episode=`, by ranges.
+
+- Nothing starts by itself: the first act is a person's. In the page it is **Find the beat**, under their recording
+  (`rispecs/companion-page/companion-page.spec.md`, "The beat of a recording").
+- Whoever may record in the conversation may ask and touch. Whoever does not read the recording gets neither the beat nor the
+  clicks, which hold the person's voice.
+- `twice`, `half` and `one` settle the beat under the name of the person who touched. No reading that comes later replaces it.
+- The companion's seat gets one line, a minute after the last touch, when a person settled the beat or said that it is something
+  else and there is no other. Any other beat waits for its next turn, in the wake. A line not yet given when the service
+  stops is read there too.
+- `<take>.beat.json` is committed with the take. The clicks are not.
+
+The work is `music.mjs beat` ([orpheus-companion](../../orpheus-companion/README.md#the-beat-of-a-recording)), run by `beat.mjs` in
+a process of its own.
 
 **Pause** is beside the time while recording. The clock counts what is recorded. A paused phone that
 stops answering is given an hour before gaia stores what it holds, instead of three minutes.
@@ -488,13 +566,43 @@ Otherwise the file does not go. The reply comes without its card, its address an
 is told nothing of it. The person of a file is whoever recorded the take that holds it, else whoever the conversation was
 opened for. When Miadi does not answer, no agreement is known, and the lines of this host still hold.
 
-- Under a card, the host's person reads who does not have it: "Give this one", "Give every written file of this piece" or
-  "Keep it", for the files they answer for. Somebody there by a seat is named once they accepted the agreement or came to a
+- Under a card, the host's person reads who does not have it: "Give it to <name>", "Give <name> every written file of this
+  piece" or "Do not give it" ("Stop giving it" once they have it), for the files they answer for. Somebody there by a seat is named once they accepted the agreement or came to a
   card. The answer is their own touch, by the rules of the agreement's button: no token, no program and no Linux computer.
 - `POST /api/replies/<id>/files/<n>/sharing` with `{ "to", "say": "this" | "piece" | "keep" }` is that touch. A later answer
   about the same thing replaces the earlier one.
 - What was said is one line of `sharing-rules.jsonl`, and what was shown, opened or held one line of `sharing-trace.jsonl`,
   both beside `agreements.jsonl`. Neither holds a word of a file, and neither is ever in an episode.
+
+## A film or a piece of music in a card
+
+A card of the kind `piece` names a finished work by its address on Miadi's media door. The page asks Miadi, with the sign-in
+this browser has there, which file it is, and plays it in the card. Each browser has its own sign-in: on one phone, a sign-in in
+Safari does not count in Chrome. When a piece does not play, the card keeps its link and says why (Episode 587, take
+261228135845):
+
+| what happened | what the card says | what one touch does |
+|---|---|---|
+| Miadi does not know the person in this browser | You are not signed in to Miadi in Chrome, so this does not play here. | **Sign in on Miadi**, in a new tab. Back on the page, it asks again by itself |
+| no answer in 10 s, or none at all | Miadi did not answer, so it cannot play here now. | **Ask again** |
+| an error of the site | Miadi answered with an error, so it cannot play here now. | **Ask again** |
+| Miadi knows the person and names no such piece | You are signed in to Miadi, and it does not give this one to your account. It may not be open to you, or not be stored yet. | nothing: it is asked again when the person comes back |
+| pressed, and nothing moves for six seconds | It is still loading. Your connection may be slow. It starts by itself when enough of it is here. | nothing |
+| it played, and stands still for six seconds | It waits for more of it to come. Your connection may be slow. It goes on by itself. | nothing |
+| the browser refused to start it by itself | The browser wants one more touch. Press play again. | play |
+| the browser gave the file up | The connection was lost while it was loading, or the browser could not read it or could not open it, with the browser's own words when it gave some. | **Try again** |
+
+- Miadi's answer never says which of two things is true, that a piece is not open to the person or that it is not there. The
+  card does not either.
+- A film shows a picture from its second second, and starts at its beginning. Pressed before that picture is here, it is loaded
+  again without a place to go to. On an iPhone, a film that starts while it still has to go to a place can stand still: others
+  report it for iOS 18 to 26, and it was not seen here.
+- The host keeps one line for each failure in `piece-failures.jsonl`, in the service's state folder: when, the piece's address,
+  the stage (`ask`, `file`, `wait` after thirty seconds, `touch`), a code from a closed list, and the browser's family with its
+  version and the kind of device. No name, no login, no conversation, and no word anybody wrote. Past 512 KB, the older half goes.
+- `POST /api/piece-failures` takes `episode`, `address`, `stage`, `code` and `ago` (seconds), and refuses any other field. It
+  answers the page alone, for whoever reads that conversation, about a piece that a message they can read names. What gaia did
+  not take is kept by the page until gaia answers again.
 
 ## A recording without sound
 
@@ -503,10 +611,34 @@ of what it holds until it finds sound, and answers `silent: <seconds>` when ther
 while the recording goes on, and takes it back when sound comes in. A take that ends without sound keeps its audio, and its
 words are "(26 seconds without sound: …)": the words service is not asked, because it answers "you" or "Thank you" to silence.
 
+**At Stop, the page asks before such a recording becomes a take** (`&quiet=ask`). gaia keeps it and answers `held: true`. The
+page says "No sound", puts the typed words and the pictures back in the box, and offers:
+
+| answer | when it is offered | what happens |
+|---|---|---|
+| Send what I wrote | there are words | they go as a message without a recording, and the sound is put aside |
+| Send the sound as it is | the companion hears sound (Orpheus) | the recording is a take, with the words (`POST /api/takes/quiet?do=send`) |
+| Record again | always | the words wait for the new recording |
+| Leave it in the box | there are words | the sound is put aside (`do=aside`), and the words stay |
+
+Nothing goes by itself, except the recording: when nobody answered after the time gaia waits for a stopped recording, it
+becomes a take as before, because a very soft voice can be under that level. A sound put aside is no take and is kept as
+long as the other uploads. The question is there again after a reload.
+
+**A microphone that gives nothing** is said on the page: the phone refused it, has not given it after 8 seconds (given up
+after 45), the browser refused to record, the recorder did not start, the track is muted ("Mic is taken"), no byte came
+after 4 seconds, or none had come at Stop. A browser never says that a call is the reason, so the page says "Perhaps a call
+took it". Each of these leaves a line on gaia, `POST /api/takes/diagnostic`, in the service's log and in
+`uploads/diagnostics.jsonl` when no part of the recording came. Without a network the page keeps the line and sends it later,
+once.
+
+`insteadOf()` in `public/index.html` says what is asked and with which answers, and `drawQuestion()` draws it, so another
+drawing of the page can ask the same with its own buttons.
+
 ## What it holds to
 
-- **Only `audio/mp4` and `wav`.** The Chronicle gitignores `.m4a` and `.wav`. It does not
-  ignore `.webm`, so a Chrome recording is refused rather than risking raw audio in history.
+- **A recording is `audio/mp4` or `wav`.** A recording in another kind is refused. A sound file the person chose may also be
+  mp3, ogg or webm, and keeps its own bytes and kind: the Chronicle has to ignore those kinds under `captures/`.
 - **A failed transcription still stores the take**, and says why: in the service log and in
   `captures/<take>/transcript-error.json` (reason, try, when gaia tries again), which the page and
   `mia-listen status` read. The page's **Retry transcription** posts
@@ -583,6 +715,11 @@ read the count of skipped tests. `test/phone-capture.test.mjs` began with these 
 same site: the two links, what the panel says to a person of the circle, to one not signed in and to one outside it, and that
 the top keeps its height.
 
+`test/beat.test.mjs` finds, corrects and stops the beat of synthetic recordings, as the host's person, a guest and a stranger,
+with a stand-in for jamai-core.
+
+`test/beat-page.test.mjs` touches the same in the page, on a phone and on a tablet, with sounds that WebKit really plays.
+
 `test/reading-place.test.mjs` runs the page in WebKit too: while the person reads further down, what they
 read stays at the same pixel when the lines above change and when a reply arrives, and a button says that a
 new message is there (jgwill/miadi-orchestration-kit#280). It reads the place in each painted frame and waits no
@@ -604,9 +741,23 @@ relay, a program of this machine, a server, another site. `test/agreement-page.t
 that drops the connection, or leaves it silent, for minutes of the page's own time. `SAFE_SHOTS=<folder>` keeps a
 picture of each state.
 
+`test/finished-piece.test.mjs` plays an invented film and song in their cards, in WebKit and in Chrome, with a stand-in for
+Miadi that does not answer, answers with an error, does not know the person, or gives a file late or not at all: it reads what
+the card says and what gaia is told. `test/piece-failures.test.mjs` asks the service to keep such a line. WebKit on Linux is
+not the player of an iPhone: what it shows is the page, the sign-in, the ranges and the redirect.
+
 `test/layouts.test.mjs` runs the page in WebKit at five sizes, two iPhones, one of them on its side too, and an iPad both ways. Record keeps
 its place and its touch through a recording, the menu and a drawing, every control is 44 px or more, and nothing is wider than
 its part. `LAYOUT_SHOTS=<folder>` keeps a picture of each state.
+
+`test/written.test.mjs` asks the service for messages without a recording, sound files and recordings without sound, with
+sounds that ffmpeg makes. `test/written-page.test.mjs` does the same from the page in WebKit, with an invented conversation of
+Mia's and one of Orpheus's and a microphone that fails in each of the ways above. `WRITTEN_SHOTS=<folder>` keeps a picture of
+each state.
+
+`test/on-the-go-page.test.mjs` turns the On-the-go mode on in WebKit, with a finger on each place, a recorder and a player the test
+moves, and an invented conversation of Mia's and one of Orpheus's. A sound that plays while the recorder runs fails every one of
+its tests. `ON_THE_GO_SHOTS=<folder>` keeps pictures.
 
 `test/scrolled-stop.test.mjs` runs the page in WebKit at an iPhone's size: scrolled down to the last
 reply while recording, the document itself has not scrolled, the controls stay in place, and one tap

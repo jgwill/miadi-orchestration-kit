@@ -38,6 +38,7 @@ const THEIRS = "7f0c1a52-0a37-4a5e-9a39-3d8a4a1f2b11";
 const AT = new Date(2026, 11, 16, 10, 4);
 const WAV = (() => {
   const data = Buffer.alloc(3200), head = Buffer.alloc(44);
+  for (let at = 0; at < data.length; at += 2) data.writeInt16LE(Math.round(8000 * Math.sin(at / 4)), at); // a tone: without sound, the page asks first
   head.write("RIFF", 0); head.writeUInt32LE(36 + data.length, 4); head.write("WAVEfmt ", 8);
   head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22); head.writeUInt32LE(8000, 24);
   head.writeUInt32LE(16000, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write("data", 36); head.writeUInt32LE(data.length, 40);

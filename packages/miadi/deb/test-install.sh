@@ -511,10 +511,30 @@ PY
     echo "the server commands answer, and miadi-capture-service serves /api/captures"
   fi
 
+  if dpkg -s miadi-tools >/dev/null 2>&1; then
+    dpkg -s miadi-tools | sed -n "s/^Version: /installed miadi-tools /p"
+    for cmd in cnarrative coaia coaia-narrative composition hermes-conductor hooks-artifact-composer mct miaco miadi-chronicle \
+      miadi-media miadi-repomap miadi-rispecs-builder mw-repomap tushell; do "$cmd" --help >/dev/null 2>&1 </dev/null || { echo "$cmd --help failed"; exit 1; }; done
+    { llmops 2>&1 || true; } | grep -q "^usage: llmops"
+    { miadi-foundations 2>&1 || true; } | grep -q "^miadi-foundations <command>"
+    { coaiajs-media-proxy 2>&1 || true; } | grep -q "COAIA_MEDIA_PROXY_API_KEY is required"
+    { miadi-media-door 2>&1 || true; } | grep -q "No media configuration"
+    coaia fuse skills --help | grep -q "^  push " && coaia fuse topics --help | grep -q "^  assignments "
+    init="{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{},\"clientInfo\":{\"name\":\"test-install\",\"version\":\"0\"}}}"
+    for mcp in coaiajs-mcp miadi-rispecs-builder-mcp; do
+      (printf "%s\n" "$init"; sleep 3) | timeout 30 "$mcp" 2>/dev/null | grep -q "\"serverInfo\"" || { echo "$mcp did not answer initialize"; exit 1; }
+    done
+    test ! -e /usr/bin/miadi-factory-runner && echo "the $(dpkg -L miadi-tools | grep -c "^/usr/bin/.") tools answer with no Node on the host, coaiajs-mcp and miadi-rispecs-builder-mcp complete an initialize handshake, and the runner is left to its own unit"
+    if dpkg -s miadi-config >/dev/null 2>&1; then
+      runuser -u nobody -- env HOME=/tmp miadi-config use-packaged | grep -q "^ok       no npm copy in this account of the [0-9]* packages" && echo "use-packaged finds the packaged commands and no npm copy"
+      if miadi-config use-packaged 2>/dev/null; then echo "use-packaged ran as root" >&2; exit 1; fi
+    fi
+  fi
+
   if dpkg -s miadi-node >/dev/null 2>&1; then
-    installed=$(for p in miadi-chronicle-client miadi-chronicle-server miadi-node; do dpkg -s $p >/dev/null 2>&1 && echo $p; done)
+    installed=$(for p in miadi-tools miadi-chronicle-client miadi-chronicle-server miadi-node; do dpkg -s $p >/dev/null 2>&1 && echo $p; done)
     apt-get remove -y -qq $installed >/dev/null 2>&1
-    test ! -e /usr/lib/miadi-node && test ! -e /usr/lib/miadi-chronicle-client && test ! -e /usr/lib/miadi-chronicle-server && echo "remove takes /usr/lib/miadi-node and both halves with it"
+    test ! -e /usr/lib/miadi-node && test ! -e /usr/lib/miadi-chronicle-client && test ! -e /usr/lib/miadi-chronicle-server && test ! -e /usr/lib/miadi-tools && echo "remove takes /usr/lib/miadi-node and what runs on it"
   fi
 
   if dpkg -s miadi-config >/dev/null 2>&1; then

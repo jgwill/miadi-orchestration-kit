@@ -67,11 +67,12 @@ export function parseArgs(argv) {
   return args;
 }
 
-// The validated English text of a take, where the capture contract puts it.
+// The validated English text of a take, where the capture contract puts it, or what the person typed without recording.
 export function readTake(episode, takeId) {
-  const file = join(resolve(episode), "captures", takeId, `transcription_${takeId}_EN.txt`);
+  const file = join(resolve(episode), "captures", takeId, `transcription_${takeId}_EN.txt`), message = takeMessage(resolve(episode), takeId);
+  if (message?.written) return withMessage(message.text, message); // typed, with nothing recorded
   if (!existsSync(file)) throw new Error(`no English transcription for take ${takeId} at ${file}`);
-  return withMessage(readFileSync(file, "utf8").trim(), takeMessage(resolve(episode), takeId));
+  return withMessage(readFileSync(file, "utf8").trim(), message);
 }
 
 export function buildState({ takes, draft, evidence }) {

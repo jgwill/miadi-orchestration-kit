@@ -24,7 +24,8 @@ sudo apt update && sudo apt install miadi
 | `miadi-terminal` | a client's clickable `miadi-chronicle:`, `miadi-ceremony:`, `miadi-circle:`, `miadi-foundation:` (0.2.2), `miadi-notebook:`, `miadi-prototype:`, `miadi-tracing:` and `rise://` (0.4.0), `miadi-capability:`, `miadi-tmux:` (0.4.8; `//<account>@<host>/<session>` 0.4.10), `miadi-review:` (0.4.11; `enable desktop` 0.4.12) (0.4.1) references, bare circle ids (0.1.4), and connector record ids, `inquiry:<uuid>` (0.4.10): desktop, Terminator, tmux; the tmux settings every user starts with, `/etc/miadi/tmux.conf` (0.3.0; `miadi` depends on it since 0.5.0) | 0.1.0 |
 | `miadi-tide` | the review loop (`tan`, `plannotator-tui`) and the tide runtime (`tide`, its daemon) | 0.1.0 |
 | `miadi-perms` | group read and write on the shared session capture (`MIADI_SESSIONDATA_ROOT`), every 4 hours, so one user's agent hooks can write where another user's session created files | 0.1.0 |
-| `miadi-node` | Node.js 24 LTS at `/usr/lib/miadi-node`, private to the two below: nothing on `PATH`, no npm | 24.21.0-1 |
+| `miadi-node` | Node.js 24 LTS at `/usr/lib/miadi-node`, private to the packages that run on it: nothing on `PATH`, no npm | 24.21.0-1 |
+| `miadi-tools` | the commands Miadi publishes to npm, for every account: `miadi-chronicle`, `mct`, `coaia`, `coaiajs-mcp`, `coaia-narrative`, `miaco`, `llmops`, `mw-repomap`, `miadi-repomap` and others (`miadi` recommends it since 0.5.2) | 0.1.0 |
 | `miadi-chronicle-client` | the chronicle's commands and MCP servers from pinned npm releases: `inquiry-weave`, `inquiry-weave-mcp`, `passages`, `mkepisode`, `mkchapter`, `miadi-voice-mcp`, `medicine-wheel-mcp` | 0.1.0 |
 | `miadi-chronicle-server` | the chronicle's host services: `miadi-capture-service` (a per-user unit, not started), `miadi-episode-capture`, `miadi-transcription`, `miadi-hooks`, `miadi-hooks-interpret`, `miadi-chart-pulse` (0.1.3), `plan-insight-register` (`miadi` depends on it since 0.4.0) | 0.1.0 |
 | `miadi-server` | the Miadi web app as a per-user service: `miadi-server` (launcher, `check`) and a unit, not started. Not part of `miadi` | 0.1.0 |
@@ -530,6 +531,25 @@ To move a pin: change `prep/<half>.packages`, bump the half's `Version:`,
 build, test, publish. A Node release is a new `miadi-node` Version
 (`24.21.0-1` names `v24.21.0`); the halves accept any 24.x.
 
+## miadi-tools
+
+The commands of the npm packages Miadi publishes, beside the chronicle's own, in `/usr/bin` for
+every account (jgwill/miadi-orchestration-kit#399). `prep/miadi-tools.packages` pins them and says
+why the others are left out. A package jgwill/Miadi publishes later joins with one line there.
+
+```bash
+sudo apt install miadi-tools
+miadi-config use-packaged --check   # as yourself: what it would remove, and what it keeps
+miadi-config use-packaged
+```
+
+An npm copy in an account comes first on `PATH` and hides the packaged command.
+`miadi-config use-packaged` (0.2.19) removes those copies under every Node the account has. It keeps
+a copy that a systemd unit, a settings file, an MCP configuration or a running process names by its
+path, one newer than the package, and one linked to a checkout, and says which. When a package that
+stays used a module of a removed one, it is installed again at the release it has. It covers
+`miadi-chronicle-client` and `miadi-chronicle-server` too.
+
 ## miadi-server
 
 The launcher and per-user unit for the Miadi web app (jgwill/Miadi). The checkout, its
@@ -760,6 +780,7 @@ bash tests/hermes-tailnet-sync.sh        # tailnet installer/publisher/proxy tes
 bash tests/mirror-monitor-sync.sh        # lid/hotplug/reboot mirror tests against Gaia
 bash tests/feedback.sh                   # which issue wakes a feedback seat, its trust, model and labels
 node --test tests/chart-pulse.mjs        # the commit check, and that its block leaves the complete reply last
+node --test tests/use-packaged.test.mjs  # which npm copies an account loses and keeps, on real npm
 node --test tests/packed-files.mjs       # a file a packed package.json names and the tarball lacks stops the build
 sudo apt install ./dist/*_<version>_all.deb
 ```
@@ -782,6 +803,7 @@ bash "$publish" dist/miadi-perms_<version>_all.deb    # after miadi-config, befo
 bash "$publish" dist/miadi-node_<version>_amd64.deb   # before the two halves that run on it
 bash "$publish" dist/miadi-chronicle-client_<version>_all.deb
 bash "$publish" dist/miadi-chronicle-server_<version>_all.deb   # before the miadi that depends on it
+bash "$publish" dist/miadi-tools_<version>_all.deb    # after miadi-node, before the miadi that recommends it
 bash "$publish" dist/miadi-terminal_<version>_all.deb   # after the miadi-config it depends on, before the miadi that depends on it
 bash "$publish" dist/miadi_<version>_all.deb
 bash "$publish" dist/miadi-tide_<version>_amd64.deb     # before the miadi that depends on it

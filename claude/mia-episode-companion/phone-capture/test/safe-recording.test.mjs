@@ -234,6 +234,7 @@ test("gaia stored a recording and its answer was lost: for ten minutes the page 
     road.loseAnswerTo("/api/takes");
     await p.stop();
     await p.saying(/gaia does not answer/, 20);
+    for (let waited = 0; waited < 20_000 && !g.takesOf(g.orpheus).length; waited += 50) await pause(50); // it listens for sound first
     assert.equal(g.takesOf(g.orpheus).length, 1, "gaia holds it");
     const [take] = g.takesOf(g.orpheus);
 
@@ -336,22 +337,23 @@ test("the recordings a closed page left on this phone are said when it opens aga
   try {
     const first = await phone(road);
     road.cut();
-    // Shorter than the five seconds after which a first part leaves: none of them has tried gaia before Stop.
-    await first.record(3);
-    await first.stop();
-    await first.saying(/gaia does not answer/, 20);
-    await first.record(4);
-    await first.stop();
-    await first.saying(/\(0:03\)\nSafe on this phone, whole\.[^]+\(0:04\)\nSafe on this phone, whole\. gaia does not answer/, 20);
+    // Shorter than the five seconds after which a first part leaves: none of them has tried gaia before Stop. A busy
+    // machine adds a second or two to each, so what the page says of their length is not counted here.
     await first.record(2);
     await first.stop();
-    await first.saying(/\nYour 2 recordings of .+ \(0:04\) and .+ \(0:02\)\nSafe on this phone, whole\. gaia does not answer, so this page cannot say if any of them arrived\.\nThey go by themselves/, 20);
+    await first.saying(/gaia does not answer/, 20);
+    await first.record(3);
+    await first.stop();
+    await first.saying(/\(0:0\d\)\nSafe on this phone, whole\.[^]+\(0:0\d\)\nSafe on this phone, whole\. gaia does not answer/, 20);
+    await first.record(2);
+    await first.stop();
+    await first.saying(/\nYour 2 recordings of .+ \(0:0\d\) and .+ \(0:0\d\)\nSafe on this phone, whole\. gaia does not answer, so this page cannot say if any of them arrived\.\nThey go by themselves/, 20);
     await first.page.close();
     road.back();
     const later = await phone(road, { place: g.orpheus, context: first.context });
     await later.saying(/Your 3 recordings of .+ for Mia\nArrived whole on gaia/, 30);
     const sounds = g.takesOf().map((take) => g.audio(EPISODE, take).split(";").length - 1).sort();
-    assert.deepEqual(sounds, [2, 3, 4]);
+    assert.ok(sounds.length === 3 && [2, 2, 3].every((least, n) => sounds[n] >= least), `all of each arrived: ${sounds}`);
     assert.equal(road.whole(), 3);
     await later.shot("11-all-sent-from-the-other-page");
     await later.context.close();

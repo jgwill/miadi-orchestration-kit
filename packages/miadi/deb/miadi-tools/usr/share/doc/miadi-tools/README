@@ -1,0 +1,27 @@
+miadi-tools — the commands Miadi publishes to npm, for every account
+
+  sudo apt install miadi-tools
+
+Each command is a pinned npm release under /usr/lib/miadi-tools, run by
+miadi-node, so it answers the same for every account and needs no Node:
+
+  miadi-chronicle, mct       the chronicle and its sessions, at a terminal
+  coaia                      charts, plans, Langfuse prompts, skills and Topics
+  coaiajs-mcp                the same as an MCP server
+  coaia-narrative, miaco, llmops, mw-repomap, miadi-repomap, miadi-media,
+  miadi-foundations, miadi-rispecs-builder, composition, tushell,
+  hermes-conductor, hooks-artifact-composer
+
+  llmops env eng -- coaia fuse skills list      one domain's keys for one command
+
+An npm copy in an account comes first on PATH and hides the packaged command.
+As that account:
+
+  miadi-config use-packaged --check     what it would remove, and what stays
+  miadi-config use-packaged
+
+SOURCE, in /usr/share/miadi-tools, lists each pinned package and the resolved
+tree.
+
+Source: https://github.com/jgwill/miadi-orchestration-kit, packages/miadi/deb
+Pins:   prep/miadi-tools.packages (jgwill/miadi-orchestration-kit#399)

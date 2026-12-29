@@ -198,6 +198,16 @@
   .result { color:var(--ink); }
   .result[hidden] { display:none; }
   .result strong { color:var(--mint); }
+  /* The question after a recording that holds nothing: what happened, what can go instead, and the answers. */
+  .instead { padding:10px 12px 12px; border:1px solid var(--gold); border-radius:14px; background:var(--panel); font-size:.95rem; line-height:1.4; text-align:left; }
+  .instead p { margin:0; overflow-wrap:anywhere; }
+  .instead p + p { margin-top:4px; color:var(--muted); font-size:.9rem; }
+  .instead .acts { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .instead button { flex:0 1 auto; display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:6px 12px; border:1px solid var(--line); border-radius:11px; background:none; color:var(--ink); font:inherit; font-size:.92rem; font-weight:700; }
+  .instead button:active { background:#1b3129; }
+  .instead button.yes { border-color:var(--mint); background:var(--mint); color:#062117; }
+  .instead button.yes:active { background:#a5edcd; }
+  .instead button svg { flex:none; }
   .transcript { white-space:pre-wrap; margin-top:10px; color:var(--ink); font-size:.92rem; }
   small { color:var(--muted); font-size:.78rem; }
   .reply { border-color:#477b65; }
@@ -212,6 +222,14 @@
   .autoplay.in-menu { min-height:44px; margin-top:14px; color:var(--ink); }
   .autoplay.in-menu + .autoplay.in-menu { margin-top:4px; }
   .autoplay[hidden] { display:none; }
+  /* The way into the On-the-go mode stands first in the menu, as large as a choice: somebody who puts gloves on looks for it. */
+  .go-row { display:flex; align-items:center; gap:14px; width:100%; min-height:64px; margin:0 0 28px; padding:10px 16px; border:2px solid var(--mint); border-radius:14px; background:none; color:var(--ink); text-align:left; }
+  .go-row:active { background:#1b3129; }
+  .go-row svg { flex:none; color:var(--mint); }
+  .go-row b, .go-row small { display:block; line-height:1.3; }
+  .go-row b { font-size:1.08rem; }
+  .go-row small { color:var(--muted); font-size:.88rem; }
+  .go-row[hidden] { display:none; }
   .tell-says { margin:0 0 0 35px; color:var(--muted); font-size:.85rem; line-height:1.4; }
   .notice { color:var(--gold); }
   .start-seat { margin-top:8px; }
@@ -261,6 +279,35 @@
   .entry .related .sound { flex:1 1 100%; font-size:.85rem; }
   .entry .related .sound audio { width:100%; margin-top:4px; }
   .entry .related .sound video { display:block; width:100%; aspect-ratio:16/9; margin-bottom:6px; border-radius:10px; background:#000; }
+  /* The beat of a recording: one player with the clicks over it, and the touches that correct it. "This is one" is touched in
+     time with the music, so it is the largest. Over them stands only what keeps its height: the number, one line for the
+     state, the player. What changes in length is under them, so no button moves under a finger. */
+  .entry .beat { margin-top:10px; font-size:.9rem; line-height:1.4; }
+  .entry .beat.open { padding:10px 12px 12px; border:1px solid var(--line); border-radius:12px; background:#0f1d18; }
+  .entry .beat [hidden] { display:none !important; }
+  .entry .beat p { margin:0; overflow-wrap:anywhere; }
+  .entry .beat .tempo strong { font-size:1.15rem; }
+  /* A number can be right while the clicks are in the wrong place, so the doubt is as easy to see as the number. */
+  .entry .beat .state-line { display:flex; align-items:flex-start; gap:8px; margin-top:4px; color:var(--gold); font-size:1.02rem; font-weight:700; }
+  .entry .beat .state-line svg { flex:none; margin-top:.2em; }
+  .entry .beat .state-line.set { color:var(--mint); }
+  .entry .beat .state-line.plain { color:var(--muted); }
+  .entry .beat .notes:not(:empty) { margin-top:8px; }
+  .entry .beat .notes .state-line { font-size:inherit; font-weight:400; }
+  @container page (width < 22.5rem) { .entry .beat .says-beat .state-line { min-height:2.8em; } } /* some of them take two lines there */
+  .entry .beat .state-line.off { color:var(--live); font-size:inherit; }
+  .entry .beat .aside { margin-top:4px; color:var(--muted); }
+  .entry .beat audio { display:block; margin-top:8px; }
+  .entry .beat button { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; max-width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:10px; background:none; color:var(--ink); font:inherit; font-weight:700; text-align:left; }
+  .entry .beat button svg { flex:none; }
+  .entry .beat button:active, .entry .beat .spans button[aria-pressed="true"] { background:#1b3129; }
+  .entry .beat .spans button[aria-pressed="true"] { border-color:var(--mint); }
+  .entry .beat button:disabled { color:var(--muted); }
+  .entry .beat .stop { margin-top:8px; padding:6px 12px; }
+  .entry .beat .spans { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+  .entry .beat .touches { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:10px; }
+  .entry .beat .touches .one, .entry .beat .touches .other { grid-column:1 / -1; }
+  .entry .beat .touches .one { min-height:60px; border-color:#477b65; font-size:1.02rem; }
   .entry .related .reach { flex:1 1 100%; min-width:0; }
   .entry .related .reach p { margin:2px 0 0; color:var(--muted); font-size:.85rem; }
   .entry .related .reach .state-line { display:flex; align-items:flex-start; gap:8px; }
@@ -271,6 +318,9 @@
   .entry .related .reach button svg { flex:none; }
   .entry .related .reach button:active { background:#1b3129; }
   .entry .related .reach button:disabled { color:var(--muted); }
+  .entry .related .reach .acts a { gap:8px; }
+  .entry .related .reach.door .state-line { color:var(--ink); font-size:.95rem; font-weight:600; }
+  .entry .related .reach.door .acts a { min-height:48px; padding:6px 18px; border-color:var(--mint); background:var(--mint); color:#062117; font-size:.95rem; font-weight:700; }
   .entry .related a { display:inline-flex; align-items:center; min-height:44px; max-width:100%; overflow-wrap:anywhere; font-size:.85rem; padding:6px 12px; border:1px solid var(--line); border-radius:10px; color:var(--ink); text-decoration:none; background:#1d2a25; }
   /* The ways out of this page, and the marks on the episode's drawings (lane U, U1 and U14). */
   .ask { display:inline-flex; align-items:center; min-height:44px; color:var(--gold); font-size:.9rem; font-weight:700; text-underline-offset:3px; }
@@ -375,6 +425,12 @@
     .beside, #replyControls:not([hidden]), .dock .reply-actions { display:contents; }
     .dock .says { grid-area:2 / 1 / auto / -1; margin-bottom:8px; }
     .dock .ways { grid-area:2 / 1 / auto / -1; justify-self:end; z-index:1; gap:0; margin:0; }
+    /* The question has the place of what the page says, and Record stays where it is under it. */
+    .dock .instead { grid-area:2 / 1 / auto / -1; margin-bottom:8px; }
+    .dock:has(.instead:not([hidden])) :is(.says, .ways) { display:none; }
+    /* What the box holds never pushes Record off the screen. */
+    companion-extras::part(panel) { max-height:calc(100dvh - 210px); overflow-y:auto; }
+    .dock:has(.instead:not([hidden])) companion-extras::part(panel) { max-height:26dvh; }
     /* On the text itself: as a padding of the box around it, WebKit left a text already said at its old width, under the
        links (Mia, 2026-12-25). */
     .dock:has(.ways:not([hidden])) .says:not(.whole) > [data-now] { margin-right:112px; }
@@ -450,6 +506,7 @@
     <h1 slot="title" id="title">Speak to your companion</h1>
     <span slot="state" id="menuState"></span>
     <span slot="note" id="menuNote"><span id="noteText"></span><button id="whereOpen" type="button" aria-expanded="false" hidden><span id="whereWords"></span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button></span>
+    <button id="onTheGoOpen" class="go-row" type="button" hidden><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4" r="1.8"/><path d="M12.5 8.2 10.8 14l3.4 2.6 1 4.9M10.8 14l-1.6 3.8L6 21.5M12.5 8.2 8.8 9.8l-1 3.2M12.5 8.2l2.7 3.3 3.1 1"/></svg><span><b>On the go</b><small>Three large buttons and a voice, for when you walk or wear gloves</small></span></button>
     <fieldset id="choices" class="menu">
     <form id="find" class="find" role="search">
       <label for="filter" id="episodeLabel">Choose an episode or a composition</label>
@@ -477,7 +534,7 @@
   <div class="dock">
     <button id="record" class="record" type="button" disabled>Record</button>
     <div class="beside">
-      <companion-extras id="extras" base="api/messages"></companion-extras>
+      <companion-extras id="extras" base="api/messages" sounds></companion-extras>
       <div id="timer" class="timer" aria-live="off"></div>
       <nav id="ways" class="ways" aria-label="On Miadi" hidden></nav>
       <button id="pause" class="pause" type="button" aria-pressed="false" hidden></button>
@@ -499,6 +556,7 @@
       </div>
       <div id="listening" class="listening"></div>
     </div>
+    <section id="instead" class="instead" aria-label="Your last recording" hidden></section>
     <div id="replyControls" hidden>
       <div class="reply-actions">
         <button id="hearReply" class="primary" type="button">Hear Mia</button>
@@ -522,7 +580,7 @@
     <section id="thread" class="thread" hidden aria-live="polite"></section>
     <button id="earlier" class="earlier" type="button" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg><span id="earlierSays">Earlier messages</span></button>
     <details id="rulings" class="rulings" hidden><summary><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg><span id="rulingsHead"></span></summary><div id="rulingsList"></div></details>
-    <small>Recorded on this phone and stored on gaia with the episode or the composition. Its sound is sent to Groq, a service outside the factory, which writes the words. The session listening there reads them. Your takes, your marks on the episode's drawings and the companion's replies stay here as one conversation, newest first. A reply that arrives while you record waits, silent, until you have sent your take. Keep the screen on while you speak.</small>
+    <small>Recorded on this phone and stored on gaia with the episode or the composition. Its sound is sent to Groq, a service outside the factory, which writes the words, and so is the sound of a file you send. The session listening there reads them. Your takes, your marks on the episode's drawings and the companion's replies stay here as one conversation, newest first. A reply that arrives while you record waits, silent, until you have sent your take. Keep the screen on while you speak.</small>
   </div></section>
   <button id="newer" class="newer" type="button" hidden>↑ New message</button>
   <section id="pins" class="pins" aria-label="Pinned messages" hidden>
@@ -538,6 +596,9 @@
     <div id="stage" class="stage"></div>
   </section>
 </main>
+<!-- Three large places over the page, for somebody who walks. The three values that a trial may change are here: how long a
+     recording waits before it leaves, how large a place is, and whether the page speaks while a recording is held. -->
+<companion-on-the-go id="onTheGo" tabindex="-1" wait="5" place-mm="20" say-in-pause="yes"></companion-on-the-go>
 <script type="module" src="lib/companion-message/extras.js"></script>
 <script type="module" src="lib/companion-message/menu.js" onerror="document.documentElement.classList.add('no-menu')"></script>
 <script>
@@ -654,6 +715,12 @@
   var SILENT = "data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA";
   var recorder = null, stream = null, chunks = [], startedAt = 0, tick = null, wakeLock = null;
   var state = "loading";
+  // The On-the-go mode (at the end). `wanted`: asked for by the address, or null, and then what this browser kept decides.
+  var go = (function (address) {
+    var mode = address.get("mode");
+    return { on: false, wanted: mode === null ? null : mode === "on-the-go", asked: /^(en|fr)/i.test(address.get("lang") || "") ? address.get("lang") : "", lib: null, voice: null, sounds: null, kept: null,
+      known: null, waited: false, beat: null, telling: false, held: "", twice: "", grace: 0, muted: false, spoke: 0, cut: null, brings: null };
+  })(new URLSearchParams(location.search));
   var current = null, waiting = null, presence = null, needsTap = false;
   var threadKey = "", heartbeat = null;
   var WAIT_MS = 15 * 60 * 1000;
@@ -1056,6 +1123,8 @@
     pause: '<circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/>',
     give: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
     stack: '<path d="m12 2 9 5-9 5-9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>',
+    beat: '<path d="M4 4v16M10 9v6M15 9v6M20 9v6"/>', twice: '<path d="M3 8v8M7.5 8v8M12 8v8M16.5 8v8M21 8v8"/>', half: '<path d="M5 8v8M19 8v8"/>',
+    one: '<circle cx="12" cy="12" r="9"/><path d="M10 10l2.5-2v8"/>', other: '<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
     down: '<path d="M5 9l7 7 7-7"/>', up: '<path d="M5 15l7-7 7 7"/>', close: '<path d="M6 6l12 12M18 6 6 18"/>',
   };
   function sign(name, size) { return '<svg width="' + (size || 18) + '" height="' + (size || 18) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + SIGNS[name] + "</svg>"; }
@@ -1394,6 +1463,7 @@
   function takeIn(found, returned) {
     var fresh = found.filter(function (r) { return !messages[r.id]; });
     fresh.forEach(function (r) { if (looked) arrived[r.id] = true; });
+    goBrought(fresh);
     found.forEach(function (r) { messages[r.id] = r; });
     looked = true;
     if (waiting && found.some(function (r) { return r.take && (r.take === waiting.take || (r.also || []).indexOf(waiting.take) >= 0); })) {
@@ -1459,7 +1529,7 @@
 
   // What waits starts by itself, unless something is in the player, the person speaks, or the browser wants a touch.
   function startWaiting() {
-    if (!autoplay.checked || inHand() || refused || voicingId !== null || soundPlaying()) return false;
+    if (!autoplay.checked || inHand() || refused || voicingId !== null || soundPlaying() || goTellsFirst()) return false;
     return playNext();
   }
 
@@ -1474,7 +1544,7 @@
     voicingId = id;
     replyAudio.loop = false;
     var src = "api/replies/" + id + "/audio";
-    if (replyAudio.getAttribute("src") !== src || replyAudio.error) replyAudio.src = src;
+    if (replyAudio.getAttribute("src") !== src || replyAudio.error) { replyAudio.src = src; goFrom(id); }
     replyAudio.hidden = false;
     hearButton.textContent = "Voicing…";
     hearButton.disabled = true;
@@ -1503,7 +1573,7 @@
   // onward the element plays silence on a loop. When the reply lands, only the source
   // changes, and an element already playing is allowed to keep playing.
   function holdAudioOpen() {
-    if (!autoplay.checked) return;
+    if (!autoplay.checked || goSpeaks()) return;
     try {
       replyAudio.loop = true;
       replyAudio.src = SILENT;
@@ -1615,6 +1685,7 @@
     headSignal = now ? now[0] : "";
     sayState();
     if (at) menu.removeAttribute("pinned"); else menu.setAttribute("pinned", "");
+    goOffer();
     if (at) page.removeAttribute("data-choosing"); else page.setAttribute("data-choosing", "");
   }
 
@@ -1779,12 +1850,14 @@
       if (episode !== place()) return;
       reached(!!asked);
       if (!asked) return;
+      if (owedFailures.length) tellFailures();
       var answer = await asked.json();
       if (episode !== place()) return;
       if (asked.status === 403) { thread.hidden = true; threadKey = ""; forgetEarlier(episode); renderPins([]); showTell(null); closeHere(answer.error); return; }
       if (!answer.success || !takeEarlier(answer.earlier, from)) return;
       earlier.hidden = !answer.more;
       closeHere("");
+      findsBeat = answer.findBeat === true;
       readHere(answer.talk === false ? answer.why : "");
       showTell(answer.tell);
       if (answer.presence) showListening(answer.presence);
@@ -1792,12 +1865,13 @@
       if (before.items.length) items.sort(function (a, b) { return (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0); }); // a mark may stand among them
       var there = answer.presence ? answer.presence.state + ":" + answer.presence.seat + ":" + (answer.presence.start ? answer.presence.start.state : "") : "";
       var pinned = answer.pinned || [];
-      var key = episode + "|" + there + "|" + !!readsHere + "|" + !!answer.several + "|" + pinned.concat(items).map(function (item) {
+      var key = episode + "|" + there + "|" + !!readsHere + "|" + findsBeat + "|" + !!answer.several + "|" + pinned.concat(items).map(function (item) {
         return (item.id || item.take) + ":" + toWhom(item) + (item.text || "").length + (item.kind === "reply" && isUnheard(item) ? "u" : "") + (item.feedback || "")
           + (item.related || []).map(function (card) { return "|" + (card.open || "") + (card.readers || []).map(function (one) { return one.to + (one.has ? "h" : one.kept ? "k" : "a"); }).join(","); }).join("")
           + (item.transcriptError ? ":e" + item.transcriptError.attempts + (item.transcriptError.nextAt || "") : "")
           + (item.recovered ? ":r" + (item.recovered.supersededBy || "") + (item.recovered.supersedes || "") : "")
           + (item.pinned ? ":p" + item.pinned.at + !!item.pinned.unpin : "")
+          + (item.beat ? ":b" + JSON.stringify(item.beat) : "")
           + (item.kind === "mark" ? ":" + item.status + ":" + (item.replies || []).length : "");
       }).join(",");
       if (key === threadKey) return;
@@ -2016,18 +2090,19 @@
     // A message keeps its place on the page until something it shows changes: five hundred of them drawn again for a new
     // one held the page up for seconds, under the finger of whoever read further back. `shows` is all that a message is
     // drawn from. What is added to its drawing goes in there too, or it stays as it was.
-    var everywhere = [place(), several, companion().name, readsHere, bases, new Date().toDateString()];
-    var stands = {}, wanted = [];
+    var everywhere = [place(), several, companion().name, readsHere, findsBeat, bases, new Date().toDateString()];
+    var stands = {}, wanted = [], beats = [];
     Array.prototype.forEach.call(thread.children, function (entry) { stands[entry.getAttribute("data-key")] = entry; });
     items.slice().reverse().forEach(function (item) {
       if (item.kind !== "mark" && item.kind !== "reply" && item.kind !== "take") return; // a kind this page does not know yet
       var key = keyOf(item), entry = stands[key], related = item.related || [];
-      var shows = JSON.stringify([everywhere, item, key === broughtBy, item.kind === "reply" && isUnheard(item), item.kind === "take" && mayCall(item, waitingTakes),
+      var shows = JSON.stringify([everywhere, Object.assign({}, item, { beat: !!item.beat }), key === broughtBy, item.kind === "reply" && isUnheard(item), item.kind === "take" && mayCall(item, waitingTakes),
         item.kind === "reply" && item.mark ? markPlace(marks[item.mark.id] || null, item.mark.doc) : "",
         related.map(function (card) { return (card.readers || []).map(function (reader) { return reaching[card.open + " " + reader.to] || 0; }); })]);
       if (entry && entry.shows === shows) {
         delete stands[key];
         related.forEach(function (card) { if (card.kind === "piece") pieceCard(item.id + " " + card.href, card.href); }); // Miadi may know them by now
+        if (item.beat) beats.push(item); // its card changes in place, under the finger that touches it
       } else {
         entry = item.kind === "mark" ? markEntry(item) : messageEntry(item, several, marks, waitingTakes, false);
         entry.shows = shows;
@@ -2044,6 +2119,7 @@
     thread.hidden = items.length === 0;
     if (at > 0) words.scrollTop = at;
     holdPlace();
+    beats.forEach(function (item) { beatOf(item).gets(item.beat); });
   }
 
   // Whether a take waits for a seat that this person may start.
@@ -2075,7 +2151,7 @@
       from.appendChild(to);
     }
     var meta = document.createElement("span");
-    meta.textContent = (mia ? "" : "take " + item.take + " · ") + moment(item.at) + (item.account ? " · from the " + item.account + " account" : "");
+    meta.textContent = (mia ? "" : (item.written ? "written " : "take ") + item.take + " · ") + moment(item.at) + (item.account ? " · from the " + item.account + " account" : "");
     from.appendChild(meta);
     if (mia && !item.unvoiced) {
       var hear = document.createElement("button");
@@ -2175,8 +2251,10 @@
       });
       entry.appendChild(cards);
     }
-    if (!mia && item.message) sentWith(entry, item);
+    if (!mia && item.file) piece(entry, "div", "from the sound file " + item.file, "answers");
+    if (!mia && item.message) { sentWith(entry, item); soundsWith(entry, item, top ? "pin " : ""); }
     if (!mia && !item.text) entry.appendChild(transcriptRow(item));
+    if (!mia && !top) beatUnder(entry, item);
     if (!mia && item.recovered) entry.appendChild(recoveryNote(item.recovered));
     if (!mia && mayCall(item, waitingTakes)) entry.appendChild(startButton(item.take));
     return entry;
@@ -2255,7 +2333,7 @@
   var reaching = {};
   var onLinux = /Linux/.test(navigator.userAgent || "") && !/Android/.test(navigator.userAgent || "");
   function whoHas(into, card) {
-    (card.readers || []).forEach(function (reader) {
+    (card.readers || []).forEach(function (reader, index) {
       var key = card.open + " " + reader.to, now = reaching[key] || {};
       var row = piece(into, "div", "", "reach");
       row.setAttribute("role", "group");
@@ -2263,8 +2341,9 @@
       stateLine(row, reader.has ? "closed" : "outside", reader.has ? reader.name + " has this one." : reader.kept ? "You keep this one from " + reader.name + "." : reader.name + " does not have this one.", "aside");
       if (now.off) stateLine(row, "silent", now.off, "off");
       if (onLinux) { piece(row, "p", "Answer on your phone or your tablet.", "aside"); return; }
+      if (!index) piece(row, "p", "What you give opens for that person only, on this page. You can change your answer.", "aside");
       var acts = piece(row, "div", "", "acts");
-      [reader.has ? null : ["give", "Give this one", "this"], reader.piece ? ["stack", "Give every written file of this piece", "piece"] : null, reader.kept ? null : ["pause", "Keep it", "keep"]].forEach(function (one) {
+      [reader.has ? null : ["give", "Give it to " + reader.name, "this"], reader.piece ? ["stack", "Give " + reader.name + " every written file of this piece", "piece"] : null, reader.kept ? null : ["pause", reader.has ? "Stop giving it" : "Do not give it", "keep"]].forEach(function (one) {
         if (!one) return;
         var button = piece(acts, "button", "");
         button.type = "button";
@@ -2313,28 +2392,47 @@
   }
   // A finished film or piece of music, named by its address (jgwill/Miadi#1430). Miadi says which file it is, to this
   // person's browser and with their own sign-in there, and the file comes from Miadi the same way. The card is a link until
-  // then, and stays one when Miadi does not answer or when this person may not open the piece. gaia is asked nothing.
+  // then. When it does not play, a line under the link says why and what they may do (Episode 587, December 28, 2026: a film
+  // did not play on a phone, and nothing said why). gaia keeps the reason (../piece-failures.mjs), and is asked nothing.
   var pieceCards = {};
   function pieceCard(key, address, link) {
     var card = pieceCards[key];
     if (!card) {
-      card = pieceCards[key] = { box: document.createElement("div"), link: link, asked: 0 };
+      card = pieceCards[key] = { box: document.createElement("div"), link: link, address: address, asked: 0, why: "" };
       card.box.appendChild(link);
     }
-    askPiece(key, address, card);
+    askPiece(key, card);
     return card.box;
   }
-  async function askPiece(key, address, card) {
-    // Asked again a minute later at the soonest, when the words are drawn again: they may have signed in to Miadi since.
-    if (!bases.room || sounds[key] || Date.now() - card.asked < 60000) return;
-    card.asked = Date.now();
-    var piece = null;
+  // Which file it is, as Miadi answers this browser: { piece, file }, or { why, code } when there is none for it.
+  async function pieceAt(address) {
+    var response = null, found = null;
     try {
-      var response = await fetch(bases.room + "/api/chronicle/pieces?address=" + encodeURIComponent(address), { credentials: "include", cache: "no-store" });
-      if (response.ok) piece = (await response.json()).pieces[0].piece;
+      response = await asking(bases.room + "/api/chronicle/pieces?address=" + encodeURIComponent(address), { credentials: "include", cache: "no-store" });
+      if (response.ok) found = (await response.json()).pieces;
     } catch (_) {}
-    var file = piece && piece.versions[0] && piece.versions[0].src;
-    if (!/^\/media\/o\/[0-9a-f]{64}(\?raw=1)?$/.test(file || "")) return;
+    if (response && response.status === 401) return { why: "sign-in", code: "http 401" };
+    if (response && !response.ok) return { why: "error", code: "http " + response.status };
+    if (!Array.isArray(found)) return { why: "silent", code: "no answer" };
+    var piece = found[0] && found[0].piece, file = piece && piece.versions && piece.versions[0] && piece.versions[0].src;
+    return /^\/media\/o\/[0-9a-f]{64}(\?raw=1)?$/.test(file || "") ? { piece: piece, file: bases.room + file } : { why: "closed", code: "not given" };
+  }
+  // Asked again a minute later at the soonest, when the words are drawn again, and at once when they come back to this page
+  // or touch the button: they may have signed in to Miadi since.
+  async function askPiece(key, card, now) {
+    if (!bases.room || sounds[key] || card.asking || (!now && Date.now() - card.asked < 60000)) return;
+    card.asked = Date.now();
+    card.asking = true;
+    var found = await pieceAt(card.address);
+    card.asking = false;
+    if (found.file) { playerOf(key, card, found.piece, found.file); return; }
+    sayWhy(key, card, found.why, found.code);
+    tellFailure(card, "ask", found.code);
+  }
+  function askPiecesAgain() {
+    Object.keys(pieceCards).forEach(function (key) { if (pieceCards[key].why && pieceCards[key].box.isConnected) askPiece(key, pieceCards[key], true); });
+  }
+  function playerOf(key, card, piece, file) {
     var film = piece.kind === "film";
     var player = document.createElement(film ? "video" : "audio");
     player.setAttribute("controls", "");
@@ -2342,18 +2440,32 @@
     player.setAttribute("preload", "metadata");
     player.setAttribute("aria-label", piece.title);
     // A film shows a moment of itself before it plays, and plays from its start, or from the place it was moved to before.
-    player.setAttribute("src", bases.room + file + (film ? "#t=2" : ""));
+    player.setAttribute("src", file + (film ? "#t=2" : ""));
     var fresh = film;
     // The file plays from an address that lasts a few minutes. When it ends before the first press, also while the first
     // picture is still loading, or during a pause, a new one is asked for, once, and the player goes on at the same second.
-    // When that fails too, the card is a link again.
-    var at = 0, tried = 0, again = false;
+    // When that fails too, the card is a link again, and says why.
+    var at = 0, tried = 0, again = false, goesOn = false;
+    function start() {
+      player.play().catch(function (why) {
+        if (!why || why.name !== "NotAllowedError") return;
+        sayWhy(key, card, "touch");
+        tellFailure(card, "touch", "refused");
+      });
+    }
     player.addEventListener("play", function () {
-      if (fresh) player.currentTime = at = 0;
-      // Pressed before anything of it was here, the browser goes to its picture when it comes, and played from there.
-      if (fresh && player.readyState === 0) player.addEventListener("loadeddata", function () { player.currentTime = 0; }, { once: true });
+      if (/^(touch|loading|waiting)/.test(card.why)) sayWhy(key, card, "");
+      // Pressed before its picture is here, the browser still has to go to that picture. On an iPhone, a film that starts
+      // while it has a place to go to may stand still (videojs/video.js#9239). So it is asked for again as it is, with no
+      // place to go to first.
+      if (fresh && player.readyState < 2) {
+        fresh = false;
+        player.setAttribute("src", file);
+        start();
+      } else if (fresh) player.currentTime = at = 0;
       fresh = false;
       quiet(player);
+      watch();
     });
     ["timeupdate", "seeking"].forEach(function (name) { player.addEventListener(name, function () { if (!again && player.readyState > 0) at = player.currentTime; }); });
     // The browser goes to the film's picture by itself. When it stands anywhere else, the person moved it there.
@@ -2361,29 +2473,135 @@
       if (!again && player.readyState > 0 && Math.abs(player.currentTime - Math.min(2, player.duration)) > 0.25) fresh = false;
     });
     player.addEventListener("error", function () {
-      if (again || Date.now() - tried < 30000) { delete sounds[key]; fillCard(card.box, "", [card.link]); return; }
+      if (again || Date.now() - tried < 30000) { givesUp(player.error || {}); return; }
       // Asked of the player, and not remembered from its events: on a busy phone a press or a pause just before the error is
       // told late, and a film they had paused went on by itself.
-      var goesOn = !player.paused;
+      goesOn = !player.paused;
       tried = Date.now();
       again = true;
       player.addEventListener("loadedmetadata", function () {
         again = false;
-        if (!fresh) player.currentTime = at;
-        if (goesOn) player.play().catch(function () {});
+        if (!fresh && at > 0) player.currentTime = at;
+        if (goesOn) start();
+        goesOn = false;
       }, { once: true });
-      player.load();
+      if (fresh || player.getAttribute("src") === file) player.load();
+      else player.setAttribute("src", file); // it was pressed or moved: its picture is no place for it any more
     });
+    // Miadi is asked once more: a sign-in that ended says more than the browser's code does.
+    async function givesUp(error) {
+      var code = "error " + (error.code || 4);
+      delete sounds[key];
+      card.asked = Date.now();
+      drawPiece(card, null);
+      sayWhy(key, card, code, error.message);
+      tellFailure(card, "file", code);
+      var found = await pieceAt(card.address);
+      if (found.file || sounds[key]) return;
+      sayWhy(key, card, found.why, found.code);
+      tellFailure(card, "ask", found.code);
+    }
+    // While it should play, whether it moves is looked at once a second. After six seconds without a change the card says
+    // that it loads, and after thirty gaia keeps how it stood. A page that iOS put to sleep looks at nothing meanwhile.
+    var watching = null;
+    function watch() {
+      if (watching) return;
+      var time = -1, shown = -1, still = 0, stood = 0;
+      watching = setInterval(function () {
+        if (sounds[key] !== card.box || player.ended || (player.paused && !(again && goesOn))) {
+          clearInterval(watching);
+          watching = null;
+          if (/^(loading|waiting)/.test(card.why)) sayWhy(key, card, "");
+          return;
+        }
+        var drawn = player.getVideoPlaybackQuality ? player.getVideoPlaybackQuality().totalVideoFrames : 0;
+        stood = player.currentTime === time ? stood + 1 : 0;
+        still = player.currentTime === time && drawn === shown ? still + 1 : 0;
+        time = player.currentTime;
+        shown = drawn;
+        if (still >= 6) sayWhy(key, card, player.played.length ? "waiting" : "loading");
+        else if (!still && /^(loading|waiting)/.test(card.why)) sayWhy(key, card, "");
+        if (stood === 30) tellFailure(card, "wait", "ready " + player.readyState + " network " + player.networkState + (player.seeking ? " seeking" : ""));
+      }, 1000);
+    }
     card.box.player = player;
     sounds[key] = card.box;
-    fillCard(card.box, "sound", [player, card.link]);
+    drawPiece(card, player);
   }
-  function fillCard(box, className, nodes) {
+  function drawPiece(card, player) {
+    card.why = "";
+    card.note = null;
     inPlace(words.scrollTop > 0 ? readLast() : null, false, function () {
-      box.className = className;
-      box.textContent = "";
-      nodes.forEach(function (node) { box.appendChild(node); });
+      card.box.className = player ? "sound" : "";
+      card.box.textContent = "";
+      [player, card.link].forEach(function (node) { if (node) card.box.appendChild(node); });
     });
+  }
+  // Each browser has its own sign-in, also two browsers on one phone, so the card names the one it is in.
+  function browserName() {
+    var agent = String(navigator.userAgent || "");
+    var known = [[/Edg/, "Edge"], [/FxiOS|Firefox/, "Firefox"], [/DuckDuckGo|GSA\/|OPR|OPT\/|SamsungBrowser/, ""], [/CriOS|Chrome/, "Chrome"], [/Version\/[\d.]+ (Mobile\/\w+ )?Safari\/[\d.]+$/, "Safari"]];
+    for (var i = 0; i < known.length; i += 1) if (known[i][0].test(agent)) return known[i][1] || "this browser";
+    return "this browser";
+  }
+  // Why it does not play: the sign beside the words, the words, and the button under them.
+  var WHY = {
+    "sign-in": ["outside", "You are not signed in to Miadi in " + browserName() + ", so this does not play here."],
+    silent: ["silent", "Miadi did not answer, so it cannot play here now.", "Ask again"],
+    error: ["silent", "Miadi answered with an error, so it cannot play here now.", "Ask again"],
+    closed: ["outside", "You are signed in to Miadi, and it does not give this one to your account. It may not be open to you, or not be stored yet."],
+    loading: ["asking", "It is still loading. Your connection may be slow. It starts by itself when enough of it is here."],
+    waiting: ["asking", "It waits for more of it to come. Your connection may be slow. It goes on by itself."],
+    touch: ["asking", "The browser wants one more touch. Press play again."],
+    "error 1": ["silent", "The browser stopped loading it.", "Try again"],
+    "error 2": ["silent", "The connection was lost while it was loading.", "Try again"],
+    "error 3": ["silent", "The browser could not read the picture or the sound of this file.", "Try again"],
+    "error 4": ["silent", "The browser could not open this file. The connection may have dropped, or the browser cannot read it.", "Try again"],
+  };
+  // The words come and go under the link: the player stays where it is, and so does what the person reads.
+  function sayWhy(key, card, why, more) {
+    var said = why + (more ? " " + more : ""), one = WHY[why];
+    if (card.why === said) return;
+    card.why = said;
+    inPlace(words.scrollTop > 0 ? readLast() : null, false, function () {
+      if (card.note) card.box.removeChild(card.note);
+      card.note = null;
+      card.box.className = one || card.box.firstChild !== card.link ? "sound" : "";
+      if (!one) return;
+      var note = card.note = piece(card.box, "div", "", "reach" + (why === "sign-in" ? " door" : ""));
+      var reason = more && /^error \d/.test(why) ? " It gives this reason: " + String(more).replace(/\s+/g, " ").trim().slice(0, 160).replace(/\.$/, "") + "." : "";
+      stateLine(note, one[0], one[1] + reason, "").setAttribute("role", "status");
+      if (why === "sign-in") piece(note, "p", "A sign-in in another browser does not count here. Sign in, then come back to this page.");
+      var acts = piece(note, "div", "", "acts");
+      if (why === "sign-in") acts.appendChild(linkOut(bases.room + "/me" + (isComposition(place()) ? "" : "?next=" + encodeURIComponent("/chronicle/" + episodeOf(place()))), "Sign in on Miadi"));
+      else if (one[2]) {
+        var button = piece(acts, "button", one[2]);
+        button.type = "button";
+        button.addEventListener("click", function () { button.disabled = true; button.textContent = "Asking…"; card.why = "asking"; askPiece(key, card, true); });
+      } else note.removeChild(acts);
+    });
+  }
+  // gaia keeps the reason: the piece, the stage that failed and the browser's code, never a name nor a word of the
+  // conversation. The connection that stopped the film may stop this too, so what is owed goes when gaia answers again.
+  var owedFailures = [], toldFailures = {}, tellingFailures = false;
+  function tellFailure(card, stage, code) {
+    if (toldFailures[card.address] === stage + code) return;
+    toldFailures[card.address] = stage + code;
+    owedFailures.push({ episode: place(), address: card.address, stage: stage, code: code, at: Date.now() });
+    tellFailures();
+  }
+  async function tellFailures() {
+    if (tellingFailures) return;
+    tellingFailures = true;
+    try {
+      owedFailures.splice(0, owedFailures.length - 50);
+      for (var one = owedFailures[0]; one; one = owedFailures[0]) {
+        var kept = await asking("api/piece-failures", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ episode: one.episode, address: one.address, stage: one.stage, code: one.code, ago: Math.max(0, Math.round((Date.now() - one.at) / 1000)) }) });
+        if (kept.status >= 500) break;
+        owedFailures.shift();
+      }
+    } catch (_) {}
+    tellingFailures = false;
   }
   function soundPlaying() {
     return Object.keys(sounds).some(function (key) { return sounds[key].player.paused === false; });
@@ -2392,6 +2610,246 @@
   function quiet(but) {
     if (but !== replyAudio) { try { replyAudio.pause(); } catch (_) {} }
     Object.keys(sounds).forEach(function (key) { if (sounds[key].player !== but) { try { sounds[key].player.pause(); } catch (_) {} } });
+  }
+
+  // ---------- the beat of a recording (../beat.mjs, jgwill/miadi-orchestration-kit#300) ----------
+  // "Find the beat" under a recording, in a conversation with a companion that measures sound. The person hears a click over
+  // their own recording and says with one touch whether it is right. Each recording has one card with one player, kept as the
+  // sounds are, so a conversation drawn again does not cut it. The copy among the pinned messages has none.
+  var findsBeat = false; // gaia can look here
+  var beatCards = {};
+  var BEAT_TOUCHES = [["one", "This is one"], ["half", "Half as fast"], ["twice", "Twice as fast"], ["other", "It is something else"]];
+  function beatUnder(entry, item) {
+    if (item.written || (!item.beat && (!findsBeat || readsHere))) return;
+    var card = beatOf(item);
+    card.gets(item.beat || null);
+    entry.appendChild(card.box);
+  }
+  function beatOf(item) { var key = place() + " " + item.take; return beatCards[key] || (beatCards[key] = beatCard(key, item.take, place())); }
+  function beatCard(key, take, episode) {
+    var box = document.createElement("div"), player = document.createElement("audio");
+    var beat = null, at = 0; // as gaia said it last, and the part that is shown
+    var loaded = null; // the clicks in the player: { file, lead, at }
+    var turn = 0, sending = "", off = "", hint = "", none = false;
+    var one = null, held = null; // a touch on "This is one" that a second one may follow, and gaia's answer to it meanwhile
+    var later = null; // another beat that came while this one plays
+    var seen = null; // what the conversation said during a touch, which gaia's answer to the touch may be older than
+
+    var find = touch(box, "beat", "Find the beat", "find", function () {
+      // An iPhone lets this player start later, when the beat is there, only if a touch started it once. Not during a
+      // recording, which a sound can end there: they touch ▶ themselves then.
+      if (!loaded && !busy()) { player.setAttribute("src", SILENT); player.play().catch(function () {}); }
+      act("find");
+    });
+    var spans = piece(box, "div", "", "spans");
+    var head = piece(box, "div", "", "says-beat");
+    head.setAttribute("role", "status");
+    player.setAttribute("controls", "");
+    player.setAttribute("preload", "none");
+    player.setAttribute("aria-label", "Your recording with a click on each beat");
+    player.addEventListener("play", function () { if (loaded) quiet(player); });
+    ["pause", "ended"].forEach(function (name) { player.addEventListener(name, function () { if (later && player.paused) { var next = later; later = null; takes(next, false); } }); });
+    box.appendChild(player);
+    box.player = player;
+    sounds["beat " + key] = box;
+    var touches = piece(box, "div", "", "touches"), touchedAt = null;
+    touches.setAttribute("role", "group");
+    touches.setAttribute("aria-label", "Is this the beat?");
+    var buttons = {};
+    BEAT_TOUCHES.forEach(function (choice) { buttons[choice[0]] = touch(touches, choice[0], choice[1], choice[0], function () { if (later) hears(); else if (choice[0] === "one") thisIsOne(); else act(choice[0]); }); });
+    // The place they mean is where the finger came down, and a click is told when it is lifted.
+    buttons.one.addEventListener("pointerdown", function () { touchedAt = { time: player.currentTime, at: Date.now() }; });
+    var foot = piece(box, "p", "", "aside");
+    foot.setAttribute("role", "status");
+    var notes = piece(box, "div", "", "notes");
+    notes.setAttribute("role", "status");
+    var stop = touch(box, "stop", "Stop looking", "stop", function () { act("stop"); });
+
+    function hears() { var next = later; later = null; takes(next, true); }
+    function touch(into, drawn, says, className, then) {
+      var button = piece(into, "button", "", className);
+      button.type = "button";
+      button.innerHTML = sign(drawn, 17);
+      piece(button, "span", says);
+      button.addEventListener("click", then);
+      return button;
+    }
+    function shownPart() { return beat && beat.parts[at]; }
+    function free() { return !busy() && !go.on && episode === place() && document.visibilityState === "visible"; }
+
+    // The clicks in the player, from the same place of the recording: each file has its own length of clicks before it. When
+    // the recording had come to its end meanwhile, they play from its beginning.
+    function load(play) {
+      var part = shownPart(), next = part && part.click;
+      if (!next) return;
+      var same = loaded && loaded.at === at, over = player.ended || player.duration - player.currentTime < 1, place = same && !over ? player.currentTime - loaded.lead : 0;
+      if (!same || loaded.file !== next.file) {
+        play = play || (same && !player.paused);
+        loaded = { file: next.file, lead: next.lead, at: at };
+        player.setAttribute("src", "api/takes/" + take + "/beat/" + encodeURIComponent(next.file) + "?episode=" + encodeURIComponent(episode));
+        if (place > 0) player.addEventListener("loadedmetadata", function () { if (loaded.file === next.file) player.currentTime = place + next.lead; }, { once: true });
+      }
+      if (play && free() && player.paused) player.play().catch(function () {}); // the browser wants a touch on ▶ then
+    }
+    function takes(next, play) {
+      beat = seen || next;
+      seen = null;
+      if (!beat || !beat.parts[at]) at = 0;
+      load(play);
+      draw();
+    }
+
+    async function act(say, times) {
+      var part = shownPart(), mine = turn += 1, was = loaded && loaded.file;
+      sending = say; off = hint = ""; none = false; later = seen = null;
+      if (say !== "one") one = held = null;
+      draw();
+      var answer;
+      try {
+        var response = await fetch("api/takes/" + take + "/beat", { method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify(Object.assign({ episode: episode, do: say, part: at }, times ? { at: times } : {}, part && part.click && !(times && times.length > 1) ? { heard: part.click.file } : {})) });
+        answer = await response.json();
+      } catch (_) { answer = { success: false, error: "gaia did not answer. Try again." }; }
+      if (mine !== turn) return; // they touched again meanwhile
+      sending = "";
+      seen = null;
+      if (!answer.success) { off = answer.error || "That did not work. Try again."; one = held = null; draw(); loadThread(); return; }
+      if (say === "find") none = !answer.beat.parts.length && !answer.beat.state;
+      if (one) { held = answer.beat; draw(); return; } // the next "one" may come: nothing changes under their finger
+      var now = answer.beat.parts[at], changed = now && now.click && now.click.file !== was;
+      takes(answer.beat, say === "find" ? replyAudio.paused && !soundPlaying() : say !== "stop" && (say !== "other" || changed));
+      loadThread();
+    }
+
+    // Touched on a "one" while it plays. A second touch on the next "one" gives the length of the bar, so the new clicks wait
+    // for it: eight beats, and six seconds at most.
+    function thisIsOne() {
+      var part = shownPart(), time = touchedAt && Date.now() - touchedAt.at < 1000 ? touchedAt.time : player.currentTime, spot = time - part.click.lead;
+      touchedAt = null;
+      if (player.paused) { hint = "Touch it again on a “one”, while it plays."; draw(); load(true); return; }
+      if (spot < 0) { hint = "Your recording has not begun yet. Touch it on a “one” of the music."; draw(); return; }
+      spot = Math.round((part.from + spot) * 1000) / 1000;
+      if (one && spot > one.spot) { var first = one.spot; one = held = null; act("one", [first, spot]); return; }
+      var mark = one = { spot: spot };
+      held = null;
+      act("one", [spot]);
+      setTimeout(function () {
+        if (one !== mark) return;
+        one = null;
+        if (held) { var next = held; held = null; takes(next, true); loadThread(); } else draw();
+      }, Math.max(2500, Math.min(6000, (8 * 60000) / (part.bpm || 100))));
+    }
+
+    // Where the four stand on the screen. The words can get too short to stay where they were: then the card keeps that room.
+    // Null when they are out of sight: what is read there holds its own place (holdPlace).
+    function stands() {
+      if (touches.hidden || !touches.isConnected) return null;
+      var at = touches.getBoundingClientRect(), seen = sight();
+      return at.bottom > seen.top && at.top < seen.bottom ? at.top : null;
+    }
+    function stay(was) {
+      for (var i = 0; i < 2; i += 1) {
+        var moved = touches.getBoundingClientRect().top - was;
+        if (Math.abs(moved) < 1) break;
+        if (i) box.style.marginBottom = moved + "px";
+        words.scrollTop += moved;
+      }
+      if (!reading) rememberPlace();
+    }
+    function clock(seconds) { return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0"); }
+    function draw() {
+      var part = shownPart(), parts = beat ? beat.parts : [], finding = sending === "find" || Boolean(beat && beat.state === "finding");
+      var clicks = Boolean(part && part.click), looks = !later && (finding || Boolean(part && part.looking)), may = !readsHere;
+      var was = stands();
+      box.style.marginBottom = "";
+      box.className = "beat" + (finding || part || off || none ? " open" : "");
+      find.hidden = finding || Boolean(part) || !may;
+      var says = document.createElement("div"), more = document.createElement("div");
+      if (finding) stateLine(says, "asking", "I am looking for the beat of your recording.", "");
+      else if (none) stateLine(says, "outside", "I heard no music in this recording.", "");
+      else if (part) drawPart(says, more, part);
+      if (says.innerHTML !== head.innerHTML) head.innerHTML = says.innerHTML; // a screen reader says it once
+      if (more.innerHTML !== notes.innerHTML) notes.innerHTML = more.innerHTML;
+      stop.hidden = !looks || !may || sending === "stop";
+      spans.hidden = parts.length < 2;
+      if (!spans.hidden) {
+        spans.textContent = "";
+        parts.forEach(function (one, index) {
+          var button = piece(spans, "button", clock(one.from) + " to " + clock(one.to));
+          button.type = "button";
+          button.disabled = Boolean(sending);
+          button.setAttribute("aria-pressed", String(index === at));
+          button.addEventListener("click", function () { player.pause(); at = index; hint = ""; load(false); draw(); });
+        });
+      }
+      player.hidden = !clicks;
+      touches.hidden = !part || !may;
+      BEAT_TOUCHES.forEach(function (choice) {
+        buttons[choice[0]].hidden = !clicks && choice[0] !== "other";
+        if (choice[0] === "other") buttons.other.lastChild.textContent = later ? "Hear the other beat" : choice[1]; // in the same place
+        buttons[choice[0]].disabled = later ? choice[0] !== "other" : (Boolean(sending) && !(choice[0] === "one" && one)) || (choice[0] === "other" && Boolean(part && part.looking));
+      });
+      foot.className = off ? "state-line off" : "aside";
+      foot.textContent = off || (one ? "Touch it again on the next “one” to give the length of the bar." : hint || (sending && sending !== "find" ? "One moment…" : ""));
+      foot.hidden = !foot.textContent;
+      holdPlace();
+      if (was !== null && !touches.hidden) stay(was);
+    }
+    function drawPart(head, notes, part) {
+      var looking = part.looking === "waiting" ? "I will look for another one when the recording before it is done." : "I am looking for another one, it takes a few minutes.";
+      if (!part.click) {
+        stateLine(head, "outside", "I hear too few sounds for a beat here.", "");
+        if (part.looking) stateLine(notes, "asking", looking, "");
+        return;
+      }
+      var tempo = piece(head, "p", "", "tempo"), settled = later && (later.parts[at] || {}).corrected;
+      piece(tempo, "strong", part.between ? "Between " + part.between[0] + " and " + part.between[1] : String(Math.round(part.bpm)));
+      tempo.appendChild(document.createTextNode(" beats a minute"));
+      // one line, as easy to see as the number
+      if (settled) stateLine(head, "closed", (settled.by || "Someone") + " has set another beat.", "set");
+      else if (later) stateLine(head, "closed", "Another beat is here.", "set");
+      else if (part.asked) stateLine(head, "outside", "I have no other beat to give.", "");
+      else if (part.corrected) stateLine(head, "closed", "Set by " + (part.corrected.by || "one of you") + ".", "set");
+      else if (part.other) stateLine(head, "asking", "The other beat I heard.", "");
+      else if (!part.sure) stateLine(head, "asking", "I am not sure of this beat.", "");
+      else stateLine(head, "closed", "This is the beat I heard.", "plain");
+
+      if (later && !part.sure) piece(notes, "p", "I am not sure of the one that plays.", "aside");
+      else if (part.asked) piece(notes, "p", "Count it aloud, or clap it alone for a few seconds, and I will listen.", "aside");
+      if (part.looking && !later) stateLine(notes, "asking", part.corrected ? "I am still looking for another beat. It will not replace this one." : looking, "");
+      else if (part.noOther && !part.sure && !part.other && !part.asked) piece(notes, "p", "I found no other beat.", "aside");
+      piece(notes, "p", part.beatsPerBar ? part.bars + (part.bars === 1 ? " bar" : " bars") + " of " + part.beatsPerBar + " beats." : "I do not know where a bar begins, so all the clicks are the same.", "aside");
+      var doubts = (part.unsure || []).filter(function (one) { return !/where a bar begins/.test(one); });
+      if (doubts.length) piece(notes, "p", "In doubt: " + doubts.join(", ") + ".", "aside");
+    }
+
+    draw();
+    return {
+      box: box,
+      // As the conversation says it now. What plays is not changed under their ear, nor what their own touch waits for.
+      gets: function (next) {
+        if (sending || one) { seen = next; return; }
+        if (beat && next && next.at < beat.at) return;
+        var now = shownPart(), then = next && next.parts[at];
+        if (!player.paused && loaded && now && now.click && then && then.click && then.click.file !== now.click.file) { later = next; draw(); return; }
+        later = null;
+        takes(next, false);
+      },
+    };
+  }
+
+  // The sound files that came with a message: a player for each, and what is heard in it, apart from the person's own words.
+  function soundsWith(entry, item, copy) {
+    (item.message.sounds || []).forEach(function (sound, index) {
+      var box = piece(entry, "div", "", "related");
+      box.appendChild(soundCard({
+        label: sound.name || "Sound file " + (index + 1),
+        open: "api/takes/" + item.take + "/sounds/" + encodeURIComponent(sound.file) + "?episode=" + encodeURIComponent(place()),
+      }, copy));
+      var heard = piece(entry, "div", "", "typed");
+      piece(heard, "span", sound.words ? "Heard in this file" : "Not written down");
+      heard.appendChild(document.createTextNode(sound.words || sound.error || "The words of this file are not here."));
+    });
   }
 
   // What the person typed and the pictures they added to a recording.
@@ -2543,7 +3001,7 @@
   function urlKeepsState() {
     if (!place()) return;
     try {
-      history.replaceState(null, "", "?episode=" + encodeURIComponent(place()) + "&play=" + (autoplay.checked ? "1" : "0"));
+      history.replaceState(null, "", "?episode=" + encodeURIComponent(place()) + "&play=" + (autoplay.checked ? "1" : "0") + (go.on || go.wanted ? "&mode=on-the-go" : "") + (go.asked ? "&lang=" + encodeURIComponent(go.asked) : ""));
     } catch (_) {}
   }
 
@@ -2625,14 +3083,15 @@
     check();
   }
 
-  hearButton.addEventListener("click", function () {
+  function hear() {
     if (busy()) { replyNotice.textContent = "Send your take first. Then tap Hear " + companion().name + "."; return; }
     freeToPlay();
     var first = unheardOnes()[0];
     onward = !!first;
     if (voicingId === null && first) show(first);
     playReply(true);
-  });
+  }
+  hearButton.addEventListener("click", hear);
 
   // The player's own ▶ starts a reply too.
   replyAudio.addEventListener("play", function () {
@@ -2832,6 +3291,8 @@
     loadThread();
     loadAgreement();
     loadTalkers();
+    came = "";
+    goOffer();
   }
 
   // One line to touch: who is there, what the conversation is about, then its companion, its circle and since when.
@@ -2899,6 +3360,7 @@
     talkers = {};
     withWhom = {};
     abouts = {};
+    go.known = place();
     list.forEach(function (one) {
       var who = (one.people || []).join(", ");
       withWhom[one.path] = one.companion;
@@ -2923,6 +3385,7 @@
     circle.heldNow(heldHere());
     showListening(presence);
     if (!busy() && current && !current.unvoiced) hearButton.textContent = "Hear " + companion().name;
+    goOffer();
   }
 
   // Nobody listens where this page is, and a companion does in another conversation of the same episode: the page says
@@ -3032,7 +3495,7 @@
   // Keep looking while the page is open, and the moment it comes back to the front:
   // iOS stops timers in a backgrounded tab, which is how a reply was missed.
   setInterval(function () { if (document.visibilityState !== "visible") return; loadLatestReply(); loadThread(); if (nobodyListens()) loadTalkers(); }, 10000);
-  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { back(); loadThread(); loadTalkers(); loadAgreement(); circle.again(); } });
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { back(); loadThread(); loadTalkers(); loadAgreement(); circle.again(); askPiecesAgain(); } });
   if (window.addEventListener) ["online", "offline"].forEach(function (name) { window.addEventListener(name, function () { loadThread(); }); });
 
   // One of these texts shows at a time, the first that has words: what went wrong, a reply that waits, what the
@@ -3101,6 +3564,7 @@
     var s = elapsed();
     timer.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
     if (linkLost && state === "recording") showLost();
+    watchMic();
     sayState();
   }
 
@@ -3242,6 +3706,7 @@
       loadAgreement();
       loadLinks();
       if (chosen) readOpen().then(function (homes) { hold(episodes, homes); drawMatches(); });
+      checkSilent();
       try { JSON.parse(recall("following") || "[]").forEach(function (one) { if (Date.now() - new Date(one.at) < FOLLOW_MS && !waysOff[one.rec]) waysOff[one.rec] = Object.assign(one, { follow: true }); }); } catch (_) {}
       drawSafe();
       carry();
@@ -3267,6 +3732,8 @@
     drawPause();
     sayWaiting();
     sayState();
+    offerSending();
+    goOffer();
   }
 
   // A recording stays in its conversation: nothing in the menu moves the page elsewhere until it is sent.
@@ -3288,6 +3755,7 @@
     pauseButton.innerHTML = (pausedAt ? RESUME : PAUSE) + (pausedAt ? "Resume" : "Pause");
     pauseButton.setAttribute("aria-pressed", pausedAt ? "true" : "false");
     timer.className = "timer" + (pausedAt && state === "recording" ? " paused" : "");
+    goTell();
   }
   function togglePause() {
     if (state !== "recording" || !recorder) return;
@@ -3331,11 +3799,19 @@
     recorder = null;
   }
 
-  async function holdScreen() { try { if (navigator.wakeLock && !wakeLock) wakeLock = await navigator.wakeLock.request("screen"); } catch (_) {} }
+  // The browser lets go of it by itself when the page goes to the back, so one it released is asked for again. One it
+  // refused, for a low battery, is asked for again after a while.
+  var screenAsked = false;
+  async function holdScreen() {
+    if (!navigator.wakeLock || screenAsked || (wakeLock && !wakeLock.released)) return;
+    screenAsked = true;
+    try { wakeLock = await navigator.wakeLock.request("screen"); screenAsked = false; } catch (_) { setTimeout(function () { screenAsked = false; }, 10000); }
+  }
   async function releaseScreen() { if (wakeLock) { try { await wakeLock.release(); } catch (_) {} wakeLock = null; } }
 
   async function start() {
     if (state !== "idle") return;
+    putAside(); // to record again answers the question about the last one
     recMessage = "";
     stopped();
     voicingId = null;
@@ -3344,38 +3820,34 @@
     releaseAudioHold();
     setState("starting");
     recorderOn();
-    var media;
+    // Named before the microphone is asked for, so what gaia is told of a recording that never began has its name.
+    var media, rec = recId = newRec(), slow = waitForMic(rec);
     try {
       media = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (error) {
-      setState("idle");
-      recorderOff();
-      say("Microphone refused: " + error.message, true);
+      if (recId !== rec) return; // given up already
+      notBegun("microphone-refused", error, "This phone refused the microphone" + because(error) + ". Perhaps a call took it, or this page is not allowed to use it.");
       return;
-    }
-    if (state !== "starting") { media.getTracks().forEach(function (track) { track.stop(); }); return; }
+    } finally { slow(); }
+    if (state !== "starting" || recId !== rec) { media.getTracks().forEach(function (track) { track.stop(); }); return; }
     stream = media;
     chunks = [];
-    recId = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
     sentBytes = 0;
     partBusy = false;
     lastAckAt = Date.now();
     linkLost = null;
     silence = false;
     showLink("");
-    var rec = recId;
+    micSays = "";
     (media.getAudioTracks ? media.getAudioTracks() : []).forEach(function (track) {
       if (!track.addEventListener) return;
       track.addEventListener("ended", function () { diagnose("track-ended", { seconds: elapsed() }); });
-      track.addEventListener("mute", function () { diagnose("track-muted", { seconds: elapsed() }); });
+      ["mute", "unmute"].forEach(function (name) { track.addEventListener(name, watchMic); });
     });
     try {
       recorder = new MediaRecorder(stream, { mimeType: pickType() });
     } catch (error) {
-      releaseMic();
-      setState("idle");
-      recorderOff();
-      say("This browser refused to record: " + error.message, true);
+      notBegun("recorder-refused", error, "This browser refused to record" + because(error) + ".");
       return;
     }
     // Every slice is also kept in this page's storage until gaia has the take, so a page iOS reloads
@@ -3406,10 +3878,14 @@
       } else {
         making.leave(rec);
         setState("idle");
-        say("The recorder stopped with an error" + why + " before it captured anything. Nothing was sent.", true);
+        nothingCame("The recorder stopped with an error" + why + " before it captured anything.");
       }
     };
-    recorder.start(1000);
+    try { recorder.start(1000); } catch (error) {
+      finished(rec);
+      notBegun("recorder-refused", error, "The recorder did not start" + because(error) + ".");
+      return;
+    }
     partsOn();
     tickOn();
     holdScreen();
@@ -3453,11 +3929,11 @@
     if (!blob || blob.size === 0) {
       diagnose("empty-at-stop", { seconds: seconds, held: sentBytes });
       finished(recId);
+      releaseAudioHold();
       timer.textContent = "";
       setState("idle");
-      say(sentBytes
-        ? "The recorder handed back nothing at Stop, but gaia holds " + kb(sentBytes) + " of these " + mmss(seconds) + ". It becomes a take in the episode within a few minutes."
-        : "Nothing was recorded. Try again.", true);
+      if (sentBytes) say("The recorder handed back nothing at Stop, but gaia holds " + kb(sentBytes) + " of these " + mmss(seconds) + ". It becomes a take in the episode within a few minutes.", true);
+      else nothingCame("In " + mmss(seconds) + " the microphone gave this page nothing. Perhaps a call took it.", micSays === "muted");
       return;
     }
     say("");
@@ -3524,6 +4000,7 @@
     link.hidden = !text;
   }
   function showLost() {
+    if (micSays) return; // nothing is recorded: that comes before what gaia has of it
     var heardUpTo = Math.max(0, Math.floor((linkLost.since - startedAt - pausedMs) / 1000));
     var quiet = Math.max(0, Math.floor((Date.now() - linkLost.since) / 1000));
     showLink("gaia has received nothing since " + mmss(heardUpTo) + " (" + quiet + " s, " + linkLost.reason + "). Keep talking: this phone keeps the whole recording and sends what gaia missed as soon as gaia answers."
@@ -3537,7 +4014,7 @@
     if (seconds) {
       if (!silence) diagnose("no-sound", { seconds: seconds });
       silence = true;
-      if (!linkLost) showLink("No sound has reached this recording in " + seconds + " seconds. If you are speaking, stop, end any call, take off the headset, and record again.", true);
+      if (!linkLost && !micSays) showLink("No sound has reached this recording in " + seconds + " seconds. If you are speaking, stop, end any call, take off the headset, and record again.", true);
     } else if (silence) {
       silence = false;
       showLink("Sound comes in now.", false);
@@ -3556,6 +4033,7 @@
   }
   function gaiaHeard() {
     lastAckAt = Date.now();
+    sendNotes();
     if (!linkLost) return;
     var quiet = Math.floor((lastAckAt - linkLost.since) / 1000);
     linkLost = null;
@@ -3567,14 +4045,255 @@
   // What the page saw when recording went wrong goes to gaia's log with the recording.
   function diagnose(kind, detail, item) {
     if (!recId && !item) return;
-    var body = JSON.stringify(Object.assign({
+    later("api/takes/diagnostic", Object.assign({
       rec: item ? item.rec : recId, episode: item ? item.episode : place(), kind: kind, at: new Date().toISOString(),
       mime: (recorder && recorder.mimeType) || pickType(), visibility: document.visibilityState, agent: navigator.userAgent,
     }, detail || {}));
-    try {
-      if (navigator.sendBeacon && navigator.sendBeacon("api/takes/diagnostic", new Blob([body], { type: "application/json" }))) return;
-      fetch("api/takes/diagnostic", { method: "POST", headers: { "content-type": "application/json" }, body: body, keepalive: true }).catch(function () {});
-    } catch (_) {}
+  }
+  // What gaia is to be told, kept in this browser until gaia has answered it: a recording that failed while the network was
+  // away left nothing on gaia (December 28). Each has an id, so gaia keeps one that comes twice once.
+  var notesOnWay = {};
+  function notes() { try { return JSON.parse(recall("notes") || "[]"); } catch (_) { return []; } }
+  function later(path, body) {
+    body.id = newRec();
+    remember("notes", JSON.stringify(notes().concat({ path: path, body: body }).slice(-60)));
+    sendNotes();
+  }
+  function sendNotes() {
+    notes().forEach(function (note) {
+      var id = note.body.id;
+      if (notesOnWay[id]) return;
+      notesOnWay[id] = true;
+      fetch(note.path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(note.body), keepalive: true }).then(function (response) {
+        if (!(response.status >= 500)) remember("notes", JSON.stringify(notes().filter(function (one) { return one.body.id !== id; })));
+      }).catch(function () {}).then(function () { delete notesOnWay[id]; });
+    });
+  }
+
+  // ---------- the microphone gives nothing ----------
+  // On December 28 a phone recorded for 134 seconds, the recorder gave no byte, and nothing on the page said it before Stop.
+  // These are said within seconds, while the person speaks, and leave a line on gaia (jgwill/miadi-orchestration-kit#390).
+  var MIC_SLOW_MS = 8000, MIC_GIVEN_UP_MS = 45000, MIC_EMPTY_S = 4, micSays = "";
+  function newRec() { return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10); }
+  function because(error) { var said = [error && error.name, error && error.message].filter(Boolean).join(": ").replace(/\.$/, ""); return said ? " (" + said + ")" : ""; }
+  // The browser may never answer while something else holds the microphone. Answers how to stop waiting.
+  function waitForMic(rec) {
+    var slow = setTimeout(function () {
+      diagnose("microphone-waits", {});
+      say("This phone has not given the microphone yet. Answer its question if it asks one. Perhaps a call took it.");
+    }, MIC_SLOW_MS);
+    var over = setTimeout(function () {
+      if (state === "starting" && recId === rec) notBegun("microphone-silent", null, "This phone did not give the microphone. Perhaps a call took it.");
+    }, MIC_GIVEN_UP_MS);
+    return function () { clearTimeout(slow); clearTimeout(over); };
+  }
+  function notBegun(kind, error, why) {
+    diagnose(kind, { name: (error && error.name) || "", message: (error && error.message) || "" });
+    recId = "";
+    releaseMic();
+    recorderOff();
+    setState("idle");
+    nothingCame(why);
+    came = "refused";
+  }
+  function watchMic() {
+    if (state !== "recording" || pausedAt || !recorder) return;
+    var tracks = stream && stream.getAudioTracks ? stream.getAudioTracks() : [];
+    var now = recorder.state === "inactive" || tracks.some(function (track) { return track.readyState === "ended"; }) ? "stopped"
+      : tracks.some(function (track) { return track.muted; }) ? "muted" : !chunks.length && elapsed() >= MIC_EMPTY_S ? "nothing" : "";
+    if (now === micSays) return;
+    var before = micSays;
+    micSays = now;
+    if (now) diagnose({ stopped: "recorder-stopped", muted: "track-muted", nothing: "no-bytes" }[now], { seconds: elapsed(), held: sentBytes, bytes: capturedBytes() });
+    if (now === "stopped" && !chunks.length) { stop(); return; } // there is nothing to send, and Stop says so
+    if (now) {
+      showLink({
+        stopped: "The recorder stopped by itself at " + mmss(elapsed()) + ". What it captured is kept on this phone: tap Stop & send.",
+        muted: "Mic is taken. Perhaps a call took it. If it does not come back, stop, end the call, and record again.",
+        nothing: "No sound. Nothing has come from the microphone in " + elapsed() + " seconds. Perhaps a call took it: stop, end the call, and record again.",
+      }[now], true);
+    } else if (before) {
+      showLink("The microphone gives sound to this recording again.", false);
+      linkClear = setTimeout(function () { showLink(""); }, 4000);
+    }
+  }
+
+  // ---------- a recording that holds nothing: what goes instead ----------
+  // The page says what happened, and the person says what goes. Nothing goes by itself, except that gaia puts a recording
+  // without sound in the conversation when nobody answers for some minutes, so a very soft voice is not lost.
+  // Kept as "silent": the one gaia holds and asks about, so the question is there again after a reload.
+  // `question` is what is asked, `insteadOf` says it with its answers, and `drawQuestion` alone draws it: another drawing of
+  // the page, such as the On-the-go mode, asks `insteadOf` and has its own buttons.
+  var instead = document.getElementById("instead"), question = null, insteadShows = "", askingSilent = false;
+  var SEND_SIGN = '<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>', MIC_SIGN = '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>';
+  var BOX_SIGN = '<path d="M4 13v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M4 13h5l1.5 2.5h3L15 13h5M4 13l2.5-8h11L20 13"/>', SOUND_SIGN = '<path d="M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4"/>';
+  function silentOne() { try { return JSON.parse(recall("silent") || "null"); } catch (_) { return null; } }
+  // `came`: how the last one ended with nothing, also when no words wait and nothing is asked. `cameMuted`: something had
+  // taken the microphone. Over with the next recording.
+  var came = "", cameMuted = false;
+  function nothingCame(why, muted) {
+    came = "empty";
+    cameMuted = !!muted;
+    showLink("");
+    if (instead && extras && extras.written) { say(""); if (extras.show) extras.show(false); question = { title: "Nothing was recorded", why: why, episode: place() }; drawQuestion(); }
+    else say("Nothing was recorded. " + why, true);
+  }
+  // gaia measured it and it holds no sound: it is no take yet, and what was typed comes back into the box.
+  function heldSilent(item, quiet) {
+    if (item.done) return;
+    item.done = true;
+    delete waysOff[item.rec];
+    finished(item.rec);
+    item.blob = null;
+    remember("silent", JSON.stringify({ rec: item.rec, episode: item.episode, name: item.name, at: item.at, seconds: quiet.seconds, sound: !!quiet.sound, message: item.message }));
+    releaseAudioHold();
+    letGo(item);
+    drawSafe();
+    askSilent();
+  }
+  async function askSilent() {
+    var one = silentOne();
+    if (!one || askingSilent || inHand()) return; // asked once the recording in hand is sent
+    if (one.message) {
+      askingSilent = true;
+      await extrasReady();
+      if (extras && extras.reopen) await extras.reopen(one.message).catch(function () {});
+      askingSilent = false;
+      one.message = "";
+      if ((silentOne() || {}).rec !== one.rec) return; // answered meanwhile
+      remember("silent", JSON.stringify(one));
+      if (inHand()) return;
+    }
+    question = one;
+    question.title = "No sound";
+    question.why = "Your recording of " + when(one.at) + " holds " + one.seconds + " second" + (one.seconds === 1 ? "" : "s") + " without sound. Perhaps a call took the microphone.";
+    drawQuestion();
+  }
+  // Every so often, and when the page opens: gaia may have made it a take, or another page of this phone answered.
+  async function checkSilent() {
+    var one = silentOne(), said = one && await whereIs(one);
+    if (!one || (silentOne() || {}).rec !== one.rec) return;
+    if (!said || (said.quiet && said.quiet.asked)) { if (!question) askSilent(); return; }
+    remember("silent", "");
+    if (one.message && extras && extras.reopen) extrasReady().then(function () { return extras.reopen(one.message); }).catch(function () {});
+    if (!question || question.rec !== one.rec) return;
+    question = null;
+    drawQuestion();
+    if (said.take) say("The recording without sound is take " + said.take + " now." + (extras && !extras.empty ? " What you added is still in the box." : ""));
+  }
+  setInterval(function () { if (document.visibilityState === "visible" && silentOne()) checkSilent(); }, 20000);
+  // The question is over. What gaia holds without sound is put aside there, and is no take.
+  function putAside() {
+    var one = silentOne();
+    question = null;
+    came = "";
+    drawQuestion();
+    if (!one) return;
+    remember("silent", "");
+    if (one.message && extras && extras.reopen) extras.reopen(one.message).catch(function () {});
+    later("api/takes/quiet?episode=" + encodeURIComponent(one.episode) + "&rec=" + one.rec + "&do=aside", {});
+  }
+  function sendSilent() {
+    var one = silentOne();
+    if (!one || state !== "idle") return;
+    remember("silent", "");
+    question = null;
+    sendNow({ rec: one.rec, episode: one.episode, name: one.name, at: one.at, seconds: one.seconds, quietSend: true });
+  }
+  // What is asked in this place now, or null: { title, why, ask, answers: [{ id, label, run }] }. A picture alone is not
+  // offered. Only a companion who listens to the sound itself is offered a recording without any.
+  function insteadOf() {
+    if (!question || question.episode !== place() || inHand()) return null;
+    var words = !!extras && extras.written, held = !!question.rec, stays = !!extras && extras.empty === false;
+    return {
+      title: question.title, why: question.why,
+      ask: [words ? "Shall what you wrote go without it?" : stays ? "What you added is still in the box." : "",
+        held ? "If you do nothing, gaia puts the recording in the conversation in a few minutes." : ""].filter(Boolean).join(" "),
+      answers: [
+        words && { id: "words", label: "Send what I wrote", run: sendWritten },
+        held && question.sound && { id: "sound", label: "Send the sound as it is", run: sendSilent },
+        { id: "again", label: "Record again", run: start },
+        words && { id: "leave", label: "Leave it in the box", run: putAside },
+      ].filter(Boolean),
+    };
+  }
+  function drawQuestion() {
+    if (!instead) return;
+    var now = insteadOf(), shows = now ? JSON.stringify(now) : "";
+    goTell();
+    if (shows === insteadShows) return;
+    insteadShows = shows;
+    instead.hidden = !now;
+    instead.textContent = "";
+    if (!now) return;
+    var said = piece(instead, "p");
+    said.setAttribute("role", "alert");
+    piece(said, "strong", now.title + ". ");
+    said.appendChild(document.createTextNode(now.why));
+    if (now.ask) piece(instead, "p", now.ask);
+    var acts = piece(instead, "div", "", "acts");
+    now.answers.forEach(function (answer) {
+      var button = piece(acts, "button", "", answer.id === "words" ? "yes" : "");
+      button.type = "button";
+      button.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+        + { words: SEND_SIGN, sound: SOUND_SIGN, again: MIC_SIGN, leave: BOX_SIGN }[answer.id] + "</svg>";
+      piece(button, "span", answer.label);
+      button.addEventListener("click", function () { answer.run(); });
+    });
+  }
+
+  // ---------- a message without a recording ----------
+  // What is in the box goes when nothing is being recorded, and a sound file can go as if it had just been said. Both travel
+  // as a recording does: kept on this phone, gaia asked before they are sent again, and said in the same rows. They hold up
+  // nothing, so Record stays ready.
+  function offerSending() {
+    if (extras && extras.toggleAttribute) extras.toggleAttribute("send", state === "idle" && canTalk());
+    drawQuestion();
+    if (state === "idle" && !question && silentOne()) askSilent();
+  }
+  function sendNow(more) {
+    var item = Object.assign({
+      rec: newRec(), episode: place(), name: companion().name, at: new Date().toISOString(), seconds: 0, blob: new Blob([]), held: 0,
+      message: extras && extras.seal ? extras.seal() : "", start: startSeatRow.hidden || startSeat.checked,
+    }, more);
+    if (item.written && !item.message) return;
+    item.without = wordsStayed();
+    if (!item.quietSend) putAside();
+    keep.begin({ rec: item.rec, episode: item.episode, name: item.name, mime: item.blob.type, startedAt: item.at, seconds: item.seconds, message: item.message, stopped: true,
+      written: item.written, file: item.file, quietSend: item.quietSend }, making.take(item.rec));
+    if (item.file) keep.chunk(item.rec, 0, item.blob);
+    waysOff[item.rec] = item;
+    remember("episode", item.episode);
+    say("");
+    result.hidden = true;
+    if (voicingId === null) holdAudioOpen(); // this touch lets the reply play when it comes
+    drawQuestion();
+    drawSafe();
+    carry();
+  }
+  function sendWritten() { if (state === "idle" && canTalk() && extras.written) sendNow({ written: true }); }
+  if (extras && extras.addEventListener) {
+    extras.addEventListener("extras-send", sendWritten);
+    extras.addEventListener("extras-sound", function (event) { if (state === "idle" && canTalk()) sendNow({ file: event.detail.name || "sound file", blob: event.detail.file }); });
+    extras.addEventListener("extras-change", drawQuestion);
+  }
+  function addressOf(item) {
+    return "api/takes" + (item.quietSend ? "/quiet" : item.written ? "/written" : "") + "?episode=" + encodeURIComponent(item.episode)
+      + (item.quietSend ? "&do=send" : item.written ? "" : item.file ? "&file=" + encodeURIComponent(item.file) : "&quiet=ask") + "&rec=" + item.rec + (item.message ? "&message=" + item.message : "") + (item.start ? "" : "&start=0");
+  }
+  // gaia refuses a file or a written message: trying again changes nothing, so the words are in the box again and it is said why.
+  function notTaken(item, why) {
+    item.done = true;
+    delete waysOff[item.rec];
+    finished(item.rec);
+    if (item.message && extras && extras.reopen) extras.reopen(item.message).catch(function () {});
+    say((item.file ? item.file + " was not sent: " : "Your message was not sent: ") + String(why).replace(/\.$/, "") + "." + (item.message ? " What you wrote is in the box again." : ""), true);
+  }
+  // It became a take without them: gaia waited for an answer, and none came while this page was closed.
+  function wordsBack(item) {
+    extras.reopen(item.message).then(function (back) {
+      if (back) { item.without = "It holds no sound, and what you added did not go with it. It is in the box again."; drawSafe(); }
+    }).catch(function () {});
   }
 
   function elapsed() { return startedAt ? Math.floor(((pausedAt || Date.now()) - startedAt - pausedMs) / 1000) : 0; }
@@ -3598,10 +4317,11 @@
   function drawSafe() {
     // One that arrived in another conversation is said here only by the page that brought it.
     safe.show(onTheWay().filter(function (item) { return !item.done || item.brought || item.episode === place(); }), place());
+    goTell();
   }
   function follow() {
     remember("following", JSON.stringify(onTheWay().filter(function (item) { return item.done && item.follow && !item.heard; }).slice(-5).map(function (item) {
-      return { rec: item.rec, episode: item.episode, name: item.name, at: item.at, seconds: item.seconds, take: item.take, cut: item.cut, words: item.words, done: true };
+      return { rec: item.rec, episode: item.episode, name: item.name, at: item.at, seconds: item.seconds, take: item.take, cut: item.cut, words: item.words, written: item.written, file: item.file, done: true };
     })));
   }
 
@@ -3634,6 +4354,7 @@
   // One round over everything that is on its way, then a pause, for as long as something is.
   var rounds = false, again = false, hurry = null, faulty = false;
   async function carry() {
+    sendNotes();
     again = true;
     if (hurry) hurry();
     if (rounds) return;
@@ -3695,11 +4416,12 @@
       if (!(await making.take(rec))) { others = true; continue; }
       var got = await keep.read(rec); // read once it is ours: the other page wrote to it until it let go
       if (!got) { making.leave(rec); continue; }
-      if (!got.blobs.length) { await finished(rec); continue; }
+      if (!got.blobs.length && !got.record.written && !got.record.quietSend) { await finished(rec); continue; }
       await extrasReady();
       var record = got.record;
       waysOff[rec] = {
-        rec: rec, episode: record.episode, name: record.name || "", at: record.startedAt, seconds: record.seconds || got.blobs.length,
+        rec: rec, episode: record.episode, name: record.name || "", at: record.startedAt, seconds: record.seconds || (record.file ? 0 : got.blobs.length),
+        written: record.written, file: record.file, quietSend: record.quietSend,
         // Cut short while recording: what the control holds was being added to it. Stopped: its own message.
         message: typeof record.message === "string" ? record.message : (!opened && extras && extras.seal ? extras.seal() : ""),
         blob: new Blob(got.blobs, { type: record.mime || "audio/mp4" }), held: 0, start: true, ask: true, kept: true, cut: !record.stopped && typeof record.message !== "string",
@@ -3726,6 +4448,8 @@
   function takeAnswer(item, said) {
     item.away = !said;
     if (!said) return false;
+    if (said.quiet && said.quiet.asked) { if (!item.quietSend) heldSilent(item, said.quiet); return !item.quietSend; }
+    if (said.state === "aside") { item.done = true; delete waysOff[item.rec]; finished(item.rec); letGo(item); return true; }
     var all = said.bytes >= item.blob.size;
     item.held = said.bytes || 0;
     item.stuck = said.state === "open" ? said.stuck || "" : "";
@@ -3761,15 +4485,17 @@
       // words than one message takes, never holds the recording: it goes without, and says so.
       if (item.message && extras && extras.flush) await extras.flush(item.message).catch(function (error) { goWithout(item, error); });
       item.sent = item.posted = true;
-      var response = await fetch("api/takes?episode=" + encodeURIComponent(item.episode) + "&rec=" + item.rec
-        + (item.message ? "&message=" + item.message : "") + (item.start ? "" : "&start=0"), {
+      var response = await fetch(addressOf(item), {
         method: "POST",
         headers: { "content-type": (item.blob.type || "audio/mp4").split(";")[0] },
         body: item.blob,
         signal: stop ? stop.signal : undefined,
       });
       var answer = await response.json();
-      if (answer.success) stored(item, answer);
+      if (answer.held) heldSilent(item, answer.quiet);
+      else if (answer.aside) takeAnswer(item, { state: "aside" });
+      else if (answer.success) stored(item, answer);
+      else if ((item.file || item.written) && response.status > 0 && response.status < 500) notTaken(item, answer.error || "HTTP " + response.status);
       else if (response.status > 0 && response.status < 500) item.refused = answer.error || "HTTP " + response.status; // trying again changes nothing
       else { item.trouble = answer.error || "HTTP " + response.status; item.notBefore = Date.now() + REFUSED_MS; }
       if (!item.done) diagnose("send-failed", { message: item.refused || item.trouble, bytes: item.blob.size, held: item.held, refused: !!item.refused }, item);
@@ -3831,7 +4557,8 @@
       ? { state: answer.transcriptRetryAt ? "waiting" : "stopped", error: answer.transcriptError, nextAt: answer.transcriptRetryAt, unreached: answer.transcriptUnreached, limited: answer.transcriptLimited }
       : { state: "here" });
     finished(item.rec);
-    if (item.message && extras && extras.forget) extras.forget(item.message);
+    if (item.message && answer.quiet && !item.quietSend && extras && extras.reopen) wordsBack(item);
+    else if (item.message && extras && extras.forget) extras.forget(item.message);
     // Its pictures and typed words went with it, so they do not wait for the next recording.
     else if (asked && item.cut && answer.message && extras && extras.forget) extras.forget(extras.seal(answer.message) || answer.message);
     item.blob = null;
@@ -3870,9 +4597,9 @@
     var already = answer.already && !asked;
     resultHead.textContent = "";
     var strong = document.createElement("strong");
-    strong.textContent = "Take " + answer.take + (already ? " was already in " : " is in ") + (isComposition(answer.episode) ? "the conversation" : "the episode") + (already ? "." : (answer.with ? ", with " + answer.with : "") + ".");
+    strong.textContent = (item.written ? "Your message " : "Take ") + answer.take + (already ? " was already in " : " is in ") + (isComposition(answer.episode) ? "the conversation" : "the episode") + (already ? "." : (answer.with ? ", with " + answer.with : "") + ".");
     resultHead.appendChild(strong);
-    if (item.kept) resultHead.appendChild(document.createTextNode(" It is the recording this phone kept when the page closed or reloaded."));
+    if (item.kept) resultHead.appendChild(document.createTextNode(" It is the " + kindOf(item) + " this phone kept when the page closed or reloaded."));
     var seen = answer.presence || { state: answer.listening ? "listening" : "away" };
     showListening(seen);
     // The words that wait for their service are said above, where it changes when they come.
@@ -3905,6 +4632,8 @@
     result.hidden = !item.kept && !answer.supersedes && !answer.companion;
   }
 
+  function kindOf(item) { return item.written ? "message" : item.file ? "sound file" : "recording"; }
+
   // ---------- where each recording is: a part of its own ----------
   // A box given to it says, for each recording on its way, where it is and what the person may do. It asks nobody: it
   // draws what it is given, so a layout can place it elsewhere.
@@ -3923,14 +4652,15 @@
       var name = item.name || "The companion", there = item.episode === here;
       var cut = "It ends where the page closed or reloaded while you recorded. ";
       if (item.done || item.landed) {
-        if (item.heard) return { tone: "good", sign: "heard", says: name + " has heard " + it + ".", brief: name + " has heard " + it + "." };
+        var has = item.written ? " has read " : " has heard ", hasNot = item.written ? " has not read " : " has not heard ";
+        if (item.heard) return { tone: "good", sign: "heard", says: name + has + it + ".", brief: name + has + it + "." };
         // While it is stored, nothing is known of its words yet. An older gaia never says more of a take than that it has it.
         var words = item.words || (item.done ? {} : { state: "writing" }), closes = "You can close this page.";
         var takes = items.map(function (one) { return one.take; }).filter(Boolean);
         var says = (item.cut ? cut + "Arrived on gaia" : "Arrived whole on gaia") + (takes.length ? " as take" + (takes.length > 1 ? "s " : " ") + takes.join(" and ") : "");
         if (item.stuck) return { tone: "wait", sign: "trouble", brief: "Arrived on gaia, not in the conversation yet.", says: says + ". gaia could not put " + it + " in the conversation: " + stopped(item.stuck) + ".", may: (many ? "They are" : "It is") + " safe there, and gaia tries again at " + when(item.nextTry) + ". " + closes };
-        if (item.away) says += ". gaia does not answer now, so this page cannot say if " + (words.state === "here" ? name + " has heard " + it + "." : its + " words are written.");
-        else if (words.state === "here") says += ", with " + its + " words. " + name + " has not heard " + it + " yet.";
+        if (item.away) says += ". gaia does not answer now, so this page cannot say if " + (words.state === "here" ? name + has + it + "." : its + " words are written.");
+        else if (words.state === "here") says += (item.written ? ". " : ", with " + its + " words. ") + name + hasNot + it + " yet.";
         else if (words.state === "writing") says += ". " + Its + " words are being written.";
         else if (words.unreached) says += ". " + Its + " words are not written yet: the service that writes them does not answer gaia. Next try at " + when(words.nextAt) + ".";
         else if (words.limited) says += ". " + Its + " words are not written yet: the service that writes them has reached its limit for now. gaia asks again at " + when(words.nextAt) + ".";
@@ -3940,7 +4670,7 @@
             may: "Tap Retry transcription on the take" + (many ? "s" : "") + (there ? " below" : ", in the conversation with " + name) + ". Until then " + name + " does not hear " + it + "." };
         } else says += ".";
         return { tone: "good", sign: "whole", says: says, may: closes,
-          brief: "Arrived on gaia" + (item.away ? "." : words.state === "here" ? ", with " + its + " words." : words.state === "writing" ? ". " + Its + " words are being written." : words.unreached || words.nextAt ? ". " + Its + " words come later." : ".") };
+          brief: "Arrived on gaia" + (item.away || item.written ? "." : words.state === "here" ? ", with " + its + " words." : words.state === "writing" ? ". " + Its + " words are being written." : words.unreached || words.nextAt ? ". " + Its + " words come later." : ".") };
       }
       var loose = unkept[item.rec], sent = item.sent;
       var kept = loose ? "Keep this page open: this phone could not store a copy, and closing the page loses what gaia does not have."
@@ -3982,8 +4712,8 @@
       return (today ? when(item.at) : onDay(item.at).replace(/^on /, "")) + (item.seconds ? " (" + mmss(item.seconds) + ")" : "");
     }
     function titled(items, here) {
-      var one = items[0], names = items.map(called);
-      var title = items.length > 1 ? "Your " + items.length + " recordings of " + names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : "Your recording of " + names[0];
+      var one = items[0], names = items.map(called), kind = "Your " + (items.length > 1 ? items.length + " " + kindOf(one) + "s" : kindOf(one));
+      var title = items.length > 1 ? kind + " of " + names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : one.file ? kind + " " + one.file : kind + " of " + names[0];
       if (one.episode === here) return title;
       var number = (/-episode-(\d+)/.exec(one.episode) || [])[1];
       return title + (one.name ? " for " + one.name : "") + (number && episodeOf(one.episode) !== episodeOf(here) ? " in Episode " + number : "");
@@ -3997,7 +4727,7 @@
         // Recordings of which the same is true stand together, and what may be lost stands first.
         var groups = [];
         items.forEach(function (item) {
-          var now = where([Object.assign({}, item, { take: "" })], here), same = now.says + "|" + now.may + "|" + item.episode + "|" + (item.without || "");
+          var now = where([Object.assign({}, item, { take: "" })], here), same = now.says + "|" + now.may + "|" + item.episode + "|" + (item.without || "") + "|" + kindOf(item);
           var group = !now.again && !now.came && groups.filter(function (g) { return g.same === same; })[0];
           if (group) group.items.push(item); else groups.push({ same: same, items: [item] });
         });
@@ -4050,6 +4780,7 @@
       var tracks = stream && stream.getAudioTracks ? stream.getAudioTracks() : [];
       var stopped = (recorder && recorder.state === "inactive") || tracks.some(function (track) { return track.readyState === "ended"; });
       if (stopped) {
+        micSays = "stopped";
         diagnose("back-recorder-stopped", { seconds: elapsed(), held: sentBytes, away: away });
         showLink("Back on the page after " + away + " s: the recorder stopped while the page was away. What it captured is kept on this phone: tap Stop & send.", true);
         return;
@@ -4186,6 +4917,235 @@
     if (state === "loading") loadEpisodes(); else carry();
   });
   window.addEventListener("pagehide", function () { tickOff(); releaseMic(); making.leaveAll(); if (heartbeat) recorderOff(); });
+
+  // ---------- On the go: three large places and a voice (rispecs/companion-page/on-the-go.spec.md) ----------
+  // For somebody who walks, in the cold, with gloves. `<companion-on-the-go>` lies over the page, draws the places and says
+  // which one was touched. The recorder, what is on its way and the companion's voice stay here: the mode is told what the
+  // page knows, at each change and twice a second, and its places do what the page's own buttons do. `go.held` is why the
+  // page itself holds a recording. `go.cut` is where the companion's voice was when Record stopped it.
+  var onTheGo = document.getElementById("onTheGo"), goRow = document.getElementById("onTheGoOpen");
+  function goAt() { return onTheGo.state.at; }
+  function goSpeaks() { return go.on && go.voice.busy; }
+  // An answer is told in the page's voice before it is heard in the companion's.
+  function goTellsFirst() { return go.on && (go.voice.busy || goAt() !== "arrived"); }
+  function goLang() { return go.lib.langOf(go.asked || recall("agreementLang") || navigator.language); }
+  // The row is in the menu where the mode can open, and a mode that was asked for, or kept from the last visit, opens once
+  // the page knows whose conversation it is.
+  function goOffer() {
+    if (!go.lib || !goRow) return;
+    var can = !!place() && canTalk() && !!pickType() && state !== "loading";
+    goRow.hidden = !can || go.on;
+    if (can && go.wanted && !go.on && (go.known === place() || go.waited)) goEnter();
+    goTell();
+  }
+  function goEnter() {
+    if (go.on || !go.lib || !place() || !canTalk()) return;
+    go.on = true;
+    go.wanted = false;
+    go.kept.on = true;
+    goNames();
+    document.documentElement.setAttribute("mode", "on-the-go");
+    closeWhere();
+    openMenu(false);
+    page.inert = true;
+    onTheGo.setAttribute("open", "");
+    goRow.hidden = true;
+    urlKeepsState();
+    goBrought(unheardOnes());
+    quiet(replyAudio); // clicks, a sound file or a film: none of the three places stops them, and the companion's voice goes on
+    // Said within their touch, which also lets the page play sound from then on. Not over a recording that runs.
+    if (!inHand()) go.voice.say([go.kept.explained ? "on" : "opening"]).then(function (heard) { if (heard) go.kept.explained = true; });
+    go.beat = setInterval(goNow, 500);
+    goNow();
+    onTheGo.focus({ preventScroll: true });
+  }
+  // The person wants their page again: what runs goes on, and it opens at what came for them.
+  function goLeave() {
+    if (!go.on) return;
+    var spoke = go.voice.busy, at = go.brings && thread.querySelector('[data-key="reply:' + go.brings.id + '"]');
+    go.voice.stop();
+    go.on = false;
+    go.kept.on = false;
+    clearInterval(go.beat);
+    onTheGo.removeAttribute("open"); // what was about to leave leaves now
+    document.documentElement.removeAttribute("mode");
+    page.inert = false;
+    if (spoke) {
+      try { replyAudio.pause(); } catch (_) {}
+      replyAudio.removeAttribute("src");
+      if (waiting || state === "sending") holdAudioOpen();
+    }
+    if (!inHand()) releaseScreen();
+    go.brings = null;
+    urlKeepsState();
+    goOffer();
+    if (at) at.scrollIntoView({ block: "start" });
+    words.focus({ preventScroll: true });
+  }
+  function goNames() {
+    var id = (withWhom[place()] || {}).id || "mia", lang = goLang();
+    var names = { name: companion().name, companion: id, place: lang === "fr" ? nameHere().replace(/^Episode /, "Épisode ") : nameHere(), lang: lang };
+    Object.keys(names).forEach(function (key) { if (onTheGo.getAttribute(key) !== names[key]) onTheGo.setAttribute(key, names[key]); });
+    if (go.sounds && go.sounds.of === lang + id) return;
+    go.sounds = go.lib.loadSounds("lib/companion-message/sounds", { lang: lang, companion: id });
+    go.sounds.of = lang + id;
+  }
+
+  // What an answer brought beside its words, for what is said and for where the whole page opens. A piece is a film once
+  // Miadi has said so to this page.
+  function goBrought(replies) {
+    if (!go.on) return;
+    replies.filter(isUnheard).sort(function (a, b) { return new Date(a.at) - new Date(b.at); }).forEach(function (reply) {
+      var cards = reply.related || [];
+      if (cards.some(function (card) { return /^(diagram|piece|artifact|sound)$/.test(card.kind); })) go.brings = { id: reply.id, cards: cards };
+    });
+  }
+  function goBrings() {
+    if (!go.brings) return "";
+    var id = go.brings.id, cards = go.brings.cards;
+    if (cards.some(function (card) { return card.kind === "diagram"; })) return "drawing";
+    return cards.some(function (card) { var box = sounds[id + " " + card.href]; return card.kind === "piece" && box && /^video$/i.test(box.player.tagName); }) ? "film" : "more";
+  }
+  // Sent: gaia has it whole, and it is a take. What gaia refused, or could not take, is kept here, and the page says why.
+  function goWay(item) {
+    if (!item) return "";
+    if (item.done || (item.landed && item.words)) return "sent";
+    if (unkept[item.rec] && (item.away || item.trouble || item.refused)) return "fragile";
+    return item.refused || item.trouble ? "refused" : item.away ? "kept" : "sending";
+  }
+  function goFacts() {
+    var item = onTheWay().filter(function (one) { return one.episode === place() && (!one.done || one.brought); }).pop();
+    var asks = question && insteadOf(), voice = voicingId !== null && !!inPlayer();
+    return {
+      recorder: state === "loading" || !place() ? "loading" : state === "idle" && (!canTalk() || !pickType()) ? "closed" : state === "recording" && pausedAt ? "paused" : state,
+      seconds: state === "sending" && front ? front.seconds : elapsed(),
+      mic: state === "recording" && pausedAt ? go.held : "", network: !linkLost,
+      rec: item ? item.rec : "", way: goWay(item),
+      nothing: state !== "idle" ? "" : asks && question.rec ? "silent" : came, taken: cameMuted,
+      words: !!asks && !!extras && !!extras.written, pictures: (extras && extras.pictures) || 0, asIs: !!asks && !!question.rec && !!question.sound,
+      unheard: unheardOnes().filter(function (reply) { return reply.id !== voicingId && !silent[reply.id]; }).length,
+      last: !!current && !current.unvoiced && !silent[current.id], brings: goBrings(),
+      answering: waiting ? (presence && presence.state === "answering" ? "answering" : "waiting") : "",
+      voice: voice ? { playing: !replyAudio.paused, at: replyAudio.currentTime || 0, total: isFinite(replyAudio.duration) ? replyAudio.duration : 0 } : null,
+    };
+  }
+  // Told once what the page is doing is done, so the mode never reads it halfway.
+  function goTell() {
+    if (!go.on || go.telling) return;
+    go.telling = true;
+    Promise.resolve().then(function () { go.telling = false; goNow(); });
+  }
+  function goNow() {
+    if (!go.on) return;
+    goMic();
+    if (!go.on) return;
+    goNames();
+    var facts = goFacts();
+    onTheGo.tell(facts);
+    if (inHand() || (facts.voice && facts.voice.playing)) holdScreen(); else if (wakeLock) releaseScreen();
+    startWaiting();
+  }
+
+  // Nobody looks at the screen, so a microphone that gives nothing is held first, and said then (G7). Seen on two beats, so
+  // a moment's silence of the track is not one. When there is nothing at all to keep, the recording ends and that is said.
+  function goMic() {
+    if (state !== "recording") { go.held = go.twice = ""; return; }
+    var tracks = stream && stream.getAudioTracks ? stream.getAudioTracks() : [];
+    if (pausedAt) {
+      // Held, with the microphone open and perhaps the page speaking: gaia keeps what the phone did to it.
+      if (go.held !== "stopped" && ((recorder && recorder.state === "inactive") || tracks.some(function (track) { return track.readyState === "ended"; }))) {
+        go.held = "stopped";
+        diagnose("held-recorder-stopped", { seconds: elapsed(), held: sentBytes, spoke: go.spoke });
+      } else if (!go.muted && tracks.some(function (track) { return track.muted; })) {
+        go.muted = true;
+        diagnose("held-track-muted", { seconds: elapsed(), held: sentBytes, spoke: go.spoke });
+      }
+      return;
+    }
+    if (Date.now() < go.grace) return;
+    var why = !chunks.length && /^(muted|nothing)$/.test(micSays) ? (elapsed() >= MIC_EMPTY_S ? "nothing" : "") : micSays || (silence ? "silent" : "");
+    if (why === "nothing") { stop(); return; }
+    if (why === go.twice) { if (why) goHold(why); } else go.twice = why;
+  }
+  function goHold(why) {
+    if (state !== "recording") return;
+    if (!pausedAt && why === "stopped") { pausedAt = Date.now(); go.held = why; drawPause(); clock(); } // there is no recorder to hold any more
+    else if (!pausedAt) { go.held = why; go.muted = why === "muted"; go.spoke = 0; togglePause(); }
+  }
+  function goOn() {
+    if (state !== "recording" || !pausedAt) return;
+    go.held = go.twice = micSays = "";
+    silence = false;
+    go.grace = Date.now() + 1500; // the microphone has a moment to come back
+    if (!linkLost) showLink("");
+    togglePause();
+  }
+  // The note ends before the recorder begins. Where the browser gives no sound, the recorder does not wait for it.
+  function goNote(then) {
+    var once = function () { if (!then) return; var run = then; then = null; if (go.voice.busy) { go.voice.stop(); quiet(null); } run(); };
+    go.voice.say(["up"]).then(once);
+    setTimeout(once, 900);
+  }
+
+  function goTouched(name, act) { if (onTheGo.addEventListener) onTheGo.addEventListener("companion-" + name, act); }
+  if (onTheGo) {
+    goTouched("record", function (event) {
+      go.voice.stop();
+      if (event.detail.goOn) { if (onTheGo.saysInPause) goNote(goOn); else goOn(); return; }
+      if (voicingId !== null) {
+        // The answer they stop to speak was not heard to its end: it stays new, and goes on from there.
+        if (replyAudio.currentTime > 0) go.cut = { id: voicingId, at: replyAudio.currentTime };
+        voicingId = null;
+        quiet(null);
+      }
+      goNote(function () { if (state === "idle") start(); });
+    });
+    goTouched("hold", function (event) {
+      goHold("");
+      if (event.detail.leaving && state === "recording" && !pausedAt) stop(); // a recorder that cannot be held
+    });
+    goTouched("send", function (event) {
+      if (event.detail.what === "recording") { if (state === "recording") stop(); return; }
+      var asks = insteadOf(), answer = asks && asks.answers.filter(function (one) { return one.id === (event.detail.what === "words" ? "words" : "sound"); })[0];
+      go.voice.stop();
+      if (answer) answer.run();
+    });
+    goTouched("hear", function (event) {
+      var act = event.detail.act;
+      if (act === "hear") {
+        go.voice.stop();
+        if (voicingId === null && go.cut && messages[go.cut.id]) show(messages[go.cut.id]);
+        hear();
+      } else if (act === "hold-voice") replyAudio.pause();
+      else if (act === "back") replyAudio.currentTime = Math.max(0, replyAudio.currentTime - go.lib.ON_THE_GO.backSeconds);
+      else { if (act === "again") replyAudio.currentTime = 0; playReply(true); }
+      goNow();
+    });
+    goTouched("whole-page", goLeave);
+    ["play", "pause", "ended"].forEach(function (name) { replyAudio.addEventListener(name, goTell); });
+    if (goRow) goRow.addEventListener("click", goEnter);
+    setTimeout(function () { go.waited = true; goOffer(); }, 4000);
+    import("./lib/companion-message/on-the-go.js").then(function (lib) {
+      var storage = null;
+      try { storage = localStorage; } catch (_) { /* this browser keeps nothing, and the mode opens all the same */ }
+      go.kept = lib.rememberMode(storage);
+      go.wanted = go.wanted === null ? go.kept.on : go.wanted;
+      go.voice = onTheGo.voice = lib.sayWhenFree(replyAudio, function () { return state === "starting" ? { state: "recording" } : recorder; }, {
+        url: function (sound) { return go.sounds.url(sound); },
+        before: function () { replyAudio.hidden = true; if (pausedAt) go.spoke += 1; },
+        after: function () { if (!inHand() && (waiting || onTheWay().some(function (item) { return !item.done; }))) holdAudioOpen(); goTell(); },
+      });
+      go.lib = lib;
+      goOffer();
+    }).catch(function () {}); // without it the page is as it was, and the menu does not offer the mode
+  }
+  // Record stopped the companion's voice: it goes on a little before that place.
+  function goFrom(id) {
+    if (!go.cut || go.cut.id !== id) return;
+    var at = go.cut.at - 2;
+    go.cut = null;
+    if (at > 0) replyAudio.addEventListener("loadedmetadata", function () { if (inPlayer() === id) replyAudio.currentTime = at; }, { once: true });
+  }
 
   loadEpisodes();
 })();

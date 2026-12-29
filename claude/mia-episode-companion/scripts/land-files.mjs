@@ -34,15 +34,18 @@ export function canLand(env = process.env) {
 const RECORDS = new Set(["capture.json", "message.json", "transcription.json", "purpose.json", "canvas.json", "recovery.json"]);
 
 /**
- * What a take's folder holds that git keeps, from the episode's root: its textual records, and the pictures its
- * message names. Never the recording, and never why a transcription failed, which goes away once it succeeds.
+ * What a take's folder holds that git keeps, from the episode's root: its textual records, the pictures its message
+ * names, and the words of its sound files. Never the recording nor a sound file, and never why a transcription failed,
+ * which goes away once it succeeds.
  */
 export function takeRecords(root, take) {
   let names = [];
   try { names = readdirSync(join(root, "captures", take)); } catch { return []; }
+  const message = takeMessage(root, take);
   return [
-    ...names.filter((name) => RECORDS.has(name) || /^transcription_.*\.txt$/.test(name)).sort().map((name) => `captures/${take}/${name}`),
-    ...(takeMessage(root, take)?.pictures ?? []).map((picture) => picture.relativePath),
+    ...names.filter((name) => RECORDS.has(name) || /^transcription_.*\.txt$/.test(name) || name === `${take}.beat.json`).sort().map((name) => `captures/${take}/${name}`),
+    ...(message?.pictures ?? []).map((picture) => picture.relativePath),
+    ...(message?.sounds ?? []).map((sound) => sound.wordsPath).filter(Boolean),
   ];
 }
 

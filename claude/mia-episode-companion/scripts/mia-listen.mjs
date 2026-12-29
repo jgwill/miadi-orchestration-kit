@@ -35,8 +35,9 @@ import { ANNOUNCED, TOLD_AT_ONCE, formatEvents, heldBack, keepLastWake, lastTold
 import { companionOf, companionOfSession, nodeOf } from "./companions.mjs";
 import { keepPostedAtWake, loadRecord, saveRecord, takeNeedsNoReply } from "./keep-posted.mjs";
 import { sendNow } from "./seat-box.mjs";
-import { messageLines, takeMessage, withMessage } from "./take-message.mjs";
+import { messageLines, takeMessage, withMessage, writtenText } from "./take-message.mjs";
 import { canLand, landFiles, takeRecords } from "./land-files.mjs";
+import { beatLines } from "./beat-beside.mjs";
 import { byPerson, isOneOfThem, namesOf, speakerOf } from "./who-spoke.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
@@ -154,6 +155,28 @@ export function validateBundle({ takeId, episodeFolder, captureBytes, readOutput
   };
 }
 
+// A message the person wrote without recording has no capture.json: message.json holds all of it, and is written last
+// (jgwill/miadi-orchestration-kit#390). Null when this message goes with a recording, whose own record is still to come.
+export function validateWritten({ takeId, messageBytes }) {
+  let event;
+  try {
+    event = JSON.parse(messageBytes.toString("utf8"));
+  } catch (error) {
+    return blocked(takeId, `message.json is not valid JSON: ${message(error)}`);
+  }
+  const text = writtenText(event);
+  if (!text) return null;
+  if (event.payload.take !== takeId) return blocked(takeId, `message.json belongs to ${String(event.payload.take ?? "no take")}`);
+  const relativePath = `captures/${takeId}/message.json`, hash = sha256(messageBytes);
+  return {
+    ok: true, takeId, written: true, signature: hash,
+    // What it says, so the words of its sound file, written down later, do not make it a new message.
+    key: `${takeId}:${sha256(JSON.stringify([event.id, text]))}`,
+    sourceFilename: "", capturedAt: String(event.occurred_at ?? ""),
+    english: { language: "en", filename: "message.json", relativePath, bytes: messageBytes.byteLength, sha256: hash, text }, outputs: [],
+  };
+}
+
 // ---------- sources ----------
 
 export function scanWorktree(episodeRoot, episodeFolder) {
@@ -166,7 +189,11 @@ export function scanWorktree(episodeRoot, episodeFolder) {
     .map((takeId) => {
       const takeRoot = join(capturesRoot, takeId);
       const captureJson = join(takeRoot, "capture.json");
-      if (!existsSync(captureJson)) return { ...blocked(takeId, "capture.json has not finalized yet"), source: "worktree" };
+      if (!existsSync(captureJson)) {
+        let written = null;
+        try { written = validateWritten({ takeId, messageBytes: readFileSync(join(takeRoot, "message.json")) }); } catch { /* nothing is here yet */ }
+        return { ...(written ?? blocked(takeId, "capture.json has not finalized yet")), source: "worktree" };
+      }
       const readOutput = (relativePath) => {
         const canonicalTake = realpathSync(takeRoot);
         const canonical = realpathSync(resolve(episodeRoot, relativePath));
@@ -251,11 +278,12 @@ export function scanRemote(episodeRoot, episodeFolder, ctx) {
   } catch {
     listing = "";
   }
-  const takes = listing.split("\n")
-    .map((line) => line.match(/^captures\/([^/]+)\/capture\.json$/)?.[1])
-    .filter(Boolean)
-    .sort();
-  const results = takes.map((takeId) => {
+  const having = (name) => new Set(listing.split("\n").map((line) => line.match(/^captures\/([^/]+)\/([^/]+)$/)).filter((found) => found?.[2] === name).map((found) => found[1]));
+  const captured = having("capture.json");
+  const written = [...having("message.json")].filter((takeId) => !captured.has(takeId)).map((takeId) => {
+    try { return validateWritten({ takeId, messageBytes: catFile(`captures/${takeId}/message.json`) }); } catch { return null; }
+  }).filter(Boolean).map((result) => ({ ...result, source: ctx.upstream }));
+  const results = [...captured].sort().map((takeId) => {
     let captureBytes;
     try {
       captureBytes = catFile(`captures/${takeId}/capture.json`);
@@ -264,6 +292,7 @@ export function scanRemote(episodeRoot, episodeFolder, ctx) {
     }
     return { ...validateBundle({ takeId, episodeFolder, captureBytes, readOutput: catFile }), source: ctx.upstream };
   });
+  results.push(...written);
   remoteCache.set(episodeRoot, { rev, results });
   return results;
 }
@@ -367,8 +396,16 @@ function writeBeat(episode, fields) {
   try { shareBeat(accountPlace(episode), beat); } catch { /* the phone page then says nobody listens */ }
 }
 
+// `written`: this listener hears messages written without a recording. One started before it could does not say it, and
+// goes on running in its seat: the capture service then wakes the seat for such a message (composeWake).
 function beat(episode, since) {
-  writeBeat(episode, { state: "listening", pid: process.pid, since });
+  writeBeat(episode, { state: "listening", pid: process.pid, since, written: true });
+}
+
+/** Whether a listener runs that hears what this wake carries. */
+export function listenerHears(episode, wake = null) {
+  const live = listenerOf(episode);
+  return live?.state === "listening" && (live.written === true || !wake?.beside);
 }
 
 function stopBeating(episode) {
@@ -1447,12 +1484,16 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
   }
   if (several) lines.push(`${spoken.length} people spoke. Each one's takes are under their name: answer each person.`, "");
   for (const { group, take } of spoken.flatMap((one) => one.items.map((item) => ({ group: one, take: item })))) {
+    const sent = takeMessage(episode.root, take.takeId);
     const elsewhere = take.source !== "worktree" ? ` · read from ${take.source}, not yet in this checkout` : "";
     if (take === group.items[0]) lines.push(...(several ? [`== ${group.name} ==`, ""] : []), ...speakerLines(episode, group));
     lines.push(
-      `take ${take.takeId}${several || group.speaker ? ` · from ${group.name}` : ""} · transcribed ${take.capturedAt || "unknown"}${elsewhere}`,
+      `take ${take.takeId}${several || group.speaker ? ` · from ${group.name}` : ""} · ${take.written ? "written" : "transcribed"} ${take.capturedAt || "unknown"}${elsewhere}`,
       ...take.outputs.map((output) => `  ${output.language || "?"}: ${output.relativePath} sha256=${output.sha256}`),
-      `  audio (${companion.hearsSound ? `the words are below; measure the sound when it is music, on this host only` : "custody only, never read"}): ${take.sourceFilename || "unknown"}`,
+      ...(take.written ? ["  words alone, no recording: the person typed them on the phone page"] : [
+        ...(sent?.file ? [`  a sound file the person sent as if they had just said it: ${sent.file}. It was not recorded on the page, and another person may be heard in it`] : []),
+        `  audio (${companion.hearsSound ? `the words are below; measure the sound when it is music, on this host only` : "custody only, never read"}): ${sent?.file ? `captures/${take.takeId}/` : ""}${take.sourceFilename || "unknown"}`,
+      ]),
       "",
       ...(late[take.takeId] ? [
         `  heard before, on ${utcMinute(late[take.takeId])}, and no reply to it reached the phone page: the turn that heard it stopped before answering. It may have done part of the work, so look before doing it again. Answer it now, and say it comes late.`,
@@ -1462,10 +1503,10 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
       ...purposeLines(episode, take),
       ...recoveryLines(episode, take),
       ...spokenAtLines(episode, take),
-      "English translation, exact validated contents:",
+      take.written ? "Typed by the person, exact contents:" : "English translation, exact validated contents:",
       take.english.text.trim(),
       "",
-      ...messageLines(takeMessage(episode.root, take.takeId)),
+      ...messageLines(sent, { hearsSound: companion.hearsSound }),
       commitLine(episode, take, exchange, folded.filter((start) => start.whole === take.takeId).map((start) => start.take.takeId)),
       "",
       ...(nextAct[take.takeId] ?? []),
@@ -1473,6 +1514,7 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
     );
   }
   lines.push(...boxLines(box));
+  if (companion.hearsSound) lines.push(...beatLines(episode.root));
   for (const { take, whole } of folded) {
     lines.push(`take ${take.takeId}: the start of take ${whole}, not repeated.`);
     // Its whole take was heard before: its records are committed here, once.
@@ -1490,12 +1532,13 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
     ? "the take text, each mark's text and thread,"
     : takes.length ? "the take text" : `the mark's text and thread${marks.length > 1 ? " for each mark" : ""}`;
   const then = rearm ? ", then re-arm." : ".";
+  const doing = takes.every((take) => take.written) ? "writing" : takes.some((take) => take.written) ? "speaking and writing" : "speaking";
   lines.push(
     ...(episode.composition ? [] : episode.conversation ? wakeContext(episode.home, episode.conversation.ceremony, { only: true }) : wakeContext(episode.root, own?.ceremony_id ?? "")),
     ...ceremonyLines(participation, episode, what),
     ...drawingLines(episode),
     ...canvas,
-    ...(takes.length ? [`${several ? "These are" : "This is"} ${speakers} speaking ${episode.composition ? "about their composition" : "in the episode"}. Answer what ${several ? "each of them says" : "they say"}; do not read it as a task list.`] : []),
+    ...(takes.length ? [`${several ? "These are" : "This is"} ${speakers} ${doing} ${episode.composition ? "about their composition" : "in the episode"}. Answer what ${several ? "each of them says" : "they say"}; do not read it as a task list.`] : []),
     ...(marks.length ? [`This is ${personName()} marking ${markedWhere(marks)}. Answer what they marked, in its thread; do not read it as a task list.`] : []),
     `Turn budget (${companion.skill} skill): this wake carries what an ordinary ${takes.length ? "take" : "mark"} needs.`,
     `1. Hear from the wake. Read a file only if the ${what} names something the wake does not carry; at most two reads.`,
@@ -1742,27 +1785,32 @@ export async function composeWake(episode, { settleMs = STABILITY_POLL_MS, wait 
   if (written?.state === "closed:answered" && !written.heardAt) writeWake(episode, { ...written, heardAt: markWakeHeard(episode, written, { at: at() }) });
   const live = listenerOf(episode);
   // The listener hears what a wake not yet handed carries, since its takes are still unheard.
-  if (live?.state === "listening") {
+  if (live?.state === "listening" && live.written === true) {
     if (written?.state === "pending") writeWake(episode, { ...written, state: "closed:listener", closedAt: at().toISOString() });
     return { reason: "a listener runs on this episode" };
   }
+  // A listener from before messages could be written: it hears everything else, and this wake carries those alone.
+  const beside = live?.state === "listening";
+  if (beside && written?.state === "pending" && !written.beside) writeWake(episode, { ...written, state: "closed:listener", closedAt: at().toISOString() });
+  const hearable = (takes) => (beside ? takes.filter((take) => take.written) : takes);
   // Written and not handed yet (tide refused it): given again, never a second one.
-  if (written?.state === "pending") return { wake: written, again: true };
+  if (written?.state === "pending" && (!beside || written.beside)) return { wake: written, again: true };
   if (live?.state === "answering" && !seatIdle) return { reason: "the seat is answering a take" };
 
   let scan = scanAll(episode, { fetch: false });
   let { state } = ensureState(episode, scan.takes);
-  let ready = unheard(state, scan.takes);
+  let ready = hearable(unheard(state, scan.takes));
+  if (beside && !ready.length) return { reason: "a listener runs on this episode" };
   if (ready.some((take) => take.source === "worktree")) {
     const first = new Map(ready.map((take) => [take.key, take.signature]));
     await wait(settleMs);
     scan = scanAll(episode, { fetch: false });
     ({ state } = ensureState(episode, scan.takes));
-    ready = unheard(state, scan.takes).filter((take) => take.source !== "worktree" || first.get(take.key) === take.signature);
+    ready = hearable(unheard(state, scan.takes)).filter((take) => take.source !== "worktree" || first.get(take.key) === take.signature);
   }
   let marks = [];
   try {
-    marks = unheardMarks(state, scanMarks(episode));
+    if (!beside) marks = unheardMarks(state, scanMarks(episode));
   } catch { /* marks never stop a wake */ }
   const { answer, folded } = foldStarts(episode, ready, scan.takes);
   if (!answer.length && !marks.length) {
@@ -1785,9 +1833,10 @@ export async function composeWake(episode, { settleMs = STABILITY_POLL_MS, wait 
   const text = [
     lateTakes.length && lateTakes.length === takes.length
       ? "(Heard before and never answered: the capture service gives it back.)"
+      : beside ? "(The listener of this seat was started before messages could be written without a recording, so the capture service hands you this one. It goes on hearing recordings: start no second one.)"
       : "(No listener ran here when this arrived: the capture service hands you the wake the listener would have given.)",
     "",
-    formatWake(episode, answer, { marks, canvas, nextAct, keepPosted, folded, late, participation: remembered ? { participation: remembered, from: "cache" } : null }),
+    formatWake(episode, answer, { rearm: !beside, marks, canvas, nextAct, keepPosted, folded, late, participation: remembered ? { participation: remembered, from: "cache" } : null }),
   ].join("\n");
   talking = before;
   const dir = join(stateDir(), "wakes");
@@ -1798,7 +1847,8 @@ export async function composeWake(episode, { settleMs = STABILITY_POLL_MS, wait 
   return { wake: writeWake(episode, {
     version: 1, state: "pending", file, takes, keys: ready.map((take) => take.key),
     marks: marks.map((mark) => mark.id), markKeys: marks.map((mark) => mark.key), composedAt: at().toISOString(),
-    ...(lateTakes.length ? { late: lateTakes } : {}),
+    ...(lateTakes.length ? { late: lateTakes } : {}), ...(beside ? { beside: true } : {}),
+    ...(answer.some((take) => take.written) ? { written: answer.filter((take) => take.written).map((take) => take.takeId) } : {}),
   }) };
 }
 

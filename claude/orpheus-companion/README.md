@@ -14,13 +14,37 @@ folder: Claude Code 2.1.347 loads no agent from a linked file.
 |---|---|
 | [`skills/orpheus-companion`](skills/orpheus-companion/SKILL.md) | who Orpheus is, the turn, hearing a recording as music, making and proving a piece, what stays the person's |
 | [`commands/orpheus-listen.md`](commands/orpheus-listen.md) | `/orpheus-listen`, which starts the listener |
-| [`music/music.mjs`](music/music.mjs) | `hear` reads a whole recording at once: speech, singing, mouth drums and silence, then the sounds, notes, tempos, bars, range, key and chords of each musical part. `beat` asks jamai-core for each beat and each first beat of a bar, and writes them with a click over the recording. `render` turns an ABC score into MIDI and MP3, reads the rendered MIDI back, and says which notes of two voices pull against each other. `sheet` engraves an ABC score as a picture and a PDF |
+| [`music/music.mjs`](music/music.mjs) | `hear` reads a whole recording at once: speech, singing, mouth drums and silence, then the sounds, notes, tempos, bars, range, key and chords of each musical part. `beat` gives Orpheus's own beat with a click over the recording, asks jamai-core for another one, and takes what a person says of it. `render` turns an ABC score into MIDI and MP3, reads the rendered MIDI back, and says which notes of two voices pull against each other. `sheet` engraves an ABC score as a picture and a PDF |
 | [`music/recording.mjs`](music/recording.mjs) | the measuring `hear` uses, as functions over samples. It is meant for `@miadi/orpheus-measure` (jgwill/miadi-orchestration-kit#300) |
 | [`music/jamai.mjs`](music/jamai.mjs) | the door to [jamai-core](https://github.com/gmusic1007/jamai-core), Jerry's music tools: it starts their own server, `jamai-mcp`, on this host and calls the tools of a short list by name. Nothing of jamai-core is copied here. The tools that publish, play on a speaker or a screen, or change an open score are not in the list |
-| [`music/beats.mjs`](music/beats.mjs) | what Orpheus says of the beat jamai-core found, and the clicks a person hears over their recording |
+| [`music/beats.mjs`](music/beats.mjs) | which of two readings of the beat plays, what a person's touch makes of it, what is in doubt, and the clicks they hear over their recording |
+| [`music/alone.mjs`](music/alone.mjs) | one at a time on this host, in any account: Beat This! uses it |
 | [`music/chords.mjs`](music/chords.mjs) | what Orpheus says of the chords jamai-core read: the root and the third, each with its own doubt, and the key when two readings agree |
 | [`hooks/hooks.json`](hooks/hooks.json) | the seat hooks of Mia's companion, run for Orpheus, and one of its own |
 | [`hooks/shared-creation.mjs`](hooks/shared-creation.mjs) | what people put in a conversation of a ceremony is a shared creation. It tells the seat so at its start, and refuses a reply that asks them for a permission again. It reads who accepted the ceremony's agreement on Miadi, which decides only whether a piece may leave the ceremony. Asked for by Guillaume in Episode 598 (takes 261225185404 and 261225185822) |
+
+## The beat of a recording
+
+`music.mjs beat <recording>` gives Orpheus's own beat of each musical part in a few seconds, and keeps two things beside the
+recording: `<name>.beat.json`, and `<name>.beat-<n>.m4a`, the recording itself with a click on each beat, in one channel. The
+second holds the person's voice, so it stays where the recording stays. The phone page's button and Orpheus's seat run the same command.
+
+- **`--other`** asks Beat This! through jamai-core, for the parts where Orpheus is unsure, or for the one that `--part` names. It
+  took 57 seconds for 28 seconds of music and 253 for 112. One runs at a time on the host, for all its accounts. The other reading
+  plays when it comes. When both have the same tempo, the one with more of the played sounds on its beats plays.
+- **`--touch twice|half|one|other`** is what a person says of what they hear. The first three settle the beat under their name
+  (`--by`), and no reading that comes later takes its place. Nothing is read again for a touch: the clicks are made from the
+  beats that are kept.
+- **A higher click on the first beat of a bar** is there only when it is known: a person touched it, or four bars out of five, and
+  two at least, have the same number of beats.
+- **14 ms are taken off each time of Beat This!** (`LATE` in `beats.mjs`), because it hears each beat that much late.
+- **Stopped, all of it ends.** `jamai-mcp` waits for the program its tool runs, up to 900 seconds, so it is started in a process group
+  of its own and the group is ended.
+
+How right it is, on rendered scores only, is in the [skill](skills/orpheus-companion/SKILL.md#the-beat-and-the-persons-own-word-about-it).
+
+It does not look for the beat of a sound file that came with a message (`captures/<take>/sounds/`), and does not fill the beats
+that Beat This! leaves out under long notes.
 
 ## Use it
 
@@ -50,10 +74,8 @@ Hooks load when a session starts and do not change while it runs.
   and the language of the host, and no token. Without jamai-core, `hear` says so in one sentence and
   gives everything else.
 - For the beat, a jamai-core that has the tool `jamai_beats` ([gmusic1007/jamai-core#10](https://github.com/gmusic1007/jamai-core/pull/10),
-  in no release yet), with its listening libraries and its model. `beat` says in one sentence what is missing. It was tried
-  with a stand-in server only, so how right it is on a real recording is not known. Until it is, Orpheus takes the tempo
-  from `hear`. It writes `<name>.beat.json` and `<name>.beat.m4a` beside the recording. The second holds the recording
-  itself, so it stays where the recording stays.
+  in no release yet), with its listening libraries and its model. `music.mjs beat --check` says whether this host has it, and
+  the phone page has the button **Find the beat** only then. Without it, `beat` still gives Orpheus's own.
 - `music.mjs`: ffmpeg, fluidsynth with a General MIDI SoundFont, abc2midi, and a built jgwill/Miadi checkout
   (`MIADI_SRC`) for `@miadi/orpheus-measure` (`packages/ava8-measure` in a checkout from before its rename),
   `@miadi/songbird` and `@miadi/jeremyai`. It says what is missing and exits 2. Nothing `music.mjs` reads leaves the
@@ -114,10 +136,10 @@ another voice or another room can do worse.
 ## Test
 
 ```bash
-node --test claude/orpheus-companion/music/music.test.mjs claude/orpheus-companion/music/jamai.test.mjs claude/orpheus-companion/music/beats.test.mjs
+node --test claude/orpheus-companion/music/*.test.mjs
 ```
 
-The second asks the real jamai-core when the host has it, and says so when it does not. The third uses a stand-in
-server. The first gives `hear` synthetic
+`jamai.test.mjs` asks the real jamai-core when the host has it, and says so when it does not. `beat-command.test.mjs` and
+`skill.test.mjs`, which runs the commands that the skill gives, use a stand-in server: nothing here runs the real Beat This!. `music.test.mjs` gives `hear` synthetic
 recordings whose onsets, notes and cuts are known, and renders small scores. The shared code is tested in
 `claude/mia-episode-companion`.

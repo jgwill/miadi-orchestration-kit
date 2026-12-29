@@ -6,7 +6,8 @@ tmux sessions that survive a reboot), `miadi-tide` (the tide runtime and review 
 `miadi-tmux` (one tmux, 3.7c, in place of the distribution's), `miadi-perms` (group read and
 write on the shared session capture every 4 hours), `miadi-chronicle-server` (the chronicle's host
 services) and, for any machine, `miadi-chronicle-client` (the chronicle's commands and MCP servers),
-both run by `miadi-node` (a private Node.js 24), and beside them `miadi-music` with
+both run by `miadi-node` (a private Node.js 24), with `miadi-tools` (the other commands Miadi publishes
+to npm, for every account), and beside them `miadi-music` with
 `miadi-music-render`, `-measure` and `-video` (music for an album or an episode's score), `miadi-film`
 (Kdenlive, Ardour and the media tools for a film made with an episode), `miadi-twine` (a Twine story
 format of our own and the books that go with a film), and for

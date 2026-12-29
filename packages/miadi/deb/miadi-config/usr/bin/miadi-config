@@ -19,6 +19,10 @@ usage: miadi-config [command]
                     (run it as yourself: it calls sudo for the steps that need root)
   tailnet [USER]    make USER Tailscale's operator, so phone-capture serves https on the
                     tailnet (needs root; default MIADI_TAILSCALE_OPERATOR, else who ran sudo)
+  use-packaged [--check]
+                    remove this account's npm copies of commands the Miadi packages install, under
+                    every Node it has. A copy a service or a running process names stays, and is
+                    listed. --check says what it would do (run it as yourself, not as root)
   settings          every known setting and what it does
   report            what to paste into an issue: versions, sources, check, units
   report --url install|question|music
@@ -307,7 +311,7 @@ hidden_commands() {
 		IFS='|' read -r package found name dir <<<"$copy"
 		if [ -n "$name" ]; then
 			have=$(npm_version "$dir") carried=$(npm_version "/usr/lib/$package/node_modules/$name")
-			miss "${cmds[$copy]}: npm's $name $have in $found comes before the packaged one on PATH ($package${carried:+ carries $carried}). Once nothing starts it by that path: npm uninstall -g $name"
+			miss "${cmds[$copy]}: npm's $name $have in $found comes before the packaged one on PATH ($package${carried:+ carries $carried}). Once nothing starts it by that path: miadi-config use-packaged"
 		else
 			miss "${cmds[$copy]}: $found comes before the packaged one on PATH, so what $package installs does not run. Once nothing starts it by that path, remove that copy"
 		fi
@@ -600,6 +604,15 @@ report() {
 	echo "https://github.com/$repo/issues/new?template=$kind-feedback.yml&report=$enc"
 }
 
+# use_packaged [--check]: see use-packaged.mjs. It runs on the Node the packaged commands run on, so a
+# host without miadi-node carries no packaged npm command and has nothing to remove.
+use_packaged() {
+	local node=/usr/lib/miadi-node/bin/node
+	case ${1:-} in '' | --check) ;; *) die "usage: miadi-config use-packaged [--check]" ;; esac
+	[ -x "$node" ] || { echo "note     miadi-node is not installed, so no Miadi package here installs a command from npm: nothing to do"; return 0; }
+	"$node" /usr/share/miadi/use-packaged.mjs "$@"
+}
+
 cmd=${1:-show}
 [ $# -eq 0 ] || shift
 case $cmd in
@@ -610,6 +623,7 @@ case $cmd in
 	check) check ;;
 	onboard) onboard ;;
 	tailnet) tailnet "$@" ;;
+	use-packaged) use_packaged "$@" ;;
 	settings) cat "$SETTINGS" ;;
 	report) report "$@" ;;
 	-h | --help | help) usage ;;

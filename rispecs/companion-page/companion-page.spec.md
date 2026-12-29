@@ -1,6 +1,6 @@
 # The companion's page, on a phone and on a tablet
 
-**Built in:** `claude/mia-episode-companion/phone-capture/public/index.html`. **Tested by:** `phone-capture/test/layouts.test.mjs`. **Issue:** jgwill/miadi-orchestration-kit#294. **Asked by** Guillaume on 2026-12-24 (Episode 587, take 261224100817): a layout of its own for the tablet, with room for the drawings, and parts that any companion can use.
+**Built in:** `claude/mia-episode-companion/phone-capture/public/index.html`. **Tested by:** `phone-capture/test/layouts.test.mjs`, `phone-capture/test/written-page.test.mjs` and `phone-capture/test/beat-page.test.mjs`. **Issues:** jgwill/miadi-orchestration-kit#294, jgwill/miadi-orchestration-kit#300, jgwill/miadi-orchestration-kit#390. **Asked by** Guillaume on 2026-12-24 (Episode 587, take 261224100817): a layout of its own for the tablet, with room for the drawings, and parts that any companion can use.
 
 ## Desired outcome
 
@@ -11,7 +11,8 @@ A person talks with a companion from a phone held in one hand, or from a tablet 
 | part | in the page | what it holds |
 |---|---|---|
 | Head | `.head`, `<companion-menu>` | the menu, the episode, who is listening, and where the conversation is held |
-| Controls | `.dock` | Record, the time, Pause, what goes with a recording (`<companion-extras>`), the companion's voice, one place where the page says what happens |
+| Controls | `.dock` | Record, the time, Pause, what goes with a recording or without one (`<companion-extras>`), the companion's voice, one place where the page says what happens |
+| Instead | `#instead`, in the controls | the question after a recording that failed or holds no sound, with its answers. Shown only then |
 | Words | `#words` | the conversation, newest first. The only part that scrolls once a conversation is chosen |
 | Pinned | `#pins` | one bar over the top of the words with what is pinned, which unfolds over them (`rispecs/pin-and-tell/`) |
 | Other conversations | `#talksHere` | the episode's conversations, one touch away. Shown on tablets when the episode has two or more |
@@ -33,6 +34,8 @@ The page's own size decides, in `rem`, so a larger text set on the device change
 
 With nothing chosen, the choices stand in the page and the page scrolls.
 
+For a person who is moving, with gloves or one hand, a mode with three large places lies over the page. The menu's first row turns it on. It is specified in `on-the-go.spec.md`.
+
 ## Rules
 
 - R1. Record keeps its place through a recording, a pause, the menu, a drawing opened or closed, and a message that arrives. Nothing covers it while a recording is in hand.
@@ -45,6 +48,60 @@ With nothing chosen, the choices stand in the page and the page scrolls.
 - R8. While the keyboard is up, Record and the words that go with it stand above it.
 - R9. The page follows the safe areas and the text size of the device.
 - R10. What the page says is read with nothing over it. On a phone it shares its place with the links to the ceremony and the circle. When a text is laid whole, the links wait, and a touch on the text folds it and brings them back.
+
+## A message without a recording
+
+A person can write to a companion where they cannot speak, and a recording that failed does not take their words with it.
+
+| what happens | what the page shows |
+|---|---|
+| Nothing is recorded, and the box holds words | **Send** in the box. A picture alone cannot be sent |
+| The person adds a sound file (m4a, mp3, wav, ogg or webm, 100 MB at most) | the file's name and size, and a line that says what it goes with. It goes with the next recording or the next words by itself, like a picture. **Send it now, as if I had just said it** makes it a take instead |
+| The recording ended and holds no sound | "No sound", how long it lasts, and the question |
+| The recording could not begin, or gave nothing | "Nothing was recorded", the reason the browser gave, and the question when words wait |
+| The microphone gives nothing while recording | "No sound" after four seconds, or "Mic is taken" when its track is muted. Stop & send stays where it is |
+
+**The question** is one sentence and at most four answers: send what I wrote, send the sound as it is (only for a companion that
+hears sound), record again, leave it in the box. The words are back in the box while it is asked. Without words it offers to
+record again, and says that a picture stays in the box.
+
+- W1. The person's words and pictures go only when the person says so. A recording without sound that nobody answers for reaches the
+  companion like any other, because a very soft voice can be measured as silence.
+- W2. The page names what the browser told it, and says "perhaps a call". A browser does not tell a page that there is a call.
+- W3. Each recording that could not begin or gave nothing leaves one line on the host, sent later when there is no network.
+- W4. The words heard in a sound file stand apart from the person's own, under "Heard in this file".
+- W5. While the question is open, the page's other sentences and the links wait under it, and R1 to R3 hold.
+
+The question's state (`insteadOf`) is apart from what draws it (`drawQuestion`), so the On-the-go mode
+(`on-the-go.spec.md`) asks the same with its own places.
+
+## The beat of a recording
+
+A person who sings or plays to a companion that measures sound (Orpheus) hears within seconds which beat was heard, over their own recording, and puts it right with one touch. **Find the beat** stands under each of their recordings, when the host can look for it.
+
+The card, from its top: the times, when the recording holds more than one piece of music, the number, one line for the state, the player, the four touches, and under them what changes in length.
+
+| the line for the state | when | what stands under the touches |
+|---|---|---|
+| "I am looking for the beat of your recording" | the seconds after the touch, before there is a player | **Stop looking** |
+| "This is the beat I heard" | Orpheus is sure | the bars and their beats, or that nobody knows where a bar begins |
+| "I am not sure of this beat" | Orpheus is unsure, and Beat This! reads | "I am looking for another one, it takes a few minutes", **Stop looking**, the bars, each doubt |
+| "Another beat is here", or "Grace has set another beat" | it came while the first one plays. When nothing plays, it takes the place by itself | "I am not sure of the one that plays" |
+| "The other beat I heard" | the person asked for it | the same as above |
+| "Set by Ada" | a person corrected or accepted the beat | "I am still looking for another beat. It will not replace this one", while Beat This! still reads |
+| "I have no other beat to give" | every beat was refused | what the person can do: count it aloud, or clap it alone |
+
+The number is the tempo, or "Between 78 and 84" when the person does not keep one.
+
+The four touches are **This is one**, **Half as fast**, **Twice as fast** and **It is something else**. When another beat is here, the fourth is **Hear the other beat**, in the same place, and the three others wait. The service's part is in `phone-capture/README.md`.
+
+- B1. One player for each recording, and one sound at a time in the page. A touch that changes the clicks goes on from the same place of the recording, or from its beginning when it had ended. The On-the-go mode stops them when it opens.
+- B2. What a person hears is never changed under their ear by something they did not touch.
+- B3. "This is one" takes the place where the finger came down. A second touch on the next "one" gives the length of the bar, and the clicks wait for it eight beats, and six seconds at most.
+- B4. **No button moves under a finger**, after a touch or when another beat comes: two touches in a row reach the same button. Over the four stands only what keeps its height. When the words get too short to stay where they were, the card keeps that room.
+- B5. A touch about clicks that another person has changed meanwhile is refused in words, and the card shows the new ones.
+- B6. The On-the-go mode has no place for it: its three places are for recording and hearing (`on-the-go.spec.md`, G1). The card is in the whole page, one touch away.
+- B7. A doubt is as easy to see as the number, because a number can be right while the clicks are in the wrong place.
 
 ## What a companion can change
 

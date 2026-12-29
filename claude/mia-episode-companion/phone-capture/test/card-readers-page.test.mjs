@@ -68,14 +68,15 @@ describe("who has the file of a card", { skip, concurrency: 3 }, () => {
     try {
       const score = p.row("Grace, The score"), song = p.row("Grace, The song");
       await score.getByText("Grace does not have this one.").waitFor();
-      assert.deepEqual([await score.getByRole("button").allTextContents(), await song.getByRole("button").allTextContents()], [["Give this one", "Give every written file of this piece", "Keep it"], ["Give this one", "Keep it"]]);
+      assert.deepEqual([await score.getByRole("button").allTextContents(), await song.getByRole("button").allTextContents()], [["Give it to Grace", "Give Grace every written file of this piece", "Do not give it"], ["Give it to Grace", "Do not give it"]]);
+      assert.equal(await score.getByText("What you give opens for that person only, on this page. You can change your answer.").count(), 1);
       await p.shot("1-asks-390");
-      await score.getByRole("button", { name: "Give every written file of this piece" }).click();
+      await score.getByRole("button", { name: "Give Grace every written file of this piece" }).click();
       await score.getByText("Grace has this one.").waitFor();
-      await song.getByRole("button", { name: "Keep it" }).click();
+      await song.getByRole("button", { name: "Do not give it" }).click();
       await song.getByText("You keep this one from Grace.").waitFor();
       assert.deepEqual(p.sent, [[0, { to: "g", say: "piece" }], [1, { to: "g", say: "keep" }]]);
-      assert.deepEqual([await score.getByRole("button").allTextContents(), await song.getByRole("button").allTextContents()], [["Keep it"], ["Give this one"]], "each can be changed again");
+      assert.deepEqual([await score.getByRole("button").allTextContents(), await song.getByRole("button").allTextContents()], [["Stop giving it"], ["Give it to Grace"]], "each can be changed again");
       await p.shot("2-answered-390");
     } finally { await p.close(); }
   });
@@ -84,11 +85,11 @@ describe("who has the file of a card", { skip, concurrency: 3 }, () => {
     const p = await open({ cards: cards(), refuses: "This device is not signed in as you. Touch it on your phone or your tablet. Nothing changed." }, { width: 320 });
     try {
       const score = p.row("Grace, The score");
-      await score.getByRole("button", { name: "Give this one" }).click();
+      await score.getByRole("button", { name: "Give it to Grace" }).click();
       await score.getByText("This device is not signed in as you.").waitFor();
-      assert.ok(await score.getByRole("button", { name: "Give this one" }).isEnabled());
-      await score.getByRole("button", { name: "Give this one" }).click();
-      await score.getByRole("button", { name: "Give this one", disabled: false }).waitFor(); // refused the same way twice, it can still be touched
+      assert.ok(await score.getByRole("button", { name: "Give it to Grace" }).isEnabled());
+      await score.getByRole("button", { name: "Give it to Grace" }).click();
+      await score.getByRole("button", { name: "Give it to Grace", disabled: false }).waitFor(); // refused the same way twice, it can still be touched
       assert.equal(p.sent.length, 2);
       assert.ok(await p.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       const heights = await p.page.locator(".reach button").evaluateAll((all) => all.map((one) => one.getBoundingClientRect().height));

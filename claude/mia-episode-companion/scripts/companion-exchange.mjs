@@ -217,7 +217,8 @@ function readJson(path) {
 
 /**
  * A take the seat heard, from the take as mia-listen validated it (worktree or upstream). It names the take,
- * its capture and its transcript, and never restates the person's words.
+ * its capture and its transcript, and never restates the person's words. A message written without a recording has
+ * `written: true` and names its message alone.
  */
 export function takeRecord(episodeRoot, take, participation, { via, now = new Date() } = {}) {
   const dir = join(episodeRoot, "captures", take.takeId);
@@ -230,11 +231,16 @@ export function takeRecord(episodeRoot, take, participation, { via, now = new Da
   return {
     ...head(participation, "take", take.takeId, at),
     item_id: take.takeId,
-    capture: `captures/${take.takeId}/capture.json`,
+    ...(take.written ? { written: true } : { capture: `captures/${take.takeId}/capture.json` }),
     ...(speaker?.login || str(capture?.recorded_by) ? { recorded_by: speaker?.login || str(capture.recorded_by) } : {}),
     ...(speaker?.login ? { spoken_by: speaker.name } : {}),
-    ...(english ? { transcript: { path: english.relativePath, sha256: english.sha256, language: english.language || "en" } } : {}),
-    ...(message ? { message: { path: `captures/${take.takeId}/message.json`, typed: !!message.text, pictures: message.pictures.map((picture) => picture.relativePath) } } : {}),
+    ...(english && !take.written ? { transcript: { path: english.relativePath, sha256: english.sha256, language: english.language || "en" } } : {}),
+    ...(message || take.written ? {
+      message: {
+        path: `captures/${take.takeId}/message.json`, typed: take.written || !!message.text, pictures: (message?.pictures ?? []).map((picture) => picture.relativePath),
+        ...(message?.sounds.length ? { sounds: message.sounds.map((sound) => sound.relativePath) } : {}), ...(message?.file ? { file: message.file } : {}),
+      },
+    } : {}),
     ...(seen?.doc ? { canvas: { doc: relPath(episodeRoot, seen.doc), ...(seen.kind ? { kind: seen.kind } : {}), ...(seen.focus ? { focus: seen.focus } : {}) } } : {}),
     ...(take.source && take.source !== "worktree" ? { read_from: take.source } : {}),
     written_at: now.toISOString(),

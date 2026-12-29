@@ -24,6 +24,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const WAV = (() => {
   const data = Buffer.alloc(3200);
   const head = Buffer.alloc(44);
+  for (let at = 0; at < data.length; at += 2) data.writeInt16LE(Math.round(8000 * Math.sin(at / 4)), at); // a tone: without sound, the page asks first
   head.write("RIFF", 0); head.writeUInt32LE(36 + data.length, 4); head.write("WAVEfmt ", 8);
   head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22); head.writeUInt32LE(8000, 24);
   head.writeUInt32LE(16000, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write("data", 36); head.writeUInt32LE(data.length, 40);
@@ -114,7 +115,7 @@ test("the message names the take's words, and it does once they arrive when the 
       return { path, language: "en", sha256: createHash("sha256").update(readFileSync(join(b.root, "captures", take, path))).digest("hex") };
     };
     const heard = await send();
-    assert.equal(stored(heard).schema_version, "0.2.0");
+    assert.equal(stored(heard).schema_version, "0.3.0");
     assert.deepEqual(stored(heard).payload.room, { kind: "episode", episode: EPISODE });
     assert.equal(stored(heard).payload.purpose, "message");
     assert.deepEqual(stored(heard).payload.voice.transcript, words(heard));
@@ -207,7 +208,7 @@ test("on the phone: record, add words and two pictures, pause, resume, Stop & se
       assert.equal(await pause.isVisible(), false, "no pause before a recording");
       await page.locator("#record").tap();
       await page.waitForFunction(() => document.getElementById("record").textContent === "Stop & send");
-      await page.getByRole("button", { name: "Add words or pictures" }).tap();
+      await page.getByRole("button", { name: /^Add words, pictures/ }).tap();
       // The box is as tall as its words: in take 261216063338 the first of four lines was cut off.
       const words = page.getByLabel("Words that go with your recording");
       const hidden = () => words.evaluate((box) => box.scrollHeight - box.clientHeight);
@@ -216,7 +217,7 @@ test("on the phone: record, add words and two pictures, pause, resume, Stop & se
       const tall = await words.evaluate((box) => box.offsetHeight);
       await words.fill("Here is the arrow.");
       assert.ok((await words.evaluate((box) => box.offsetHeight)) < tall, "the box comes back to its size");
-      await page.locator("companion-extras input[type=file]").setInputFiles(files);
+      await page.locator("companion-extras input.pictured").setInputFiles(files);
       assert.equal(await page.locator("companion-extras .thumb img").count(), 2);
       assert.equal(await page.locator("companion-extras .plus span").textContent(), "3 added");
       if (process.env.MESSAGE_SHOTS) await page.screenshot({ path: join(process.env.MESSAGE_SHOTS, "recording.png") });
@@ -251,9 +252,9 @@ test("a page that reloads while recording, with gaia unreachable, still sends th
       b.setDown(true);
       await page.locator("#record").tap();
       await page.waitForFunction(() => document.getElementById("record").textContent === "Stop & send");
-      await page.getByRole("button", { name: "Add words or pictures" }).tap();
+      await page.getByRole("button", { name: /^Add words, pictures/ }).tap();
       await page.getByLabel("Words that go with your recording").fill("Kept on the phone.");
-      await page.locator("companion-extras input[type=file]").setInputFiles(files.slice(0, 1));
+      await page.locator("companion-extras input.pictured").setInputFiles(files.slice(0, 1));
       await page.getByText("Kept on this device. It goes with your recording.").waitFor();
       await page.waitForTimeout(500);
       b.setDown(false);
@@ -270,11 +271,11 @@ test("Stop & send with gaia unreachable: the recording and its pictures go toget
   const b = await bridge();
   try {
     await open(b, async (page) => {
-      await page.getByRole("button", { name: "Add words or pictures" }).tap();
+      await page.getByRole("button", { name: /^Write, or add pictures/ }).tap();
       await page.getByLabel("Words that go with your recording").fill("Written before recording.");
       await page.waitForTimeout(1000);
       b.setDown(true);
-      await page.locator("companion-extras input[type=file]").setInputFiles(files.slice(0, 1));
+      await page.locator("companion-extras input.pictured").setInputFiles(files.slice(0, 1));
       await page.locator("#record").tap();
       await page.waitForFunction(() => document.getElementById("record").textContent === "Stop & send");
       await page.locator("#record").tap();
