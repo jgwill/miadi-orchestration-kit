@@ -12,4 +12,4 @@ if ! command -v npx >/dev/null 2>&1; then
 	exit 1
 fi
 # --prefix keeps npx from taking a coaiajs found in the session's own folder.
-exec npx --prefix "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" -y -p "${COAIAJS_MCP:-coaiajs@0.10.0}" coaiajs-mcp "$@"
+exec npx --prefix "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" -y -p "${COAIAJS_MCP:-coaiajs@0.11.0}" coaiajs-mcp "$@"
