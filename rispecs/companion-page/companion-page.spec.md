@@ -84,7 +84,7 @@ A person who sings or plays to a companion that measures sound (Orpheus) hears w
 | "I am looking for the beat of your recording", **Stop looking** | the seconds after the touch |
 | the tempo, or "Between 78 and 84" when the person does not keep one, and the bars and their beats when they are known | a beat was found |
 | "I am not sure of this beat. I am looking for another one, it takes a few minutes" | Orpheus is unsure, and Beat This! reads |
-| "Another beat is here", **Hear the other beat** | it came while the first one plays. When nothing plays, it takes the place by itself |
+| "Another one is here", or "Grace has set another beat", and **Hear the other beat** | it came while the first one plays. When nothing plays, it takes the place by itself |
 | "Set by Ada" | a person corrected or accepted the beat |
 | "I have no other beat to give", and what they can do | every beat was refused |
 | one row of times | the recording holds more than one piece of music |
@@ -94,7 +94,7 @@ The four touches are **This is one**, **Half as fast**, **Twice as fast** and **
 - B1. One player for each recording, and one sound at a time in the page. A touch that changes the clicks goes on from the same place of the recording, or from its beginning when it had ended.
 - B2. What a person hears is never changed under their ear by something they did not touch.
 - B3. "This is one" takes the place where the finger came down. A second touch on the next "one" gives the length of the bar, and the clicks wait for it eight beats, and six seconds at most.
-- B4. No button moves after a touch: what the card says of it stands under the buttons.
+- B4. A doubt is as easy to see as the number, because a number can be right while the clicks are in the wrong place. No button moves after a touch: what the card says of it stands under the buttons.
 - B5. A touch about clicks that another person has changed meanwhile is refused in words, and the card shows the new ones.
 - B6. The On-the-go mode has no place for it: its three places are for recording and hearing (`on-the-go.spec.md`, G1). The card is in the whole page, one touch away.
 

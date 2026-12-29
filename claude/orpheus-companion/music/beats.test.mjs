@@ -44,7 +44,10 @@ test("the tempo is jamai-core's own number when the count is lost in long notes,
   const held = Array.from({ length: 40 }, (_, i) => near2(i + 0.6 * Math.floor(i / 4))); // each fourth beat is held, and not for two
   assert.ok(tempoOf(held) > 64, `counted alone it is ${tempoOf(held)}`);
   const found = beatOf(read(held, [], [], 60)), state = arrived(keptOf(held, null), found);
-  assert.equal(found.bpm, 60);
+  assert.deepEqual([found.bpm, found.unsure.at(-1)], [60, "it loses the count in long notes"]);
+  // the count is lost here, so what it says of the slowest and the fastest stretch is not repeated
+  const wide = [0, 1, 2.6, 3.6, 4.6, 5.6, 7.2, 8.2, 9.2, 10.2, 11.8, 12.8, 13.8, 14.8, 16.4, 17.4, 18.4, 19.4, 21, 22], lost = arrived(keptOf(wide, null), beatOf(read(wide, wide.filter((_, i) => i % 4 === 0), [], 60)));
+  for (const acts of [[], ["half"], ["twice"], ["half", "twice"]]) assert.equal(playing(acts.reduce((kept, act) => touched(kept, act), lost)).between, null, acts.join(", "));
   assert.deepEqual([playing(touched(state, "half")).bpm, playing(touched(state, "twice")).bpm, playing(touched(state, "one", { at: [3] })).bpm], [30, 120, 60], "a touch goes from the number that was said");
   const hidden = every(0.5, 60).filter((_, i) => i < 8 || i % 2 === 0); // after two bars, each second beat is under a long note
   assert.equal(beatOf(read(hidden, [], [], 60)).bpm, 120);

@@ -41,7 +41,7 @@ const waltz = (after) => `(tool, { json_out }) => {
   return { content: [{ type: "text", text: "read" }] };
 }`;
 
-async function gaia(name, { make = long, after = 0, server = true } = {}) {
+async function gaia(t, name, { make = long, after = 0, server = true } = {}) {
   const base = join(dir, `page-${name}`), chronicleRoot = join(base, "chronicle"), root = join(chronicleRoot, PLACE), folder = join(root, "captures", TAKE);
   mkdirSync(folder, { recursive: true }); mkdirSync(join(base, "tmp"));
   writeFileSync(join(chronicleRoot, EPISODE, "episode.yaml"), "episode: 906\n");
@@ -55,26 +55,32 @@ async function gaia(name, { make = long, after = 0, server = true } = {}) {
   const service = new CaptureService({ config, driver: new FileImportDriver(), joiner: new ConcatSegmentJoiner(), transcriber: null, registryClient: { register: async () => ({ ok: true, id: "capture:stub" }) } });
   const app = createApp({
     service, chronicleRoot, repliesDir: join(base, "replies"), uploadsDir: join(base, "uploads"), listenerDir: stateDir, recoverEveryMs: 0, defaultEpisode: EPISODE, log: () => {},
-    askMiadi: async () => null, askAccess: async () => null, land: () => true, openCompanion: async ({ takes }) => ({ state: "starting", takes }),
+    askMiadi: async () => null, askAccess: async () => null, land: () => true, landAfterMs: 10, openCompanion: async ({ takes }) => ({ state: "starting", takes }),
     beatOptions: { tellAfterMs: 0, env: { ...none, TMPDIR: join(base, "tmp"), MIADI_BEAT_THIS_LOCK: `${none.MIADI_BEAT_THIS_LOCK}-page-${name}`, PATH: server ? `${bare}:${standIn(`page-${name}`, waltz(after)).root}` : bare } },
   });
   const http = createServer(app), asked = [];
   http.prependListener("request", (req) => { if (/\/beat/.test(req.url)) asked.push(`${req.method} ${req.url.split("?")[0].split("/").slice(4).join("/")}`); });
   await new Promise((done) => http.listen(0, "127.0.0.1", done));
+  t.after(() => new Promise((done) => { http.close(done); http.closeAllConnections(); }));
   const url = `http://127.0.0.1:${http.address().port}`;
   for (let i = 0; server && i < 200; i += 1) { if ((await (await fetch(`${url}/api/thread?episode=${encodeURIComponent(PLACE)}`, { headers: who("ada") })).json()).findBeat) break; await new Promise((ok) => setTimeout(ok, 100)); }
-  return { url, asked, close: () => new Promise((done) => { http.close(done); http.closeAllConnections(); }) };
+  return { url, asked };
 }
 
 let browser = null;
 before(async () => { if (!skip) browser = await pw.webkit.launch(); });
 after(() => browser?.close());
 
-async function open(b, { screen = PHONE, name = "ada" } = {}) {
+async function open(t, b, { screen = PHONE, name = "ada", again = 2 } = {}) {
   const context = await browser.newContext({ ...screen, extraHTTPHeaders: who(name) }), page = await context.newPage(), errors = [];
-  page.setDefaultTimeout(30_000); // a busy host
+  t.after(() => context.close().catch(() => {}));
+  page.setDefaultTimeout(60_000); // a busy host
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto(`${b.url}/?episode=${encodeURIComponent(PLACE)}&play=0`);
+  try { await page.goto(`${b.url}/?episode=${encodeURIComponent(PLACE)}&play=0`); } catch (error) {
+    // WebKit's software graphics end now and then on a busy host, with any page: segfaults in swrast_dri.so in the kernel's log
+    if (!again || !/Page crashed/.test(error.message)) throw error;
+    return open(t, b, { screen, name, again: again - 1 });
+  }
   await page.locator("#thread .entry").first().waitFor();
   const card = page.locator("#thread .beat"), touch = (says) => card.getByRole("button", { name: says, exact: true }).tap();
   const player = (what) => card.locator("audio").evaluate((one, what) => (what === "file" ? one.getAttribute("src").split("/").at(-1).split("?")[0] : one[what]), what);
@@ -100,117 +106,115 @@ async function open(b, { screen = PHONE, name = "ada" } = {}) {
 const FITS = { small: [], bare: [], wide: 0, out: 0 };
 
 describe("find the beat, in the page", { skip, concurrency: 2 }, () => {
-  test("on a phone, one touch plays the clicks over the recording, and one touch corrects them from the same place", { timeout: 170_000 }, async () => {
-    const b = await gaia("phone"), p = await open(b);
-    try {
-      assert.deepEqual([(await p.card.innerText()).trim(), await p.card.locator("audio").isVisible()], ["Find the beat", false]);
-      await p.shot("phone-1-button");
-      await p.touch("Find the beat");
-      await p.says("I am looking for the beat of your recording");
-      await p.shot("phone-2-looking");
-      await p.plays();
-      await p.says("100 beats a minute");
-      assert.equal(await p.players(), 1);
-      assert.deepEqual(await p.measure(), FITS);
-      await p.shot("phone-3-beat");
+  test("on a phone, one touch plays the clicks over the recording, and one touch corrects them from the same place", { timeout: 280_000 }, async (t) => {
+    const b = await gaia(t, "phone"), p = await open(t, b);
+    assert.deepEqual([(await p.card.innerText()).trim(), await p.card.locator("audio").isVisible()], ["Find the beat", false]);
+    await p.shot("phone-1-button");
+    await p.touch("Find the beat");
+    await p.says("I am looking for the beat of your recording");
+    await p.shot("phone-2-looking");
+    await p.plays();
+    await p.says("100 beats a minute");
+    assert.equal(await p.players(), 1);
+    assert.deepEqual(await p.measure(), FITS);
+    await p.shot("phone-3-beat");
 
-      const before = await p.player("file"), at = await p.player("currentTime");
-      await p.touch("Half as fast");
-      await p.says("50 beats a minute[\\s\\S]*Set by Ada");
-      await p.plays();
-      assert.notEqual(await p.player("file"), before);
-      assert.ok(await p.player("currentTime") > at, "it goes on, and not from its beginning");
-      assert.equal(await p.players(), 1);
-      // the recording comes to its end before gaia answers: the clicks play from its beginning
-      await p.card.locator("audio").evaluate((one) => { one.currentTime = one.duration - 0.3; });
-      await p.touch("Twice as fast");
-      await p.says("100 beats a minute[\\s\\S]*Set by Ada");
-      await p.plays();
-      assert.ok(await p.player("currentTime") < 20);
-      await p.shot("phone-4-set");
+    const before = await p.player("file"), at = await p.player("currentTime");
+    await p.touch("Half as fast");
+    await p.says("50 beats a minute[\\s\\S]*Set by Ada");
+    await p.plays();
+    assert.notEqual(await p.player("file"), before);
+    assert.ok(await p.player("currentTime") > at, "it goes on, and not from its beginning");
+    assert.equal(await p.players(), 1);
+    // the recording comes to its end before gaia answers: the clicks play from its beginning
+    await p.card.locator("audio").evaluate((one) => { one.currentTime = one.duration - 0.3; });
+    await p.touch("Twice as fast");
+    await p.says("100 beats a minute[\\s\\S]*Set by Ada");
+    await p.plays();
+    assert.ok(await p.player("currentTime") < 20);
+    await p.shot("phone-4-set");
+    for (const width of [320, 1280]) {
+      await p.page.setViewportSize({ width, height: 800 });
+      assert.deepEqual(await p.measure(), FITS, `at ${width} px`);
+      await p.shot(`width-${width}`);
+    }
+    await p.page.setViewportSize(PHONE.viewport);
 
-      // paused, a touch on "This is one" says nothing of a place: it plays
-      await p.card.locator("audio").evaluate((one) => { one.pause(); one.currentTime = 4; });
-      const sent = b.asked.length;
-      await p.touch("This is one");
-      await p.says("Touch it again on a “one”, while it plays");
-      await p.past(5);
-      assert.equal(b.asked.filter((line) => line === "POST beat").length, b.asked.slice(0, sent).filter((line) => line === "POST beat").length);
-      await p.touch("This is one");
-      await p.says("bars of 4 beats[\\s\\S]*Set by Ada");
-      await p.plays();
-      assert.equal(await p.players(), 1);
-      assert.deepEqual(p.errors, []);
-    } finally { await p.close(); await b.close(); }
+    // paused, a touch on "This is one" says nothing of a place: it plays
+    await p.card.locator("audio").evaluate((one) => { one.pause(); one.currentTime = 4; });
+    const sent = b.asked.length;
+    await p.touch("This is one");
+    await p.says("Touch it again on a “one”, while it plays");
+    await p.past(5);
+    assert.equal(b.asked.filter((line) => line === "POST beat").length, b.asked.slice(0, sent).filter((line) => line === "POST beat").length);
+    await p.touch("This is one");
+    await p.says("bars of 4 beats[\\s\\S]*Set by Ada");
+    await p.plays();
+    assert.equal(await p.players(), 1);
+    assert.deepEqual(p.errors, []);
   });
 
-  test("touched on two \"ones\" in a row, it gives the length of the bar", { timeout: 120_000 }, async () => {
-    const b = await gaia("bars"), p = await open(b);
-    try {
-      await p.touch("Find the beat");
-      await p.plays();
-      const lead = await p.page.evaluate(async (place) => (await (await fetch(`api/thread?episode=${encodeURIComponent(place)}`)).json()).items.find((one) => one.beat).beat.parts[0].click.lead, PLACE);
-      // the finger comes down at 2.2 s of the recording and at 4.0 s: three beats of the tune
-      for (const second of [2.2, 4]) await p.page.evaluate(([second, lead]) => {
-        const one = document.querySelector("#thread .beat audio"), button = document.querySelector("#thread .beat .one");
-        one.currentTime = second + lead;
-        button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-        button.click();
-      }, [second, lead]);
-      await p.says("bars of 3 beats[\\s\\S]*Set by Ada");
-      assert.deepEqual(p.errors, []);
-    } finally { await p.close(); await b.close(); }
+  test("touched on two \"ones\" in a row, it gives the length of the bar", { timeout: 280_000 }, async (t) => {
+    const b = await gaia(t, "bars"), p = await open(t, b);
+    await p.touch("Find the beat");
+    await p.plays();
+    const lead = await p.page.evaluate(async (place) => (await (await fetch(`api/thread?episode=${encodeURIComponent(place)}`)).json()).items.find((one) => one.beat).beat.parts[0].click.lead, PLACE);
+    // the finger comes down at 2.2 s of the recording and at 4.0 s: three beats of the tune
+    for (const second of [2.2, 4]) await p.page.evaluate(([second, lead]) => {
+      const one = document.querySelector("#thread .beat audio"), button = document.querySelector("#thread .beat .one");
+      one.currentTime = second + lead;
+      button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      button.click();
+    }, [second, lead]);
+    await p.says("bars of 3 beats[\\s\\S]*Set by Ada");
+    assert.deepEqual(p.errors, []);
   });
 
-  test("on a tablet, an unsure beat plays while another is looked for, and what comes does not cut it", { timeout: 170_000 }, async () => {
-    const b = await gaia("tablet", { make: loose, after: 9000 }), p = await open(b, { screen: TABLET, name: "grace" });
-    try {
-      await p.touch("Find the beat");
-      await p.plays();
-      await p.says("I am not sure of this beat. I am looking for another one, it takes a few minutes.");
-      assert.ok(await p.card.getByRole("button", { name: "Stop looking" }).isVisible());
-      assert.deepEqual(await p.measure(), FITS);
-      await p.shot("tablet-1-unsure");
-      const first = await p.player("file");
-      await p.card.locator("audio").evaluate((one) => { one.loop = true; });
-      await p.says("Another beat is here");
-      assert.deepEqual([await p.player("file"), await p.player("paused")], [first, false], "what they hear goes on");
-      await p.shot("tablet-2-another");
-      await p.touch("Hear the other beat");
-      await p.says("100 beats a minute[\\s\\S]*bars? of 3 beats");
-      await p.plays();
-      assert.notEqual(await p.player("file"), first);
-      assert.equal(await p.players(), 1);
-      // both are there: the other one plays at once, and touched again there, Orpheus is told
-      await p.touch("It is something else");
-      await p.says("This is the other beat I heard");
-      await p.plays();
-      await p.touch("It is something else");
-      await p.says("I have no other beat to give");
-      assert.deepEqual(await p.measure(), FITS);
-      await p.shot("tablet-3-asked");
-      assert.deepEqual(p.errors, []);
-    } finally { await p.close(); await b.close(); }
+  test("on a tablet, an unsure beat plays while another is looked for, and what comes does not cut it", { timeout: 280_000 }, async (t) => {
+    const b = await gaia(t, "tablet", { make: loose, after: 9000 }), p = await open(t, b, { screen: TABLET, name: "grace" });
+    await p.touch("Find the beat");
+    await p.plays();
+    await p.says("I am not sure of this beat. I am looking for another one, it takes a few minutes.");
+    assert.ok(await p.card.getByRole("button", { name: "Stop looking" }).isVisible());
+    assert.deepEqual(await p.measure(), FITS);
+    await p.shot("tablet-1-unsure");
+    const first = await p.player("file");
+    await p.card.locator("audio").evaluate((one) => { one.loop = true; });
+    await p.says("I am not sure of this beat. Another one is here.");
+    assert.deepEqual([await p.player("file"), await p.player("paused")], [first, false], "what they hear goes on");
+    await p.shot("tablet-2-another");
+    await p.touch("Hear the other beat");
+    await p.says("100 beats a minute[\\s\\S]*bars? of 3 beats");
+    await p.plays();
+    assert.notEqual(await p.player("file"), first);
+    assert.equal(await p.players(), 1);
+    // both are there: the other one plays at once, and touched again there, Orpheus is told
+    await p.touch("It is something else");
+    await p.says("This is the other beat I heard");
+    await p.plays();
+    await p.touch("It is something else");
+    await p.says("I have no other beat to give");
+    assert.deepEqual(await p.measure(), FITS);
+    await p.shot("tablet-3-asked");
+    assert.deepEqual(p.errors, []);
   });
 
-  test("a person stops the look, and a second device shows the same card", { timeout: 120_000 }, async () => {
-    const b = await gaia("stop", { make: loose, after: 60_000 }), p = await open(b);
-    try {
-      await p.touch("Find the beat");
-      await p.says("I am looking for another one");
-      const other = await open(b, { name: "grace" });
-      await other.says("I am looking for another one");
-      assert.equal(await other.player("paused"), true, "nothing plays by itself on it");
-      await other.close();
-      await p.touch("Stop looking");
-      await p.page.waitForFunction(() => !/looking/.test(document.querySelector("#thread .beat").innerText));
-      assert.match(await p.card.innerText(), /I am not sure of this beat\.\n/);
-      assert.deepEqual(p.errors, []);
-    } finally { await p.close(); await b.close(); }
+  test("a person stops the look, and a second device shows the same card", { timeout: 280_000 }, async (t) => {
+    const b = await gaia(t, "stop", { make: loose, after: 60_000 }), p = await open(t, b);
+    await p.touch("Find the beat");
+    await p.says("I am looking for another one");
+    const other = await open(t, b, { name: "grace" });
+    await other.says("I am looking for another one");
+    assert.equal(await other.player("paused"), true, "nothing plays by itself on it");
+    await other.close();
+    await p.touch("Stop looking");
+    await p.page.waitForFunction(() => !/looking/.test(document.querySelector("#thread .beat").innerText));
+    assert.match(await p.card.innerText(), /I am not sure of this beat\.\n/);
+    assert.deepEqual(p.errors, []);
   });
 
-  test("where the host cannot look, there is no button", { timeout: 90_000 }, async () => {
-    const b = await gaia("none", { server: false }), p = await open(b);
-    try { assert.equal(await p.card.count(), 0); } finally { await p.close(); await b.close(); }
+  test("where the host cannot look, there is no button", { timeout: 90_000 }, async (t) => {
+    const b = await gaia(t, "none", { server: false }), p = await open(t, b);
+    assert.equal(await p.card.count(), 0);
   });
 });

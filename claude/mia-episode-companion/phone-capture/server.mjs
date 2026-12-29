@@ -2448,8 +2448,10 @@ export function createApp({
     clearTimeout(landing.get(key));
     landing.set(key, setTimeout(() => {
       landing.delete(key);
-      const root = episodeDir(chronicleRoot, episode);
-      landHere(root, takeRecords(root, take), `Store ${take} in ${placeWords(episode)}`);
+      try {
+        const root = episodeDir(chronicleRoot, episode);
+        landHere(root, takeRecords(root, take), `Store ${take} in ${placeWords(episode)}`);
+      } catch (error) { log(`Store ${take} in ${placeWords(episode)}: ${error.message}`); } // renamed meanwhile: a beat can take minutes, and nothing else would catch this
     }, landAfterMs));
   }
   function landHere(root, files, subject) {

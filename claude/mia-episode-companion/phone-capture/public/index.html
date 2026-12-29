@@ -287,10 +287,11 @@
   .entry .beat p { margin:0; overflow-wrap:anywhere; }
   .entry .beat .tempo strong { color:var(--ink); font-size:1.1rem; }
   .entry .beat .tempo span { display:inline-block; margin-left:8px; color:var(--muted); }
-  .entry .beat .state-line { display:flex; align-items:flex-start; gap:8px; margin-top:4px; color:var(--gold); }
+  /* A number can be right while the clicks are in the wrong place, so the doubt is as easy to see as the number. */
+  .entry .beat .state-line { display:flex; align-items:flex-start; gap:8px; margin-top:4px; color:var(--gold); font-size:1.02rem; font-weight:700; }
   .entry .beat .state-line svg { flex:none; margin-top:.2em; }
   .entry .beat .state-line.set { color:var(--mint); }
-  .entry .beat .state-line.off { color:var(--live); }
+  .entry .beat .state-line.off { color:var(--live); font-size:inherit; }
   .entry .beat .aside { margin-top:4px; color:var(--muted); }
   .entry .beat audio { display:block; margin-top:8px; }
   .entry .beat button { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; max-width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:10px; background:none; color:var(--ink); font:inherit; font-weight:700; text-align:left; }
@@ -2774,7 +2775,9 @@
         piece(tempo, "strong", part.between ? "Between " + part.between[0] + " and " + part.between[1] + " beats a minute" : Math.round(part.bpm) + " beats a minute");
         if (part.beatsPerBar) piece(tempo, "span", part.bars + (part.bars === 1 ? " bar" : " bars") + " of " + part.beatsPerBar + " beats");
         var unsure = part.other ? "This is the other beat I heard." : "I am not sure of this beat.";
-        if (later) stateLine(head, "closed", "Another beat is here.", "set");
+        var settled = later && (later.parts[at] || {}).corrected;
+        if (settled) stateLine(head, "closed", (settled.by || "Someone") + " has set another beat.", "set");
+        else if (later) stateLine(head, "asking", unsure + " Another one is here.", "");
         else if (part.asked) stateLine(head, "outside", "I have no other beat to give. Count it aloud, or clap it alone for a few seconds, and I will listen.", "");
         else if (part.corrected) stateLine(head, "closed", "Set by " + (part.corrected.by || "one of you") + ".", "set");
         else if (part.looking === "waiting") stateLine(head, "asking", unsure + " I will look for another one when the recording before it is done.", "");
