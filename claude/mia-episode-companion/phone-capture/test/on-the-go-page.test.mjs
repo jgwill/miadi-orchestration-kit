@@ -236,9 +236,15 @@ test("the mode is one touch from the menu, shows one Record, is kept for the nex
   await p.page.reload();
   await p.until(async () => (await p.seen()).on, "it is on at the next visit");
   await p.ready();
-  await p.touch("whole");
+  // A finger's whole tap, with the click that the browser makes of it.
+  const out = await p.page.locator("companion-on-the-go .whole").boundingBox();
+  await p.page.evaluate(() => { window.clicks = []; document.addEventListener("click", (event) => window.clicks.push(event.target.id || event.target.tagName), true); });
+  await p.page.touchscreen.tap(out.x + out.width / 2, out.y + out.height / 2);
   now = await p.seen();
   assert.deepEqual([now.on, /mode=/.test(now.address), await p.page.evaluate(() => document.getElementById("page").inert)], [false, false, false]);
+  // Nor does that touch reach what was under it, which in a conversation with a circle opens the circle's panel.
+  await p.go(1);
+  assert.deepEqual(await p.page.evaluate(() => window.clicks), []);
   await p.page.reload();
   await p.ready();
   await p.go(5);
