@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# assembly-init: let an AI agent you already have help you set up your Assembly.
+# The work is in lib/assembly_init.py; `assembly-init --help` prints what it does.
+#
+# This file is run, never sourced. Sourced by mistake (`. assembly-init`), it says so and
+# returns.
+if [ -z "${BASH_VERSION:-}" ]; then
+  echo "assembly-init: run it with bash, do not source it. Nothing was done." >&2
+elif [ "${BASH_SOURCE[0]}" != "$0" ]; then
+  echo "assembly-init: run it, do not source it: ${BASH_SOURCE[0]}. Nothing was done." >&2
+  return 2
+elif ! command -v python3 >/dev/null 2>&1; then
+  echo "assembly-init: python3 is needed (3.8 or later). Nothing was done." >&2
+  exit 127
+else
+  exec python3 "$(dirname "$(readlink -f "$0")")/../lib/assembly_init.py" "$@"
+fi

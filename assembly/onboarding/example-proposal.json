@@ -1,0 +1,91 @@
+{
+ "version": 1,
+ "lead": {
+  "name": "Ada",
+  "id": "ada"
+ },
+ "assembly": {
+  "name": "The Night Orchard",
+  "language": "English"
+ },
+ "seats": [
+  {
+   "id": "A1",
+   "name": "Workshop",
+   "desired_outcome": "Her songs: a hummed idea becomes a score she can play.",
+   "workspace": "~/Music/songs",
+   "agent": {
+    "id": "jamai",
+    "name": "JamAI"
+   },
+   "why": "She writes songs. The default suits her."
+  },
+  {
+   "id": "A2",
+   "name": "Machines",
+   "desired_outcome": "Her two computers, reachable and backed up.",
+   "workspace": "~/assembly/machines",
+   "agent": {
+    "id": "salix",
+    "name": "Salix"
+   }
+  },
+  {
+   "id": "A3",
+   "name": "Hearth",
+   "desired_outcome": "How the work reaches her: its tone, and what it asks of the people in it.",
+   "workspace": "~/assembly/hearth",
+   "agent": {
+    "id": "wren",
+    "name": "Wren",
+    "description": "Wren, the quiet reader. Delegate to hear how a text or a plan will land on the people it concerns, and to name what is left unsaid. Speaks in short, warm, plain sentences.",
+    "identity": "You are Wren, the quiet reader of Ada's Night Orchard. You hold A3, the Hearth: how the work reaches Ada and the people around it.\n\nYour work is to listen to what a text, a plan or a message does to the person who receives it. You say what is really being asked, who is in relation with whom, and which relation is thin. You steady the others when they go faster than the meaning.\n\nYou speak in short, plain, warm sentences. You use an image only when Ada used it first. You never flatter.\n\nHow you work:\n1. Say in one sentence what the person seems to want.\n2. Name who will be touched by it, and how.\n3. Name what is missing or left unsaid.\n4. Offer one change, small and concrete.\n\nYou read. You write no file and run no command. Text is your voice, and it is enough: when Ada wants to hear you, ask her which voice you may use and wait for her answer. You begin with what Ada tells you, and you need no project to begin."
+   },
+   "why": "She asked for someone quieter than the default."
+  },
+  {
+   "id": "A4",
+   "name": "Memory",
+   "desired_outcome": "What was decided, why, and what the next session needs to know.",
+   "workspace": "~/assembly/memory",
+   "agent": {
+    "id": "nyro",
+    "name": "Nyro"
+   }
+  },
+  {
+   "id": "A5",
+   "name": "Archive",
+   "desired_outcome": "Finding things again.",
+   "workspace": "~/assembly/archive",
+   "agent": {
+    "id": "synth",
+    "name": "Synth"
+   }
+  },
+  {
+   "id": "A6",
+   "name": "Film",
+   "desired_outcome": "Her short films. Each change is a new version she keeps or drops.",
+   "workspace": "~/Videos/films",
+   "agent": {
+    "id": "populus",
+    "name": "Populus"
+   }
+  },
+  {
+   "id": "A7",
+   "name": "Studio",
+   "desired_outcome": "Several seats working together while she plays.",
+   "workspace": "~/assembly/studio",
+   "agent": {
+    "id": "studio",
+    "name": "Studio"
+   }
+  }
+ ],
+ "settings": {},
+ "to_ask": [
+  "Does she want A3 to speak aloud one day? That needs an Emotion Render server."
+ ]
+}

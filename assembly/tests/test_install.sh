@@ -29,10 +29,13 @@ grep -q '^## A2 · ' "$HOME/.config/assembly/README.md" \
   && ok "the personal words are seeded from the example" || bad "words seed"
 [ "$(readlink -f "$HOME/.local/bin/asgo-watch")" = "$here/bin/asgo-watch" ] && ok "asgo-watch links the checkout" || bad "asgo-watch link"
 ls "$HOME/.local/bin/"asgo-watch.bak-* >/dev/null 2>&1 && ok "the stale copy is kept" || bad "copy backup"
-for c in asgo-notify asgo-studio asco-launch email-notify sugi-notify assembly-manifest assembly-launch asgo-hermes-mcp; do
-  [ -L "$HOME/.local/bin/$c" ] || bad "$c not linked"
+n=0; for c in asgo-notify asgo-studio asgo-teams asgo-agents asco-launch email-notify assembly-manifest assembly-launch asgo-hermes-mcp assembly-install assembly-init; do
+  [ "$(readlink -f "$HOME/.local/bin/$c")" = "$here/bin/$c" ] && n=$((n+1)) || bad "$c not linked"
 done
-ok "every command is linked"
+[ $n = 11 ] && ok "every command is linked"
+[ ! -e "$HOME/.local/bin/sugi-notify" ] && [ ! -e "$HOME/.local/bin/asgo" ] && grep -q -- "--launchers commands" "$tmp/run" \
+  && ok "the old name of email-notify and the launchers are not added unasked" || bad "unasked links"
+ln -s /nowhere "$HOME/.local/bin/sugi-notify"
 [ -f "$HERMES_HOME/skills/assembly/assembly-hermes-seat/SKILL.md" ] && ok "the Hermes seat skill is in reach" || bad "seat skill"
 for s in assembly-hermes-seat email-notify; do
   copy="$HERMES_HOME/skills/assembly/$s"
@@ -59,7 +62,8 @@ echo "my own words" >> "$HOME/.config/assembly/README.md"
 [ "$("$here/bin/asgo-teams" home A2)" = "$HOME/my-salix" ] \
   && grep -q '^my own words$' "$HOME/.config/assembly/README.md" \
   && ok "a personal table and words are never overwritten" || bad "personal files overwritten"
-grep -q "would\|-> " "$tmp/again" && bad "a second run changed something" || ok "a second run changes nothing"
+[ "$(readlink -f "$HOME/.local/bin/sugi-notify")" = "$here/bin/email-notify" ] && ok "a host that has the old name keeps it, on this checkout" || bad "old name"
+grep -q "would\|-> \|written\|changed" "$tmp/again" && bad "a second run changed something" || ok "a second run changes nothing"
 
 # Words behind a link into the repo become a personal copy.
 rm "$HOME/.config/assembly/README.md"
@@ -79,7 +83,15 @@ ln -s "$here/$entry" "$tmp/npm-bin/assembly-install"
 "$tmp/npm-bin/assembly-install" > "$tmp/new.out" 2>&1; rc=$?
 [ $rc = 0 ] && [ "$("$here/bin/asgo-teams" home A2)" = "$HOME/assembly/forest" ] \
   && ok "the package's assembly-install seeds a new home" || { bad "package command (exit $rc)"; cat "$tmp/new.out"; }
-grep -q "cp $here/config.example $HOME/.config/assembly/config" "$tmp/new.out" && [ ! -e "$HOME/.config/assembly/config" ] \
-  && ok "a missing config: says where the template is, writes none" || { bad "config hint"; cat "$tmp/new.out"; }
+grep -q "^assembly-install: lead: .*(--lead changes it)" "$tmp/new.out" && grep -q "^ASSEMBLY_LEAD_NAME=." "$HOME/.config/assembly/config" \
+  && [ "$(stat -c %a "$HOME/.config/assembly/config")" = 600 ] && "$here/bin/asgo-agents" render nyro >/dev/null \
+  && ok "a missing config: written, private, with a name it says where it found" || { bad "config"; cat "$tmp/new.out"; }
+for words in "--set ASSEMBLY_EMOTION_RENDER_TOKEN=x" "--set novalue" "--workspace A9=/x" "--profile nowhere" "--launchers maybe" "--interactive" "--lead a\"b"; do
+  before=$(cat "$HOME/.config/assembly/config"); # shellcheck disable=SC2086
+  "$tmp/npm-bin/assembly-install" $words > "$tmp/refused" 2>&1 < /dev/null; rc=$?
+  [ $rc = 2 ] && [ "$before" = "$(cat "$HOME/.config/assembly/config")" ] || { bad "$words (exit $rc)"; cat "$tmp/refused"; }
+done
+ok "a wrong option, a token on the command line, a question without a terminal: refused, nothing written"
+"$tmp/npm-bin/assembly-install" --status > "$tmp/status"; [ $? = 0 ] && grep -q "A6  Film .*ready" "$tmp/status" && ok "--status says what is in force" || { bad "status"; cat "$tmp/status"; }
 "$tmp/npm-bin/assembly-install" --nope >/dev/null 2>&1; [ $? = 2 ] && ok "the command keeps the exit code" || bad "exit code lost"
 exit "$fail"

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# asgo, asgox, asgoh, asdraft and asxdraft as commands: assembly-install --launchers commands
+# links each name in ~/.local/bin to this file, which runs the function of that name.
+name=$(basename -- "$0")
+ASSEMBLY_TEAMS_HOME=$(cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)
+export ASSEMBLY_TEAMS_HOME
+# shellcheck source=asgo.sh
+. "$ASSEMBLY_TEAMS_HOME/shell/asgo.sh"
+case "$name" in
+  asgo|asgox|asgoh|asdraft|asxdraft) "$name" "$@" ;;
+  *) echo "launcher: link it as asgo, asgox, asgoh, asdraft or asxdraft" >&2; exit 2 ;;
+esac
