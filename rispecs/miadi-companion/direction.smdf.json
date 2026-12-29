@@ -1,0 +1,142 @@
+{
+  "stateMachine": {
+    "settings": {
+      "namespace": "Miadi.MiadiCompanion",
+      "name": "Direction",
+      "asynchronous": false,
+      "objects": [
+        {
+          "instance": "direction",
+          "class": "Direction"
+        },
+        {
+          "instance": "film",
+          "class": "Film"
+        }
+      ]
+    },
+    "events": [
+      {
+        "name": "Person",
+        "events": [
+          {
+            "id": "PersonAgreed",
+            "description": "A person agreed that it be made. Their name is written."
+          },
+          {
+            "id": "PersonKept",
+            "description": "A person saw what answers it, and keeps it. Their name is written."
+          }
+        ]
+      },
+      {
+        "name": "Maker",
+        "events": [
+          {
+            "id": "MakingBegan",
+            "description": "Whoever makes it began. The first time, or once more after a person saw the answer."
+          },
+          {
+            "id": "AnswerNamed",
+            "description": "What was made is named: a version of the film, or a file."
+          }
+        ]
+      },
+      {
+        "name": "Anyone",
+        "events": [
+          {
+            "id": "PutAside",
+            "description": "It is not made, or not made now. Who said so is written, and why when they said why."
+          }
+        ]
+      }
+    ],
+    "state": {
+      "name": "Root",
+      "states": [
+        {
+          "name": "Said",
+          "kind": "normal",
+          "description": "A person asked for something. Nobody makes it yet.",
+          "transitions": [
+            {
+              "event": "PersonAgreed",
+              "nextState": "Agreed"
+            },
+            {
+              "event": "PutAside",
+              "nextState": "SetAside"
+            }
+          ]
+        },
+        {
+          "name": "Agreed",
+          "kind": "normal",
+          "description": "A person agreed that it be made. Nobody has begun.",
+          "transitions": [
+            {
+              "event": "MakingBegan",
+              "nextState": "BeingMade"
+            },
+            {
+              "event": "PutAside",
+              "nextState": "SetAside"
+            }
+          ]
+        },
+        {
+          "name": "BeingMade",
+          "kind": "normal",
+          "description": "Someone makes it, and is named.",
+          "transitions": [
+            {
+              "event": "AnswerNamed",
+              "nextState": "Ready"
+            },
+            {
+              "event": "PutAside",
+              "nextState": "SetAside"
+            }
+          ]
+        },
+        {
+          "name": "Ready",
+          "kind": "normal",
+          "description": "A version or a file answers it. A person has not said yet whether they keep it.",
+          "transitions": [
+            {
+              "event": "PersonKept",
+              "nextState": "Kept"
+            },
+            {
+              "event": "MakingBegan",
+              "nextState": "BeingMade"
+            },
+            {
+              "event": "PutAside",
+              "nextState": "SetAside"
+            }
+          ]
+        },
+        {
+          "name": "SetAside",
+          "kind": "normal",
+          "description": "Nobody makes it. It stays in the record with its date, and a person can still agree to it.",
+          "transitions": [
+            {
+              "event": "PersonAgreed",
+              "nextState": "Agreed"
+            }
+          ]
+        },
+        {
+          "name": "Kept",
+          "kind": "final",
+          "description": "A person keeps what was made. A change to it is a new direction.",
+          "transitions": []
+        }
+      ]
+    }
+  }
+}
