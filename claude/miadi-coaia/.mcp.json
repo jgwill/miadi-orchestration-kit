@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "coaia": {
+      "command": "bash",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/bin/coaiajs-mcp.sh"]
+    }
+  }
+}

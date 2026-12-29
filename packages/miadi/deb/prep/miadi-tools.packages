@@ -1,0 +1,21 @@
+# The npm packages miadi-tools carries, exact versions. A line here gives the machine every command
+# the package declares in "bin". Left out, with the reason (jgwill/miadi-orchestration-kit#399):
+#   @miadi/factory-runner   its unit runs `node /usr/bin/miadi-factory-runner`, and a wrapper is a shell script
+#   @medicine-wheel/app     a Next.js app with a native module, most of 400 MB
+#   @miadi/connector, @miadi/orpheus, @miadi/musical-composition-to-episode, @miadi/termux-motion,
+#   @miadi/hook-hermes-plugin   a service, the music packages, a phone, Hermes: each has its own way in
+#   @miadi/webweave         a library: it declares no command
+coaiajs@0.10.0
+coaia-narrative@0.29.0
+mia-co@0.23.0
+tushell@1.4.0
+@medicine-wheel/developer-repository-mapping@0.35.0
+@miadi/chronicle-tui@0.31.0
+@miadi/composition@0.1.4
+@miadi/foundations@0.1.36
+@miadi/hermes-conductor@0.3.1
+@miadi/hooks-artifact-composer@0.1.1
+@miadi/llmops@0.9.2
+@miadi/media-door@0.5.1
+@miadi/relational-git-repository-mapper@0.10.1
+@miadi/rispecs-builder@0.1.1
