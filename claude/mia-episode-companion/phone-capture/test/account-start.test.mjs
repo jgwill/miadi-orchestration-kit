@@ -20,10 +20,6 @@ const DIR = "/srv/chronicle/2026-12-28-episode-907-x/ceremonies/c1/companion/261
 const TRUST = "Do you trust this folder?\n\n❯ 1. Yes, I trust this folder\n  2. No, exit\n\nEnter to confirm";
 const WITHOUT_ASKING = "WARNING: Bypass Permissions mode\n\n❯ 1. No, exit\n  2. Yes, I accept\n\nEnter to confirm";
 
-// As Jerry's account showed it on 2026-12-28, in Claude Code 2.1.358 (Episode 575).
-const TRUST_NOW = "────────\n Trust this repository?\n\n /srv/chronicle\n\n Files here can run code without asking. Learn more\n\n ❯ No, exit\n   Yes, I trust this repository\n\n enter to confirm · esc to cancel";
-const WITHOUT_ASKING_NOW = WITHOUT_ASKING.replace(/\d\. /g, "");
-
 // An account behind the door: the screens it shows in turn once the line is typed, and what was pressed on each.
 function account({ taken = false, screens = [], closes = false } = {}) {
   const did = [], state = { open: taken, typed: taken, at: 0, cursor: null, clock: 0 };
@@ -37,9 +33,7 @@ function account({ taken = false, screens = [], closes = false } = {}) {
     if (act === "type") { did.push(["type", stdin]); return ""; }
     if (act === "peek") {
       if (!state.typed) return JSON.stringify({ content: "jerry@gaia:~$" });
-      const at = state.cursor;
-      let option = 0;
-      const rows = lines().map((line) => (at !== null && /^\s*❯?\s*(\d\. )?(Yes|No),/.test(line) ? line.replace("❯", " ").replace(/^( *) (?=\S)/, (option += 1) === at ? "❯ " : "  ") : line));
+      const at = state.cursor, rows = lines().map((line) => (at === null ? line : line.replace(/^❯/, " ").replace(new RegExp(`^ ( ${at}\\.)`), "❯$1")));
       return JSON.stringify({ content: rows.join("\n") });
     }
     assert.equal(act, "key");
@@ -61,8 +55,6 @@ test("the line goes to the conversation's folder, starts Mia listening and close
 test("only the two questions the person said yes to are answered, on the line that says yes", () => {
   assert.deepEqual(questionOn(TRUST), { away: 0 });
   assert.deepEqual(questionOn(WITHOUT_ASKING), { away: 1 });
-  assert.deepEqual([questionOn(TRUST_NOW), questionOn(WITHOUT_ASKING_NOW), questionOn(" Trust this folder?\n   No, exit\n ❯ Yes, I trust this folder")], [{ away: 1 }, { away: 1 }, { away: 0 }]);
-  for (const more of ["Yes, I trust this repository and my home folder", "Yes, trust every listed worktree"]) assert.equal(questionOn(` ❯ No, exit\n   ${more}`), null, more);
   assert.deepEqual(questionOn("│ ❯ 1. No, exit │\n│   2. Yes, I accept │"), { away: 1 });
   for (const other of ["", "❯ hello", "❯ 1. Yes, use this API key\n  2. No", "1. Yes, I accept", "Delete all?\n❯ 1. Yes\n  2. No"]) assert.equal(questionOn(other), null, other);
 });
@@ -71,12 +63,6 @@ test("a first start answers both questions, then says that she listens", async (
   const a = account({ screens: [TRUST, WITHOUT_ASKING] });
   assert.deepEqual(await a.open(), { ok: true, session: NAME });
   assert.deepEqual(a.did.map((one) => one[0]), ["new", "type", "Enter", "Enter", "Down", "Enter"]);
-});
-
-test("the same two questions without numbers are answered too, on the line that says yes", async () => {
-  const a = account({ screens: [TRUST_NOW, WITHOUT_ASKING_NOW] });
-  assert.deepEqual(await a.open(), { ok: true, session: NAME });
-  assert.deepEqual(a.did.map((one) => one[0]), ["new", "type", "Enter", "Down", "Enter", "Down", "Enter"]);
 });
 
 test("another question is left for the person, and the page says where the session is", async () => {
@@ -94,9 +80,6 @@ test("a session that closes, a door that refuses and a session already open are 
   const again = account({ taken: true, screens: [TRUST] });
   assert.equal((await again.open()).ok, true);
   assert.deepEqual(again.did, [["Enter"]], "the question it stopped at is answered, and no line is typed");
-  const slow = account({ taken: true, screens: [TRUST_NOW] });
-  let answered = 0;
-  assert.equal((await slow.open({ listening: () => slow.state.at === 1 && slow.state.clock - (answered ||= slow.state.clock) > 90_000 })).ok, true, "once it is answered, she has the time of a first start");
 });
 
 const HOST = { MIADI_COMPANION_ACCOUNTS: "Gerico@github=nobody, ada@example.com=daemon,broken,evil@x=../root" };
@@ -162,7 +145,6 @@ async function served(t, { os = "iOS" } = {}) {
   const said = () => (first ??= record(GERICO, "&start=0"));
   return {
     opened, chronicleRoot, record,
-    before: async (login, episode = PLACE) => { const r = await fetch(`${url}/api/companion/start`, { method: "POST", headers: { "content-type": "application/json", ...from(login) }, body: JSON.stringify({ episode }) }); return { status: r.status, ...(await r.json()) }; },
     converse: async (login) => (await (await fetch(`${url}/api/conversations`, { method: "POST", headers: { "content-type": "application/json", ...from(login) }, body: JSON.stringify({ episode: EPISODE, person: "Somebody", companion: "mia" }) })).json()),
     move: () => writeMove({ dir: accountsDir(chronicleRoot), key: placeKey(PLACE) }, { account: "nobody", host: hostname(), at: "2026-12-28T14:00:00.000Z" }),
     presence: async (login) => (await (await fetch(`${url}/api/replies?episode=${encodeURIComponent(PLACE)}`, { headers: from(login) })).json()).presence,
@@ -174,7 +156,6 @@ test("the page offers the start in their own account to that person alone, and t
   const s = await served(t);
   s.move();
   assert.deepEqual([(await s.presence(GERICO)).startsThere, (await s.presence(ADA)).startsThere, (await s.presence(ADA)).confirms], [true, undefined, undefined]);
-  assert.deepEqual([(await s.presence(GERICO)).startedBy, (await s.presence(ADA)).startedBy], [undefined, "Gerico"], "whoever does not start her is told who does");
   assert.equal((await s.start(GERICO)).success, true);
   assert.deepEqual([s.opened[0].by, s.opened[0].listening()], [GERICO, false]);
   await s.start(ADA);
@@ -213,25 +194,5 @@ test("a conversation somebody starts is answered from their own account, and any
     const s = await served(t), made = await s.converse(login);
     assert.equal(made.success, true, made.error);
     assert.equal(answeredBy({ dir: accountsDir(s.chronicleRoot), key: placeKey(made.conversation.path) })?.account ?? "", account, login);
-    // Opening it calls her in their own account, with no message. In this one the first message does.
-    assert.deepEqual([made.start, s.opened.map((one) => [one.folder, one.takes, one.by])], account ? [{ state: "starting", detail: "", account }, [[made.conversation.path, [], GERICO]]] : [undefined, []], login);
   }
-});
-
-test("a conversation opens where the touch does not start her, and says why she did not", async (t) => {
-  const s = await served(t, { os: "linux" }), made = await s.converse(GERICO);
-  assert.equal(made.success, true);
-  assert.equal(made.start.state, "held");
-  assert.match(made.start.detail, /Agents work on this kind of computer.*Mia was not started\.$/);
-  assert.equal(s.opened.length, 0);
-});
-
-test("before anything is said, only their own account starts her", async (t) => {
-  const s = await served(t);
-  assert.equal((await s.before(GERICO)).status, 400, "here a seat is opened for a take");
-  s.move();
-  assert.equal((await s.before(GERICO)).success, true);
-  assert.deepEqual(s.opened.map((one) => [one.takes, one.by]), [[[], GERICO]]);
-  assert.equal((await s.before(ADA)).status, 400);
-  assert.equal(s.opened.length, 1);
 });

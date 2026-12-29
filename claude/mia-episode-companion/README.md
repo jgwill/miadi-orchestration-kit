@@ -154,15 +154,13 @@ node …/mia-listen.mjs move jgi --episode <dir>      # an episode's folder, or 
 environment, says whose account is whose: `<login>=<account>`, with commas between, by the login their network gives.
 For them:
 
-- A conversation they start is answered from their account, and opening it starts Mia there (0.6.115).
-- In that account, a message they send starts her when nobody listens, and so does **Start Mia**, under a take that waits
-  or by itself when none does. No question is asked. She runs there on their Claude subscription and acts without asking each time, which the page
+- A conversation they start is answered from their account from its first take.
+- In that account, a message they send starts Mia when nobody listens, and so does **Start Mia** under a take that waits.
+  No question is asked. She runs there on their Claude subscription and acts without asking each time, which the page
   says beside the button.
 - In the account of this service, the page asks them first, and a message starts her only with the box ticked.
-- Nobody else's message starts her there: it waits, and their page names who does (`startedBy` in `presence`).
 - Their own touch starts her: a phone, a tablet, a Mac or a Windows computer signed in as them. A login in a header, a
-  token and a Linux computer do not (`phone-capture/touch.mjs`). A page that another host carries here by its own
-  `tailscale serve` and an ssh tunnel, as eury does for Jerry's network, counts by the phone at its end.
+  token and a Linux computer do not (`phone-capture/touch.mjs`).
 
 The seat opens through the factory's own door, `miadi-local-account` (jgwill/Miadi#1165), because tide opens nothing in
 an account where it only observes. `phone-capture/account-start.mjs` types one line in a new tmux session and answers two

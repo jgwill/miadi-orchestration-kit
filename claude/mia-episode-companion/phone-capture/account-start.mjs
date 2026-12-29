@@ -19,9 +19,7 @@ import { spawn } from "node:child_process";
 
 export const DOOR = "/usr/local/sbin/miadi-local-account";
 const LAUNCHERS = { mia: "miacompanionyolo" }; // the companions started this way
-// The two answers a person's touch gives, and the one that stands beside each. Whole lines: a yes to more than this
-// folder ("… and my home folder", "every listed worktree") is not theirs.
-const AGREED = [/^Yes, I trust this (folder|repository|folder and its repository)$/, /^Yes, I accept$/], REFUSED = /^No, exit$/;
+const AGREED = [/^Yes, I trust this folder/, /^Yes, I accept/];
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const word = (text) => (/^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replace(/'/g, `'\\''`)}'`);
@@ -50,13 +48,10 @@ export function seatName(number, conversation, companion) {
 export const seatLine = ({ dir, session, companion }) =>
   `cd ${word(dir)} && ${LAUNCHERS[companion.id]} -n ${word(session)} /${companion.plugin}:mia-listen; exit`;
 
-/**
- * The question on a screen that the person's yes answers: how far the cursor is from that yes. Null for any other screen.
- * Claude Code numbered these answers, and no longer does since 2.1.358 or before.
- */
+/** The question on a screen that the person's yes answers: how far the cursor is from that yes. Null for any other screen. */
 export function questionOn(screen) {
-  const options = String(screen).split("\n").map((line) => /^[\s│|]*(❯|>)?\s*(?:\d\.\s+)?(.*?)[\s│|]*$/.exec(line))
-    .map(([, cursor, text]) => ({ here: Boolean(cursor), yes: AGREED.some((one) => one.test(text)), no: REFUSED.test(text) })).filter(({ yes, no }) => yes || no);
+  const options = String(screen).split("\n").map((line) => /^[\s│|]*(❯|>)?\s*(\d)\.\s+(.*?)[\s│|]*$/.exec(line)).filter(Boolean)
+    .map(([, cursor, , text]) => ({ here: Boolean(cursor), yes: AGREED.some((one) => one.test(text)) }));
   const at = options.findLastIndex((one) => one.here), yes = options.findLastIndex((one) => one.yes);
   return at < 0 || yes < 0 ? null : { away: yes - at };
 }
@@ -88,15 +83,12 @@ export async function openSeatInAccount({ account, dir, session, companion, list
       await run(["tide-act", account, "type", pane], { stdin: seatLine({ dir, session, companion }) });
       await press(pane, "Enter");
     }
-    for (let until = now() + (there ? listenMs / 5 : listenMs); now() < until;) {
+    for (const until = now() + (there ? listenMs / 5 : listenMs); now() < until;) {
       if (listening()) return { ok: true, session };
       await wait(1500);
       if (!(await paneOf())) return listening() ? { ok: true, session } : failed(`${companion.name}'s session closed in the ${account} account before it listened`);
       const question = questionOn(await screenOf(pane).catch(() => ""));
-      if (question?.away === 0) {
-        await press(pane, "Enter");
-        until = now() + listenMs; // a session that stood at the question starts only now
-      }
+      if (question?.away === 0) await press(pane, "Enter");
       else if (question) await press(pane, question.away > 0 ? "Down" : "Up"); // the screen is read again before Enter
     }
     return listening() ? { ok: true, session } : failed(`${companion.name}'s session is open in the ${account} account and does not listen yet. It is named ${session}`);

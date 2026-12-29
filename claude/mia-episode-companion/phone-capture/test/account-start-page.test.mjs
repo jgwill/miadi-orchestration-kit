@@ -16,9 +16,7 @@ const pw = (() => {
 const skip = pw ? false : "no Playwright: set PHONE_CAPTURE_PLAYWRIGHT";
 const EPISODE = "2026-12-28-episode-907-x", TAKE = "261228220938";
 
-const HEARD = [{ kind: "take", take: TAKE, at: "2026-12-29T03:09:38.000Z", text: "Hello Mia.", by: { name: "Gerico", you: true } }];
-
-async function phone(presence, answer, items = HEARD, first = ".start-where button") {
+async function phone(presence, answer) {
   const browser = await pw.webkit.launch(), page = await (await browser.newContext({ ...pw.devices["iPhone 13"] })).newPage(), asked = [], sent = [];
   page.setDefaultTimeout(20_000);
   await page.addInitScript(() => {
@@ -38,7 +36,7 @@ async function phone(presence, answer, items = HEARD, first = ".start-where butt
       try { return route.fulfill({ contentType: "text/javascript", body: readFileSync(join(from, "dist", url.pathname.split("/").pop()), "utf8") }); } catch { return route.fulfill({ status: 404, body: "" }); }
     }
     if (url.pathname === "/api/episodes") return json({ success: true, defaultEpisode: "", episodes: [{ path: EPISODE, number: 907 }], compositions: [] });
-    if (url.pathname === "/api/thread") return json({ success: true, episode: EPISODE, presence: { state: "away", takes: [TAKE], unheard: [TAKE], ...presence }, items });
+    if (url.pathname === "/api/thread") return json({ success: true, episode: EPISODE, presence: { state: "away", takes: [TAKE], unheard: [TAKE], ...presence }, items: [{ kind: "take", take: TAKE, at: "2026-12-29T03:09:38.000Z", text: "Hello Mia.", by: { name: "Gerico", you: true } }] });
     if (url.pathname === "/api/companion/start") { asked.push(JSON.parse(route.request().postData())); return json(...answer(asked.length)); }
     if (url.pathname === "/api/replies") return json({ success: true, episode: EPISODE, presence: { state: "away", takes: [], unheard: [], ...presence }, replies: [] });
     if (url.pathname === "/api/takes/part") return json({ success: true, bytes: Number(url.searchParams.get("offset") ?? 0) + (route.request().postDataBuffer() ?? "").length });
@@ -49,7 +47,7 @@ async function phone(presence, answer, items = HEARD, first = ".start-where butt
     return json({ success: true });
   });
   await page.goto(`http://phone.test/?episode=${EPISODE}`);
-  await page.waitForSelector(first);
+  await page.waitForSelector(".start-where button");
   const shot = (name) => (process.env.SAFE_SHOTS ? page.screenshot({ path: join(process.env.SAFE_SHOTS, `${name}.png`) }) : null);
   const say = async () => { await page.locator("#record").click(); await page.waitForTimeout(600); await page.locator("#record").click(); };
   return { page, asked, sent, say, shot, words: () => page.locator(".start-where p").textContent(), buttons: () => page.locator(".start-where button").allTextContents(), close: () => browser.close() };
@@ -71,35 +69,6 @@ test("in their own account one touch starts her, with no question, and a refusal
     await p.page.waitForFunction(() => !document.querySelector(".start-where button"));
     assert.deepEqual(p.asked, [1, 2].map(() => ({ episode: EPISODE, take: TAKE })));
     await p.shot("own-account-starting");
-  } finally { await p.close(); }
-});
-
-test("a conversation where nothing waits has the button by itself, and what a refusal says stays", { skip }, async () => {
-  const reply = { kind: "reply", id: "05bf5ce9-6f86-4e03-a412-4ddda6411b8f", at: "2026-12-29T03:12:00.000Z", text: "Hello.", audio: false };
-  for (const items of [[], [...HEARD, reply]]) {
-    const p = await phone(OWN, (n) => (n === 1 ? [{ success: false, error: "Mia was not started." }, 403] : [{ success: true, companion: { state: "starting", takes: [] } }]), items);
-    try {
-      assert.deepEqual([await p.buttons(), await p.page.locator("#startHere button").count()], [["Start Mia"], 1]);
-      assert.match(await p.page.locator("body").innerText(), /Your message starts Mia/);
-      assert.doesNotMatch(await p.page.locator("body").innerText(), /Nobody is listening/);
-      if (!items.length) await p.shot("nothing-said-yet");
-      await p.page.locator(".start-where button").click();
-      await p.page.waitForFunction(() => /was not started/.test(document.querySelector(".start-where p").textContent));
-      await p.page.evaluate(() => window.dispatchEvent(new Event("online"))); // the page reads the conversation again
-      await p.page.waitForTimeout(400);
-      assert.equal(await p.words(), "Mia was not started.");
-      await p.page.locator(".start-where button").click();
-      await p.page.waitForFunction(() => !document.querySelector(".start-where button"));
-      assert.deepEqual(p.asked, [{ episode: EPISODE }, { episode: EPISODE }]);
-    } finally { await p.close(); }
-  }
-});
-
-test("whoever cannot start her there is told who does", { skip }, async () => {
-  const p = await phone({ ...OWN, startsThere: undefined, startedBy: "Jerry" }, () => assert.fail("nothing is asked"), HEARD, "#listening:not(:empty)");
-  try {
-    assert.equal(await p.page.locator("#listening").textContent(), "Mia answers here from the gerico account, and is not listening right now. Jerry starts her, from their own phone or tablet. A take you record waits for her.".replace("answers here", await p.page.evaluate(() => /answers (.*?) from/.exec(document.getElementById("listening").textContent)[0].replace(/ from$/, ""))));
-    assert.equal(await p.page.locator(".start-where, .start-companion").count(), 0);
   } finally { await p.close(); }
 });
 
