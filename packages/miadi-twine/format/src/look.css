@@ -15,6 +15,8 @@ body #page article p{margin:0 0 12px;color:var(--md)}
 /* Under the pointer too: Chapbook gives a link another font there, and a link that gets narrower can leave the finger. */
 #page .link,#page>footer .link,#page article a,#page .link:hover,#page>footer .link:hover,#page article a:hover{padding:0;background:none;color:var(--mau);font:inherit;font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;text-transform:none;font-variant:normal;cursor:pointer}
 #page .link:hover,#page>footer .link:hover,#page article a:hover{background:none;color:var(--mauh)}
+/* A link in a line of text takes a finger 24 px high or more, and the lines stay where they are. */
+#page article .link,#page article .link:hover{padding:3px 0}
 #page :focus-visible{outline:3px solid var(--mau);outline-offset:3px;border-radius:4px}
 #page article .miadi-open{margin:20px 0 16px}
 #page a.miadi-film,#page a.miadi-film:hover{display:inline-flex;gap:9px;align-items:center;min-height:44px;padding:8px 16px;border-radius:10px;background:var(--mau);color:var(--mon);font-weight:700;text-decoration:none}

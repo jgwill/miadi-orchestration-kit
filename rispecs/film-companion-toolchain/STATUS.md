@@ -188,3 +188,23 @@ Asked by Guillaume, for jgwill/miadi-orchestration-kit#257. Tried on gaia with C
 | what that agent looked for in the package's source | the address a source may have, and where the button opens. Both are now in the skill |
 
 **Not tried:** Codex, a clean container, which slice L5 asks for, and a film of an episode.
+
+## The keyboard after a page turns, 2026-12-29
+
+Asked by Guillaume, after the study `twine-story-formats` (jgwill/Miadi#1500). Miadi Companion 1.2.0, `miadi-twine` 0.2.5.
+
+| measured on the book "Not sure" | 1.1.3 | 1.2.0 |
+|---|---|---|
+| a page opened from "All the scenes" by keyboard, then Tab, in Chrome | the list at the foot again. In a frame, the Tab after it leaves the book | the first control of the new page |
+| a page opened from a link in the text, then Tab | the first control of the new page | the same |
+| the same two in WebKit | the first control of the new page | the same |
+| the height of a link in a line of text | 20 px | 26 px, and the lines stay where they were |
+
+The study said that a reader starts again from the top after each turn. The fault is narrower: it is in Chrome, after a page opened from the foot. The walk has four steps more, and all four fail on the book as it was with 1.1.3.
+
+**Heard with a screen reader for the first time**, Orca 43 in a disposable container, in Chromium and Firefox, by the words it logs and not by a person:
+
+- When a page turns, Chapbook has the whole page read aloud (`aria-live`). In Chromium, Orca says its parts in disorder: the links and "All the scenes" before the text. That is so in 1.1.3 and in 1.2.0, where the page's name is now said among them. In Firefox it says the first paragraph, in both.
+- Turned off during the turn, it left only the name in Chromium, and nothing at all in Firefox. So it is left as Chapbook has it. To change it asks for a person who uses a screen reader.
+
+**Not tried:** VoiceOver, NVDA, a real phone, and this version in Firefox beyond the words above.
