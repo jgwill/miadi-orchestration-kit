@@ -25,6 +25,7 @@ stand_in tide <<'S'
 { log tide "$@"; cat; echo; } >> "$WORLD/calls"; echo "read"
 S
 stand_in adb <<'S'
+[ -e "$WORLD/unplugged" ] && exit 1
 case "$1" in get-state) echo device ;; reverse) echo "UsbFfs tcp:8919 tcp:8919" ;; esac
 S
 stand_in tilia-fils <<'S'
@@ -184,6 +185,28 @@ grep -qF "asgo-studio inscrire $S" "$tmp/en/calls" && ok "every seat is told to 
 both 0 "tilia, dry run"          "" tilia $S relayeur=m-1 archives=m-2 --dry-run == tilia $S relayeur=m-1 archives=m-2 --dry-run
 both 0 "tilia"                   "" tilia $S relayeur=m-1 archives=m-2 == tilia $S relayeur=m-1 archives=m-2
 has "$tmp/en/calls" "tilia-fils [ajouter] [A7-duo-archives] [m-2]" "tilia hands each thread to tilia-fils"
+
+# The names are the host's own: the lead's in what the seats read, the host's in the bells.
+# A table with a television and an iPad, so every sentence that names someone is there.
+mkdir -p "$tmp/names/home/assembly/studio"; : > "$tmp/names/calls"; : > "$tmp/names/unplugged"
+printf '%s\n' ASSEMBLY_NOTIFY_TO= 'ASSEMBLY_LEAD_NAME="Ada L."' ASSEMBLY_LEAD_ID=ada ASSEMBLY_HOST_LABEL=grove > "$tmp/names/config"
+python3 - "$here/teams/teams.example.json" > "$tmp/devices.json" <<'P'
+import json, sys
+d = json.load(open(sys.argv[1]))
+next(t for t in d["teams"] if t["id"] == "A7")["appareils"] = {"tele": "TV", "enceinte_piano": "Speaker", "ipad": "Tablet"}
+print(json.dumps(d))
+P
+ASSEMBLY_TEAMS_TABLE="$tmp/devices.json" in_world names open A7 A7-names > "$tmp/names.out" 2>/dev/null
+[ "$(grep -c "(🎹 A7) de Ada L\., .*« Tablet », devant Ada L\. au piano.*sans le mot de Ada L\." "$tmp/names/calls")" = 4 ] \
+  && ok "each seat's first message names the lead of the config" || bad "the lead's name in the first messages"
+[ "$(grep -c '"host": "grove"' "$tmp/names/home/.miadi/session-registry.jsonl")" = 4 ] && ok "each bell carries the host's label" || bad "the host in the bells"
+has "$tmp/names.out" "demande à Ada L. de brancher Tilia sur grove" "the launch asks the lead to plug Tilia into this host"
+! sed "s#$here##g" "$tmp/names/calls" "$tmp/names.out" | grep -qE "Gérico|Jerry|eury" \
+  && ok "no one else's name is in what the seats read" || bad "a name written in the program"
+mkdir -p "$tmp/noname/home/assembly/studio"; : > "$tmp/noname/calls"; : > "$tmp/noname/config"
+in_world noname open A7 A7-noname > "$tmp/noname.out" 2>&1; rc=$?
+[ $rc = 2 ] && grep -q "ASSEMBLY_LEAD_NAME" "$tmp/noname.out" && [ ! -s "$tmp/noname/calls" ] && [ ! -e "$tmp/noname/home/assembly/studio/a7-noname" ] \
+  && ok "with no lead in the config, open stops before it writes anything (exit 2)" || { bad "no lead: exit $rc"; cat "$tmp/noname.out"; }
 
 # A usage line answers in the language of the name typed; the French ones are the old ones.
 says() { local w=$1; shift; [ "$(in_world en "$@" 2>&1)" = "asgo-studio: $w" ] && ok "asgo-studio $*, incomplete: answered under the name typed" || { bad "asgo-studio $*"; in_world en "$@" 2>&1; }; }

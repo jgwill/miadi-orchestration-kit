@@ -7,7 +7,7 @@ so the only one the lead sees. All the sessions form one grappe, named after the
 relayeur's session.
 
 Every subcommand and flag has an English and a French name for the same thing:
-use either, or mix them (Gérico, 2026-12-28 17:57). What it prints and sends
+use either, or mix them (the lead, 2026-12-28 17:57). What it prints and sends
 stays in French; only a usage line follows the name that was typed.
 
   asgo-studio has-studio <team>              exit 0 when the team has a studio
@@ -54,7 +54,7 @@ stays in French; only a usage line follows the name that was typed.
                                              Muse ids, so Sugi runs it once she has
                                              opened the threads. With no pair, it says
                                              whether Tilia is plugged and which threads
-                                             Fil has (Gérico, 2026-12-26 01:37)
+                                             Fil has (the lead, 2026-12-26 01:37)
                                              (same name in French)
 
   the flags   --song     --chanson     the song: a folder of the team's home, or its name
@@ -66,6 +66,9 @@ stays in French; only a usage line follows the name that was typed.
               --dry-run  --dry-run     say what would be done, do nothing
 
 Where things are:
+  the names              the lead's in every seat's first message, and the host's:
+                         ASSEMBLY_LEAD_NAME and ASSEMBLY_HOST_LABEL (else the
+                         hostname) in ~/.config/assembly/config
   the responsibilities   the team's "studio" list in ~/.config/assembly/teams.json
                          (id, emoji, nom, agent, effort, confirme, role)
   the studio's folder    <team folder>/<session in lower case>/, with etagere/
@@ -83,7 +86,7 @@ Where things are:
                          lands in it. The registry line carries "parent",
                          "grappe", "role", "emoji", "glyph" and "fil". The
                          relayeur's own bell comes from asgo, first: the main
-                         thread stays the relayeur's (Gérico, 2026-12-26 00:40).
+                         thread stays the relayeur's (the lead, 2026-12-26 00:40).
 
 A studio session runs `claude --agent <agent> --effort <effort>` without Remote
 Control, so it does not show in the lead's conversations. Its first message says
@@ -114,6 +117,8 @@ HOME_REPO = os.environ.get("ASSEMBLY_TEAMS_HOME") or os.path.dirname(
 TABLE = os.environ.get("ASSEMBLY_TEAMS_TABLE") or os.path.expanduser(
     "~/.config/assembly/teams.json")
 NOTIFY = os.path.join(HOME_REPO, "bin", "asgo-notify")
+CONFIG = os.environ.get("ASSEMBLY_TEAMS_CONFIG") or os.path.expanduser(
+    "~/.config/assembly/config")
 REGISTRY = os.path.expanduser("~/.miadi/session-registry.jsonl")
 # Tilia's Fil app (Gerico1007/tilia): it lists ~/tilia/fils.json, served by tilia-eury on
 # 8919, which reaches Tilia through `adb reverse` on the USB cable. tilia-fils writes it.
@@ -136,6 +141,39 @@ def now():
 def fail(msg, code=2):
     print("asgo-studio: " + msg, file=sys.stderr)
     sys.exit(code)
+
+
+def load_config(path=CONFIG):
+    """KEY=VALUE lines, read as asgo-agents reads them."""
+    conf = {}
+    try:
+        with open(path) as fh:
+            for line in fh:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                value = value.strip()
+                if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                    value = value[1:-1]
+                conf[key.strip()] = value
+    except FileNotFoundError:
+        pass
+    return conf
+
+
+def lead():
+    """The name the seats call the human lead by: the one asgo-agents fills {{LEAD}} with."""
+    nom = load_config().get("ASSEMBLY_LEAD_NAME", "").strip()
+    if not nom:
+        fail("ASSEMBLY_LEAD_NAME manque dans %s : les sièges ne sauraient pas pour qui ils "
+             "travaillent" % CONFIG)
+    return nom
+
+
+def hote():
+    """This host's name, as asgo-notify writes it in the relayeur's bell."""
+    return load_config().get("ASSEMBLY_HOST_LABEL", "").strip() or socket.gethostname()
 
 
 def team_of(team_id):
@@ -205,9 +243,9 @@ def texte_appareils(team):
     if a.get("enceinte_cuisine"):
         t += ", celle de la cuisine « %s »" % a["enceinte_cuisine"]
     if a.get("ipad"):
-        t += ", l'iPad « %s », devant Gérico au piano" % a["ipad"]
+        t += ", l'iPad « %s », devant %s au piano" % (a["ipad"], lead())
     t += (". Le studio est au piano : parle sur l'enceinte du piano, sauf si on te dit que "
-          "Gérico est ailleurs. ")
+          "%s est ailleurs. " % lead())
     return t
 
 
@@ -217,7 +255,7 @@ def texte_tele(team):
     tele = appareils_of(team).get("tele") or "<la télé>"
     exemples = ", ".join(team.get("exemples_tele") or []) or "aucun dans la table"
     return (
-        "La télé, pour tout le studio : ce que Gérico lit au piano ou à la guitare passe "
+        "La télé, pour tout le studio : ce que %(lead)s lit au piano ou à la guitare passe "
         "d'abord par une page télé, puis par la page imprimable, jamais l'une à la place de "
         "l'autre. Une page télé est etagere/tele-<sujet>.html : 1280×720 en paysage, sur "
         "_socle.css (copie %(socle)s à côté d'elle), rien sous 2,4vh, les accords d'au moins "
@@ -231,7 +269,7 @@ def texte_tele(team):
         "Communication montre (jamai-cast -d \"%(tele)s\" <page.html>) et parle "
         "(jamai-say) ; la preuve qu'une page est montrée est la ligne du journal du serveur "
         "(%(log)s) où la télé la tire, jamais la réponse de la commande. "
-        % {"socle": SOCLE, "exemples": exemples, "tele": tele, "log": HTTPLOG})
+        % {"socle": SOCLE, "exemples": exemples, "tele": tele, "log": HTTPLOG, "lead": lead()})
 
 
 def texte_ipad(team):
@@ -243,7 +281,7 @@ def texte_ipad(team):
     if not a.get("ipad"):
         return ""
     return (
-        "L'iPad, pour tout le studio : « %(ipad)s » est devant Gérico au piano, et c'est là "
+        "L'iPad, pour tout le studio : « %(ipad)s » est devant %(lead)s au piano, et c'est là "
         "que va une partition de piano qu'il demande. Il garde ouverte une page web publique, "
         "%(page)s, qui relit toutes les 5 secondes ce qu'elle doit montrer. Seule 🗣️ "
         "Communication y met quelque chose : jamai-show -d \"%(ipad)s\" --titre \"…\" "
@@ -252,12 +290,12 @@ def texte_ipad(team):
         "pupitre, et une partition pour l'iPad n'attend pas de page télé. Une page télé y va "
         "aussi, capturée à 1280×720. La preuve qu'une page est "
         "montrée est la ligne « relu sur le lien public : version <v> » de jamai-show ; "
-        "l'iPad affiche la même « v <v> » en bas à gauche, et seul Gérico peut le confirmer. "
+        "l'iPad affiche la même « v <v> » en bas à gauche, et seul %(lead)s peut le confirmer. "
         "Le lien est public et non listé : rien de privé n'y va (ni voix, ni document "
         "personnel). Mettre sur l'iPad ce que le relayeur te passe, c'est montrer, comme sur "
-        "la télé : Gérico a demandé cette page sur le site média pour ça (26 déc. 21 h 50), "
+        "la télé : %(lead)s a demandé cette page sur le site média pour ça (26 déc. 21 h 50), "
         "il n'y a pas d'autre mot à attendre. "
-        % {"ipad": a["ipad"], "page": a.get("ipad_page") or "<sa page, dans la table>"})
+        % {"ipad": a["ipad"], "page": a.get("ipad_page") or "<sa page, dans la table>", "lead": lead()})
 
 
 def texte_chanson(chanson):
@@ -315,7 +353,7 @@ def sonner(payload, attente=5.0):
 
 
 def fils_tilia():
-    """{session: Muse thread id} of the Fil list on eury (~/tilia/fils.json)."""
+    """{session: Muse thread id} of the Fil list on this host (~/tilia/fils.json)."""
     try:
         with open(os.path.join(TILIA_DIR, "fils.json")) as fh:
             data = json.load(fh)
@@ -330,7 +368,7 @@ def tilia_branchee():
     Fil list refreshes only then. tilia-eury puts the port back every 20 s by itself."""
     adb = shutil.which("adb")
     if not adb:
-        return False, "adb absent sur eury"
+        return False, "adb absent sur %s" % hote()
     try:
         etat = subprocess.run([adb, "get-state"], capture_output=True, text=True,
                               timeout=5).stdout.strip()
@@ -347,30 +385,30 @@ def tilia_branchee():
 
 def primer(team, session, role, folder, shelf, chanson=None):
     return (
-        "Tu es %(emoji)s %(nom)s, une session du studio %(parent)s (🎹 A7) de Gérico, "
+        "Tu es %(emoji)s %(nom)s, une session du studio %(parent)s (🎹 A7) de %(lead)s, "
         "ouverte par le plugin studio. Ta responsabilité : %(role)s "
         "Ton dossier : %(folder)s. L'étagère commune : %(shelf)s (seulement des fichiers "
         "vérifiés, une ligne chacun dans %(shelf)s/MANIFESTE.md, qui dit qui l'a fait, "
         "d'où il part et ce qu'on peut en faire). Juste après la ligne, lance "
         "asgo-studio inscrire %(parent)s : le fichier entre dans le composition.json de la "
-        "chanson, et Gérico le voit et l'entend en l'ouvrant dans le portail JamAI. Tu "
+        "chanson, et %(lead)s le voit et l'entend en l'ouvrant dans le portail JamAI. Tu "
         "n'écris jamais ce composition.json à la main. Le 🔀 relayeur est la "
         "session %(parent)s : %(relais)s "
         "Chez Sugi, tu as ton propre fil, « %(fil)s » : quand un travail est fini et "
         "vérifié, envoie aussi email-notify --type done --agent %(agent)s (skill "
         "email-notify), il arrive dans ce fil tout seul, par ton nom de session. Le fil "
         "principal, « %(fil_parent)s », reste celui du relayeur : c'est par lui que "
-        "Gérico parle au studio. Ton fil apparaît aussi dans l'app Fil de Tilia, quand "
+        "%(lead)s parle au studio. Ton fil apparaît aussi dans l'app Fil de Tilia, quand "
         "Sugi l'y inscrit (asgo-studio tilia) : tu n'écris jamais dans "
-        "~/tilia/fils.json. Un appel de Gérico dans ton fil va à toi, pas au relayeur "
+        "~/tilia/fils.json. Un appel de %(lead)s dans ton fil va à toi, pas au relayeur "
         "(son mot, 26 déc. 16 h 18 : « Un appel dans le A7 tablature va dans "
         "tablature ») : Sugi te passe ce qu'il dit, et tu lui réponds toi-même dans ton "
         "fil, par email-notify depuis ta session. En dehors d'un appel, tes questions "
-        "pour Gérico passent par le relayeur. "
+        "pour %(lead)s passent par le relayeur. "
         "%(chanson)s%(appareils)s%(tele)s%(ipad)s"
-        "Tu ne pousses, ne publies et ne dépenses rien sans le mot de Gérico. "
+        "Tu ne pousses, ne publies et ne dépenses rien sans le mot de %(lead)s. "
         "Maintenant : lis %(studio)s/studio.json, %(premier)s"
-        % {"emoji": role["emoji"], "nom": role["nom"], "parent": session,
+        % {"emoji": role["emoji"], "nom": role["nom"], "parent": session, "lead": lead(),
            "fil": fil_of(team, "%s-%s" % (session, role["id"])), "agent": role["agent"],
            "fil_parent": fil_of(team, session),
            "role": role["role"], "folder": folder, "shelf": shelf,
@@ -381,7 +419,7 @@ def primer(team, session, role, folder, shelf, chanson=None):
            "relais": ("il ne te passe aucune demande. Pour lui écrire, "
                       "printf '%s\\n' \"…\" | tide message " + session + " ."
                       if role.get("sans_demande") else
-                      "c'est lui qui te passe les demandes de Gérico, et c'est à lui que tu "
+                      "c'est lui qui te passe les demandes de " + lead() + ", et c'est à lui que tu "
                       "dis « prêt : … » quand un travail est fait, avec printf '%s\\n' "
                       "\"prêt : …\" | tide message " + session + " ."),
            "premier": role.get("premier_tour") or (
@@ -755,8 +793,8 @@ def dire_tilia(session, roles):
     Tilia is plugged, and the one call that puts the studio's threads in Fil once Sugi
     has opened them and knows their Muse ids."""
     ok, etat = tilia_branchee()
-    print("tilia : %s%s" % (etat, "" if ok else " · demande à Gérico de brancher Tilia "
-                            "sur eury : les fils du studio s'y ajoutent"))
+    print("tilia : %s%s" % (etat, "" if ok else " · demande à %s de brancher Tilia "
+                            "sur %s : les fils du studio s'y ajoutent" % (lead(), hote())))
     print("tilia : quand Sugi a ouvert les fils, elle les met dans Fil : asgo-studio tilia "
           "%s relayeur=<id> %s" % (session, " ".join("%s=<id>" % r for r in roles)))
 
@@ -770,6 +808,7 @@ def cmd_ouvrir(args):
     team = team_of(args[0])
     if not team or not team.get("studio"):
         fail("pas de studio pour %s" % args[0], 1)
+    lead()  # without the lead's name, stop before anything is written
     session = args[1]
     roles = roles_of(team)
     sdir = studio_dir(team, session)
@@ -822,7 +861,7 @@ def cmd_ouvrir(args):
         # 2026-12-26 this was --registry-only, so a seat had no thread and its
         # email-notify had nowhere to land (Gérico, 00:40).
         payload = {"session": name, "team": team["id"], "agent": r["agent"], "cwd": folder,
-                   "host": socket.gethostname().split(".")[0], "started_at": now(),
+                   "host": hote(), "started_at": now(),
                    "launched_by": os.environ.get("USER", ""), "remote_name": "",
                    "source": "asgo-studio", "tool": "claude", "claude_session_id": sid,
                    "parent": session, "grappe": session, "role": r["id"], "emoji": r["emoji"],
