@@ -2333,7 +2333,8 @@ export function createApp({
   const finder = beatFinder({ log, ...beatOptions, changed: ({ place, take }) => landTake(place, take) });
   // POST /api/takes/<take>/beat {episode, do: "find" | "stop" | "twice" | "half" | "one" | "other", at, part}
   async function postBeat(req, take) {
-    const body = await readJson(req), episode = typeof body.episode === "string" && body.episode ? body.episode : defaultEpisode, asked = beatAsked(body);
+    const body = await readJson(req), episode = body.episode || defaultEpisode, asked = beatAsked(body);
+    if (typeof episode !== "string") throw new Refusal(400, "episode names the place of the recording");
     if (!asked) throw new Refusal(400, "do is find, stop, twice, half, one or other, and one names one or two times of the recording in at");
     if (!companionAt(episode).hearsSound) throw new Refusal(409, `${companionAt(episode).name} does not measure sound: the beat is found in a conversation with a companion for music`);
     if (!(await finder.ready())) throw new Refusal(501, "this host cannot look for the beat of a recording");

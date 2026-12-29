@@ -88,6 +88,7 @@ describe("find the beat, at the phone service", { skip, concurrency: 3 }, () => 
 
       for (const act of ["find", "stop", "twice", "other"]) assert.equal((await b.touch(MARY, { do: act })).status, 403, `a stranger: ${act}`);
       assert.equal((await b.touch(GRACE, { do: "find" }, BEFORE)).status, 403);
+      for (const who of [ADA, GRACE]) assert.ok((await b.touch(who, { do: "find", episode: [PLACE] })).status >= 400, "a place that is not text is not read as another place");
       assert.equal((await b.touch(ADA, { do: "find" }, BEFORE)).status, 200, "the host's person reads it");
       await until("the record is handed to be committed", () => b.landed.some((path) => path.endsWith(`${TAKE}.beat.json`)));
       assert.ok(!b.landed.some((path) => /\.(m4a|wav)$/.test(path)), "no sound is");
