@@ -16,11 +16,13 @@
 //     <place key>.listening.json   the heartbeat of a seat outside the service's account, for the phone page
 //
 // The folder ignores itself in git, and a record counts only on the host that wrote it.
+import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { hostname, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homeOf, placeKey } from "./companion-place.mjs";
+import { hostValue } from "./companions.mjs";
 
 export const ACCOUNTS_FOLDER = ".companion-accounts";
 const ACCOUNT = /^[a-z_][a-z0-9_-]{0,31}$/;
@@ -89,6 +91,23 @@ export function answeredBy({ dir, key }, me = myAccount()) {
   const account = move?.account ?? read(join(dir, "service.json"))?.account ?? "";
   return account && account !== me ? { account, since: move?.at ?? "", moved: Boolean(move) } : null;
 }
+
+/**
+ * The account of this host that is a person's own, by the login their network gives, or "". The host says it in
+ * MIADI_COMPANION_ACCOUNTS (`<login>=<account>`, with commas between), and nothing is inferred: a companion there runs
+ * on that person's own subscription. Their companion starts there by itself, and in another account after they confirm.
+ */
+export function ownAccount(login, env = process.env) {
+  const asked = String(login ?? "").trim().toLowerCase();
+  if (!asked) return "";
+  const pairs = hostValue("MIADI_COMPANION_ACCOUNTS", env).split(",").map((one) => [one.slice(0, one.lastIndexOf("=")).trim().toLowerCase(), one.slice(one.lastIndexOf("=") + 1).trim()]);
+  const account = pairs.find(([who]) => who === asked)?.[1] ?? "";
+  return isAccountName(account) ? account : "";
+}
+
+/** A conversation that begins in an account: the record a move would leave, with nothing heard before. */
+export const beginsIn = (at, { place, account, me = myAccount(), now = new Date() }) =>
+  writeMove(at, { version: 1, id: randomUUID(), place, host: hostname(), account, from: me, at: now.toISOString(), heard: { baseline: [], delivered: [], marksHeard: [] } });
 
 /** The heartbeat of a seat the service cannot see in its own state: the one a conversation was moved to. */
 export function shareBeat(at, beat, me = myAccount()) {
