@@ -65,6 +65,7 @@ The folder is `<episode>/film-of-the-day/<yymmdd>/`, or `<yymmdd>-week/`.
 15. Commit `film.json`, `story.md`, `stage.js`, `captions.vtt`, `narration/`, `data/`, `pictures/` and `music/film.abc`,
     by name. The film is made again from them.
 16. Write what the person said about it in `story.md`. The next film begins there.
+17. A change they ask for is a direction, kept in the film's record, `film/<name>/film.json`: `node "${CLAUDE_PLUGIN_ROOT}/scripts/directions.mjs"` says how to write it, and its `list` answers what was asked and what was done.
 
 ## What stops, and what it means
 
