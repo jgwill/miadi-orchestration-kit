@@ -13,7 +13,7 @@ Named 2026-09-28, the morning gaia rebooted, in the witness session `mino-260928
 
 ## An assembly with its own teams
 
-The G.Music Assembly runs its own teams (A1 to A6) on eury, beside T1 to T9. Its launchers, `asgo` (Claude), `asgox` (Codex) and `asgoh` (Hermes), are the npm package `@gmusicassembly/asgo`, written in `Gerico1007/assembly-teams`. Its source at that version, with its tests, is [`assembly/`](../assembly/) in this kit. A machine that wants them installs `miadi-assembly`. They read `~/.config/assembly/teams.json`, never `teams/teams.json`, and start their seats through the `mct` the package pins (jgwill/miadi-orchestration-kit#213).
+The G.Music Assembly runs its own teams (A1 to A7) on eury, beside T1 to T9. Its launchers, `asgo` (Claude), `asgox` (Codex) and `asgoh` (Hermes), are the npm package `@gmusicassembly/asgo`, written in `Gerico1007/assembly-teams`. Its source, with its tests, is [`assembly/`](../assembly/) in this kit. A7, the Studio, is in that source and not in the published 0.1.0. A machine that wants them installs `miadi-assembly`. They read `~/.config/assembly/teams.json`, never `teams/teams.json`, and start their seats through the `mct` the package pins (jgwill/miadi-orchestration-kit#213).
 
 ## Teams in the wheel's terms
 

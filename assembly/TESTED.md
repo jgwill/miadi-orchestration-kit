@@ -97,3 +97,11 @@ By 🌳 Salix (session `A2-asgo-corriger-publier-261219`) on eury, from `c5051e2
 ## 2026-12-19, the package is named @gmusicassembly/asgo
 
 npm refused the name `asgo` at publication (403, too similar to `asap`, `astro`, `args` and others), so the package carries the Assembly's scope, chosen by Gerico1007. Only the name, the README's install line and this entry changed since the real sessions above: the commands stay `asgo`, `asgox`, `asgoh` and `assembly-install`.
+
+## 2026-12-28, the A7 studio in the kit
+
+By ♠️ Nyro (session `A4-ouvrir-pr-a7-261228`) on eury, on the kit's copy with A7 imported from `bd9b1fc`. mct 0.28.1 from `npm ci`, Python 3.13.5, tmux 3.7c, `ASSEMBLY_TEAMS_TABLE` on `teams/teams.example.json`.
+
+- Eleven suites, 286 checks, none failing: `test_agents.sh` 21, `test_asgoh.sh` 17, `test_asgo.sh` 55, `test_asgo_trace.sh` 14, `test_email_notify.sh` 52, `test_install.sh` 17, `test_manifest.sh` 7, `test_route_a_turn.sh` 13, `test_studio.sh` 73, `test_teams.sh` 11 ("pinned mct reads a summary for 7 teams"), `test_watch.sh` 6. The questions-and-answers suite: 12 tests, OK.
+- Nothing opened and nothing rang: 210 tmux sessions, 671 bell-log lines and 332 registry lines before the run and 65 seconds after it.
+- `test_studio.sh` runs each `asgo-studio` command by its French and its English name and compares output, calls and files. Its five checks on the lead's and the host's names fail on the program as imported.

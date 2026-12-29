@@ -1,7 +1,7 @@
 # assembly-teams
 
 The home of `asgo`, `asgox` and `asgoh`, the launchers of the G.Music
-Assembly's six teams (A1 to A6). One family: no suffix is Claude, X is Codex,
+Assembly's seven teams (A1 to A7). One family: no suffix is Claude, X is Codex,
 H is Hermes, as in the session titles (`A4-`, `A4X-`, `A4H-`). The names until
 2026-12-18, `asco` for `asgox` and `ashe` for `asgoh`, still work and remind the
 new one in one line.
@@ -19,6 +19,13 @@ new one in one line.
 - Both record each new session or thread in `~/.miadi/session-registry.jsonl`
   and send one email about it (`asgo-notify`). A watcher (`asgo-watch`, a
   systemd user timer) catches team sessions started some other way.
+- `asgo-studio` is the studio of A7. `asgo A7 <session>` opens the relayeur, the one
+  session with Remote Control, and `asgo-studio` opens one seat beside it for each
+  responsibility in the table (Communication, Partitions, Tablature, Archives), with one
+  bell and one side thread per seat. Every subcommand and flag has an English and a
+  French name: `open`/`ouvrir`, `song`/`chanson`, `register`/`inscrire`, `status`/`statut`,
+  `send`/`envoyer`. What it prints and what the seats read is in French.
+  `asgo A7 <session> --dry-run` shows the five sessions and opens none.
 - `email-notify` is the bridge from any agent to the agent that receives
   the emails (Sugi, on the maintainer's host) when a piece of work ends: a release, a finished task, or an alert for the human lead.
 - `asgoh <team> <short-name> [-a] [--model M] [--toolsets a,b] [--dry-run]`
@@ -79,6 +86,7 @@ skills/assembly-hermes-seat/  the skill every asgoh seat preloads
 bin/asco-launch        Codex app-server client (WebSocket JSON-RPC over the daemon's unix socket)
 bin/asgo-notify        registry line + email, fail-silent
 bin/asgo-watch         registers team sessions and Codex threads started outside asgo
+bin/asgo-studio        the A7 studio: opens its seats, names the song, passes requests, writes what the studio made in the song's card
 bin/email-notify       agent to agent: one email with a strict JSON payload when work ends
 bin/asgo-trace         everything this host knows about one session, as one JSON; reads, never writes
 questions-reponses/    a plan's questions on a web page, and the webhook that keeps the answers (its own installer.sh)
@@ -88,7 +96,7 @@ tests/                 tests that send nothing
 systemd/               asgo-watch.service and asgo-watch.timer (every minute)
 bin/asgo-teams         the one reader of the team table: ids, agent, folder, Codex sandbox, help, render
 bin/asgo-agents        renders the team agents from agents/ with the local config, and checks them
-agents/                the six team agents (Claude Code agent files), personal values as placeholders
+agents/                the seven team agents (Claude Code agent files), personal values as placeholders
 teams/teams.example.json  the team table example: mct's fields plus each team's agent
 teams/README.example.md   each team's words, as an example: mct list shows them, asgo --help prints them
 config.example         the local config template
@@ -109,8 +117,8 @@ chmod 600 ~/.config/assembly/config
 | key | used by | meaning |
 |---|---|---|
 | `ASSEMBLY_NOTIFY_TO` | `asgo-notify`, `email-notify` | the address that receives one email per new session or thread. Empty: the payload waits in `~/.miadi/asgo-outbox.jsonl` |
-| `ASSEMBLY_HOST_LABEL` | `asgo-notify`, `email-notify` | the host name in each registry line and email. Empty: the hostname |
-| `ASSEMBLY_LEAD_NAME`, `ASSEMBLY_LEAD_ID`, `ASSEMBLY_OWNER_NAME` | `asgo-agents` | the names the agent templates are filled with |
+| `ASSEMBLY_HOST_LABEL` | `asgo-notify`, `email-notify`, `asgo-studio` | the host name in each registry line and email. Empty: the hostname |
+| `ASSEMBLY_LEAD_NAME`, `ASSEMBLY_LEAD_ID`, `ASSEMBLY_OWNER_NAME` | `asgo-agents`, `asgo-studio` | the names the agent templates are filled with. The first one is also in every studio seat's first message |
 | `ASSEMBLY_EMOTION_RENDER_TOKEN` | `asgo-agents` | the A3 agent's token for its voice server. Empty: that agent does not render |
 
 `ASSEMBLY_TEAMS_CONFIG` names another file. Mail goes through msmtp
@@ -289,3 +297,8 @@ bash, tmux, Node 22 or later, Python 3, Claude Code (`claude --agent <name>`
 with the team agents in `~/.claude/agents/`), the Codex CLI with its
 app-server daemon for `asgox`, Hermes (`hermes`, its agent in
 `~/.hermes/hermes-agent`) for `asgoh` and `asgo-hermes-mcp`, and msmtp for the email.
+
+The A7 seats call programs this folder does not carry: `tide` to pass a request from seat to
+seat, and, from jamai-core, `jamai-composition` (the song's card), `jamai-cast` and `jamai-say`
+(television and speaker) and `jamai-show` (tablet). `tilia-fils` and `adb` are for the Fil app on
+the lead's phone. The studio opens without them. The seat that needs one cannot do that part.

@@ -33,7 +33,7 @@ sudo apt install miadi-assembly
 assembly-install
 ```
 
-Its 41 files are the same bytes as the ones in this folder. It does not carry the questions-and-answers service or the tests. Its commands are in `/usr/bin` already, so the `source` line below is for the two npm installs only. Until the maintainers publish it to the apt repository, build it with `bash packages/miadi/deb/build.sh miadi-assembly`.
+That release has the seats A1 to A6. The A7 studio is in this folder only, until a release carries it: a host that wants A7 installs the checkout. The package does not carry the questions-and-answers service or the tests. Its commands are in `/usr/bin` already, so the `source` line below is for the two npm installs only. Until the maintainers publish it to the apt repository, build it with `bash packages/miadi/deb/build.sh miadi-assembly`.
 
 `assembly-install` seeds missing personal templates, links the host commands, and copies the two Hermes skills. It preserves existing personal configuration and never edits shell startup files. Add this once to the shell configuration yourself, then start a new shell:
 
@@ -50,6 +50,7 @@ The command family is stable:
 | `asgo` | Claude Code | `<team>-<session>` |
 | `asgox` | Codex | `<team>X-<session>` |
 | `asgoh` | Hermes | `<team>H-<session>` |
+| `asgo-studio` | the A7 studio, called by `asgo A7` | `A7-<session>-<seat>` |
 | `asgo-trace` | inspection | reads the session trace; it does not launch a seat |
 
 Use the runner that the human authorized. A dry run is the first check for a new host:
@@ -57,6 +58,8 @@ Use the runner that the human authorized. A dry run is the first check for a new
 ```bash
 asgoh A4 example --dry-run
 ```
+
+For the A7 studio, `asgo A7 example --dry-run` prints the five sessions it would open. The seats call the lead by `ASSEMBLY_LEAD_NAME`, and with no such name in the local configuration nothing opens.
 
 The team catalog stays personal, not repository-global. See `teams/README.example.md` before replacing its example folders with the host's own folders.
 
@@ -89,4 +92,4 @@ The tests use made-up recipients and temporary homes. They must not require a re
 
 ## Integration report
 
-The source snapshot, import boundary, validation commands, and deferred decisions for this import are recorded in [`reports/2026-12-22-assembly-into-kit.md`](reports/2026-12-22-assembly-into-kit.md). Keep later changes in this subtree, with the same personal-data boundary, rather than recreating a parallel Assembly repository.
+The source snapshot, import boundary, validation commands, and deferred decisions for this import are recorded in [`reports/2026-12-22-assembly-into-kit.md`](reports/2026-12-22-assembly-into-kit.md), and those of the A7 studio in [`reports/2026-12-28-a7-into-kit.md`](reports/2026-12-28-a7-into-kit.md). Keep later changes in this subtree, with the same personal-data boundary, rather than recreating a parallel Assembly repository.
