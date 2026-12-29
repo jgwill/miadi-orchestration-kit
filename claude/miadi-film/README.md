@@ -24,6 +24,7 @@ director make the choices. T6's other plugin, `miadi-deepdiver`, makes media; th
 | `scripts/verify_timeline.py` | renders each stringout through melt and checks its length, each black and the silence under it |
 | `scripts/kdenlive_check.sh` | opens a copy in Kdenlive on a hidden display, saves it, counts what Kdenlive kept (tracks, bin, markers), takes a screenshot |
 | `scripts/store_version.py` | stores a checked version whose sha256 is the one `film.json` holds, and writes `versions[].media` there. Runs on gaia, which has `miadi-media`. Tests: `store-version.test.mjs` |
+| `scripts/directions.mjs` | what was asked for a film and what was done, kept in its `film.json`: `list`, `add`, `move`, `check`. Specified in `rispecs/miadi-companion/directions.spec.md`. Tests: `directions.test.mjs` |
 | `scripts/film_desk.py` | the verbs of `in-the-program`: `list`, `open`, `look`, `sound`, `probe`, `acts` (look); `raise`, `play`, `pause`, `seek`, `action` (drive); `save`, `reload` with `--person-asked` (write). Kdenlive is driven by action name over D-Bus. Every verb logs its act |
 | `scripts/film_desk_check.sh` | runs every verb of `film_desk.py` on a copy, in Kdenlive on a private display and D-Bus session, with a screenshot after each drive |
 | `hooks/hooks.json`, `hooks/log_improvised_act.sh` | PostToolUse on Bash: a command that touched a display or a production program outside `film_desk.py` is logged as an improvised act. Hooks load at session start: a running session picks it up after a restart |
