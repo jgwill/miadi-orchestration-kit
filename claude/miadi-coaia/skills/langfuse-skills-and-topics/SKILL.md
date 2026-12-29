@@ -6,8 +6,16 @@ allowed-tools: Bash(llmops env:*), Bash(/usr/bin/coaia fuse:*)
 
 # Langfuse skills and Topics
 
-Both are commands of the `coaia` that coaiajs 0.10.0 installs. The MCP server has no tool for them yet
-(jgwill/miadi-orchestration-kit#400).
+Two doors, one source (coaiajs, jgwill/miadi-orchestration-kit#400):
+
+| door | reads | writes | whose keys |
+|---|---|---|---|
+| the MCP tools `coaia_fuse_skills_*` and `coaia_fuse_topics_*` (0.11.0) | yes | no | the `LANGFUSE_*` this session was started with: one project, for the whole session |
+| the command `/usr/bin/coaia fuse skills` and `fuse topics` | yes | `push` and `label` | the domain you name in each command |
+
+Use the command when the question names a domain, or when you compare two. Before you report what an MCP
+tool answered, know which project the session's keys open: an empty list from the wrong one looks the
+same as an empty project.
 
 ## Name the domain, and the binary
 

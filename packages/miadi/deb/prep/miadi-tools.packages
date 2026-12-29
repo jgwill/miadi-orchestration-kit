@@ -5,7 +5,7 @@
 #   @miadi/connector, @miadi/orpheus, @miadi/musical-composition-to-episode, @miadi/termux-motion,
 #   @miadi/hook-hermes-plugin   a service, the music packages, a phone, Hermes: each has its own way in
 #   @miadi/webweave         a library: it declares no command
-coaiajs@0.10.0
+coaiajs@0.11.0
 coaia-narrative@0.29.0
 mia-co@0.23.0
 tushell@1.4.0

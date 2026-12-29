@@ -12,7 +12,7 @@ a session already open has it after `/reload-plugins` or at its next start.
 
 | part | what it does |
 |---|---|
-| MCP server `coaia` | `coaiajs-mcp`: structural tension charts and their knowledge graph, prompt decomposition, plans, Redis, Langfuse traces, prompts and datasets |
+| MCP server `coaia` | `coaiajs-mcp`: structural tension charts and their knowledge graph, prompt decomposition, plans, Redis, Langfuse traces, prompts and datasets, and since 0.1.1 eight tools that read Langfuse skills and Topics |
 | skill `langfuse-skills-and-topics` | publish, label, pull and read skills in Langfuse, and read Topics, with one domain's keys |
 
 ## Which server runs
@@ -22,7 +22,7 @@ a session already open has it after `/reload-plugins` or at its next start.
 1. `COAIAJS_MCP=coaiajs@<version>`, when the environment sets it: that npm release, for a trial.
 2. `/usr/bin/coaiajs-mcp`, from the `miadi-tools` package (`sudo apt install miadi-tools`). It needs no
    npm cache, no network and no Node of the account's own.
-3. `coaiajs@0.10.0` through `npx`, on a machine without the package.
+3. `coaiajs@0.11.0` through `npx`, on a machine without the package.
 
 With neither the package nor `npx` it stops and says what to install.
 
