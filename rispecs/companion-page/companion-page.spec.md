@@ -99,9 +99,9 @@ The four touches are **This is one**, **Half as fast**, **Twice as fast** and **
 - B2. What a person hears is never changed under their ear by something they did not touch.
 - B3. "This is one" takes the place where the finger came down. A second touch on the next "one" gives the length of the bar, and the clicks wait for it eight beats, and six seconds at most.
 - B4. **No button moves under a finger**, after a touch or when another beat comes: two touches in a row reach the same button. Over the four stands only what keeps its height. When the words get too short to stay where they were, the card keeps that room.
-- B7. A doubt is as easy to see as the number, because a number can be right while the clicks are in the wrong place.
 - B5. A touch about clicks that another person has changed meanwhile is refused in words, and the card shows the new ones.
 - B6. The On-the-go mode has no place for it: its three places are for recording and hearing (`on-the-go.spec.md`, G1). The card is in the whole page, one touch away.
+- B7. A doubt is as easy to see as the number, because a number can be right while the clicks are in the wrong place.
 
 ## What a companion can change
 
