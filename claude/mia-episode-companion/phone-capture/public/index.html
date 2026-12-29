@@ -577,7 +577,7 @@
       <p id="elsewhereSays"></p>
       <div id="elsewhereList" class="talks" role="group" aria-labelledby="elsewhereSays"></div>
     </fieldset>
-    <label id="startSeatRow" class="autoplay start-seat" hidden><input id="startSeat" type="checkbox" checked> Start my companion seat when I finish my recording</label>
+    <label id="startSeatRow" class="autoplay start-seat" hidden><input id="startSeat" type="checkbox" checked> <span id="startSeatWords">Start my companion seat when I finish my recording</span></label>
     <a id="ask" class="ask" target="_blank" rel="noopener" hidden>Ask Mia to listen in the room →</a>
     <section id="thread" class="thread" hidden aria-live="polite"></section>
     <button id="earlier" class="earlier" type="button" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg><span id="earlierSays">Earlier messages</span></button>
@@ -707,6 +707,7 @@
   var listening = document.getElementById("listening");
   var startSeatRow = document.getElementById("startSeatRow");
   var startSeat = document.getElementById("startSeat");
+  var startSeatWords = document.getElementById("startSeatWords");
   var ask = document.getElementById("ask");
   var linksRow = document.getElementById("links");
   var episodes = [];
@@ -1808,8 +1809,8 @@
     showElsewhere();
     showAsk();
     startSeatRow.hidden = !nobodyThere(seen) || !canTalk() || !mayStart(seen);
-    var asks = seen && seen.confirms ? " Start " + companion().name + " in the " + seen.confirms + " account when I finish my recording" : " Start my companion seat when I finish my recording";
-    if (startSeatRow.lastChild.textContent !== asks) startSeatRow.lastChild.textContent = asks; // unchanged, it is not written: the words stay where they are
+    var asks = seen && seen.confirms ? "Start " + companion().name + " in the " + seen.confirms + " account when I finish my recording" : "Start my companion seat when I finish my recording";
+    if (startSeatWords.textContent !== asks) startSeatWords.textContent = asks; // unchanged, it is not written: the words stay where they are
     // Unticked for whoever has an account of their own: ticking it is how they confirm this one.
     var asked = place() + (seen && seen.confirms ? " confirms" : "");
     if (asked !== startAsked) { startAsked = asked; startSeat.checked = !(seen && seen.confirms); }
