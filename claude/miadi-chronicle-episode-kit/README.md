@@ -11,6 +11,7 @@ jgwill/miadi-orchestration-kit#64 (MCP).
 .mcp.json                                                       (inquiry-weave, miadi-voice, medicine-wheel-miadi-chronicle)
 skills/chronicle-episode -> ../../../skills/chronicle-episode   (symlink, not a copy)
 skills/screenwalk-names -> ../../../skills/screenwalk-names
+skills/miadi-film-companion -> ../../../skills/miadi-film-companion
 skills/miadi-chronicle-to-twine -> ../../../skills/miadi-chronicle-to-twine            (and the others, below)
 hooks/hooks.json
 hooks/guard-mkdir-in-chronicle.sh
