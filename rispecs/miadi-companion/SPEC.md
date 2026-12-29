@@ -21,7 +21,7 @@ The pages a person has with Mia and with Orpheus stay as they are.
 | | what | done when |
 |---|---|---|
 | **B1** | The record of a work: what it is made of, its versions, and each direction with where it stands | "what was asked for this film, and what was done?" is answered from it |
-| **B2** | A direction given from the film or from the book, spoken or written at a moment, then shown as text and as a drawing. The person's touch agrees to it | a person has given one from their phone and seen what it became |
+| **B2** | A direction given from the film or from the book, spoken or written at a moment, then shown as text and as a drawing. The person's touch agrees to it. How a moment and a page are named, and how a person speaks from there: [`../story-graph/SPEC.md`](../story-graph/SPEC.md) | a person has given one from their phone and seen what it became |
 | **B3** | The companion opens on a work, with its own view of the work and its own voice, which the person chooses by ear. What all the companions share moves to its own place (section 4) | a person opens it from the film, and it knows what is still open there |
 | **B4** | Another companion joins | Orpheus answers about a film's music in that conversation, under its own name |
 | **B5** | What else changes when one part changes | a longer scene names the captions, the bars of music and the pages of the book that have to follow |

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 716" width="560" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title id="t">The graph of a story, and a place in it</title>
+<desc id="d">On the left, a film as a strip that goes down: three scenes. On the right, the seven pages of its book, each at the height where the film speaks of it, with the links between them. The film is stopped at 0:38. A gold line goes from that second to the page Label. Below, the person asks a question from there, and the companion answers by going from the page Label to the page Loan.</desc>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#d0d0d0"/></marker>
+<marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#d4a843"/></marker>
+</defs>
+<rect width="440" height="716" rx="16" fill="#151515"/>
+
+<g fill="#f9f9f9" font-size="17" font-weight="700"><text x="16" y="34">The film</text><text x="176" y="34">Its book</text></g>
+
+<!-- The film: 5 units for one second, from y 50 -->
+<rect x="16" y="50" width="124" height="420" rx="8" fill="#1c1c1c" stroke="#757575"/>
+<g stroke="#757575"><path d="M16 180H140M16 330H140"/></g>
+<path d="M24 58V466" stroke="#757575" stroke-width="6" stroke-dasharray="6 8"/>
+<g fill="#f9f9f9" font-size="14"><text x="36" y="106">What is</text><text x="36" y="125">already there</text><text x="36" y="217">A packet</text><text x="36" y="234">is lent</text><text x="36" y="394">It comes back</text></g>
+<g fill="#b8b8b8" font-size="13"><text x="36" y="70">0:00</text><text x="36" y="198">0:26</text><text x="36" y="348">0:56</text><text x="36" y="462">1:24</text></g>
+
+<!-- The links -->
+<g fill="none" stroke="#d0d0d0" stroke-width="2">
+<path d="M226 94V188" marker-end="url(#a)"/><path d="M226 224V342" marker-end="url(#a)"/>
+<path d="M332 76H282" marker-end="url(#a)"/>
+<g stroke-dasharray="2 5" stroke-linecap="round"><path d="M332 134L280 90"/><path d="M332 238L280 214"/><path d="M332 296L274 226"/></g>
+</g>
+<g fill="#d0d0d0" font-size="13"><text x="236" y="146">then</text><text x="236" y="292">then</text><text x="306" y="69" font-size="12" text-anchor="middle">part of</text></g>
+
+<!-- The pages, at the height of their first words -->
+<g fill="#242424" stroke="#757575"><rect x="176" y="58" width="104" height="36" rx="8"/><rect x="332" y="58" width="92" height="36" rx="8"/><rect x="332" y="116" width="92" height="36" rx="8"/><rect x="176" y="190" width="104" height="36" rx="8"/><rect x="332" y="278" width="92" height="36" rx="8"/><rect x="176" y="344" width="104" height="36" rx="8"/></g>
+<rect x="332" y="222" width="92" height="36" rx="8" fill="#d4a843"/>
+<g font-size="15" text-anchor="middle" fill="#f9f9f9"><text x="228" y="81">Seed library</text><text x="378" y="81">Drawer</text><text x="378" y="139">Keeper</text><text x="228" y="213">Loan</text><text x="378" y="245" fill="#151515" font-weight="700">Label</text><text x="378" y="301">Notebook</text><text x="228" y="367">Return</text></g>
+
+<!-- The stop, at 0:38 -->
+<path d="M16 246H330" stroke="#d4a843" stroke-width="3" marker-end="url(#g)"/>
+<circle cx="140" cy="246" r="15" fill="#d4a843"/><path d="M135 239V253M145 239V253" stroke="#151515" stroke-width="4"/>
+<g fill="#d4a843" font-size="15" font-weight="700"><text x="36" y="271">0:38</text><text x="36" y="290" font-size="12.5">You stop here</text></g>
+
+<g fill="#d0d0d0" font-size="13"><path d="M176 418H204" stroke="#d0d0d0" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round"/><text x="212" y="422">two pages that are related</text></g>
+
+<!-- The conversation, from that place -->
+<path d="M424 240H432V506H404" fill="none" stroke="#d4a843" stroke-width="3" marker-end="url(#g)"/>
+<text x="16" y="512" fill="#f9f9f9" font-size="17" font-weight="700">You speak from there</text>
+<rect x="100" y="528" width="324" height="64" rx="12" fill="#242424" stroke="#d4a843" stroke-width="2"/>
+<g><text x="114" y="553" fill="#d4a843" font-size="13">You, at 0:38, on “Label”</text><text x="114" y="577" fill="#f9f9f9" font-size="15">May a garden ask to be left off?</text></g>
+<rect x="16" y="606" width="352" height="94" rx="12" fill="#242424" stroke="#757575"/>
+<g><text x="30" y="631" fill="#b8b8b8" font-size="13">The companion answers, and opens the pages</text><text x="30" y="655" fill="#f9f9f9" font-size="15">The film leaves that question open.</text></g>
+<g font-size="13" fill="#f9f9f9" text-anchor="middle"><rect x="30" y="666" width="58" height="24" rx="6" fill="#151515" stroke="#757575"/><text x="59" y="682">Label</text><path d="M94 678H118" stroke="#d0d0d0" stroke-width="2" marker-end="url(#a)"/><rect x="124" y="666" width="58" height="24" rx="6" fill="#151515" stroke="#757575"/><text x="153" y="682">Loan</text></g>
+</svg>

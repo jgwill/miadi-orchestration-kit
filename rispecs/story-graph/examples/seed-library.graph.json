@@ -1,0 +1,25 @@
+{
+ "companion": "fc-example-seed-library",
+ "companion_version": "0.1.0",
+ "film": {"version":"v2","sha256":"dcfc1b96f2b025e2f1b480e05d1fa2488a3600f5bd71e034bba28f08cc138951","duration_s":84},
+ "points": [
+  {"name":"scene:w1","label":"What is already there","at":[[0,26]]},
+  {"name":"scene:w2","label":"A packet is lent","at":[[26,56]]},
+  {"name":"scene:w3","label":"It comes back","at":[[56,84]]},
+  {"name":"page:p-library","label":"Seed library","scenes":["scene:w1"],"at":[[2,7]]},
+  {"name":"page:p-drawer","label":"Drawer","scenes":["scene:w1"],"at":[[8,14]]},
+  {"name":"page:p-keeper","label":"Keeper","scenes":["scene:w1"],"at":[[15,22]]},
+  {"name":"page:p-loan","label":"Loan","scenes":["scene:w2"],"at":[[28,34]]},
+  {"name":"page:p-label","label":"Label","scenes":["scene:w2"],"at":[[35,42]]},
+  {"name":"page:p-notebook","label":"Notebook","scenes":["scene:w2"],"at":[[44,53]]},
+  {"name":"page:p-return","label":"Return","scenes":["scene:w3"],"at":[[58,66],[67,75]]}
+ ],
+ "links": [
+  {"name":"link:drawer.part_of.library","from":"page:p-drawer","to":"page:p-library","kind":"part_of"},
+  {"name":"link:keeper.related.library","from":"page:p-keeper","to":"page:p-library","kind":"related"},
+  {"name":"link:library.prerequisite.loan","from":"page:p-library","to":"page:p-loan","kind":"prerequisite"},
+  {"name":"link:label.related.loan","from":"page:p-label","to":"page:p-loan","kind":"related"},
+  {"name":"link:notebook.related.loan","from":"page:p-notebook","to":"page:p-loan","kind":"related"},
+  {"name":"link:loan.prerequisite.return","from":"page:p-loan","to":"page:p-return","kind":"prerequisite"}
+ ]
+}
