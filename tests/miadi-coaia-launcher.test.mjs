@@ -18,6 +18,8 @@ const fake = (name) => {
   chmodSync(join(bin, name), 0o755)
   return join(bin, name)
 }
+// The release miadi-tools pins: the package and the fallback carry the same one.
+const pin = readFileSync(new URL('../packages/miadi/deb/prep/miadi-tools.packages', import.meta.url), 'utf8').match(/^coaiajs@\S+/m)[0]
 const start = (env) => spawnSync('/usr/bin/bash', [join(plugin, 'bin/coaiajs-mcp.sh')], { encoding: 'utf8', env: { PATH: bin, ...env } })
 
 test('with neither the package nor npx it stops and names the package, on stderr', () => {
@@ -27,15 +29,10 @@ test('with neither the package nor npx it stops and names the package, on stderr
   assert.match(run.stderr, /sudo apt install miadi-tools/)
 })
 
-test('the packaged server comes first, npx is the pinned fallback, and COAIAJS_MCP names a release', () => {
+test('the packaged server comes first, npx is the fallback at the release miadi-tools pins, and COAIAJS_MCP names a release', () => {
   const packaged = fake('packaged')
   fake('npx')
   assert.equal(start({ MIADI_COAIAJS_MCP_BIN: packaged }).stdout, 'packaged \n')
-  assert.equal(start({ MIADI_COAIAJS_MCP_BIN: join(bin, 'absent') }).stdout, `npx --prefix ${plugin} -y -p coaiajs@0.10.0 coaiajs-mcp\n`)
+  assert.equal(start({ MIADI_COAIAJS_MCP_BIN: join(bin, 'absent') }).stdout, `npx --prefix ${plugin} -y -p ${pin} coaiajs-mcp\n`)
   assert.match(start({ MIADI_COAIAJS_MCP_BIN: packaged, COAIAJS_MCP: 'coaiajs@9.9.9' }).stdout, /^npx .* -p coaiajs@9\.9\.9 coaiajs-mcp\n$/)
-})
-
-test('the fallback is the release miadi-tools pins', () => {
-  const pin = readFileSync(new URL('../packages/miadi/deb/prep/miadi-tools.packages', import.meta.url), 'utf8').match(/^coaiajs@\S+/m)[0]
-  assert.ok(readFileSync(join(plugin, 'bin/coaiajs-mcp.sh'), 'utf8').includes(`:-${pin}}`), pin)
 })
