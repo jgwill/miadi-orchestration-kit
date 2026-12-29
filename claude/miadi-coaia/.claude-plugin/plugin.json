@@ -1,0 +1,10 @@
+{
+  "name": "miadi-coaia",
+  "description": "coaiajs in a Claude Code session: the coaiajs-mcp server (structural tension charts, prompt decomposition, plans, Redis, Langfuse traces and prompts) from the host's miadi-tools package, and the langfuse-skills-and-topics skill, which publishes and reads Langfuse skills and reads Topics with one domain's keys. Replaces coaiajs-langfuse from jgwill/coaiajs.",
+  "version": "0.1.0",
+  "author": {
+    "name": "jgwill"
+  },
+  "homepage": "https://github.com/jgwill/miadi-orchestration-kit/tree/main/claude/miadi-coaia",
+  "keywords": ["coaia", "coaiajs", "mcp", "structural-tension", "langfuse", "skills", "topics"]
+}

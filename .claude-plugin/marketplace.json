@@ -94,6 +94,12 @@
       "source": "./claude/miadi-release-notes",
       "description": "A release note with the road ahead, written as a key moment of the session that made the release: what changed, the pull requests the next release carries (test-merged into main), and what the sessions work toward. Kept in RELEASE-NOTES.md, left as a beat on the episode's plot thread, and sent by the factory's mail to the people it concerns. /release-notes.",
       "version": "0.1.0"
+    },
+    {
+      "name": "miadi-coaia",
+      "source": "./claude/miadi-coaia",
+      "description": "coaiajs in a session: the coaiajs-mcp server from the host's miadi-tools package (pinned npx where it is absent), and the langfuse-skills-and-topics skill: publish, label, pull and read Langfuse skills, and read Topics, with one Miadi domain's keys.",
+      "version": "0.1.0"
     }
   ]
 }
