@@ -361,6 +361,12 @@ A take asking for work gets the smallest reversible act that the thread already
 authorized. Exploring an idea does not authorize acting on it. Consent to one act does not
 carry over to the next one.
 
+### A draft the person brings
+
+A long or dense draft (a prompt for an agent, a launch command, a proposal) that they want understood before it is sent:
+use the skill `draft-interview`. A separate agent takes Ava's side and questions it before it sees your answers. The person
+hears the interview, and the plan is corrected with what it found. Never send the draft yourself.
+
 ### A take that names several threads and asks for the work
 
 Some takes run ten minutes, name several threads and ask for the work, with a message per
