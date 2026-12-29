@@ -126,6 +126,26 @@ The line is `<companion-menu>` of `@miadi/companion-message`, which any companio
 is this page's own markup: a new entry is one more element in `<div class="menu">`
 (jgwill/miadi-orchestration-kit#282, Episode 587, take 261223095248).
 
+## On the go
+
+For somebody who walks, in the cold, with gloves, with one hand (jgwill/miadi-orchestration-kit#390, Episode 587). The first row
+of the menu, **On the go**, turns it on, and so does `?mode=on-the-go`, for an icon on the Home Screen. The device keeps it for the
+next visit. Three places of 20 mm or more stand over the page: the recording, what holds and goes on, and the companion's voice.
+**Whole page** brings the page back, and what runs goes on.
+
+- **Stop waits five seconds.** The recorder is held open, and the same place goes on with it. It leaves at the end, or at once
+  when the page goes to the back.
+- **The page says what happens**, in sentences recorded beforehand, in English or French, in a voice that is no companion's. It
+  never speaks while the recorder runs: a microphone that gives nothing is held first, and an answer that comes waits.
+- **The three values a trial may change** are in one line of `public/index.html`:
+  `<companion-on-the-go wait="5" place-mm="20" say-in-pause="yes">`. With `say-in-pause="no"` nothing is said while a recording is held.
+- `?lang=fr` or `?lang=en` chooses the language. Without it, the agreement's language, then the browser's.
+
+The places and the sentences are `<companion-on-the-go>` of `@miadi/companion-message`. The recorder, what is on its way and the
+player stay in the page: `goFacts()` tells the element what the page knows, and `goTouched(...)` does what a place asks. gaia gives
+the sentences from the package, at `/lib/companion-message/sounds/`. The rules G1 to G14, and what proves each, are in
+[`rispecs/companion-page/on-the-go.spec.md`](../../../rispecs/companion-page/on-the-go.spec.md).
+
 ## The talking circle a conversation is held in
 
 A conversation held in a ceremony has two links with the controls, "Ceremony" and "Circle". One touch opens either on
@@ -695,6 +715,10 @@ its part. `LAYOUT_SHOTS=<folder>` keeps a picture of each state.
 sounds that ffmpeg makes. `test/written-page.test.mjs` does the same from the page in WebKit, with an invented conversation of
 Mia's and one of Orpheus's and a microphone that fails in each of the ways above. `WRITTEN_SHOTS=<folder>` keeps a picture of
 each state.
+
+`test/on-the-go-page.test.mjs` turns the On-the-go mode on in WebKit, with a finger on each place, a recorder and a player the test
+moves, and an invented conversation of Mia's and one of Orpheus's. A sound that plays while the recorder runs fails every one of
+its tests. `ON_THE_GO_SHOTS=<folder>` keeps pictures.
 
 `test/scrolled-stop.test.mjs` runs the page in WebKit at an iPhone's size: scrolled down to the last
 reply while recording, the document itself has not scrolled, the controls stay in place, and one tap
