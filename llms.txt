@@ -56,6 +56,7 @@ sudo apt install miadi-chronicle-client        # a client: the chronicle's comma
 | `miadi-node` | Node.js 24 LTS at `/usr/lib/miadi-node`, private to the two below; nothing on `PATH`, no npm | — |
 | `miadi-chronicle-client` | the chronicle's commands and MCP servers from pinned npm releases, run by `miadi-node`; no Node or npx needed on the machine | `inquiry-weave`, `inquiry-weave-mcp`, `passages`, `mkepisode`, `miadi-voice-mcp`, `medicine-wheel-mcp` |
 | `miadi-chronicle-server` | the chronicle's host services, run by `miadi-node`; `miadi` depends on it. The capture service is a per-user unit, `systemctl --user enable --now miadi-capture-service` | `miadi-capture-service`, `miadi-episode-capture`, `miadi-transcription`, `miadi-hooks`, `miadi-hooks-interpret`, `plan-insight-register` |
+| `miadi-tools` | the other commands Miadi publishes to npm, for every account, run by `miadi-node`; `miadi` recommends it. `miadi-config use-packaged` removes an account's npm copies, which come first on `PATH` | `miadi-chronicle`, `mct`, `coaia`, `coaiajs-mcp`, `coaia-narrative`, `miaco`, `llmops`, `mw-repomap`, `miadi-repomap`, `miadi-media` |
 
 - `miadi-terminal` resolves nothing on the client: it opens `<front>/api/chronicle/open?uri=<reference>`, where the front is `MIADI_CHRONICLE_OPEN_URL`, else `MIADI_URL_BASE`. Each user runs `miadi-terminal enable` once, and again for `desktop` after an upgrade that adds a scheme.
 - An MCP config on a machine with `miadi-chronicle-client` can call `/usr/bin/miadi-voice-mcp` (or `inquiry-weave-mcp`, `medicine-wheel-mcp`) in place of `npx -y <package>`; the versions match the `miadi-chronicle-episode-kit` plugin's pins.
@@ -72,7 +73,7 @@ GitHub Pages serves this repository through Jekyll:
 
 ## Claude Code plugins
 
-Marketplace: `.claude-plugin/marketplace.json` lists `miadi-chronicle-episode-kit`, `mia-episode-companion`, `orpheus-companion`, `ava-companion`, `miadi-session-observability`, `miadi-witness`, `miadi-stateloom`, `miadi-deepdiver` and `miadi-operator-desk`. Add it with `claude plugin marketplace add jgwill/miadi-orchestration-kit`, install with `claude plugin install <plugin>@miadi-orchestration-kit`. Any plugin loads with `claude --plugin-dir <kit>/claude/<plugin>`.
+Marketplace: `.claude-plugin/marketplace.json` lists `miadi-chronicle-episode-kit`, `mia-episode-companion`, `orpheus-companion`, `ava-companion`, `miadi-session-observability`, `miadi-witness`, `miadi-stateloom`, `miadi-deepdiver`, `miadi-operator-desk` and `miadi-coaia`. Add it with `claude plugin marketplace add jgwill/miadi-orchestration-kit`, install with `claude plugin install <plugin>@miadi-orchestration-kit`. Any plugin loads with `claude --plugin-dir <kit>/claude/<plugin>`.
 
 | Plugin | Use when you need | Path |
 | --- | --- | --- |
@@ -85,6 +86,7 @@ Marketplace: `.claude-plugin/marketplace.json` lists `miadi-chronicle-episode-ki
 | `miadi-stateloom` | the stateloom MCP server and design skills: ERD, state machines and scenarios as one system, checked and replayed; the agent shows its work on the canvas (steps, tours) and answers the person's marks | [`claude/miadi-stateloom`](claude/miadi-stateloom/README.md) |
 | `miadi-deepdiver` | T6: Miadi reviews and screenwalk videos into a Gemini Notebook, cited answers, media kept with a manifest | [`claude/miadi-deepdiver`](claude/miadi-deepdiver/README.md) |
 | `miadi-operator-desk` | T7: questions about how the factory works, answered from the owning team's text, kept in the desk ledger | [`claude/miadi-operator-desk`](claude/miadi-operator-desk/README.md) |
+| `miadi-coaia` | the `coaiajs-mcp` server (charts, decomposition, plans, Langfuse) from the `miadi-tools` package, and a skill to publish and read Langfuse skills and read Topics with one domain's keys | [`claude/miadi-coaia`](claude/miadi-coaia/README.md) |
 | `miadi-pi-network` | a Claude Code session joining the Pi Network hub as a peer | [`claude/miadi-pi-network`](claude/miadi-pi-network/README.md) |
 | `miadi-session-orchestrator` | review role for plan-insight pipelines: gap reports, revision prompts, audit contracts | `claude/miadi-session-orchestrator` |
 | `miette` | a Two-Eyed Seeing check on output: structural eye (🧠 Mia) and relational eye (🌸 Miette) | [`claude/miette`](claude/miette/README.md) |

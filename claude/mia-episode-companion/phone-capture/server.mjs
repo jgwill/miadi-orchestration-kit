@@ -2983,10 +2983,18 @@ export function createApp({
         createReadStream(join(HERE, "public", "index.html")).pipe(res);
         return;
       }
-      const lib = url.pathname.match(/^\/lib\/companion-message\/(index|extras|menu)\.js$/);
+      const lib = url.pathname.match(/^\/lib\/companion-message\/(index|extras|menu|on-the-go|on-the-go-state)\.js$/);
       if (lib && req.method === "GET") {
         res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
         createReadStream(join(MESSAGE_LIB, `${lib[1]}.js`)).pipe(res);
+        return;
+      }
+      // What the On-the-go mode says, made once and carried by the package. A phone asks for a sound by ranges.
+      const said = url.pathname.match(/^\/lib\/companion-message\/sounds\/((?:en|fr)\/[a-z-]{1,40}(?:\.[a-z]{1,20})?\.mp3|(?:up|down)\.wav)$/);
+      if (said && req.method === "GET") {
+        const file = join(MESSAGE_LIB, "..", "sounds", said[1]);
+        if (!existsSync(file)) throw new Refusal(404, "no such sound");
+        await serveFileRanged(req, res, file, said[1].endsWith(".wav") ? "audio/wav" : "audio/mpeg");
         return;
       }
       if (url.pathname.startsWith("/api/messages/")) {
