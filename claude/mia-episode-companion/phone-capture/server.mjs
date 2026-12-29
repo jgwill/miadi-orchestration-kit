@@ -28,6 +28,7 @@ import { MAX_SOUND_BYTES, sayExtras, SOUND_TYPES, soundType } from "@miadi/compa
 import { addTranscript, announceMessage, DRAFT_ID, messageHandler, MessageDrafts, MessageRefusal, pictureHeaders, readTakeMessage, takePicture, takeSound } from "@miadi/companion-message/node";
 import { buildOnDisk } from "./build.mjs";
 import { startCompanion, startState } from "./companion-start.mjs";
+import { startsElsewhere } from "./account-start.mjs";
 import { startConversation } from "./conversations.mjs";
 import { ceremonyBlock, ceremonyRoom, inRootCeremony, withdrawnIn } from "./ceremony.mjs";
 import { CONVERSATION_FILE, ceremonyAbout, ceremonyCircle, folderOf, homeId, listCompositions, listConversations, parseComposition, parsePlace, peopleIn, placeKey, readComposition, readConversation, rootCeremony, STUDIO } from "../scripts/companion-place.mjs";
@@ -35,7 +36,7 @@ import { ceremonyDrawings, ceremonyOf, drawingHomes, drawingsPage } from "../scr
 import { companionById, companionsFor, DEFAULT_COMPANION } from "../scripts/companions.mjs";
 import { takesAnswered } from "../scripts/companion-exchange.mjs";
 import { landFiles, takeRecords } from "../scripts/land-files.mjs";
-import { accountsDir, announceService, answeredBy, hasEnded, myAccount, runs } from "../scripts/companion-account.mjs";
+import { accountsDir, announceService, answeredBy, beginsIn, hasEnded, myAccount, ownAccount, runs } from "../scripts/companion-account.mjs";
 import { clean } from "../scripts/companion-events.mjs";
 import { companionSeen, seatSeen, wakeAnswered } from "../scripts/companion-wake.mjs";
 import { actorOf, miadiPeople, requester, speakerOf } from "../scripts/who-spoke.mjs";
@@ -1145,6 +1146,14 @@ export function createApp({
   const accounts = accountsDir(chronicleRoot);
   const awayFrom = (episode, account = myAccount()) => answeredBy({ dir: accounts, key: placeKey(episode) }, account);
 
+  // What a start is to this reader: in the account that is their own, `startsThere`, with one touch; in this service's
+  // while they have their own, `confirms` names it and they are asked first. Nothing for whoever has none.
+  function startFor(episode, login) {
+    const own = startsElsewhere(companionAt(episode)) ? ownAccount(login) : "", away = awayFrom(episode);
+    if (!own || own === myAccount()) return {};
+    return away ? (away.account === own ? { startsThere: true } : {}) : { confirms: myAccount() };
+  }
+
   // Who answers in a place: its conversation's companion, else Mia.
   function companionAt(episode) {
     const found = parsePlace(episode) ? readConversation(folderOf(chronicleRoot, episode)) : null;
@@ -1157,7 +1166,7 @@ export function createApp({
   function presenceOf(episode) {
     // Answered from another account: that seat's own heartbeat, and no seat to wake or start here.
     const away = awayFrom(episode);
-    if (away) return { ...listenerState(accounts, episode), account: away.account, seat: true, companion: null, start: null, takeStarts: true };
+    if (away) return { ...listenerState(accounts, episode), account: away.account, seat: true, companion: null, start: startState(episode), takeStarts: true };
     return { ...(wakingState(episode) ?? listenerState(listenerDir, episode)), seat: seatSeen(episode), companion: companionSeen(episode), start: startState(episode), takeStarts: true };
   }
 
@@ -1243,20 +1252,33 @@ export function createApp({
   }
 
   // Start Mia's seat for these takes, or use the one that appeared.
-  async function companionFor(episode, takes) {
+  async function companionFor(episode, takes, asked = {}) {
     try {
-      return await openCompanion({ root: chronicleRoot, folder: episode, takes });
+      return await openCompanion({ root: chronicleRoot, folder: episode, takes, ...asked });
     } catch (error) {
       return { state: "failed", takes, detail: String(error?.message || error).slice(0, 200) };
     }
   }
 
-  async function postCompanionStart(req) {
+  // In another account the companion runs on that person's own subscription, so their touch starts it (./touch.mjs) and
+  // a login in a header does not.
+  async function startThere(req, asker, body) {
+    const { name } = companionAt(body.episode);
+    if (sentFrom(req.headers, []) !== "page") throw new Refusal(403, `This was not sent by this page, so ${name} was not started.`);
+    const touch = await touching(req, asker);
+    if (touch.why) throw new Refusal(403, `${touch.why} ${name} was not started.`);
+    return { by: touch.login, listening: () => presenceOf(body.episode).state !== "away" };
+  }
+
+  async function postCompanionStart(req, asker) {
     const body = await readJson(req);
     episodeDir(chronicleRoot, body.episode);
     const takes = (Array.isArray(body.takes) ? body.takes : [body.take]).filter((take) => typeof take === "string" && /^\d{12}$/.test(take));
     if (!takes.length) throw new Refusal(400, "name the take the companion's seat is started for");
-    return { success: true, episode: body.episode, companion: await companionFor(body.episode, takes) };
+    const start = startFor(body.episode, requester(req.headers).login);
+    if (start.confirms && body.confirmed !== true) throw new Refusal(409, `This starts ${companionAt(body.episode).name} in the ${start.confirms} account, not in yours. Confirm it first.`);
+    const there = start.startsThere ? await startThere(req, asker, body) : {};
+    return { success: true, episode: body.episode, companion: await companionFor(body.episode, takes, there) };
   }
 
   // Who talks with a companion in this episode: its own conversation first, then the others, each with its presence.
@@ -1374,7 +1396,10 @@ export function createApp({
     const people = peopleIn(folderOf(chronicleRoot, place));
     return logins.map((login) => inviteOf(people, login)).find(Boolean) ?? (since ? { since: sinceOf(people, since) } : null);
   }
-  const presenceFor = (guest, viewer, place, presence = presenceOf(place)) => (guest ? seenBy(guest, place, presence) : presenceWithin(relayedLimit(viewer, place), place, presence));
+  const presenceFor = (guest, viewer, place, presence = presenceOf(place)) => {
+    const seen = guest ? seenBy(guest, place, presence) : presenceWithin(relayedLimit(viewer, place), place, presence);
+    return seen.takeStarts === false ? seen : { ...seen, ...startFor(place, guest?.login ?? viewer?.login) };
+  };
   // ---------- the files of a reply's cards (./card-files.mjs) ----------
   const ownLogins = () => String(process.env.MIADI_MIA_COMPANION_PERSON_LOGIN ?? "").split(",").map((one) => one.trim()).filter(Boolean);
   const isOwn = (login) => ownLogins().some((one) => sameWho({ login: one }, { login }));
@@ -1520,7 +1545,9 @@ export function createApp({
     const talks = (seat) => {
       const companion = companionAt(seat.place);
       if (!mayTalk(guest, seat.place, seat.by)) throw lacks("use", companion);
-      if (!mayStart(guest, companion)) url.searchParams.set("start", "0");
+      // Whoever has an account of their own starts it in this service's only when they said so (start=1).
+      const unasked = startFor(seat.place, guest.login).confirms && url.searchParams.get("start") !== "1";
+      if (unasked || !mayStart(guest, companion)) url.searchParams.set("start", "0");
       return seat;
     };
     const named = () => {
@@ -1614,6 +1641,9 @@ export function createApp({
     } catch (error) {
       throw new Refusal(502, `the conversation was not started: ${error instanceof Error ? error.message : error}`);
     }
+    // Whoever has an account here talks with a companion that runs in it.
+    const own = startsElsewhere(companion) ? ownAccount(guest?.login) : "";
+    if (own && own !== myAccount()) beginsIn({ dir: accounts, key: placeKey(made.path) }, { place: made.path, account: own });
     landHere(folderOf(chronicleRoot, made.path), [CONVERSATION_FILE], `Conversation ${made.id} starts in ${placeWords(episode)}`);
     log(`conversation ${made.id} with ${companion.name} started in ${episode}${made.ceremony ? `, ceremony ${made.ceremony}` : ""}`);
     return { success: true, episode, conversation: { path: made.path, id: made.id, ceremony: made.ceremony, companion: named(companion), people: made.people.map((who) => who.name) } };
@@ -3089,7 +3119,7 @@ export function createApp({
         return;
       }
       if (req.method === "POST" && url.pathname === "/api/companion/start") {
-        sendJson(res, 200, await postCompanionStart(req));
+        sendJson(res, 200, await postCompanionStart(req, asker));
         return;
       }
       if (url.pathname === "/api/recorder") {

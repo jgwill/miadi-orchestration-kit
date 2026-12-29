@@ -7,11 +7,12 @@
 // second one started.
 import { execFile } from "node:child_process";
 
-import { accountPlace, answeredBy } from "../scripts/companion-account.mjs";
+import { accountPlace, answeredBy, ownAccount } from "../scripts/companion-account.mjs";
 import { folderOf, parsePlace, placeKey } from "../scripts/companion-place.mjs";
 import { companionSeats, wakeTarget } from "../scripts/companion-wake.mjs";
 import { companionOf, companionOfSession, DEFAULT_COMPANION } from "../scripts/companions.mjs";
 import { findEpisode, holdForSeat, tidePanesApart } from "../scripts/mia-listen.mjs";
+import { openSeatInAccount, seatName, startsElsewhere } from "./account-start.mjs";
 
 const starts = new Map(); // episode folder -> { state: starting|started|used|failed, takes, at, session, detail }
 
@@ -59,13 +60,18 @@ function refusalIn(stdout) {
   }
 }
 
-export async function startCompanion({ root, folder, takes = [], panes, open = openSeat, hold = holdForSeat, now = () => new Date() }) {
+// `by` is the login of who touched Start: a conversation answered from their own account starts there, and from any other
+// one it waits. `listening` tells when the seat there hears.
+export async function startCompanion({ root, folder, takes = [], panes, open = openSeat, hold = holdForSeat, now = () => new Date(), by = "", listening = () => false, openThere = openSeatInAccount }) {
   const episode = findEpisode(folderOf(root, folder));
   if (!episode) return { state: "failed", takes, detail: "no such episode" };
   const away = answeredBy(accountPlace(episode));
-  if (away) return { state: "held", takes, detail: `this conversation is answered from the ${away.account} account, and the take waits for the companion there` };
-  hold(episode, takes);
-  const record = starts.get(folder);
+  const companion = companionOf(episode), record = starts.get(folder);
+  if (away) {
+    // What was heard went with the conversation, so the take is unheard there already and nothing is held here.
+    if (ownAccount(by) !== away.account || !startsElsewhere(companion)) return { state: "held", takes, detail: `this conversation is answered from the ${away.account} account, and the take waits for the companion there` };
+    if (listening()) return { state: "used", takes, detail: "" };
+  } else hold(episode, takes);
   if (record?.state === "starting") {
     record.takes = [...new Set([...record.takes, ...takes])];
     return startState(folder);
@@ -73,6 +79,10 @@ export async function startCompanion({ root, folder, takes = [], panes, open = o
   // Kept before tide is asked: a second take that arrives meanwhile joins this start.
   const started = { state: "starting", takes, at: now().toISOString() };
   starts.set(folder, started);
+  if (away) {
+    const session = seatName(episode.number, episode.conversation?.id, companion);
+    return begin(folder, started, () => openThere({ account: away.account, dir: episode.root, session, companion, listening }));
+  }
   const listed = panes ?? await tidePanesApart();
   const seats = companionSeats(Array.isArray(listed) ? listed : [], root, new Set([placeKey(folder)])).get(folder) ?? [];
   // A seat the wake goes to is used. Helpers launched with the plugin in the episode folder, none of them the
@@ -82,7 +92,11 @@ export async function startCompanion({ root, folder, takes = [], panes, open = o
     Object.assign(started, { state: "used", session: target.session });
     return startState(folder);
   }
-  started.done = Promise.resolve(open(episode.root, { companion: companionOf(episode) })).then((result) => {
+  return begin(folder, started, () => open(episode.root, { companion }));
+}
+
+function begin(folder, started, open) {
+  started.done = Promise.resolve(open()).then((result) => {
     Object.assign(started, result?.ok ? { state: "started", session: result.session || "" } : { state: "failed", detail: result?.detail || "tide companion open failed" });
     return startState(folder);
   });
