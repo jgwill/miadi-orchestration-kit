@@ -59,7 +59,7 @@ The mode can be turned on with any screen. On a phone on its side the three plac
 | Left place | what holds, and what goes on: the recording, or the companion's voice |
 | Right place | the companion's voice |
 
-The conversation, the menu, the pictures, the typed words, the pins and the drawings are in the whole page, one touch away. What waited there with a recording (typed words, pictures) still leaves with it.
+The conversation, the menu, the pictures, the typed words, the pins, the drawings and the beat of a recording are in the whole page, one touch away. What waited there with a recording (typed words, pictures) still leaves with it.
 
 ## The states and the buttons
 

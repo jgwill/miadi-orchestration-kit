@@ -103,7 +103,9 @@ describe("find the beat, at the phone service", { skip, concurrency: 3 }, () => 
       assert.deepEqual([part.by, part.sure, part.looking, part.both], ["Orpheus", true, undefined, undefined], "Orpheus is sure: nothing else is asked");
       const twice = (await b.touch(GRACE, { do: "twice" })).beat.parts[0];
       assert.deepEqual([twice.bpm, twice.corrected.by], [2 * part.bpm, "Grace"]);
-      const half = (await b.touch(ADA, { do: "half" })).beat.parts[0];
+      const late = await b.touch(ADA, { do: "half", heard: part.click.file });
+      assert.deepEqual([late.status, late.error], [409, "The beat has changed since you heard it. Listen to this one first."], "a touch about clicks that no longer play");
+      const half = (await b.touch(ADA, { do: "half", heard: twice.click.file })).beat.parts[0];
       assert.deepEqual([half.bpm, half.corrected.by, half.click], [part.bpm, "Ada", part.click]);
       const one = (await b.touch(GRACE, { do: "one", at: part.from + 0.62 })).beat.parts[0];
       assert.deepEqual([one.beatsPerBar, one.corrected.by], [4, "Grace"]);
@@ -169,5 +171,5 @@ describe("find the beat, at the phone service", { skip, concurrency: 3 }, () => 
 
 test("what a page asks for is one of six acts, with the times that 'this is one' needs", () => {
   assert.deepEqual([{}, { do: "one", at: 2.5 }, { do: "one", at: [1, 3], part: 1 }].map(beatAsked), [{ act: "find", part: 0, at: [] }, { act: "one", part: 0, at: [2.5] }, { act: "one", part: 1, at: [1, 3] }]);
-  for (const body of [{ do: "one" }, { do: "one", at: [1, 2, 3] }, { do: "one", at: "2" }, { do: "one", at: -1 }, { do: "twice", at: 2 }, { do: "find", part: -1 }, { do: "find", part: "0" }, { do: "render" }]) assert.equal(beatAsked(body), null, JSON.stringify(body));
+  for (const body of [{ do: "one" }, { do: "one", at: [1, 2, 3] }, { do: "one", at: "2" }, { do: "one", at: -1 }, { do: "twice", at: 2 }, { do: "find", part: -1 }, { do: "find", part: "0" }, { do: "render" }, { do: "twice", heard: 1 }]) assert.equal(beatAsked(body), null, JSON.stringify(body));
 });

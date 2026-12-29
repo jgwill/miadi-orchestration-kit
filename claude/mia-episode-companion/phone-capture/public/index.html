@@ -279,6 +279,30 @@
   .entry .related .sound { flex:1 1 100%; font-size:.85rem; }
   .entry .related .sound audio { width:100%; margin-top:4px; }
   .entry .related .sound video { display:block; width:100%; aspect-ratio:16/9; margin-bottom:6px; border-radius:10px; background:#000; }
+  /* The beat of a recording: one player with the clicks over it, and the touches that correct it. "This is one" is touched in
+     time with the music, so it is the largest, and what the card says of a touch stands under them: no button moves. */
+  .entry .beat { margin-top:10px; font-size:.9rem; line-height:1.4; }
+  .entry .beat.open { padding:10px 12px 12px; border:1px solid var(--line); border-radius:12px; background:#0f1d18; }
+  .entry .beat [hidden] { display:none !important; }
+  .entry .beat p { margin:0; overflow-wrap:anywhere; }
+  .entry .beat .tempo strong { color:var(--ink); font-size:1.1rem; }
+  .entry .beat .tempo span { display:inline-block; margin-left:8px; color:var(--muted); }
+  .entry .beat .state-line { display:flex; align-items:flex-start; gap:8px; margin-top:4px; color:var(--gold); }
+  .entry .beat .state-line svg { flex:none; margin-top:.2em; }
+  .entry .beat .state-line.set { color:var(--mint); }
+  .entry .beat .state-line.off { color:var(--live); }
+  .entry .beat .aside { margin-top:4px; color:var(--muted); }
+  .entry .beat audio { display:block; margin-top:8px; }
+  .entry .beat button { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; max-width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:10px; background:none; color:var(--ink); font:inherit; font-weight:700; text-align:left; }
+  .entry .beat button svg { flex:none; }
+  .entry .beat button:active, .entry .beat .spans button[aria-pressed="true"] { background:#1b3129; }
+  .entry .beat .spans button[aria-pressed="true"] { border-color:var(--mint); }
+  .entry .beat button:disabled { color:var(--muted); }
+  .entry .beat .stop { margin-top:8px; padding:6px 12px; }
+  .entry .beat .spans { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .entry .beat .touches { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:10px; }
+  .entry .beat .touches .one, .entry .beat .touches .other { grid-column:1 / -1; }
+  .entry .beat .touches .one { min-height:60px; border-color:#477b65; font-size:1.02rem; }
   .entry .related .reach { flex:1 1 100%; min-width:0; }
   .entry .related .reach p { margin:2px 0 0; color:var(--muted); font-size:.85rem; }
   .entry .related .reach .state-line { display:flex; align-items:flex-start; gap:8px; }
@@ -1094,6 +1118,8 @@
     pause: '<circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/>',
     give: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
     stack: '<path d="m12 2 9 5-9 5-9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>',
+    beat: '<path d="M4 4v16M10 9v6M15 9v6M20 9v6"/>', twice: '<path d="M3 8v8M7.5 8v8M12 8v8M16.5 8v8M21 8v8"/>', half: '<path d="M5 8v8M19 8v8"/>',
+    one: '<circle cx="12" cy="12" r="9"/><path d="M10 10l2.5-2v8"/>', other: '<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
     down: '<path d="M5 9l7 7 7-7"/>', up: '<path d="M5 15l7-7 7 7"/>', close: '<path d="M6 6l12 12M18 6 6 18"/>',
   };
   function sign(name, size) { return '<svg width="' + (size || 18) + '" height="' + (size || 18) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + SIGNS[name] + "</svg>"; }
@@ -1826,6 +1852,7 @@
       if (!answer.success || !takeEarlier(answer.earlier, from)) return;
       earlier.hidden = !answer.more;
       closeHere("");
+      findsBeat = answer.findBeat === true;
       readHere(answer.talk === false ? answer.why : "");
       showTell(answer.tell);
       if (answer.presence) showListening(answer.presence);
@@ -1833,12 +1860,13 @@
       if (before.items.length) items.sort(function (a, b) { return (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0); }); // a mark may stand among them
       var there = answer.presence ? answer.presence.state + ":" + answer.presence.seat + ":" + (answer.presence.start ? answer.presence.start.state : "") : "";
       var pinned = answer.pinned || [];
-      var key = episode + "|" + there + "|" + !!readsHere + "|" + !!answer.several + "|" + pinned.concat(items).map(function (item) {
+      var key = episode + "|" + there + "|" + !!readsHere + "|" + findsBeat + "|" + !!answer.several + "|" + pinned.concat(items).map(function (item) {
         return (item.id || item.take) + ":" + toWhom(item) + (item.text || "").length + (item.kind === "reply" && isUnheard(item) ? "u" : "") + (item.feedback || "")
           + (item.related || []).map(function (card) { return "|" + (card.open || "") + (card.readers || []).map(function (one) { return one.to + (one.has ? "h" : one.kept ? "k" : "a"); }).join(","); }).join("")
           + (item.transcriptError ? ":e" + item.transcriptError.attempts + (item.transcriptError.nextAt || "") : "")
           + (item.recovered ? ":r" + (item.recovered.supersededBy || "") + (item.recovered.supersedes || "") : "")
           + (item.pinned ? ":p" + item.pinned.at + !!item.pinned.unpin : "")
+          + (item.beat ? ":b" + JSON.stringify(item.beat) : "")
           + (item.kind === "mark" ? ":" + item.status + ":" + (item.replies || []).length : "");
       }).join(",");
       if (key === threadKey) return;
@@ -2057,18 +2085,19 @@
     // A message keeps its place on the page until something it shows changes: five hundred of them drawn again for a new
     // one held the page up for seconds, under the finger of whoever read further back. `shows` is all that a message is
     // drawn from. What is added to its drawing goes in there too, or it stays as it was.
-    var everywhere = [place(), several, companion().name, readsHere, bases, new Date().toDateString()];
+    var everywhere = [place(), several, companion().name, readsHere, findsBeat, bases, new Date().toDateString()];
     var stands = {}, wanted = [];
     Array.prototype.forEach.call(thread.children, function (entry) { stands[entry.getAttribute("data-key")] = entry; });
     items.slice().reverse().forEach(function (item) {
       if (item.kind !== "mark" && item.kind !== "reply" && item.kind !== "take") return; // a kind this page does not know yet
       var key = keyOf(item), entry = stands[key], related = item.related || [];
-      var shows = JSON.stringify([everywhere, item, key === broughtBy, item.kind === "reply" && isUnheard(item), item.kind === "take" && mayCall(item, waitingTakes),
+      var shows = JSON.stringify([everywhere, Object.assign({}, item, { beat: !!item.beat }), key === broughtBy, item.kind === "reply" && isUnheard(item), item.kind === "take" && mayCall(item, waitingTakes),
         item.kind === "reply" && item.mark ? markPlace(marks[item.mark.id] || null, item.mark.doc) : "",
         related.map(function (card) { return (card.readers || []).map(function (reader) { return reaching[card.open + " " + reader.to] || 0; }); })]);
       if (entry && entry.shows === shows) {
         delete stands[key];
         related.forEach(function (card) { if (card.kind === "piece") pieceCard(item.id + " " + card.href, card.href); }); // Miadi may know them by now
+        if (item.beat) beatOf(item).gets(item.beat); // its card changes in place, under the finger that touches it
       } else {
         entry = item.kind === "mark" ? markEntry(item) : messageEntry(item, several, marks, waitingTakes, false);
         entry.shows = shows;
@@ -2219,6 +2248,7 @@
     if (!mia && item.file) piece(entry, "div", "from the sound file " + item.file, "answers");
     if (!mia && item.message) { sentWith(entry, item); soundsWith(entry, item, top ? "pin " : ""); }
     if (!mia && !item.text) entry.appendChild(transcriptRow(item));
+    if (!mia && !top) beatUnder(entry, item);
     if (!mia && item.recovered) entry.appendChild(recoveryNote(item.recovered));
     if (!mia && mayCall(item, waitingTakes)) entry.appendChild(startButton(item.take));
     return entry;
@@ -2574,6 +2604,201 @@
   function quiet(but) {
     if (but !== replyAudio) { try { replyAudio.pause(); } catch (_) {} }
     Object.keys(sounds).forEach(function (key) { if (sounds[key].player !== but) { try { sounds[key].player.pause(); } catch (_) {} } });
+  }
+
+  // ---------- the beat of a recording (../beat.mjs, jgwill/miadi-orchestration-kit#300) ----------
+  // "Find the beat" under a recording, in a conversation with a companion that measures sound. The person hears a click over
+  // their own recording and says with one touch whether it is right. Each recording has one card with one player, kept as the
+  // sounds are, so a conversation drawn again does not cut it. The copy among the pinned messages has none.
+  var findsBeat = false; // gaia can look here
+  var beatCards = {};
+  var BEAT_TOUCHES = [["one", "This is one"], ["half", "Half as fast"], ["twice", "Twice as fast"], ["other", "It is something else"]];
+  function beatUnder(entry, item) {
+    if (item.written || (!item.beat && (!findsBeat || readsHere))) return;
+    var card = beatOf(item);
+    card.gets(item.beat || null);
+    entry.appendChild(card.box);
+  }
+  function beatOf(item) { var key = place() + " " + item.take; return beatCards[key] || (beatCards[key] = beatCard(key, item.take, place())); }
+  function beatCard(key, take, episode) {
+    var box = document.createElement("div"), player = document.createElement("audio");
+    var beat = null, at = 0; // as gaia said it last, and the part that is shown
+    var loaded = null; // the clicks in the player: { file, lead, at }
+    var turn = 0, sending = "", off = "", hint = "", none = false;
+    var one = null, held = null; // a touch on "This is one" that a second one may follow, and gaia's answer to it meanwhile
+    var later = null; // another beat that came while this one plays
+    var seen = null; // what the conversation said during a touch, which gaia's answer to the touch may be older than
+
+    var find = touch(box, "beat", "Find the beat", "find", function () {
+      // An iPhone lets this player start later, when the beat is there, only if a touch started it once. Not during a
+      // recording, which a sound can end there: they touch ▶ themselves then.
+      if (!loaded && !busy()) { player.setAttribute("src", SILENT); player.play().catch(function () {}); }
+      act("find");
+    });
+    var head = piece(box, "div", "", "says-beat");
+    head.setAttribute("role", "status");
+    var stop = touch(box, "stop", "Stop looking", "stop", function () { act("stop"); });
+    var hear = touch(box, "other", "Hear the other beat", "stop", function () { var next = later; later = null; takes(next, true); });
+    var spans = piece(box, "div", "", "spans");
+    player.setAttribute("controls", "");
+    player.setAttribute("preload", "none");
+    player.setAttribute("aria-label", "Your recording with a click on each beat");
+    player.addEventListener("play", function () { if (loaded) quiet(player); });
+    ["pause", "ended"].forEach(function (name) { player.addEventListener(name, function () { if (later && player.paused) { var next = later; later = null; takes(next, false); } }); });
+    box.appendChild(player);
+    box.player = player;
+    sounds["beat " + key] = box;
+    var touches = piece(box, "div", "", "touches"), touchedAt = null;
+    touches.setAttribute("role", "group");
+    touches.setAttribute("aria-label", "Is this the beat?");
+    var buttons = {};
+    BEAT_TOUCHES.forEach(function (choice) { buttons[choice[0]] = touch(touches, choice[0], choice[1], choice[0], function () { if (choice[0] === "one") thisIsOne(); else act(choice[0]); }); });
+    // The place they mean is where the finger came down, and a click is told when it is lifted.
+    buttons.one.addEventListener("pointerdown", function () { touchedAt = { time: player.currentTime, at: Date.now() }; });
+    var foot = piece(box, "p", "", "aside");
+    foot.setAttribute("role", "status");
+
+    function touch(into, drawn, says, className, then) {
+      var button = piece(into, "button", "", className);
+      button.type = "button";
+      button.innerHTML = sign(drawn, 17);
+      piece(button, "span", says);
+      button.addEventListener("click", then);
+      return button;
+    }
+    function shownPart() { return beat && beat.parts[at]; }
+    function free() { return !busy() && !go.on && episode === place() && document.visibilityState === "visible"; }
+
+    // The clicks in the player, from the same place of the recording: each file has its own length of clicks before it. When
+    // the recording had come to its end meanwhile, they play from its beginning.
+    function load(play) {
+      var part = shownPart(), next = part && part.click;
+      if (!next) return;
+      var same = loaded && loaded.at === at, over = player.ended || player.duration - player.currentTime < 1, place = same && !over ? player.currentTime - loaded.lead : 0;
+      if (!same || loaded.file !== next.file) {
+        play = play || (same && !player.paused);
+        loaded = { file: next.file, lead: next.lead, at: at };
+        player.setAttribute("src", "api/takes/" + take + "/beat/" + encodeURIComponent(next.file) + "?episode=" + encodeURIComponent(episode));
+        if (place > 0) player.addEventListener("loadedmetadata", function () { if (loaded.file === next.file) player.currentTime = place + next.lead; }, { once: true });
+      }
+      if (play && free() && player.paused) player.play().catch(function () {}); // the browser wants a touch on ▶ then
+    }
+    function takes(next, play) {
+      beat = seen || next;
+      seen = null;
+      if (!beat || !beat.parts[at]) at = 0;
+      load(play);
+      draw();
+    }
+
+    async function act(say, times) {
+      var part = shownPart(), mine = turn += 1, was = loaded && loaded.file;
+      sending = say; off = hint = ""; none = false; later = seen = null;
+      if (say !== "one") one = held = null;
+      draw();
+      var answer;
+      try {
+        var response = await fetch("api/takes/" + take + "/beat", { method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify(Object.assign({ episode: episode, do: say, part: at }, times ? { at: times } : {}, part && part.click && !(times && times.length > 1) ? { heard: part.click.file } : {})) });
+        answer = await response.json();
+      } catch (_) { answer = { success: false, error: "gaia did not answer. Try again." }; }
+      if (mine !== turn) return; // they touched again meanwhile
+      sending = "";
+      seen = null;
+      if (!answer.success) { off = answer.error || "That did not work. Try again."; one = held = null; draw(); loadThread(); return; }
+      if (say === "find") none = !answer.beat.parts.length && !answer.beat.state;
+      if (one) { held = answer.beat; draw(); return; } // the next "one" may come: nothing changes under their finger
+      var now = answer.beat.parts[at], changed = now && now.click && now.click.file !== was;
+      takes(answer.beat, say === "find" ? replyAudio.paused && !soundPlaying() : say !== "stop" && (say !== "other" || changed));
+      loadThread();
+    }
+
+    // Touched on a "one" while it plays. A second touch on the next "one" gives the length of the bar, so the new clicks wait
+    // for it: eight beats, and six seconds at most.
+    function thisIsOne() {
+      var part = shownPart(), time = touchedAt && Date.now() - touchedAt.at < 1000 ? touchedAt.time : player.currentTime, spot = time - part.click.lead;
+      touchedAt = null;
+      if (player.paused) { hint = "Touch it again on a “one”, while it plays."; draw(); load(true); return; }
+      if (spot < 0) { hint = "Your recording has not begun yet. Touch it on a “one” of the music."; draw(); return; }
+      spot = Math.round((part.from + spot) * 1000) / 1000;
+      if (one && spot > one.spot) { var first = one.spot; one = held = null; act("one", [first, spot]); return; }
+      var mark = one = { spot: spot };
+      held = null;
+      act("one", [spot]);
+      setTimeout(function () {
+        if (one !== mark) return;
+        one = null;
+        if (held) { var next = held; held = null; takes(next, true); loadThread(); } else draw();
+      }, Math.max(2500, Math.min(6000, (8 * 60000) / (part.bpm || 100))));
+    }
+
+    function clock(seconds) { return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0"); }
+    function draw() {
+      var part = shownPart(), parts = beat ? beat.parts : [], finding = sending === "find" || Boolean(beat && beat.state === "finding");
+      var clicks = Boolean(part && part.click), looks = !later && (finding || Boolean(part && part.looking)), may = !readsHere;
+      box.className = "beat" + (finding || part || off || none ? " open" : "");
+      find.hidden = finding || Boolean(part) || !may;
+      var says = document.createElement("div");
+      if (finding) stateLine(says, "asking", "I am looking for the beat of your recording.", "");
+      else if (none) stateLine(says, "outside", "I heard no music in this recording.", "");
+      else if (part) drawPart(says, part);
+      if (says.innerHTML !== head.innerHTML) head.innerHTML = says.innerHTML; // a screen reader says it once
+      stop.hidden = !looks || !may || sending === "stop";
+      hear.hidden = !later;
+      spans.hidden = parts.length < 2;
+      if (!spans.hidden) {
+        spans.textContent = "";
+        parts.forEach(function (one, index) {
+          var button = piece(spans, "button", clock(one.from) + " to " + clock(one.to));
+          button.type = "button";
+          button.disabled = Boolean(sending);
+          button.setAttribute("aria-pressed", String(index === at));
+          button.addEventListener("click", function () { player.pause(); at = index; hint = ""; load(false); draw(); });
+        });
+      }
+      player.hidden = !clicks;
+      touches.hidden = !part || !may;
+      BEAT_TOUCHES.forEach(function (choice) {
+        buttons[choice[0]].hidden = !clicks && choice[0] !== "other";
+        buttons[choice[0]].disabled = Boolean(later) || (Boolean(sending) && !(choice[0] === "one" && one)) || (choice[0] === "other" && Boolean(part && part.looking));
+      });
+      foot.className = off ? "state-line off" : "aside";
+      foot.textContent = off || (one ? "Touch it again on the next “one” to give the length of the bar." : hint || (sending && sending !== "find" ? "One moment…" : ""));
+      foot.hidden = !foot.textContent;
+      holdPlace();
+    }
+    function drawPart(head, part) {
+      if (!part.click) stateLine(head, "outside", part.looking ? "I hear too few sounds for a beat. I am looking for one another way, it takes a few minutes." : "I hear too few sounds for a beat here.", "");
+      else {
+        var tempo = piece(head, "p", "", "tempo");
+        piece(tempo, "strong", part.between ? "Between " + part.between[0] + " and " + part.between[1] + " beats a minute" : Math.round(part.bpm) + " beats a minute");
+        if (part.beatsPerBar) piece(tempo, "span", part.bars + (part.bars === 1 ? " bar" : " bars") + " of " + part.beatsPerBar + " beats");
+        var unsure = part.other ? "This is the other beat I heard." : "I am not sure of this beat.";
+        if (later) stateLine(head, "closed", "Another beat is here.", "set");
+        else if (part.asked) stateLine(head, "outside", "I have no other beat to give. Count it aloud, or clap it alone for a few seconds, and I will listen.", "");
+        else if (part.corrected) stateLine(head, "closed", "Set by " + (part.corrected.by || "one of you") + ".", "set");
+        else if (part.looking === "waiting") stateLine(head, "asking", unsure + " I will look for another one when the recording before it is done.", "");
+        else if (part.looking) stateLine(head, "asking", unsure + " I am looking for another one, it takes a few minutes.", "");
+        else if (!part.sure) stateLine(head, "asking", unsure + (part.noOther && !part.other ? " I found no other." : ""), "");
+        var doubts = (part.unsure || []).filter(function (one) { return !/where a bar begins/.test(one); });
+        if (doubts.length) piece(head, "p", "In doubt: " + doubts.join(", ") + ".", "aside");
+        if (!part.beatsPerBar) piece(head, "p", "I do not know where a bar begins, so all the clicks are the same.", "aside");
+      }
+    }
+
+    draw();
+    return {
+      box: box,
+      // As the conversation says it now. What plays is not changed under their ear, nor what their own touch waits for.
+      gets: function (next) {
+        if (sending || one) { seen = next; return; }
+        if (beat && next && next.at < beat.at) return;
+        var now = shownPart(), then = next && next.parts[at];
+        if (!player.paused && loaded && now && now.click && then && then.click && then.click.file !== now.click.file) { later = next; draw(); return; }
+        later = null;
+        takes(next, false);
+      },
+    };
   }
 
   // The sound files that came with a message: a player for each, and what is heard in it, apart from the person's own words.
