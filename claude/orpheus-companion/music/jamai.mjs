@@ -8,6 +8,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
+import { setTimeout as sleep } from "node:timers/promises";
 import { hostValue } from "../scripts/companions.mjs";
 
 /** The tools Orpheus calls. Those that publish, play on a speaker or a screen, or change an open score are never here. */
@@ -34,15 +35,20 @@ function commitOf(root) {
 
 /**
  * Start jamai-mcp: { version, commit, call(tool, args, { seconds }), end() }. `call` gives the tool's text, and can wait
- * longer than the others. Everything that fails throws with one sentence, a tool this jamai-core does not have included.
- * The caller ends it.
+ * longer than the others. `has(tool)` says whether this jamai-core has it. Everything that fails throws with one sentence, a
+ * tool this jamai-core does not have included.
+ *
+ * The caller ends it, or `signal` does. jamai-mcp waits for the program that a tool runs, and ending it alone would leave
+ * that program running for up to 900 s. So it is started in a process group of its own, and the whole group is ended. A
+ * Ctrl-C no longer reaches it by itself: a command that opens it hands a `signal` over.
  */
-export async function openJamai({ env = process.env, seconds = 120 } = {}) {
+export async function openJamai({ env = process.env, seconds = 120, signal } = {}) {
+  signal?.throwIfAborted();
   const found = findJamai(env);
   if (!found) throw new Error("jamai-core is not on this host: jamai-mcp is not on the PATH, and MIADI_JAMAI_CORE_ROOT names no folder that holds it");
   // Its tools need numpy, which the system's Python has and another one first on the PATH may not. No .pyc is written beside them.
   const python = env.MIADI_PYTHON ? dirname(env.MIADI_PYTHON) : "/usr/bin";
-  const server = spawn(found.command, [], { stdio: ["pipe", "pipe", "ignore"], env: { ...Object.fromEntries(PASSED.filter((name) => env[name]).map((name) => [name, env[name]])), PATH: [python, env.PATH].filter(Boolean).join(delimiter), PYTHONDONTWRITEBYTECODE: "1" } });
+  const server = spawn(found.command, [], { detached: true, stdio: ["pipe", "pipe", "ignore"], env: { ...Object.fromEntries(PASSED.filter((name) => env[name]).map((name) => [name, env[name]])), PATH: [python, env.PATH].filter(Boolean).join(delimiter), PYTHONDONTWRITEBYTECODE: "1" } });
   const waiting = new Map();
   let last = 0, ended = null;
   const stop = (why) => { ended ??= why; for (const { no } of waiting.values()) no(new Error(ended)); waiting.clear(); };
@@ -64,17 +70,28 @@ export async function openJamai({ env = process.env, seconds = 120 } = {}) {
     server.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
   });
   let has = null;
-  const end = () => { ended ??= "jamai-mcp was ended"; server.stdin.end(); server.kill(); };
+  const group = (name) => { try { process.kill(-server.pid, name); return true; } catch { return false; } };
+  const endGroup = async () => {
+    stop("jamai-mcp was ended");
+    signal?.removeEventListener("abort", end);
+    server.stdin.end();
+    if (!server.pid) return; // it never started
+    group("SIGTERM");
+    for (let i = 0; i < 100 && group(0); i += 1) { if (i === 40) group("SIGKILL"); await sleep(50); }
+  };
+  let ending = null;
+  const end = () => (ending ??= endGroup());
+  signal?.addEventListener("abort", end, { once: true });
   try {
     const { serverInfo } = await ask("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "orpheus-companion", version: "1" } });
     server.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
     const version = serverInfo?.version ?? "unknown", commit = commitOf(found.root);
+    const lists = async (tool) => (has ??= (await ask("tools/list", {})).tools?.map(({ name }) => name) ?? []).includes(tool);
     return {
-      version, commit, end,
+      version, commit, end, has: lists,
       async call(tool, args, { seconds: limit } = {}) {
         if (!TOOLS.includes(tool)) throw new Error(`${tool} is not one of the tools Orpheus calls`);
-        has ??= (await ask("tools/list", {})).tools?.map(({ name }) => name) ?? [];
-        if (!has.includes(tool)) throw new Error(`the jamai-core of this host has no ${tool}: it is version ${version}${commit ? ` (${commit})` : ""}`);
+        if (!(await lists(tool))) throw new Error(`the jamai-core of this host has no ${tool}: it is version ${version}${commit ? ` (${commit})` : ""}`);
         const { content = [], isError } = await ask("tools/call", { name: tool, arguments: args }, limit);
         const text = content.map((one) => one.text ?? "").join("\n").trim();
         if (isError) { // jamai-core marks the line that says why with a ✗, and advice for its own terminal can follow
