@@ -577,6 +577,7 @@
       <p id="elsewhereSays"></p>
       <div id="elsewhereList" class="talks" role="group" aria-labelledby="elsewhereSays"></div>
     </fieldset>
+    <div id="startHere" hidden></div>
     <label id="startSeatRow" class="autoplay start-seat" hidden><input id="startSeat" type="checkbox" checked> <span id="startSeatWords">Start my companion seat when I finish my recording</span></label>
     <a id="ask" class="ask" target="_blank" rel="noopener" hidden>Ask Mia to listen in the room →</a>
     <section id="thread" class="thread" hidden aria-live="polite"></section>
@@ -706,6 +707,7 @@
   var matches = document.getElementById("matches");
   var listening = document.getElementById("listening");
   var startSeatRow = document.getElementById("startSeatRow");
+  var startHere = document.getElementById("startHere");
   var startSeat = document.getElementById("startSeat");
   var startSeatWords = document.getElementById("startSeatWords");
   var ask = document.getElementById("ask");
@@ -1624,7 +1626,7 @@
     try {
       var answer = await (await fetch("api/companion/start", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify(Object.assign({ episode: place(), take: take }, more)),
+        body: JSON.stringify(Object.assign({ episode: place() }, take ? { take: take } : {}, more)),
       })).json();
       if (!answer.success) return { ok: false, words: answer.error || who.name + " did not start." };
       return { ok: answer.companion.state !== "held" && answer.companion.state !== "failed", words: companionLine(answer.companion).trim() };
@@ -1671,6 +1673,18 @@
     }
     box.appendChild(said);
     return box;
+  }
+
+  // Before anything is said there, or once everything was answered, no take carries the button: it stands by itself. It is
+  // drawn when it appears and not at each reading, so what it says of a start that failed stays.
+  var takeStarts = false, startShown = "";
+  function showStartHere() {
+    var shows = startsThere(presence) && !takeStarts && canTalk() && !readsHere && !closedHere && mayStart(presence) ? place() : "";
+    if (shows === startShown) return;
+    startShown = shows;
+    startHere.hidden = !shows;
+    startHere.textContent = "";
+    if (shows) startHere.appendChild(startWhere(""));
   }
 
   function startButton(take) {
@@ -1722,6 +1736,7 @@
   function thereNow(name, seen) {
     var start = seen.start && (seen.start.state || seen.start);
     if (seen.state === "away" && start === "starting") return ["busy", name + " is starting"];
+    if (startsThere(seen)) return ["on", "Your message starts " + name];
     if (companionWakes(seen) || (seen.state === "away" && seen.wakes)) return ["on", "Your take wakes " + name];
     return { listening: ["on", name + " is listening"], answering: ["busy", name + " is answering"], answered: ["on", name + " has answered"], waking: ["busy", name + " is busy"] }[seen.state]
       || ["off", "Nobody is listening"];
@@ -1806,6 +1821,7 @@
   var startAsked = ""; // the place, and whether a start there is confirmed, that the box stands for
   function sayListening(seen) {
     presence = seen || null;
+    showStartHere();
     showElsewhere();
     showAsk();
     startSeatRow.hidden = !nobodyThere(seen) || !canTalk() || !mayStart(seen);
@@ -1840,7 +1856,7 @@
     // Her seat runs in another account of gaia (scripts/companion-account.mjs): none is started or woken here.
     if (seen.account) {
       if (startsThere(seen)) listening.textContent = who.name + " runs in your account " + seen.account + ". A message you send starts " + who.whom + ".";
-      else if (seen.state === "away") listening.textContent = who.name + " answers " + here() + " from the " + seen.account + " account, and is not listening right now. A take you record waits for " + who.whom + ".";
+      else if (seen.state === "away") listening.textContent = who.name + " answers " + here() + " from the " + seen.account + " account, and is not listening right now. " + (seen.startedBy ? seen.startedBy + " starts " + who.whom + ", from their own phone or tablet. " : "") + "A take you record waits for " + who.whom + ".";
       else listening.textContent = listening.textContent.replace(/^A session is listening on this episode\.$/, who.name + " is listening on this episode.") + " " + who.She + " is in the " + seen.account + " account.";
     }
     if (seen.state === "waking") {
@@ -1853,7 +1869,7 @@
       listening.textContent = who.name + "'s seat is starting " + here() + ". " + who.She + " hears your take when it is ready.";
     } else if (seen.state === "away" && (seen.seat !== true || startsThere(seen)) && seen.start && seen.start.state === "failed" && mayStart(seen)) {
       // The promise that a take starts her stood here after a start that failed, and the take waited without a word.
-      listening.textContent = who.name + "'s seat did not start: " + String(seen.start.detail || "no reason was given").replace(/\.$/, "") + ". Your take is kept " + here() + ", and " + (startsThere(seen) ? "Start " + who.name : "Start companion") + " tries again.";
+      listening.textContent = who.name + "'s seat did not start: " + String(seen.start.detail || "no reason was given").replace(/\.$/, "") + ". " + (takeStarts || !startsThere(seen) ? "Your take is kept " + here() + ", and " : "") + (startsThere(seen) ? "Start " + who.name : "Start companion") + " tries again.";
     } else if (companionWakes(seen)) {
       listening.textContent = (conversation ? who.name + "'s companion seat (" : "The episode's companion seat (") + seen.companion.session + ") is here with no listener running. A take you record wakes it.";
     }
@@ -2164,6 +2180,8 @@
       if (item.kind === "reply") waitingTakes = {};
       else if (item.kind === "take") waitingTakes[item.take] = true;
     });
+    takeStarts = items.some(function (item) { return item.kind === "take" && mayCall(item, waitingTakes); });
+    showStartHere();
     renderPins(pinned, several, marks);
     // A message keeps its place on the page until something it shows changes: five hundred of them drawn again for a new
     // one held the page up for seconds, under the finger of whoever read further back. `shows` is all that a message is
@@ -3564,7 +3582,10 @@
       withWhom[answer.conversation.path] = answer.conversation.companion;
       if (guests && guests.yours) guests.yours.push(answer.conversation.path);
       enter(answer.conversation.path);
-      say(person + "'s conversation is open. The first recording starts " + answer.conversation.companion.name + ".");
+      var name = answer.conversation.companion.name, start = answer.start;
+      say(person + "'s conversation is open. " + (!start ? "The first recording starts " + name + "."
+        : start.state === "starting" ? name + " is starting in your account " + start.account + ". It takes about a minute."
+        : start.detail || name + " is already there."));
     } catch (error) {
       say(error.message, true);
     }

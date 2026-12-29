@@ -145,6 +145,7 @@ async function served(t, { os = "iOS" } = {}) {
   const said = () => (first ??= record(GERICO, "&start=0"));
   return {
     opened, chronicleRoot, record,
+    before: async (login, episode = PLACE) => { const r = await fetch(`${url}/api/companion/start`, { method: "POST", headers: { "content-type": "application/json", ...from(login) }, body: JSON.stringify({ episode }) }); return { status: r.status, ...(await r.json()) }; },
     converse: async (login) => (await (await fetch(`${url}/api/conversations`, { method: "POST", headers: { "content-type": "application/json", ...from(login) }, body: JSON.stringify({ episode: EPISODE, person: "Somebody", companion: "mia" }) })).json()),
     move: () => writeMove({ dir: accountsDir(chronicleRoot), key: placeKey(PLACE) }, { account: "nobody", host: hostname(), at: "2026-12-28T14:00:00.000Z" }),
     presence: async (login) => (await (await fetch(`${url}/api/replies?episode=${encodeURIComponent(PLACE)}`, { headers: from(login) })).json()).presence,
@@ -156,6 +157,7 @@ test("the page offers the start in their own account to that person alone, and t
   const s = await served(t);
   s.move();
   assert.deepEqual([(await s.presence(GERICO)).startsThere, (await s.presence(ADA)).startsThere, (await s.presence(ADA)).confirms], [true, undefined, undefined]);
+  assert.deepEqual([(await s.presence(GERICO)).startedBy, (await s.presence(ADA)).startedBy], [undefined, "Gerico"], "whoever does not start her is told who does");
   assert.equal((await s.start(GERICO)).success, true);
   assert.deepEqual([s.opened[0].by, s.opened[0].listening()], [GERICO, false]);
   await s.start(ADA);
@@ -194,5 +196,25 @@ test("a conversation somebody starts is answered from their own account, and any
     const s = await served(t), made = await s.converse(login);
     assert.equal(made.success, true, made.error);
     assert.equal(answeredBy({ dir: accountsDir(s.chronicleRoot), key: placeKey(made.conversation.path) })?.account ?? "", account, login);
+    // Opening it calls her in their own account, with no message. In this one the first message does.
+    assert.deepEqual([made.start, s.opened.map((one) => [one.folder, one.takes, one.by])], account ? [{ state: "starting", detail: "", account }, [[made.conversation.path, [], GERICO]]] : [undefined, []], login);
   }
+});
+
+test("a conversation opens where the touch does not start her, and says why she did not", async (t) => {
+  const s = await served(t, { os: "linux" }), made = await s.converse(GERICO);
+  assert.equal(made.success, true);
+  assert.equal(made.start.state, "held");
+  assert.match(made.start.detail, /Agents work on this kind of computer.*Mia was not started\.$/);
+  assert.equal(s.opened.length, 0);
+});
+
+test("before anything is said, only their own account starts her", async (t) => {
+  const s = await served(t);
+  assert.equal((await s.before(GERICO)).status, 400, "here a seat is opened for a take");
+  s.move();
+  assert.equal((await s.before(GERICO)).success, true);
+  assert.deepEqual(s.opened.map((one) => [one.takes, one.by]), [[[], GERICO]]);
+  assert.equal((await s.before(ADA)).status, 400);
+  assert.equal(s.opened.length, 1);
 });
