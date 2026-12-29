@@ -43,7 +43,7 @@ export function takeRecords(root, take) {
   try { names = readdirSync(join(root, "captures", take)); } catch { return []; }
   const message = takeMessage(root, take);
   return [
-    ...names.filter((name) => RECORDS.has(name) || /^transcription_.*\.txt$/.test(name)).sort().map((name) => `captures/${take}/${name}`),
+    ...names.filter((name) => RECORDS.has(name) || /^transcription_.*\.txt$/.test(name) || name === `${take}.beat.json`).sort().map((name) => `captures/${take}/${name}`),
     ...(message?.pictures ?? []).map((picture) => picture.relativePath),
     ...(message?.sounds ?? []).map((sound) => sound.wordsPath).filter(Boolean),
   ];

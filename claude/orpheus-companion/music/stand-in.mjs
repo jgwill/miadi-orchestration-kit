@@ -19,14 +19,14 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 export const bare = join(dir, "bare"), etc = join(dir, "etc"), own = join(dir, "tmp"); // a temporary folder no other process writes in
 mkdirSync(bare); mkdirSync(etc); mkdirSync(own);
 for (const [name, path] of [["ffmpeg", which("ffmpeg")], ["node", process.execPath]]) if (path) symlinkSync(path, join(bare, name));
-export const none = { ...process.env, TMPDIR: own, PATH: bare, MIADI_JAMAI_CORE_ROOT: "", MIADI_ETC: etc, MIADI_PYTHON: join(bare, "python3") };
+export const none = { ...process.env, TMPDIR: own, PATH: bare, MIADI_JAMAI_CORE_ROOT: "", MIADI_ETC: etc, MIADI_PYTHON: join(bare, "python3"), MIADI_BEAT_THIS_LOCK: `orpheus-test-${process.pid}` };
 
 /** A folder that holds a jamai-mcp which answers with `answer(tool, arguments)`, a function given as text, has the tools named, and writes down what it is asked. */
 export function standIn(name, answer, { folder = "", tools = TOOLS } = {}) {
   const root = join(dir, name), file = join(root, folder, "jamai-mcp"), asked = join(root, "asked.jsonl");
   mkdirSync(join(root, folder), { recursive: true });
   writeFileSync(file, `#!/usr/bin/env node
-const { appendFileSync, readFileSync, writeFileSync } = require("node:fs");
+const { appendFileSync, readFileSync, writeFileSync } = require("node:fs"), { spawn } = require("node:child_process");
 writeFileSync(${JSON.stringify(join(root, "env.json"))}, JSON.stringify(process.env));
 const answer = ${answer};
 console.log("a line that is not an answer");
@@ -43,16 +43,20 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
 }
 export const says = (text, isError = false) => `() => (${JSON.stringify({ content: [{ type: "text", text }], isError })})`;
 
-/** Five notes at 100 a minute, starting after a second and a half of silence. */
-export function tune(file) {
-  const rate = 22050, samples = new Float32Array(6 * rate);
-  [57, 60, 64, 60, 57].forEach((midi, n) => {
-    for (let i = 0; i < 0.5 * rate; i += 1) {
-      const t = i / rate, turn = 2 * Math.PI * 440 * 2 ** ((midi - 69) / 12) * t;
-      samples[Math.round((1.5 + n * 0.6) * rate) + i] = 0.2 * Math.min(1, t / 0.012, (0.5 - t) / 0.03) * (Math.sin(turn) + 0.5 * Math.sin(2 * turn) + 0.25 * Math.sin(3 * turn));
+/** Notes that begin at the times given. */
+export function notes(file, times, seconds, length = 0.5) {
+  const rate = 22050, samples = new Float32Array(seconds * rate);
+  times.forEach((time, n) => {
+    for (let i = 0; i < length * rate; i += 1) {
+      const t = i / rate, turn = 2 * Math.PI * 440 * 2 ** (([57, 60, 64, 60, 57][n % 5] - 69) / 12) * t;
+      samples[Math.round(time * rate) + i] = 0.2 * Math.min(1, t / 0.012, (length - t) / 0.03) * (Math.sin(turn) + 0.5 * Math.sin(2 * turn) + 0.25 * Math.sin(3 * turn));
     }
   });
   writeFileSync(`${file}.f32`, Buffer.from(samples.buffer));
   assert.equal(spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "f32le", "-ar", String(rate), "-ac", "1", "-i", `${file}.f32`, file]).status, 0);
   return file;
 }
+/** Five notes at 100 a minute, starting after a second and a half of silence. */
+export const tune = (file) => notes(file, [1.5, 2.1, 2.7, 3.3, 3.9], 6);
+/** Seven notes that keep no beat, so Orpheus is unsure of the one it reads. */
+export const loose = (file) => notes(file, [1, 1.47, 2.35, 2.72, 3.66, 4.27, 5.02], 6, 0.3);

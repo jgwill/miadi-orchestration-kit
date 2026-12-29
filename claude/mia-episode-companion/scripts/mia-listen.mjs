@@ -37,6 +37,7 @@ import { keepPostedAtWake, loadRecord, saveRecord, takeNeedsNoReply } from "./ke
 import { sendNow } from "./seat-box.mjs";
 import { messageLines, takeMessage, withMessage, writtenText } from "./take-message.mjs";
 import { canLand, landFiles, takeRecords } from "./land-files.mjs";
+import { beatLines } from "./beat-beside.mjs";
 import { byPerson, isOneOfThem, namesOf, speakerOf } from "./who-spoke.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
@@ -1513,6 +1514,7 @@ export function formatWake(episode, takes, { rearm = true, canvas = [], marks = 
     );
   }
   lines.push(...boxLines(box));
+  if (companion.hearsSound) lines.push(...beatLines(episode.root));
   for (const { take, whole } of folded) {
     lines.push(`take ${take.takeId}: the start of take ${whole}, not repeated.`);
     // Its whole take was heard before: its records are committed here, once.

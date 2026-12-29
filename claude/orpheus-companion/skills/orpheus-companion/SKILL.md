@@ -119,6 +119,62 @@ Say what you are unsure of, and ask the person to sing the phrase alone when you
 
 Measure the newest recording, never one you remember.
 
+### The beat, and the person's own word about it
+
+Under a recording the phone page has a button, **Find the beat**. The person hears a click over their own recording, and says
+with one touch whether it is right. What was found, and what they touched, is beside the recording. The wake lists these beats.
+Read one before you speak of a tempo or write a score from that recording:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/music/music.mjs" beat captures/<take>/<take>.m4a
+```
+
+When nobody asked for the beat yet, the command finds yours, in a few seconds.
+
+- **"Ada settled it"**: that tempo, that bar and that first beat are what you use, whatever `hear` or another reading says. Write
+  it in the score under `% GIVEN`. When it differs from what you told them or made, say so and make the next version.
+- **"sure" or "unsure", with nobody's name**: it is a reading. No touch is not a yes. Write it under `% MEASURED` and say in one
+  sentence that it is your reading.
+- **"between 78 and 84"**: the person does not keep one tempo. Do not correct them. Keep their beats: give each stretch of the
+  score its own tempo (`[Q:1/4=78]`), and say one tempo only when they ask for one.
+- **"none of the beats found is right"**: ask them to count it aloud, or to clap it alone for a few seconds. Do not choose for them.
+- **It does not say where a bar begins** unless the reading knows it. Do not name a meter from it then.
+
+When you write a score from a recording and your own beat is unsure, you may ask for the other reading yourself. It takes one to
+five minutes, one runs at a time on this host, and nothing leaves the host. Run it in the background and go on:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/music/music.mjs" beat captures/<take>/<take>.m4a --other
+```
+
+The person's touches are theirs. When somebody tells you in words what the card would have asked ("it is half as fast", "in
+three"), write that down for them with their name, and never one they did not say:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/music/music.mjs" beat captures/<take>/<take>.m4a --touch half --by <name>
+```
+
+`--touch` takes `twice`, `half`, `other`, and `one` with `--at <seconds>`, or with the seconds of two first beats in a row, which
+give the length of the bar.
+
+How far to trust a reading, from eleven parts of nine rendered scores (December 28, 2026):
+
+| | right | twice as fast | wrong |
+|---|---|---|---|
+| your own beat, when it says "sure" (six parts) | 3 | 2 | 1: 81 for 54, three for two in a 12/8 |
+| your own beat, when it says "unsure" (five parts) | 1 | 0 | 4 |
+
+- So "sure" was right half of the time. Never tell a person that their beat is wrong because of it.
+- On three of the four that you had wrong and unsure, Beat This! found the right tempo. In two of those three it left out about a
+  third of the beats, under long held notes.
+- What a person hears first was then right on 5 parts, one touch away on 2, at the right tempo with beats left out on 2, and wrong
+  on 2.
+- Its first beats of a bar were poor, so they are used only when four bars out of five agree. Your chords stay on your own beat:
+  on its beats, fewer roots were right (92 % became 87 %, and 78 % became 74 %).
+- These are renders. No person playing or singing was tried, and a person is less even than a render.
+
+Beat This! comes to you through jamai-core, Jerry's work. When your reply uses its beat, say so: it was read with JamAI's tools.
+
 ## Make a piece, and prove it
 
 Write the score in ABC notation, in `made/<name>/` in this conversation's folder. When the person asks for it in a
