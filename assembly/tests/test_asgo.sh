@@ -15,6 +15,12 @@ calls="$tmp/calls" bells="$tmp/bells"
 mct()         { printf 'mct %s\n' "$*" >> "$calls"; printf '%s\n' "${MIADI_DRAFT_SESSION_ID:-}" > "$tmp/sid"; }
 asco-launch() { printf 'asco-launch %s\n' "$*" >> "$calls"; printf '{"threadId": "t-1"}'; }
 asgo-notify() { printf 'bell %s\n' "$*" >> "$bells"; }
+# asgo-studio is a program, not a shell function: it finds mct on PATH. Without a
+# stand-in there, asgo A7 opened the studio's four seats as real tmux sessions, and
+# asgo-watch rang their bells (A4, 2026-12-28 14:03).
+seats="$tmp/seats"; mkdir -p "$tmp/bin"
+printf '#!/bin/sh\nprintf "mct %%s %%s %%s\\n" "$1" "$2" "$3" >> "%s"\n' "$seats" > "$tmp/bin/mct"
+chmod +x "$tmp/bin/mct"; export PATH="$tmp/bin:$PATH"
 source "$here/shell/asgo.sh"
 teams="$here/bin/asgo-teams"
 fail=0
@@ -25,10 +31,22 @@ settle() { python3 -c 'import time; time.sleep(0.4)'; }
 for id in $("$teams" ids); do
   : > "$calls"; : > "$bells"
   asgo "$id" "s-$id" "prime" >/dev/null 2>&1; settle
-  want="mct new --remote -d --launch claude --agent $("$teams" agent "$id") --cwd $("$teams" home "$id") $id $id-s-$id prime"
+  # A team may carry launch options from the table (A7: --effort medium,
+  # from asgo-studio options-lancement); the relayeur of a studio team is
+  # still opened as a plain Claude session, its seats beside it.
+  extra=$("$here/bin/asgo-studio" options-lancement "$id" 2>/dev/null)
+  want="mct new --remote -d --launch claude --agent $("$teams" agent "$id")${extra:+ $extra} --cwd $("$teams" home "$id") $id $id-s-$id prime"
   [ "$(cat "$calls")" = "$want" ] && ok "asgo $id: $want" || { bad "asgo $id"; cat "$calls"; }
   grep -q -- "--session $id-s-$id --team $id" "$bells" && ok "asgo $id rings the bell" || bad "asgo $id: no bell"
   [ -f "$HOME/.claude/agents/$("$teams" agent "$id").md" ] && ok "asgo $id installed its agent" || bad "asgo $id: agent not installed"
+done
+
+# A team with a studio opens one seat per responsibility, through the stand-in only.
+for id in $("$teams" ids); do
+  "$here/bin/asgo-studio" a-un-studio "$id" || continue
+  n=$("$here/bin/asgo-studio" roles "$id" | wc -l)
+  got=$(grep -c "^mct new $id $id-s-$id-" "$seats" 2>/dev/null)
+  [ "$got" = "$n" ] && ok "asgo $id opens its $n seats through the mct stand-in" || bad "asgo $id: $got seats of $n"
 done
 
 : > "$calls"; : > "$bells"

@@ -89,6 +89,58 @@
     "^A6-",
     "^film-"
    ]
+  },
+  {
+   "agent_lead": "Studio",
+   "agent": "studio",
+   "folders": [
+    "~/assembly/studio",
+    "~/assembly/recordings"
+   ],
+   "human_lead": "your-name",
+   "id": "A7",
+   "level": "your studio",
+   "name": "Studio",
+   "name_patterns": [
+    "^A7-",
+    "^studio-"
+   ],
+   "glyph": "🎹",
+   "effort": "medium",
+   "studio": [
+    {
+     "id": "communication",
+     "emoji": "🗣️",
+     "nom": "Communication",
+     "agent": "jamai",
+     "effort": "medium",
+     "role": "Speak to you through the room's speaker and show the other seats' work on the television and the tablet. The relayeur decides what to say, where and when."
+    },
+    {
+     "id": "partitions",
+     "emoji": "🎼",
+     "nom": "Partitions",
+     "agent": "jamai",
+     "effort": "high",
+     "role": "Write the printable score: your score notebook, written page by page as the session goes."
+    },
+    {
+     "id": "tablature",
+     "emoji": "🪕",
+     "nom": "Tablature",
+     "agent": "jamai",
+     "effort": "high",
+     "role": "JamAI's equivalent in the studio: make scores and accompany you musically, and keep the guitar (tablatures and chord grids)."
+    },
+    {
+     "id": "archives",
+     "emoji": "🗄️",
+     "nom": "Archives",
+     "agent": "nyro",
+     "effort": "medium",
+     "role": "Nobody talks to it. It constantly watches all studio sessions and traces each seat's actions, and sends a message in its thread at each trace."
+    }
+   ]
   }
  ]
 }

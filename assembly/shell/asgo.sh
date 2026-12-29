@@ -172,13 +172,31 @@ ASGO_AIDE
   # draft's when asdraft prepared this line, else a new one. mct passes it on
   # as claude --session-id.
   sid=$(_assembly_fresh_sid "${MIADI_DRAFT_SESSION_ID:-}")
+  # A team with a studio (A7, 2026-12-24): its own session may carry an effort
+  # from the table (asgo-studio options-lancement prints nothing otherwise).
+  local studio="$ASSEMBLY_TEAMS_HOME/bin/asgo-studio" extra=""
+  [ -x "$studio" ] && extra=$("$studio" options-lancement "$1" 2>/dev/null)
   MIADI_DRAFT_SESSION_ID="$sid" MIADI_TEAMS_FILE=~/.config/assembly/teams.json \
-    mct new --remote -d --launch "claude --agent $agent" --cwd "$dir" "$@"
+    mct new --remote -d --launch "claude --agent $agent${extra:+ $extra}" --cwd "$dir" "$@"
   rc=$?
   # asgo-notify (2026-11-28): PUSH the session handle to the configured recipient (registry + email).
   # Backgrounded and fail-silent: never breaks or delays the launch.
+  # Rung before the studio opens (2026-12-26): the relayeur's bell, and so its
+  # side thread at Sugi's, comes before its seats' bells, and asgo-watch cannot
+  # register the session first without its Claude session id while the seats
+  # open (it did on 2026-12-25, A7-orpheus-partition-261225, source watcher).
   if [ $rc -eq 0 ] && [ $dry -eq 0 ] && [ -n "$session" ] && command -v asgo-notify >/dev/null 2>&1; then
     ( asgo-notify --session "$session" --team "$1" --agent "$agent" --cwd "$dir" --source asgo --claude-session-id "$sid" >/dev/null 2>&1 & )
+  fi
+  # The studio plugin (A7, 2026-12-24): a team whose table entry has a "studio"
+  # list opens one session per responsibility beside its own, which is the
+  # relayeur. A team without one (A1 to A6) never reaches this.
+  if [ $rc -eq 0 ] && [ -n "$session" ] && [ -x "$studio" ] && "$studio" a-un-studio "$1"; then
+    if [ $dry -eq 1 ]; then
+      "$studio" ouvrir "$1" "$session" --dry-run
+    else
+      "$studio" ouvrir "$1" "$session"
+    fi
   fi
   return $rc
 }

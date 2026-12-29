@@ -281,7 +281,7 @@ Not yet:
 Tests, none of which starts a session or sends mail: `tests/test_teams.sh`,
 `tests/test_asgo.sh`, `tests/test_agents.sh`, `tests/test_email_notify.sh`,
 `tests/test_asgoh.sh`, `tests/test_manifest.sh`, `tests/test_install.sh`,
-`tests/test_watch.sh`.
+`tests/test_watch.sh`, `tests/test_studio.sh`.
 
 ## Requirements
 

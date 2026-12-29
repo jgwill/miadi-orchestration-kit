@@ -38,6 +38,8 @@ LOG = os.path.expanduser("~/.miadi/asgo-notify.log")
 MSMTPRC = os.path.expanduser("~/.msmtprc")
 CONFIG = os.environ.get("ASSEMBLY_TEAMS_CONFIG") or os.path.expanduser(
     "~/.config/assembly/config")
+TABLE = os.environ.get("ASSEMBLY_TEAMS_TABLE") or os.path.expanduser(
+    "~/.config/assembly/teams.json")
 
 
 def load_config(path=CONFIG):
@@ -88,6 +90,39 @@ def _read_jsonl(path):
     except FileNotFoundError:
         pass
     return rows
+
+
+def add_thread_name(payload):
+    """A team with a studio (A7) names its side threads at Sugi's with its glyph:
+    "fil" is "🎹 <session>" (Gérico, 2026-12-26 00:42). A studio seat's bell
+    already carries it (asgo-studio); this adds it to the relayeur's bell.
+    Other teams' bells are left as they were."""
+    if payload.get("fil") or not payload.get("team"):
+        return payload
+    try:
+        with open(TABLE) as fh:
+            table = json.load(fh)
+        teams = table.get("teams", []) if isinstance(table, dict) else table
+        team = next((t for t in teams if t.get("id") == payload["team"]), None)
+        if team and team.get("studio") and team.get("glyph"):
+            payload["glyph"] = team["glyph"]
+            payload["fil"] = "%s %s" % (team["glyph"], payload.get("session"))
+    except Exception as exc:  # never breaks a bell
+        log("thread name not added for %s: %s" % (payload.get("session"), exc))
+    return payload
+
+
+def thread_line(payload):
+    """The second line of the bell: which side thread to open, and for a studio
+    seat, whose seat it is and which thread stays the main one."""
+    if not payload.get("fil"):
+        return ""
+    line = "Fil : %s" % payload["fil"]
+    if payload.get("parent") and payload.get("role"):
+        line += " · siège %s %s du studio %s (fil principal : %s)" % (
+            payload.get("emoji", ""), payload.get("nom") or payload["role"],
+            payload["parent"], payload.get("fil_parent") or payload["parent"])
+    return line + "\n"
 
 
 def _dedup_key(payload):
@@ -166,8 +201,8 @@ def send_payload(payload):
                                  payload.get("agent", ""),
                                  payload.get("source", "")))
         subject = "[asgo] %s" % payload["session"]
-    body = human + "\n\n" + json.dumps(payload, indent=2,
-                                       ensure_ascii=False) + "\n"
+    body = human + "\n" + thread_line(payload) + "\n" + json.dumps(
+        payload, indent=2, ensure_ascii=False) + "\n"
     mail_bin = shutil.which("mail")
     if mail_bin:
         proc = subprocess.run(
@@ -298,6 +333,7 @@ def main():
                 payload["hermes_session_id"] = args.hermes_session_id
         if args.test:
             payload["test"] = True
+    add_thread_name(payload)
 
     try:
         appended = append_registry(payload)

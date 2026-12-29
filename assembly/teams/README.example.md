@@ -1,6 +1,6 @@
 # The Assembly's teams (example)
 
-Five teams, each with a human lead and an agent lead. This file is the
+Seven teams, each with a human lead and an agent lead. This file is the
 example: `bin/assembly-install` copies it to `~/.config/assembly/README.md`
 only when that personal file is missing, and never overwrites it. The
 personal `teams.json` beside it is the same list for machines: its id, name,
@@ -34,3 +34,7 @@ prints the name in each heading and the whole Desired outcome line.
 ## A6 · Film
 
 - **Desired outcome:** Your films. A change asked in words becomes a new Kdenlive project, checked and opened on your screen. You keep it or drop it. The music under the picture comes from JamAI (A1).
+
+## A7 · Studio
+
+- **Desired outcome:** Your studio: several seats working together while you play, one side thread per seat, the relayeur holding the main thread. The television shows the score, the speaker speaks, the tablet shows the notebook.
