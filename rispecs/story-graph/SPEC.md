@@ -110,7 +110,7 @@ The viewer's own rule, a page only while its phrase is said, is right for lighti
 
 **What goes in the other three.** The drawings learn three names, `page`, `scene` and `link`. The kit keeps the code of its checks and the build. The ontology needs nothing now: a ceremony about a page keeps its address. If a story has to be found from its ceremonies, it becomes a `knowledge` node, as a drawing did, and the form stays where it is.
 
-**One reason not to wait too long.** The schema exists in two copies, and they already differ. The copy in jgwill/Miadi refuses two of the three books in service, because the part `decision` was added to the kit's copy only.
+**The schema exists in two copies, and they already differ.** The books are checked against the kit's. The copy in jgwill/Miadi would refuse two of the three books in service, because the part `decision` was added to the kit's only. No code reads that copy today, so nothing fails. The package leaves one.
 
 ## 7. The first step
 
@@ -124,10 +124,17 @@ The viewer's own rule, a page only while its phrase is said, is right for lighti
 |---|---|---|
 | **S2** | "Speak about this page" on the page of a book, and the package of section 6, because a second reader needs it | jgwill/Miadi |
 | **S3** | the story as a map, where a page, a scene and a link can be chosen, and marked | jgwill/smcraft, jgwill/Miadi |
-| **S4** | an answer that opens the pages while it is heard | the companion's page |
+| **S4** | an answer that opens the pages while it is heard. With a screen reader, a page that opens is read aloud over the answer, so this needs its own rule | the companion's page |
 | **S5** | a mark that becomes a direction about a page, and then a new version of the book | step B2 as a whole |
 
-**A request to the format, for S2.** `companion.state` tells the book that the page around it holds the film. The book then hides its film buttons and its list of scenes, and shows "Keep" and "Return". The site's page holds no film, so S2 needs a way to ask only for the place.
+**S2 waits on one question: where is the film when a person reads its book?** `companion.state` tells the book that the page around it holds the film. The book then hides its film buttons and its list of scenes, and shows "Keep" and "Return".
+
+| the film is | what S2 needs from the format | what the page knows |
+|---|---|---|
+| beside the book, in the same page | nothing new | the page of the book, and the second |
+| in another tab, as today | a message that asks only which page is open | the page of the book |
+
+S1 does not depend on the answer.
 
 ## 8. What is not known
 
