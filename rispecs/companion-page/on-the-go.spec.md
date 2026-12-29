@@ -107,7 +107,7 @@ In the working pages the voice is the device's own, two of its voices stand for 
 
 ## Entering, leaving, and what is kept
 
-- **Entering.** A row in the page's menu, "On the go". An address with `?mode=on-the-go`, for an icon on the Home Screen. The touch that turns the mode on also lets the page play sound from then on, which a browser gives only after a touch [B5].
+- **Entering.** A row in the page's menu, "On the go". An address with `?mode=on-the-go`, for an icon on the Home Screen. The touch that turns the mode on also lets the page play sound from then on, which a browser gives only after a touch [B5]. Clicks, a sound file or a film that plays stops then, because none of the three places can stop it. The companion's voice goes on.
 - **Leaving.** One touch on **Whole page**, with no question. A recording or a voice goes on, and the whole page shows it.
 - **A drawing or a film arrives.** It is said, and shown in the strip. It never opens or plays by itself. **Whole page** opens at that message.
 - **Kept for the next visit, on this device:** that the mode was on, and that the first explanation was heard. The recording itself is kept part by part, as today. After the page is opened again, one touch is needed before anything can be heard.
