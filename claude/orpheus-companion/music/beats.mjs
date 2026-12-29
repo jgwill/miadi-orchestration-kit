@@ -44,17 +44,51 @@ const beatLength = (beats) => { const places = placesOf(beats); return median(ga
 /** Beats a minute over the whole part. The middle beat alone is in steps of 20 ms, which reads 72 as 71.4. Null under two beats. */
 export const tempoOf = (beats) => (beats.length < 2 ? null : Math.round((600 * placesOf(beats).at(-1)) / (beats.at(-1) - beats[0])) / 10);
 
-/** The slowest and the fastest stretch of `count` beats, for a person who does not keep one tempo. Null when they are within 5 %, which the steps of a reading can make. */
-function betweenOf(beats, starts, count) {
-  const places = placesOf(beats), tempos = starts.slice(1).flatMap((end, i) => (places[end] - places[starts[i]] === count ? [(60 * count) / (beats[end] - beats[starts[i]])] : []));
+/**
+ * The slowest and the fastest stretch of whole bars that hold four beats at least, for a person who does not keep one tempo.
+ * Null when they are within 5 %, which the steps of a reading can make: on a bar of two beats they make more.
+ */
+function betweenOf(beats, places, starts, count) {
+  const bars = Math.ceil(4 / count), length = bars * count;
+  const tempos = starts.slice(bars).flatMap((end, i) => (places[end] - places[starts[i]] === length ? [(60 * length) / (beats[end] - beats[starts[i]])] : []));
   const [slow, fast] = [Math.min(...tempos), Math.max(...tempos)];
   return tempos.length > 1 && fast > 1.05 * slow ? [Math.round(slow), Math.round(fast)] : null;
 }
 
 /** What is said of the bars: with `count` null their beginnings are not known, and the tempo is compared over each four beats. */
-function barsOf(beats, downbeats, count) {
+function barsOf(beats, downbeats, count, places = placesOf(beats)) {
   const starts = count ? downbeats.map((at) => beats.indexOf(at)) : beats.map((_, i) => i).filter((i) => i % 4 === 0);
-  return { between: betweenOf(beats, starts, count ?? 4), bars: count ? downbeats.length : null, beatsPerBar: count };
+  return { between: betweenOf(beats, places, starts, count ?? 4), bars: count ? downbeats.length : null, beatsPerBar: count };
+}
+
+const SLOWEST = 20, FASTEST = 400; // beats a minute
+
+/**
+ * Of two beats that nobody can count, closer than those of the fastest tempo, one goes: the one that stays has the more even
+ * gaps on its two sides, and begins the bar when either of them did. Beat This! gives such pairs, 80 ms apart. A person hears
+ * a stumble in the clicks, and `placesOf` takes the pair for a beat from there on.
+ */
+function withoutPairs(beats, downbeats) {
+  const uneven = (list, i) => { const gaps = gapsOf(list); return Math.abs((gaps[i - 1] ?? gaps[1]) - (gaps[i] ?? gaps[i - 2])) || 0; };
+  let ones = downbeats;
+  for (let i = 1; i < beats.length;) {
+    if (beats[i] - beats[i - 1] > 60 / FASTEST - 0.001) { i += 1; continue; } // the times are rounded to 1 ms
+    const [first, second] = [beats.toSpliced(i, 1), beats.toSpliced(i - 1, 1)], keepsFirst = uneven(first, i - 1) <= uneven(second, i - 1);
+    const [stays, goes] = keepsFirst ? [beats[i - 1], beats[i]] : [beats[i], beats[i - 1]];
+    ones = [...new Set(ones.map((at) => (at === goes ? stays : at)))];
+    beats = keepsFirst ? first : second;
+  }
+  return { beats, downbeats: ones };
+}
+
+/**
+ * The tempo that is said for a reading of Beat This!: that of the whole part, or jamai-core's own number when the two are more
+ * than 4 % apart, because the count of the beats is then lost in long notes. From one and a half times that number, the count is
+ * right: most of the gaps hide a beat, and jamai-core gives the slow one. Tried on eleven parts of M47, ten are within 3 %.
+ */
+function saidTempo(beats, bpm) {
+  const whole = tempoOf(beats), ratio = whole / bpm;
+  return whole === null || !(bpm > 0) || Math.abs(ratio - 1) <= 0.04 || ratio >= 1.5 ? whole : Math.round(bpm * 10) / 10;
 }
 
 /**
@@ -65,13 +99,13 @@ function barsOf(beats, downbeats, count) {
  * of five of them, have the same number of beats: its first beats were poor on eleven parts. `unsure` says each doubt.
  */
 export function beatOf(read, from = 0) {
-  const time = (at) => near(from + at - LATE), beats = read.beats.map(time), downbeats = read.downbeats.map(time);
+  const time = (at) => near(from + at - LATE), { beats, downbeats } = withoutPairs(read.beats.map(time), read.downbeats.map(time));
   const places = placesOf(beats), starts = downbeats.map((at) => places[beats.indexOf(at)]), counts = gapsOf(starts);
   const times = (count) => counts.filter((one) => one === count).length, usual = counts.reduce((best, one) => (times(one) > times(best) ? one : best), counts[0]);
   const known = times(usual) >= 2 && times(usual) >= 0.8 * counts.length, odd = counts.length - times(usual);
   const unsure = (read.warnings ?? []).filter((warning) => known || !ABOUT_BARS.test(warning)).map((warning) => said(warning, from));
   if (!known) unsure.push("it does not know where a bar begins"); else if (odd) unsure.push(`${odd} of ${counts.length} bars do not have ${usual} beats`);
-  return { bpm: tempoOf(beats), ...barsOf(beats, downbeats, known ? usual : null), beats, downbeats, unsure };
+  return { bpm: saidTempo(beats, read.bpm), ...barsOf(beats, downbeats, known ? usual : null, places), beats, downbeats, unsure };
 }
 
 /** The beat Orpheus hears in a part (beatsOf in recording.mjs). It does not claim to know where a bar begins. Null when it hears none. */
@@ -130,12 +164,17 @@ export function arrived(kept, reading) {
 /** Beat This! gave nothing, and `why` says it. A person who refused Orpheus's beat has no other one: Orpheus is told. */
 export const gaveNothing = (kept, why) => ({ ...kept, noOther: why, ...(kept.rejected && !kept.settled ? { asked: new Date().toISOString() } : {}) });
 
-/** The beats twice, or half, as fast as often as `level` says. Half as fast keeps `hold`, or else the half with more attacks on it. */
+/** The beats twice, or half, as fast as often as `level` says, with their places in the count. Half as fast keeps `hold`, or else the half with more attacks on it. */
 function atLevel(beats, level, hold, attacks) {
   const places = placesOf(beats);
-  if (level > 0) return [...beats.slice(1).flatMap((at, i) => { const parts = (places[i + 1] - places[i]) * 2 ** level; return Array.from({ length: parts }, (_, k) => near(beats[i] + (k * (at - beats[i])) / parts)); }), beats.at(-1)];
+  if (!level) return { grid: beats, places };
+  if (level > 0) {
+    const grid = [...beats.slice(1).flatMap((at, i) => { const parts = (places[i + 1] - places[i]) * 2 ** level; return Array.from({ length: parts }, (_, k) => near(beats[i] + (k * (at - beats[i])) / parts)); }), beats.at(-1)];
+    return { grid, places: grid.map((_, i) => i) };
+  }
   const every = 2 ** -level, turns = hold === null ? Array.from({ length: every }, (_, k) => k) : [places[beats.indexOf(hold)] % every];
-  return turns.map((turn) => beats.filter((_, i) => places[i] % every === turn)).reduce((best, list) => (scoreOf(list, attacks) > scoreOf(best, attacks) ? list : best));
+  const halves = turns.map((turn) => { const on = (_, i) => places[i] % every === turn; return { grid: beats.filter(on), places: places.filter(on).map((place) => (place - turn) / every) }; });
+  return halves.reduce((best, one) => (scoreOf(one.grid, attacks) > scoreOf(best.grid, attacks) ? one : best));
 }
 
 /** The first beat that begins a bar of the usual length, else the first one of them. */
@@ -152,15 +191,15 @@ export function playing({ readings, plays, level, one, attacks }) {
   if (!level && !one) return { bpm, between, bars, beatsPerBar, beats, downbeats };
   // a beat made twice or half as fast keeps its count and its "one"
   const mark = one ?? (beatsPerBar ? { at: firstBar(beats, downbeats, beatsPerBar), count: beatsPerBar } : null);
-  const grid = level ? atLevel(beats, level, mark && nearest(beats, mark.at), attacks) : beats;
+  const { grid, places } = atLevel(beats, level, mark && nearest(beats, mark.at), attacks);
   if (grid.length < 2) return { bpm: null, between: null, bars: null, beatsPerBar: null, beats: grid, downbeats: [] };
-  const places = placesOf(grid), start = mark && places[grid.indexOf(nearest(grid, mark.at))], ones = mark ? grid.filter((_, i) => (places[i] - start) % mark.count === 0) : [];
-  return { bpm: tempoOf(grid), ...barsOf(grid, ones, mark?.count ?? null), beats: grid, downbeats: ones };
+  const start = mark && places[grid.indexOf(nearest(grid, mark.at))], ones = mark ? grid.filter((_, i) => (places[i] - start) % mark.count === 0) : [];
+  return { bpm: Math.round(bpm * 2 ** level * 10) / 10, ...barsOf(grid, ones, mark?.count ?? null, places), beats: grid, downbeats: ones };
 }
 
 /** The four touches on the card. */
 export const TOUCHES = Object.freeze(["twice", "half", "one", "other"]);
-const SLOWEST = 20, FASTEST = 400, LONGEST_BAR = 12;
+const LONGEST_BAR = 12;
 
 /**
  * One touch of a person: what is kept after it. Throws one sentence when it cannot be done.

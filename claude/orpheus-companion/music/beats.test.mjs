@@ -6,8 +6,9 @@ import { LATE, arrived, asksForOther, beatOf, clicksOf, gaveNothing, keptOf, mix
 
 const near = (value, expected, within, what) => assert.ok(Math.abs(value - expected) <= within, `${what}: ${value}, expected ${expected}`);
 const every = (seconds, count, from = 0) => Array.from({ length: count }, (_, i) => Math.round((from + i * seconds) * 1000) / 1000);
+const near2 = (value) => Math.round(value * 100) / 100;
 /** What Beat This! answers for these beats of the part, which it hears late. */
-const read = (beats, downbeats = [], warnings = []) => ({ beats: beats.map((at) => at + LATE), downbeats: downbeats.map((at) => at + LATE), bpm: 60, beats_per_bar_median: 4, warnings });
+const read = (beats, downbeats = [], warnings = [], bpm = tempoOf(beats)) => ({ beats: beats.map((at) => at + LATE), downbeats: downbeats.map((at) => at + LATE), bpm, beats_per_bar_median: 4, warnings });
 
 test("the beats of Beat This! are in seconds of the recording, 14 ms earlier than it hears them", () => {
   assert.equal(LATE, 0.014);
@@ -27,6 +28,29 @@ test("the tempo is that of the whole part, also over the beats that a long note 
   assert.equal(tempoOf([1]), null);
 });
 
+test("of two beats 80 ms apart one goes, and a first beat of a bar passes to the one that stays", () => {
+  const beats = every(0.6, 61), ones = beats.filter((_, i) => i % 3 === 0), pair = (extra, at) => beats.toSpliced(at, 0, extra);
+  const stumbles = pair(1.72, 3); // the beat at 1.8 is heard twice, early in the part, and the bar is given to the wrong one
+  const found = beatOf(read(stumbles, ones.map((at) => (at === 1.8 ? 1.72 : at)), [], 100));
+  assert.deepEqual([found.bpm, found.beats, found.downbeats, found.beatsPerBar, found.between, found.unsure], [100, beats, ones, 3, null, []]);
+  const state = arrived(keptOf(beats, null), found), after = (...acts) => { const { bpm, between, beatsPerBar } = playing(acts.reduce((kept, act) => touched(kept, act), state)); return [bpm, between, beatsPerBar]; };
+  assert.deepEqual([after("twice"), after("half"), after("half", "twice")], [[200, null, 3], [50, null, 3], [100, null, 3]]);
+  assert.deepEqual(beatOf(read(pair(1.88, 4), [...ones, 1.88].sort((a, b) => a - b), [], 100)).downbeats, ones, "both began a bar: one of them does");
+  for (const edge of [[-0.08, ...beats], [...beats, 36.08]]) assert.deepEqual(beatOf(read(edge)).beats, beats, "at an end of the part");
+  assert.deepEqual(beatOf(read(every(0.15, 20))).beats.length, 20, "the fastest tempo stays");
+});
+
+test("the tempo is jamai-core's own number when the count is lost in long notes, and the count's when jamai-core gives half of it", () => {
+  const held = Array.from({ length: 40 }, (_, i) => near2(i + 0.6 * Math.floor(i / 4))); // each fourth beat is held, and not for two
+  assert.ok(tempoOf(held) > 64, `counted alone it is ${tempoOf(held)}`);
+  const found = beatOf(read(held, [], [], 60)), state = arrived(keptOf(held, null), found);
+  assert.equal(found.bpm, 60);
+  assert.deepEqual([playing(touched(state, "half")).bpm, playing(touched(state, "twice")).bpm, playing(touched(state, "one", { at: [3] })).bpm], [30, 120, 60], "a touch goes from the number that was said");
+  const hidden = every(0.5, 60).filter((_, i) => i < 8 || i % 2 === 0); // after two bars, each second beat is under a long note
+  assert.equal(beatOf(read(hidden, [], [], 60)).bpm, 120);
+  assert.equal(beatOf({ ...read(every(0.5, 20)), bpm: null }).bpm, 120, "jamai-core gave no number");
+});
+
 test("where a bar begins is known when four bars out of five have the same number of beats, and two at least", () => {
   const bars = (...counts) => { const beats = every(0.5, counts.reduce((sum, one) => sum + one, 1)), downbeats = [0]; for (const count of counts) downbeats.push(downbeats.at(-1) + count * 0.5); return beatOf(read(beats, downbeats, ["consecutive_downbeats@1.000s"])); };
   const told = ({ bars: count, beatsPerBar, unsure }) => [count, beatsPerBar, unsure];
@@ -43,6 +67,8 @@ test("a person who slows down is given between two tempos, and one who keeps the
   assert.deepEqual(beatOf(read(slowing, ones)).between, [80, 120]);
   assert.deepEqual(beatOf(read(slowing)).between, [80, 120], "without its bars, over each four beats");
   assert.equal(beatOf(read(every(60 / 144, 60).map((at) => Math.round(at * 50) / 50))).between, null, "the steps of 20 ms are no change of tempo");
+  const uneven = every(60 / 72, 60).map((at, i) => near2(at + [0.03, 0, -0.03, 0, 0, 0][i % 6])); // up to 30 ms early or late, at 72
+  assert.equal(beatOf(read(uneven, uneven.filter((_, i) => i % 2 === 0))).between, null, "nor is it in bars of two, compared over two of them");
 });
 
 test("the counted score is higher on the beats that were played than between them or at another tempo", () => {
