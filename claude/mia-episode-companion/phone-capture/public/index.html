@@ -237,8 +237,6 @@
   .start-companion { display:inline-flex; align-items:center; gap:7px; margin-top:10px; }
   .start-companion svg { flex:0 0 auto; }
   .start-companion:disabled { opacity:.5; }
-  .start-where p { margin:8px 0 0; font-size:.92rem; }
-  .start-where button { margin:10px 8px 0 0; min-height:44px; }
   .thread { display:flex; flex-direction:column; gap:10px; }
   .thread[hidden] { display:none; }
   .earlier { display:flex; align-items:center; justify-content:center; gap:6px; width:100%; min-height:44px; margin-top:10px; padding:0 14px; border:0; background:none; color:var(--muted); font:inherit; font-size:.9rem; }
@@ -577,8 +575,7 @@
       <p id="elsewhereSays"></p>
       <div id="elsewhereList" class="talks" role="group" aria-labelledby="elsewhereSays"></div>
     </fieldset>
-    <div id="startHere" hidden></div>
-    <label id="startSeatRow" class="autoplay start-seat" hidden><input id="startSeat" type="checkbox" checked> <span id="startSeatWords">Start my companion seat when I finish my recording</span></label>
+    <label id="startSeatRow" class="autoplay start-seat" hidden><input id="startSeat" type="checkbox" checked> Start my companion seat when I finish my recording</label>
     <a id="ask" class="ask" target="_blank" rel="noopener" hidden>Ask Mia to listen in the room →</a>
     <section id="thread" class="thread" hidden aria-live="polite"></section>
     <button id="earlier" class="earlier" type="button" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg><span id="earlierSays">Earlier messages</span></button>
@@ -707,9 +704,7 @@
   var matches = document.getElementById("matches");
   var listening = document.getElementById("listening");
   var startSeatRow = document.getElementById("startSeatRow");
-  var startHere = document.getElementById("startHere");
   var startSeat = document.getElementById("startSeat");
-  var startSeatWords = document.getElementById("startSeatWords");
   var ask = document.getElementById("ask");
   var linksRow = document.getElementById("links");
   var episodes = [];
@@ -1604,11 +1599,6 @@
     return !!seen && seen.state === "away" && seen.seat !== true && !(seen.start && seen.start.state === "starting");
   }
 
-  // The companion answers from this person's own account of gaia, and is theirs to start there.
-  function startsThere(seen) {
-    return !!seen && seen.startsThere === true && seen.state === "away" && !(seen.start && seen.start.state === "starting");
-  }
-
   function companionLine(c) {
     var who = companion();
     return {
@@ -1620,75 +1610,7 @@
     }[c && c.state] || "";
   }
 
-  // Asks gaia to start the companion for a take, and gives back what to say of it: { ok, words }.
-  async function askStart(take, more) {
-    var who = companion();
-    try {
-      var answer = await (await fetch("api/companion/start", {
-        method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify(Object.assign({ episode: place() }, take ? { take: take } : {}, more)),
-      })).json();
-      if (!answer.success) return { ok: false, words: answer.error || who.name + " did not start." };
-      return { ok: answer.companion.state !== "held" && answer.companion.state !== "failed", words: companionLine(answer.companion).trim() };
-    } catch (_) {
-      return { ok: false, words: who.name + " did not start: gaia did not answer." };
-    }
-  }
-
-  // In the person's own account one touch starts the companion: what it does there is said beside the button, since
-  // Claude Code asks the same two things and gets this touch as the answer (../account-start.mjs). In the account of
-  // this service, a person who has their own is asked first.
-  var askedToStart = ""; // the take whose question is open
-  function startWhere(take) {
-    var who = companion(), mine = startsThere(presence), other = presence.confirms;
-    var box = document.createElement("div"), said = document.createElement("p");
-    box.className = "start-where";
-    function button(words, act, play) {
-      var one = document.createElement("button");
-      one.type = "button";
-      if (play) { one.className = "start-companion"; one.innerHTML = PLAY + "<span></span>"; one.lastChild.textContent = words; } else one.textContent = words;
-      one.addEventListener("click", act);
-      return box.appendChild(one);
-    }
-    function again(open) { askedToStart = open; box.replaceWith(startWhere(take)); }
-    async function start(more) {
-      var all = box.querySelectorAll("button");
-      all.forEach(function (one) { one.disabled = true; });
-      var done = await askStart(take, more);
-      said.textContent = done.words;
-      if (done.ok) { askedToStart = ""; all.forEach(function (one) { one.remove(); }); } else all.forEach(function (one) { one.disabled = false; });
-    }
-    if (mine) {
-      button("Start " + who.name, function () { start({}); }, true);
-      said.textContent = who.She + " runs in your account " + presence.account + ", and acts there without asking you each time.";
-    } else if (askedToStart !== take) {
-      button("Start " + who.name + " in the " + other + " account", function () { again(take); }, true);
-      return box;
-    } else {
-      said.textContent = "This starts " + who.name + " in the " + other + " account, not in yours. Start " + who.whom + " there?";
-      box.appendChild(said);
-      button("Yes, in the " + other + " account", function () { start({ confirmed: true }); });
-      button("No", function () { again(""); });
-      return box;
-    }
-    box.appendChild(said);
-    return box;
-  }
-
-  // Before anything is said there, or once everything was answered, no take carries the button: it stands by itself. It is
-  // drawn when it appears and not at each reading, so what it says of a start that failed stays.
-  var takeStarts = false, startShown = "";
-  function showStartHere() {
-    var shows = startsThere(presence) && !takeStarts && canTalk() && !readsHere && !closedHere && mayStart(presence) ? place() : "";
-    if (shows === startShown) return;
-    startShown = shows;
-    startHere.hidden = !shows;
-    startHere.textContent = "";
-    if (shows) startHere.appendChild(startWhere(""));
-  }
-
   function startButton(take) {
-    if (startsThere(presence) || presence.confirms) return startWhere(take);
     var start = document.createElement("button");
     start.type = "button";
     start.className = "start-companion";
@@ -1736,7 +1658,6 @@
   function thereNow(name, seen) {
     var start = seen.start && (seen.start.state || seen.start);
     if (seen.state === "away" && start === "starting") return ["busy", name + " is starting"];
-    if (startsThere(seen)) return ["on", "Your message starts " + name];
     if (companionWakes(seen) || (seen.state === "away" && seen.wakes)) return ["on", "Your take wakes " + name];
     return { listening: ["on", name + " is listening"], answering: ["busy", name + " is answering"], answered: ["on", name + " has answered"], waking: ["busy", name + " is busy"] }[seen.state]
       || ["off", "Nobody is listening"];
@@ -1811,26 +1732,12 @@
     showHead();
   }
 
-  // Whether what is sent may start the companion: the box says it, and with no box, only where nobody has to confirm.
-  // 1 is the box ticked by somebody who has to: gaia starts nothing for them without it.
-  function startsWithIt() {
-    var confirms = !!(presence && presence.confirms);
-    if (startSeatRow.hidden) return !confirms;
-    return startSeat.checked && confirms ? 1 : startSeat.checked;
-  }
-  var startAsked = ""; // the place, and whether a start there is confirmed, that the box stands for
   function sayListening(seen) {
     presence = seen || null;
-    showStartHere();
     showElsewhere();
     showAsk();
     startSeatRow.hidden = !nobodyThere(seen) || !canTalk() || !mayStart(seen);
-    var asks = seen && seen.confirms ? "Start " + companion().name + " in the " + seen.confirms + " account when I finish my recording" : "Start my companion seat when I finish my recording";
-    if (startSeatWords.textContent !== asks) startSeatWords.textContent = asks; // unchanged, it is not written: the words stay where they are
-    // Unticked for whoever has an account of their own: ticking it is how they confirm this one.
-    var asked = place() + (seen && seen.confirms ? " confirms" : "");
-    if (asked !== startAsked) { startAsked = asked; startSeat.checked = !(seen && seen.confirms); }
-    if (startSeatRow.hidden) startSeat.checked = !(seen && seen.confirms);
+    if (startSeatRow.hidden) startSeat.checked = true;
     if (closedHere) { listening.className = "listening"; listening.textContent = ""; return; }
     if (readsHere) { listening.className = "listening none"; listening.textContent = readsHere; return; }
     if (place() && !canTalk()) {
@@ -1855,8 +1762,7 @@
       + (startSeat.checked && mayStart(seen) ? "starts " + who.name + "'s companion seat." : "waits here until one starts.");
     // Her seat runs in another account of gaia (scripts/companion-account.mjs): none is started or woken here.
     if (seen.account) {
-      if (startsThere(seen)) listening.textContent = who.name + " runs in your account " + seen.account + ". A message you send starts " + who.whom + ".";
-      else if (seen.state === "away") listening.textContent = who.name + " answers " + here() + " from the " + seen.account + " account, and is not listening right now. " + (seen.startedBy ? seen.startedBy + " starts " + who.whom + ", from their own phone or tablet. " : "") + "A take you record waits for " + who.whom + ".";
+      if (seen.state === "away") listening.textContent = who.name + " answers " + here() + " from the " + seen.account + " account, and is not listening right now. A take you record waits for " + who.whom + ".";
       else listening.textContent = listening.textContent.replace(/^A session is listening on this episode\.$/, who.name + " is listening on this episode.") + " " + who.She + " is in the " + seen.account + " account.";
     }
     if (seen.state === "waking") {
@@ -1867,9 +1773,9 @@
     }
     if (seen.state === "away" && seen.start && seen.start.state === "starting") {
       listening.textContent = who.name + "'s seat is starting " + here() + ". " + who.She + " hears your take when it is ready.";
-    } else if (seen.state === "away" && (seen.seat !== true || startsThere(seen)) && seen.start && seen.start.state === "failed" && mayStart(seen)) {
+    } else if (seen.state === "away" && seen.seat !== true && seen.start && seen.start.state === "failed" && mayStart(seen)) {
       // The promise that a take starts her stood here after a start that failed, and the take waited without a word.
-      listening.textContent = who.name + "'s seat did not start: " + String(seen.start.detail || "no reason was given").replace(/\.$/, "") + ". " + (takeStarts || !startsThere(seen) ? "Your take is kept " + here() + ", and " : "") + (startsThere(seen) ? "Start " + who.name : "Start companion") + " tries again.";
+      listening.textContent = who.name + "'s seat did not start: " + String(seen.start.detail || "no reason was given").replace(/\.$/, "") + ". Your take is kept " + here() + ", and Start companion tries again.";
     } else if (companionWakes(seen)) {
       listening.textContent = (conversation ? who.name + "'s companion seat (" : "The episode's companion seat (") + seen.companion.session + ") is here with no listener running. A take you record wakes it.";
     }
@@ -2180,8 +2086,6 @@
       if (item.kind === "reply") waitingTakes = {};
       else if (item.kind === "take") waitingTakes[item.take] = true;
     });
-    takeStarts = items.some(function (item) { return item.kind === "take" && mayCall(item, waitingTakes); });
-    showStartHere();
     renderPins(pinned, several, marks);
     // A message keeps its place on the page until something it shows changes: five hundred of them drawn again for a new
     // one held the page up for seconds, under the finger of whoever read further back. `shows` is all that a message is
@@ -2219,7 +2123,7 @@
   }
 
   // Whether a take waits for a seat that this person may start.
-  function mayCall(take, waitingTakes) { return !!waitingTakes[take.take] && (nobodyThere(presence) || startsThere(presence)) && !readsHere && mayStart(presence); }
+  function mayCall(take, waitingTakes) { return !!waitingTakes[take.take] && nobodyThere(presence) && !readsHere && mayStart(presence); }
   function keyOf(item) { return item.kind + ":" + (item.kind === "take" ? item.take : item.id); }
   // After a touch on a message, it is drawn again also when gaia says the same of it as before: its button is off.
   function drawAgain(touched) {
@@ -3354,7 +3258,6 @@
     }
     drawMatches();
     openMenu(!!stay);
-    startAsked = "";
     startSeat.checked = true;
     stopWaiting();
     rememberWait();
@@ -3582,10 +3485,7 @@
       withWhom[answer.conversation.path] = answer.conversation.companion;
       if (guests && guests.yours) guests.yours.push(answer.conversation.path);
       enter(answer.conversation.path);
-      var name = answer.conversation.companion.name, start = answer.start;
-      say(person + "'s conversation is open. " + (!start ? "The first recording starts " + name + "."
-        : start.state === "starting" ? name + " is starting in your account " + start.account + ". It takes about a minute."
-        : start.detail || name + " is already there."));
+      say(person + "'s conversation is open. The first recording starts " + answer.conversation.companion.name + ".");
     } catch (error) {
       say(error.message, true);
     }
@@ -4354,7 +4254,7 @@
   function sendNow(more) {
     var item = Object.assign({
       rec: newRec(), episode: place(), name: companion().name, at: new Date().toISOString(), seconds: 0, blob: new Blob([]), held: 0,
-      message: extras && extras.seal ? extras.seal() : "", start: startsWithIt(),
+      message: extras && extras.seal ? extras.seal() : "", start: startSeatRow.hidden || startSeat.checked,
     }, more);
     if (item.written && !item.message) return;
     item.without = wordsStayed();
@@ -4379,7 +4279,7 @@
   }
   function addressOf(item) {
     return "api/takes" + (item.quietSend ? "/quiet" : item.written ? "/written" : "") + "?episode=" + encodeURIComponent(item.episode)
-      + (item.quietSend ? "&do=send" : item.written ? "" : item.file ? "&file=" + encodeURIComponent(item.file) : "&quiet=ask") + "&rec=" + item.rec + (item.message ? "&message=" + item.message : "") + (item.start === 1 ? "&start=1" : item.start ? "" : "&start=0");
+      + (item.quietSend ? "&do=send" : item.written ? "" : item.file ? "&file=" + encodeURIComponent(item.file) : "&quiet=ask") + "&rec=" + item.rec + (item.message ? "&message=" + item.message : "") + (item.start ? "" : "&start=0");
   }
   // gaia refuses a file or a written message: trying again changes nothing, so the words are in the box again and it is said why.
   function notTaken(item, why) {
@@ -4429,7 +4329,7 @@
   function handOver(blob, seconds) {
     var item = {
       rec: recId, episode: keptRecord.episode, name: companion().name, at: keptRecord.startedAt, seconds: seconds, message: recMessage,
-      blob: blob, held: sentBytes, start: startsWithIt(), ask: !!linkLost, without: wordsStayed(),
+      blob: blob, held: sentBytes, start: startSeatRow.hidden || startSeat.checked, ask: !!linkLost, without: wordsStayed(),
     };
     item.freed = new Promise(function (done) { item.free = done; });
     onTheWay().forEach(function (one) { if (one.done && (one.heard || !one.follow)) delete waysOff[one.rec]; });
@@ -4524,7 +4424,7 @@
         written: record.written, file: record.file, quietSend: record.quietSend,
         // Cut short while recording: what the control holds was being added to it. Stopped: its own message.
         message: typeof record.message === "string" ? record.message : (!opened && extras && extras.seal ? extras.seal() : ""),
-        blob: new Blob(got.blobs, { type: record.mime || "audio/mp4" }), held: 0, start: !(presence && presence.confirms), ask: true, kept: true, cut: !record.stopped && typeof record.message !== "string",
+        blob: new Blob(got.blobs, { type: record.mime || "audio/mp4" }), held: 0, start: true, ask: true, kept: true, cut: !record.stopped && typeof record.message !== "string",
       };
       if (waysOff[rec].cut && !opened) waysOff[rec].without = wordsStayed();
       if (!place() && state !== "loading") { stand(record.episode); drawMatches(); loadTalkers(); }
@@ -4716,16 +4616,13 @@
         waking: " An earlier take waits for the companion seat to be free. This one reaches " + companion().whom + " after it.",
       }[seen.state] || (companionWakes(seen)
         ? " The episode's companion seat is woken for it, and " + companion().her + " reply appears on this page."
-        : answer.companion || startsThere(presence) ? "" : " No session is listening yet. It waits here, and " + companion().her + " reply appears on this page when a session answers it.")));
+        : answer.companion ? "" : " No session is listening yet. It waits here, and " + companion().her + " reply appears on this page when a session answers it.")));
     if (answer.supersedes) {
       resultHead.appendChild(document.createTextNode(" It holds the whole recording; take " + answer.supersedes + " held only the start gaia had received."));
     }
     if (answer.companion) {
       resultHead.appendChild(document.createTextNode(companionLine(answer.companion)));
-      startSeat.checked = !(presence && presence.confirms);
-    } else if (answer.take && !answer.transcriptError && startsThere(presence)) {
-      // In their own account a message starts the companion by itself, as it does for the person of this host.
-      askStart(answer.take, {}).then(function (done) { resultHead.appendChild(document.createTextNode(" " + done.words)); });
+      startSeat.checked = true;
     }
     // The words are in the conversation, newest first. Printing them here too
     // pushed her reply out of sight while it played (the person, 2026-10-08, 08:04).

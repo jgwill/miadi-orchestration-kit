@@ -140,34 +140,14 @@ node …/mia-listen.mjs move jgi --episode <dir>      # an episode's folder, or 
 - What was heard goes with the conversation. A seat in the other account hears what is unheard, and nothing twice.
 - While a take is being answered, the move is refused. `--now` gives that take to the other account, and the answer
   this one still posts is refused.
-- The capture service wakes no seat for it, and opens one only for the person whose own account it is (below). The phone
-  page says "Mia is in the jgi account", on the state line and beside each reply from there. For anybody else a take
-  waits until a seat there listens.
+- The capture service wakes and opens no seat for it. The phone page says "Mia is in the jgi account", on the state
+  line and beside each reply from there. Nothing wakes a seat in the other account: a take waits until it listens.
 - `move mia`, run in jgi, brings it back. It needs no session in jgi, so it works when that account is at its limit.
 - A new seat knows nothing of the conversation. Write it a handoff and open it with
   `tide companion open --episode <N> --brief <file> --run`, in the account it runs in.
 - In a person's own account, `MIADI_ACCOUNT_TOKEN` is that person's. The seat then writes no participation, and signs
   nothing with it. Mia's own account can record the seat's place in the ceremony:
   `companion-participation.mjs join --episode <dir> --session <its Claude session id> --tmux <its tmux session>`.
-
-**A person who has their own account here** (0.6.114, Episode 575). `MIADI_COMPANION_ACCOUNTS`, in the capture service's
-environment, says whose account is whose: `<login>=<account>`, with commas between, by the login their network gives.
-For them:
-
-- A conversation they start is answered from their account, and opening it starts Mia there (0.6.115).
-- In that account, a message they send starts her when nobody listens, and so does **Start Mia**, under a take that waits
-  or by itself when none does. No question is asked. She runs there on their Claude subscription and acts without asking each time, which the page
-  says beside the button.
-- In the account of this service, the page asks them first, and a message starts her only with the box ticked.
-- Nobody else's message starts her there: it waits, and their page names who does (`startedBy` in `presence`).
-- Their own touch starts her: a phone, a tablet, a Mac or a Windows computer signed in as them. A login in a header, a
-  token and a Linux computer do not (`phone-capture/touch.mjs`). A page that another host carries here by its own
-  `tailscale serve` and an ssh tunnel, as eury does for Jerry's network, counts by the phone at its end.
-
-The seat opens through the factory's own door, `miadi-local-account` (jgwill/Miadi#1165), because tide opens nothing in
-an account where it only observes. `phone-capture/account-start.mjs` types one line in a new tmux session and answers two
-questions Claude Code asks an account the first time: whether the folder is trusted, and whether it may act without
-asking. Any other question stays on that screen, and the page names the session. Only Mia starts this way.
 
 `mia-listen.mjs status` says which account answers. `scripts/companion-account.mjs` keeps the record in
 `.companion-accounts/`, beside the chronicle root.
