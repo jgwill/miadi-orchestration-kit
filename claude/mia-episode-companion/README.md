@@ -451,6 +451,10 @@ node scripts/letter.mjs check letter.json --text letter.md    # what is wrong in
 
 In a trial of 2026-12-24, readers who knew nothing stated 27 of 30 facts from such a letter, and 22 from the plain mail it replaces. What was measured, and its limits: `rispecs/letter-to-an-agent/letter-to-an-agent.spec.md` (jgwill/miadi-orchestration-kit#293).
 
+## Questioning a draft before it is sent
+
+The skill `draft-interview` is for a draft that is hard to say. The companion writes a chapter with its substance, its fields and its steps. The agent `ava-interviewer` reads the draft before that chapter, and returns questions and one disagreement. The companion answers from the work, and the person hears the interview. The first run, in Episode 587, changed five parts of the plan (jgwill/miadi-orchestration-kit#413).
+
 ## Several people in one episode
 
 Every episode has one conversation with Mia. Another person can have their own in the same episode, at the
