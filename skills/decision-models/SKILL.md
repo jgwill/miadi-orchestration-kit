@@ -15,6 +15,7 @@ The capability is `capability:executable-decision-model`, codenamed Weaverbird (
 | `companion-next-act`, `open-question`, `who-does-the-job` | the companion's next act, who settles an open question, who does a job | Episode 587 `diagrams/` |
 | `returning-tide-place` | where a session goes after a crash | `miadi-capability://jgwill/Miadi/decision/returning-tide-place`, Episode 588 (miadi-chronicle://588) |
 | `issue-decision` | open an issue, update one, or none | skill `structural-issue-authoring` |
+| `commit-follow-up` | what a statement in a commit of the wheel's data needs (nothing, a person's word, a direction kept, an issue, an issue with its specification) and in which repository. The answer stays on the commit as a git note | `claude/mia-episode-companion/scripts/commit-follow-up.mjs`, jgwill/miadi-orchestration-kit#415 |
 | `session-mode` | what is done with a charted session: restructure what remains, or finish and revise what it changed. Counts only, no engine | skill `chart-from-session` |
 
 `mw-repomap capabilities scan` does not read a `.dmdf.json` yet (N3 of Episode 587's `handoffs/decision-models-next-phases-261203.md`), so a decision row is stated by hand.
