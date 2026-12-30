@@ -16,10 +16,22 @@ The documents below, written to smcraft rispec 85 and byte-identical to the ones
 | `reply-answers-take.dmdf.json` | 0.5.0 | whether one reply to several takes answers one of them. Run by `../scripts/jev-check.mjs` once for each take when there are two or more | in `reply-answers-take.jsonl` |
 | `when-to-open-an-episode.dmdf.json` | 0.2.0 | whether a body of work goes into an episode that holds its purpose, a staged one, a new one with its circle, or none, and how a new one stands to an earlier one (`made_again`, `starts_from`). On the sixteen cases in `fixtures/` it named the recorded branch in 10, so it advises: the rule and the nearest episodes that `mkepisode --nearest` shows are answered by the agent (jgwill/Miadi#1347) | in `when-to-open-an-episode.jsonl` |
 | `letter-leaves.dmdf.json` | 0.2.0 | whether a letter to another agent leaves (`send`, `revise`, `hold`) and what explains a lack: the `form` or the `subject`. Run by `../scripts/letter.mjs decide`, after the check by code and one reading. It never stands for the person's yes, which is its last decision, `word` | in `letter-leaves.jsonl`, on trial letters only |
+| `commit-follow-up.dmdf.json` | 0.1.2 | what one statement found in a commit of the Medicine Wheel's data needs: nothing (`note_only`), a word from a person (`ask_person`), a place among the directions for later (`direction`), an issue (`issue`), an issue with its specification (`issue_and_spec`), and in which repository. Run by `../scripts/commit-follow-up.mjs`. On the 21 statements of December 2026 outside private circles, 18 were `note_only`, two were `direction` and one was `issue_and_spec`, the same on two runs. The order of its rules was set on that last one (jgwill/miadi-orchestration-kit#415) | in `commit-follow-up.jsonl` |
 
-The plugin's scripts call `reply-check` and `reply-answers-take` (`scripts/jev-check.mjs`), `when-to-compact` (`scripts/compact-gate.mjs`), `companion-next-act` (`scripts/mia-listen.mjs`), `keep-posted` (`scripts/keep-posted.mjs`) and `letter-leaves` (`scripts/letter.mjs`). The others are not called yet (jgwill/miadi-orchestration-kit#187, jgwill/miadi-orchestration-kit#189).
+The plugin's scripts call `reply-check` and `reply-answers-take` (`scripts/jev-check.mjs`), `when-to-compact` (`scripts/compact-gate.mjs`), `companion-next-act` (`scripts/mia-listen.mjs`), `keep-posted` (`scripts/keep-posted.mjs`) `letter-leaves` (`scripts/letter.mjs`) and `commit-follow-up` (`scripts/commit-follow-up.mjs`). The others are not called yet (jgwill/miadi-orchestration-kit#187, jgwill/miadi-orchestration-kit#189).
 
 `when-to-compact` 0.1.1 declares `context_used_pct` a number, and differs from the copy in Episode 587 `diagrams/` by that line and its version. 0.1.0 could not run under `smcx` 0.1.9: the runner passed the value as text and every run stopped at the table's first rule (`"<" takes numbers, and got "80"`). Its bars and questions are unchanged. 0.2.0 adds the bar `mid_turn_at` and changes no question and no table.
+
+## Following up a commit of the wheel's data
+
+`node scripts/commit-follow-up.mjs <commit>...` reads commits of `mw-data` (`--repo`, or `MIADI_MW_DATA_REPO_ROOT`), and leaves on each a git note with ids, routes and addresses, none of the words. It needs `smcx`. It never opens an issue: the agent that runs it does, in its own words, because the wheel is private and the repositories are public.
+
+- `--intention "<what you look for>"` goes to the engine with each statement. `--issues` also asks `issue-decision` about each statement routed to an issue. `--dry` lists the statements and asks nothing.
+- Only the words of relations, people, agents, circles, charts without an issue, and turns in a public circle are read. A turn in any other circle, a diary entry and a mark are counted and named by id. `--with-private` reads them on this run, and their lines say `private`.
+- Two checks ask no engine: `permissions_given`, what a relation newly allows, and `old_name_left`, a circle that kept the former name of someone renamed.
+- An `events:` commit carries ids only. Its records are looked up in the newest store.
+- `set <item> <url>` writes the issue's address on the item's line. `show` prints the log with its notes. `push` sends `refs/notes/follow-ups` to origin. Another clone reads them after `git fetch origin refs/notes/follow-ups:refs/notes/follow-ups`.
+- `pass` reads the commits of the last 7 days that have no note, as the switch says: `mode off`, `mode collect` (the start) or `mode act`, which adds `--issues`. The switch is kept in the clone (`git config miadi.followUp`), and `MIADI_FOLLOW_UP` stands above it. Nothing schedules a pass.
 
 ## Running one
 

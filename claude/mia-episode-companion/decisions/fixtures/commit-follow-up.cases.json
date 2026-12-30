@@ -1,0 +1,254 @@
+[
+ {
+  "id": "serves-a-group",
+  "statement": "An agent could serve a team and not one person only. The shape of the record has to change first.",
+  "answers": {
+   "asks_change": {
+    "type": "noul",
+    "noul": 0.95
+   },
+   "when": {
+    "type": "choice",
+    "choice": "something_first",
+    "confidence": 0.65,
+    "probabilities": {
+     "nothing": 0.26,
+     "a_date": 0,
+     "something_first": 0.74,
+     "already": 0
+    }
+   },
+   "place": {
+    "type": "choice",
+    "choice": "medicine_wheel",
+    "confidence": 0.68,
+    "probabilities": {
+     "Miadi": 0.1,
+     "medicine_wheel": 0.74,
+     "orchestration_kit": 0.14,
+     "smcraft": 0.01,
+     "none": 0.01
+    }
+   },
+   "changes_contract": {
+    "type": "noul",
+    "noul": 0.79
+   },
+   "person_decides": {
+    "type": "noul",
+    "noul": 0.3
+   }
+  },
+  "route": "issue_and_spec"
+ },
+ {
+  "id": "dated",
+  "statement": "Two systems that keep goals are to be joined next year.",
+  "answers": {
+   "asks_change": {
+    "type": "noul",
+    "noul": 0.96
+   },
+   "when": {
+    "type": "choice",
+    "choice": "a_date",
+    "confidence": 0.71,
+    "probabilities": {
+     "nothing": 0.05,
+     "a_date": 0.78,
+     "something_first": 0.16,
+     "already": 0.01
+    }
+   },
+   "place": {
+    "type": "choice",
+    "choice": "medicine_wheel",
+    "confidence": 0.5,
+    "probabilities": {
+     "Miadi": 0.02,
+     "medicine_wheel": 0.6,
+     "orchestration_kit": 0.16,
+     "smcraft": 0.06,
+     "none": 0.16
+    }
+   },
+   "changes_contract": {
+    "type": "noul",
+    "noul": 0.73
+   },
+   "person_decides": {
+    "type": "noul",
+    "noul": 0.39
+   }
+  },
+  "route": "direction"
+ },
+ {
+  "id": "care-later",
+  "statement": "Someone else could take care of this agent later, once instructions exist.",
+  "answers": {
+   "asks_change": {
+    "type": "noul",
+    "noul": 0.11
+   },
+   "when": {
+    "type": "choice",
+    "choice": "something_first",
+    "confidence": 0.67,
+    "probabilities": {
+     "nothing": 0.09,
+     "a_date": 0,
+     "something_first": 0.75,
+     "already": 0.16
+    }
+   },
+   "place": {
+    "type": "choice",
+    "choice": "none",
+    "confidence": 0.3,
+    "probabilities": {
+     "Miadi": 0.32,
+     "medicine_wheel": 0.2,
+     "orchestration_kit": 0.03,
+     "smcraft": 0.01,
+     "none": 0.44
+    }
+   },
+   "changes_contract": {
+    "type": "noul",
+    "noul": 0.32
+   },
+   "person_decides": {
+    "type": "noul",
+    "noul": 0.41
+   }
+  },
+  "route": "note_only"
+ },
+ {
+  "id": "origin",
+  "statement": "Where the agent comes from, and names it could have carried.",
+  "answers": {
+   "asks_change": {
+    "type": "noul",
+    "noul": 0.21
+   },
+   "when": {
+    "type": "choice",
+    "choice": "already",
+    "confidence": 0.79,
+    "probabilities": {
+     "nothing": 0.05,
+     "a_date": 0.01,
+     "something_first": 0.1,
+     "already": 0.84
+    }
+   },
+   "place": {
+    "type": "choice",
+    "choice": "orchestration_kit",
+    "confidence": 0.27,
+    "probabilities": {
+     "Miadi": 0.06,
+     "medicine_wheel": 0.13,
+     "orchestration_kit": 0.42,
+     "smcraft": 0.02,
+     "none": 0.37
+    }
+   },
+   "changes_contract": {
+    "type": "noul",
+    "noul": 0.31
+   },
+   "person_decides": {
+    "type": "noul",
+    "noul": 0.59
+   }
+  },
+  "route": "note_only"
+ },
+ {
+  "id": "waits",
+  "statement": "Access is given on two hosts, and on a third once its account exists.",
+  "answers": {
+   "asks_change": {
+    "type": "noul",
+    "noul": 0.7
+   },
+   "when": {
+    "type": "choice",
+    "choice": "something_first",
+    "confidence": 0.52,
+    "probabilities": {
+     "nothing": 0.1,
+     "a_date": 0.14,
+     "something_first": 0.64,
+     "already": 0.12
+    }
+   },
+   "place": {
+    "type": "choice",
+    "choice": "Miadi",
+    "confidence": 0.59,
+    "probabilities": {
+     "Miadi": 0.67,
+     "medicine_wheel": 0.08,
+     "orchestration_kit": 0.08,
+     "smcraft": 0.03,
+     "none": 0.14
+    }
+   },
+   "changes_contract": {
+    "type": "noul",
+    "noul": 0.58
+   },
+   "person_decides": {
+    "type": "noul",
+    "noul": 0.36
+   }
+  },
+  "route": "direction"
+ },
+ {
+  "id": "describes-access",
+  "statement": "Two agents observe the sessions of a person and type nothing.",
+  "answers": {
+   "asks_change": {
+    "type": "noul",
+    "noul": 0.58
+   },
+   "when": {
+    "type": "choice",
+    "choice": "already",
+    "confidence": 0.71,
+    "probabilities": {
+     "nothing": 0.04,
+     "a_date": 0.08,
+     "something_first": 0.1,
+     "already": 0.78
+    }
+   },
+   "place": {
+    "type": "choice",
+    "choice": "Miadi",
+    "confidence": 0.55,
+    "probabilities": {
+     "Miadi": 0.64,
+     "medicine_wheel": 0.12,
+     "orchestration_kit": 0.04,
+     "smcraft": 0.01,
+     "none": 0.19
+    }
+   },
+   "changes_contract": {
+    "type": "noul",
+    "noul": 0.32
+   },
+   "person_decides": {
+    "type": "noul",
+    "noul": 0.39
+   }
+  },
+  "route": "note_only"
+ }
+]

@@ -1,0 +1,287 @@
+{
+  "settings": {
+    "namespace": "miadi.factory",
+    "name": "CommitFollowUp",
+    "version": "0.1.2",
+    "description": "What one statement found in a commit of the Medicine Wheel's data asks for: nothing, a word from a person, a direction kept for later, or an issue, and in which repository.",
+    "notes": "Asked on 2026-12-30, on the commit that created the agent Cosmo: could a commit of the wheel's data tell an agent that what is said in it needs following up, and in which repository. Two seats, one on ilex and one on hu, drew nearly the same model that hour, and this is their merge: the name, the place and the question of when come from the ilex seat. It does not ask whether an open issue already tracks the statement: issue-decision (jgwill/etc-claude-code#27) does, with a search. 0.1.0 asked when the statement places what it speaks of, and read a change to a feature as someday because its writer said the work was for later. 0.1.1 asks what stands before it. 0.1.2 puts the rule for a shared shape before the rule for something that comes first: when that something is the schema, its specification is the issue to open. That order was set on one statement. The bars are starting lines and no ruling has moved them. Issue: jgwill/miadi-orchestration-kit#415."
+  },
+  "binding": {
+    "model": "jev-1.14.0",
+    "credentials": "JEV_AI_API_KEY"
+  },
+  "inputs": [
+    {
+      "name": "statement",
+      "description": "The words a person or an agent wrote in one record of the wheel, one paragraph at a time."
+    },
+    {
+      "name": "record",
+      "description": "What the record is: a relation between a person and an agent, a chart, a turn in a circle; who said it, about whom, and when."
+    },
+    {
+      "name": "intention",
+      "description": "What the person who runs this is looking for in the commit, or 'none given'."
+    }
+  ],
+  "knowledge": [
+    {
+      "name": "TheAsk",
+      "kind": "source",
+      "ref": "jgwill/miadi-orchestration-kit#415",
+      "description": "The request for this model and what was measured before it was drawn."
+    },
+    {
+      "name": "IssueSkill",
+      "kind": "source",
+      "ref": "/etc/claude-code/skills/structural-issue-authoring/SKILL.md",
+      "description": "The agent decides whether work needs an issue and opens it. issue-decision answers open_new, update_existing or none."
+    },
+    {
+      "name": "PrivateWords",
+      "kind": "authority",
+      "ref": "jgwill/miadi-orchestration-kit#415",
+      "description": "The wheel is private and the repositories are public. An issue says what is wanted in the agent's words and never quotes the record."
+    },
+    {
+      "name": "PersonsWord",
+      "kind": "authority",
+      "description": "The person's word on what a statement needed. It is written beside the decision it answers."
+    }
+  ],
+  "groups": [
+    {
+      "name": "statement",
+      "questions": [
+        "asks_change",
+        "when",
+        "place",
+        "changes_contract",
+        "person_decides"
+      ],
+      "description": "One request per statement. The five questions see the same three inputs, and each is answered without the others."
+    }
+  ],
+  "bars": [
+    {
+      "name": "yes_at",
+      "value": 0.7,
+      "calibrated_from": 0,
+      "description": "A noul at or above it counts as yes. A starting line until twenty rulings exist."
+    },
+    {
+      "name": "no_at",
+      "value": 0.3,
+      "calibrated_from": 0,
+      "description": "A noul at or below it counts as no."
+    }
+  ],
+  "decisions": [
+    {
+      "name": "asks_change",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does `statement` say that something in the software, its data or its rules should be built, changed or connected?",
+        "criteria": {
+          "true": "It names a change someone would have to make: a feature that does more than it does now, a record that should hold something else, two systems to join.",
+          "false": "It describes what something is, where it comes from, how it is held or what it means, and nobody would have to build anything for it to be true."
+        }
+      },
+      "requires": [
+        "statement",
+        "record",
+        "intention"
+      ],
+      "knowledge": [
+        "TheAsk"
+      ]
+    },
+    {
+      "name": "when",
+      "logic": {
+        "kind": "question",
+        "type": "choice",
+        "instructions": "What stands between `statement` and someone starting on it?",
+        "options": {
+          "nothing": "Nothing it names. Someone who is free could start on it, even when the writer says it is for later or that it will need work.",
+          "a_date": "A year, a season or a date still ahead that it gives.",
+          "something_first": "A decision, an instruction or another piece of work that it names and that has to come first.",
+          "already": "It speaks of what is or was. There is nothing to start on."
+        }
+      },
+      "requires": [
+        "statement",
+        "record",
+        "intention"
+      ],
+      "knowledge": [
+        "TheAsk"
+      ]
+    },
+    {
+      "name": "place",
+      "logic": {
+        "kind": "question",
+        "type": "choice",
+        "instructions": "Which repository would hold the change `statement` speaks of?",
+        "options": {
+          "Miadi": "The application people use: its pages and forms, accounts, sessions, episodes, circles and ceremonies on screen.",
+          "medicine_wheel": "The records themselves: the kinds of relation, node and ceremony the wheel can hold, their schema and the rules that check them.",
+          "orchestration_kit": "What an agent is given to work with: its plugins, skills, hooks, companions and commands.",
+          "smcraft": "State machines, decision models and the canvas they are drawn on.",
+          "none": "No change to any of these."
+        }
+      },
+      "requires": [
+        "statement",
+        "record",
+        "intention"
+      ],
+      "knowledge": [
+        "TheAsk"
+      ]
+    },
+    {
+      "name": "changes_contract",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Would doing what `statement` says change a schema, a kind of relation or a written specification that other code relies on?",
+        "criteria": {
+          "true": "A shape or a rule that several programs read would have to change, so it is specified before it is built.",
+          "false": "It can be done inside one program, or it asks for no change."
+        }
+      },
+      "requires": [
+        "statement",
+        "record",
+        "intention"
+      ],
+      "knowledge": [
+        "TheAsk"
+      ]
+    },
+    {
+      "name": "person_decides",
+      "logic": {
+        "kind": "question",
+        "type": "noul",
+        "instructions": "Does `statement` leave open something only a named person can settle, such as who answers for an agent, a permission given to someone, a name or a deletion?",
+        "criteria": {
+          "true": "Work on it would stop until that person says which it is.",
+          "false": "Nothing in it waits for a named person, or the statement itself already says which it is."
+        }
+      },
+      "requires": [
+        "statement",
+        "record",
+        "intention"
+      ],
+      "knowledge": [
+        "TheAsk"
+      ]
+    },
+    {
+      "name": "route",
+      "logic": {
+        "kind": "table",
+        "hit": "first",
+        "rules": [
+          {
+            "when": "it asks for no change",
+            "if": "asks_change.yes <= no_at",
+            "then": "note_only"
+          },
+          {
+            "when": "it speaks of what already is",
+            "if": "when.choice == \"already\"",
+            "then": "note_only"
+          },
+          {
+            "when": "a named person has to settle it first",
+            "if": "person_decides.yes >= yes_at",
+            "then": "ask_person"
+          },
+          {
+            "when": "it gives a date ahead",
+            "if": "when.choice == \"a_date\"",
+            "then": "direction"
+          },
+          {
+            "when": "it asks for a change to a shape others rely on",
+            "if": "asks_change.yes >= yes_at and changes_contract.yes >= yes_at",
+            "then": "issue_and_spec"
+          },
+          {
+            "when": "it names something that has to come first",
+            "if": "when.choice == \"something_first\"",
+            "then": "direction"
+          },
+          {
+            "when": "it asks for a change",
+            "if": "asks_change.yes >= yes_at",
+            "then": "issue"
+          },
+          {
+            "when": "otherwise",
+            "if": "otherwise",
+            "then": "look_again"
+          }
+        ],
+        "failure": {
+          "then": "look_again",
+          "description": "The engine did not answer. The one who runs it reads the statement."
+        }
+      },
+      "requires": [
+        "asks_change",
+        "when",
+        "person_decides",
+        "changes_contract"
+      ],
+      "knowledge": [
+        "IssueSkill"
+      ],
+      "authority": [
+        "PrivateWords"
+      ],
+      "outcomes": [
+        "note_only",
+        "ask_person",
+        "direction",
+        "issue_and_spec",
+        "issue",
+        "look_again"
+      ]
+    },
+    {
+      "name": "ruling",
+      "logic": {
+        "kind": "person",
+        "who": "the person who said it, or the FireKeeper who ran it",
+        "description": "Written beside the decision it answers. The latest one is in force."
+      },
+      "requires": [
+        "route"
+      ],
+      "authority": [
+        "PersonsWord"
+      ],
+      "outcomes": [
+        "note_only",
+        "ask_person",
+        "direction",
+        "issue_and_spec",
+        "issue",
+        "look_again"
+      ]
+    }
+  ],
+  "rulings": {
+    "ledger": "~/.miadi/decisions/commit-follow-up.jsonl",
+    "key": "decision_id",
+    "bar_after": 20,
+    "decision": "ruling"
+  }
+}
