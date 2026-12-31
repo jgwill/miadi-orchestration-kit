@@ -1,5 +1,5 @@
 ---
-description: In a Miette seat, wait for the next version of the plan this seat reads
+description: In a Miette seat, wait for the next version of the plan, the person's answer, or something they ask of you
 argument-hint: "[status | stop]"
 ---
 
@@ -26,6 +26,7 @@ Run the miette-plan-insight listener for this seat. Arguments: `$ARGUMENTS`
    pane is not a Miette seat: say so.
 
 When the background task exits with a `MIETTE WAKE`, follow the miette-plan-insight skill's turn
-for a new plan version, then re-arm with `/miette-listen`. The listener has no
-deadline, so it ends only when a plan version arrives. Exit 4 comes only from a `--timeout`
+for what it names: a new plan version, the person's answer, or a request from the plan's page. One
+wake can hold several. Then re-arm with `/miette-listen`. The listener has no deadline, so it ends
+only when one of these arrives. Exit 4 comes only from a `--timeout`
 someone gave it: re-arm without writing to William, and without `--timeout`.

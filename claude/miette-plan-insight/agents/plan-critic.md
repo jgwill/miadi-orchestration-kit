@@ -30,7 +30,8 @@ The checks:
 - **K2 Fidelity to the person.** A request in the person's prompts that the draft does not mention,
   whether the plan carries it or drops it. Quote the request in the finding.
 - **K3 The recommendation.** It is missing, it is not `accept` or `revise`, a `revise` does not name
-  each change so the planning agent could apply it, or the reason does not follow from the draft.
+  each change so the planning agent could apply it, an `accept` does not open its reason with the
+  strongest objection that stands, or the reason does not follow from the draft.
 - **K4 Who it touches.** The draft names no person or team the plan changes something for, or names
   one the plan does not touch.
 - **K5 Unsupported claims.** A claim about the code, a file or a past event with nothing in the

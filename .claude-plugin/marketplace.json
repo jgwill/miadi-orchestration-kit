@@ -32,8 +32,8 @@
     {
       "name": "miette-plan-insight",
       "source": "./claude/miette-plan-insight",
-      "description": "Miette reads a plan in a seat of her own. A plan presented in plan mode, or asked for by hand (a brief, a mission's prompt), opens <planning session>-miette-insight beside it with mct new. Miette recommends accepting or revising, after a critic agent's pass, files the insight beside the plan for the medicine wheel, voices it in the episode, and listens for the next version. The approval dialog stays William's.",
-      "version": "0.1.7"
+      "description": "Miette reads a plan in a seat of her own. A plan presented in plan mode, or asked for by hand (a brief, a mission's prompt), opens <planning session>-miette-insight beside it with mct new. Miette recommends accepting or revising, after a critic agent's pass, files the insight beside the plan for the medicine wheel, and voices it in the episode. The plan's page in Miadi (/plans/<planning session>) shows her reading beside the plan; an answer given there with changes, or an act asked of her, wakes her in the seat. The approval dialog stays William's.",
+      "version": "0.2.0"
     },
     {
       "name": "ava-companion",

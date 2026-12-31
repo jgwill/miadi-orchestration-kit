@@ -5,15 +5,18 @@
 //                     background, return at once so the plan dialog is never held open
 //   open --session    open `<planning tmux>-miette-insight` with `mct new`, primed with the plan;
 //                     when the seat already runs, the new plan version waits for its listener
-//   listen            in the seat: wait for the next plan version of the session it serves
+//   listen            in the seat: wait for the next plan version, the person's answer to the plan, or
+//                     something they ask of her on the plan's page
 //   file <insight>    in the seat: file the insight beside the plan and carry it to the wheel
+//   acted <request>   in the seat: say what came of something the person asked of her
+//   guard             PreToolUse in the seat: a call that would type into the planning session is refused
 //   status            what the seat serves, the plan versions, the listener, the insights filed
 //
 // tmux by default, herdr when MIADI_PLAN_INSIGHT_CARRIER=herdr and herdr answers.
 // Exit codes: 0 done, 2 usage, 3 no seat state, 4 listen timed out, 5 another listener runs.
 
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,15 +24,22 @@ import { fileURLToPath } from "node:url";
 import {
   DEFAULT_LAUNCH,
   DEFAULT_TEAM,
+  actWake,
+  answerWake,
   carrierOf,
   episodeOf,
   isDisabled,
   isSeatName,
   isSessionId,
+  jsonLines,
   listenDeadline,
+  openRequests,
+  pageOf,
+  readingLines,
   recommendationLine,
   parseHookInput,
   planStamp,
+  pressesForThePerson,
   primerText,
   safeSegment,
   seatNameOf,
@@ -112,6 +122,24 @@ function tmuxHasSession(name) {
 const stateDirOf = (sessionId) => join(stateRoot(env), sessionId);
 const seatIndexOf = (seat) => join(stateRoot(env), "seats", `${seat}.json`);
 const seatFileOf = (sessionId) => join(stateDirOf(sessionId), "seat.json");
+
+/**
+ * The session folder a reading is filed in. A mission or an ask has no capture folder, so it gets one
+ * inside the seat's own folder, and the capture root holds only real sessions. plan-insight-register
+ * takes the record's id from this folder's name, so it carries the key.
+ */
+const sessionDirOf = (key) => (isSessionId(key) ? join(sessionDataRoot(env), key) : join(stateDirOf(key), key));
+const plansDirOf = (key) => join(sessionDirOf(key), "plans");
+const readText = (path) => {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return "";
+  }
+};
+const answersOf = (key) => jsonLines(readText(join(plansDirOf(key), "miette_answers.jsonl")));
+const actsFileOf = (key) => join(plansDirOf(key), "miette_acts.jsonl");
+const sayOfAct = (key, of, state, report = "") => appendFileSync(actsFileOf(key), `${JSON.stringify({ v: 1, of, at: now(), state, report })}\n`);
 
 function planVersions(stateDir) {
   try {
@@ -210,6 +238,8 @@ function keepPlan({ key, planText, planningTmux, cwd, transcriptPath, mission, e
     episode_given: episode ?? prior.episode_given ?? null,
     created_at: prior.created_at ?? now(),
     last_plan: planPath,
+    // Said here, so a page never has to know the rule that names it.
+    plans_dir: plansDirOf(key),
     source_agent: env.MIADI_MIETTE_AGENT === "hermes" ? "hermes" : "claude",
     last_source: source
   });
@@ -223,12 +253,14 @@ function keepPlan({ key, planText, planningTmux, cwd, transcriptPath, mission, e
   return { seat, running: seatRunning(seat, prior.carrier), listening: listenerAlive(key), planPath, unchanged: Boolean(unchanged) };
 }
 
-/** What the person who presented the plan is told about the seat. */
-function seatNotice(seat, running, listening, unchanged) {
-  if (!running) return `Miette is opening a seat named ${seat} to read this plan.`;
-  if (unchanged) return `Miette has already read this plan in ${seat}.`;
-  if (listening) return `Miette reads this new version of the plan in ${seat}.`;
-  return `Miette's seat ${seat} is open and is not listening: run /miette-listen there and she reads this version.`;
+/** What the person who presented the plan is told about the seat, and where they can answer. */
+function seatNotice(seat, running, listening, unchanged, key) {
+  const page = pageOf(key, env);
+  const where = page ? ` The plan and her reading: ${page}` : "";
+  if (!running) return `Miette is opening a seat named ${seat} to read this plan.${where}`;
+  if (unchanged) return `Miette has already read this plan in ${seat}.${where}`;
+  if (listening) return `Miette reads this new version of the plan in ${seat}.${where}`;
+  return `Miette's seat ${seat} is open and is not listening: run /miette-listen there and she reads this version.${where}`;
 }
 
 async function hook() {
@@ -259,7 +291,7 @@ async function hook() {
     transcriptPath: input.transcriptPath,
     source: "ExitPlanMode"
   });
-  process.stdout.write(`${JSON.stringify({ systemMessage: seatNotice(seat, running, listening, unchanged) })}\n`);
+  process.stdout.write(`${JSON.stringify({ systemMessage: seatNotice(seat, running, listening, unchanged, input.sessionId) })}\n`);
   return 0;
 }
 
@@ -357,7 +389,7 @@ function ask(args) {
     episode: episodeFolderOf(args.episode),
     source: `asked by hand: ${from}`
   });
-  console.log(`${seatNotice(seat, running, listening)}\nplan: ${planPath}\nlog: ${join(stateDirOf(key), "open.log")}`);
+  console.log(`${seatNotice(seat, running, listening, false, key)}\nplan: ${planPath}\nlog: ${join(stateDirOf(key), "open.log")}`);
   return 0;
 }
 
@@ -476,6 +508,7 @@ function openSeat({ args, sessionId, stateDir, seatState, seat, plan, log }) {
     mission: seatState.mission,
     source: seatState.last_source,
     stateDir,
+    page: pageOf(sessionId, env),
     agent,
     fileCommand: `node ${SCRIPT} file`
   });
@@ -568,25 +601,44 @@ async function listen(args) {
 
   // The plan the first insight answered is the baseline: only a later version wakes the seat.
   let heard = seatState.heard_plan ?? planVersions(stateDir).at(-1) ?? null;
-  updateJson(seatFile, { heard_plan: heard });
+  let heardAnswer = seatState.heard_answer ?? "";
+  updateJson(seatFile, { heard_plan: heard, plans_dir: plansDirOf(sessionId) });
+  const planning = seatState.planning_tmux ?? sessionId;
+  const command = `node ${SCRIPT}`;
 
   const interval = Math.max(1, Number(args.interval ?? 5)) * 1000;
   const deadline = listenDeadline(args.timeout);
   try {
     while (Date.now() < deadline) {
+      const wakes = [];
+      // An approval settles the plan and asks nothing of her, so it is noted and wakes nobody.
+      const answers = answersOf(sessionId).filter((a) => String(a.at ?? "") > heardAnswer);
+      if (answers.length) {
+        heardAnswer = String(answers.at(-1).at);
+        updateJson(seatFile, { heard_answer: heardAnswer });
+        wakes.push(...answers.filter((a) => a.act === "change").map((a) => answerWake(a, planning)));
+      }
+      for (const request of openRequests(readText(actsFileOf(sessionId)))) {
+        sayOfAct(sessionId, request.id, "taken");
+        wakes.push(actWake(request, planning, command));
+      }
       const latest = planVersions(stateDir).at(-1) ?? null;
       if (latest && latest !== heard) {
         updateJson(seatFile, { heard_plan: latest });
-        console.log(
+        wakes.push(
           [
-            `MIETTE WAKE · a new version of the plan in ${seatState.planning_tmux ?? sessionId}`,
+            `MIETTE WAKE · a new version of the plan in ${planning}`,
             `plan: ${latest}`,
             heard ? `previous: ${heard}` : `previous: none`,
             ``,
             `Read both, say what changed, and whether your recommendation still holds. File it with`,
-            `\`node ${SCRIPT} file <insight>\`, then re-arm with /miette-listen.`
+            `\`${command} file <insight>\`.`,
+            ""
           ].join("\n")
         );
+      }
+      if (wakes.length) {
+        console.log(`${wakes.join("\n")}\nThen re-arm with /miette-listen.`);
         return 0;
       }
       await new Promise((r) => setTimeout(r, interval));
@@ -613,12 +665,9 @@ function file(args) {
   const kept = join(stateDir, `insight-${stamp()}.md`);
   copyFileSync(insight, kept);
 
-  // The perspective sits where @miadi/plan-insight has always looked for it: the planning
-  // session's capture folder. A mission or an ask has no capture folder, so it gets one inside
-  // the seat's own folder, and the capture root holds only real sessions.
-  // plan-insight-register takes the record's id from this folder's name, so it carries the key.
-  const sessionDir = isSessionId(sessionId) ? join(sessionDataRoot(env), sessionId) : join(stateDir, sessionId);
-  const plansDir = join(sessionDir, "plans");
+  // The perspective sits where @miadi/plan-insight has always looked for it.
+  const sessionDir = sessionDirOf(sessionId);
+  const plansDir = plansDirOf(sessionId);
   mkdirSync(plansDir, { recursive: true });
   // plan-insight-register registers a perspective with the plan it answers, `session_<id>_<stamp>.md`.
   // session-observability writes it when it is loaded. When it is not, or the plan was asked
@@ -638,11 +687,28 @@ function file(args) {
 
   let carried = "plan-insight-register is not found: the insight is filed and not carried to the wheel";
   const register = findBin("plan-insight-register", env.MIADI_PLAN_INSIGHT_REGISTER_BIN);
+  // What a page will read in it, kept for readers that have no parser. The command gives it from
+  // @miadi/plan-insight 0.4.0. With an older one, or none, the Markdown is filed as before.
+  let reading;
+  if (register) {
+    try {
+      reading = JSON.parse(run(register, ["--session", sessionDir, "--dry-run", "--json"], { timeout: 60_000 }).out).reading;
+    } catch {
+      reading = undefined;
+    }
+  }
+  const beside = join(plansDir, "miette_reading.json");
+  if (reading) {
+    writeJson(kept.replace(/\.md$/, ".json"), reading);
+    writeJson(beside, reading);
+  } else rmSync(beside, { force: true });
   if (register && !args.noRegister) {
     const regArgs = ["--session", sessionDir, "--json"];
     if (seatState.episode) regArgs.push("--episode", seatState.episode);
     const r = run(register, regArgs, { timeout: 60_000 });
-    carried = r.ok ? `carried to the wheel: ${(r.out.match(/"id"\s*:\s*"([^"]+)"/) ?? [])[1] ?? "registered"}` : `the wheel did not take it (exit ${r.status}): ${(r.err || r.out).split("\n").at(-1)}`;
+    const id = (r.out.match(/"id"\s*:\s*"([^"]+)"/) ?? [])[1];
+    // A command that ends well and names no record has not said that the wheel holds it.
+    carried = r.ok && id && !/"registered"\s*:\s*false/.test(r.out) ? `carried to the wheel: ${id}` : r.ok ? "plan-insight-register did not say that the wheel took it: read its answer before you say so" : `the wheel did not take it (exit ${r.status}): ${(r.err || r.out).split("\n").at(-1)}`;
   }
   // On a mission, the recommendation is also a research observation, which miadi-run keeps in
   // mission.json with its summary, so the Missions page shows it before the launch.
@@ -654,8 +720,51 @@ function file(args) {
   }
   const fresh = readJson(seatFile, seatState);
   const insights = Array.isArray(fresh.insights) ? fresh.insights : [];
-  updateJson(seatFile, { insights: [...insights, { at: now(), file: kept, plan: answered ?? null, summary }] });
-  console.log(`filed: ${kept}\nbeside the plan: ${join(plansDir, "miette_perspective.md")}\n${carried}${observed}`);
+  updateJson(seatFile, { plans_dir: plansDir, insights: [...insights, { at: now(), file: kept, plan: answered ?? null, summary }] });
+  const page = pageOf(sessionId, env);
+  console.log([`filed: ${kept}`, `beside the plan: ${join(plansDir, "miette_perspective.md")}`, ...readingLines(reading), `${carried}${observed}`, ...(page ? [`its page: ${page}`] : [])].join("\n"));
+  return 0;
+}
+
+// ---------- acted ----------
+
+/** What came of something the person asked of her. The page shows it under their request. */
+function acted(args) {
+  const sessionId = servedSession(args);
+  const id = args.positional[0];
+  const report = String(args.report ?? "").replace(/\s+/g, " ").trim();
+  if (!sessionId || !id || !["done", "not_done"].includes(args.state) || !report) {
+    console.error('acted: give the request\'s id, --state done|not_done and --report "<what came of it>", from inside the seat or with --session <key>');
+    return EXIT_USAGE;
+  }
+  const lines = jsonLines(readText(actsFileOf(sessionId)));
+  if (!lines.some((l) => l.id === id)) {
+    console.error(`acted: no request ${id} in ${actsFileOf(sessionId)}`);
+    return EXIT_USAGE;
+  }
+  sayOfAct(sessionId, id, args.state, report);
+  console.log(`reported on the plan's page: ${args.state === "done" ? "done" : "not done"}`);
+  return 0;
+}
+
+// ---------- guard ----------
+
+/** In her seat, refuse a call that would type into the planning session. Silent everywhere else. */
+async function guard() {
+  const seat = safeSegment(env.MIADI_MIETTE_SEAT) ?? tmuxSessionOfPane(env.TMUX_PANE);
+  const key = seat && readJson(seatIndexOf(seat))?.planning_session;
+  if (!key) return 0;
+  let input;
+  try {
+    input = JSON.parse(await readStdin());
+  } catch {
+    return 0;
+  }
+  const tmux = readJson(seatFileOf(key), {}).planning_tmux;
+  const panes = tmux ? run("tmux", ["list-panes", "-s", "-t", `=${tmux}`, "-F", "#{pane_id}"], { timeout: 5000 }).out.split("\n").filter(Boolean) : [];
+  if (!pressesForThePerson(input?.tool_input, { tmux, panes })) return 0;
+  const reason = `The plan dialog in ${tmux ?? key} is the person's to answer, so nothing is typed there from Miette's seat. Write to that session with \`tide message ${tmux ?? "<session>"} --file -\`: it waits while a dialog is open and reaches the agent at its next step.`;
+  process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } })}\n`);
   return 0;
 }
 
@@ -709,7 +818,8 @@ function status(args) {
       `episode ${seatState.episode ?? "none"}${seatState.episode_source ? ` (${seatState.episode_source})` : ""}`,
       `plan versions ${plans.length} · heard ${seatState.heard_plan ? seatState.heard_plan.split("/").at(-1) : "none"}`,
       `listener ${holder?.pid && pidAlive(holder.pid) ? `pid ${holder.pid} since ${holder.since}` : "not running"}`,
-      `insights filed ${Array.isArray(seatState.insights) ? seatState.insights.length : 0}`
+      `insights filed ${Array.isArray(seatState.insights) ? seatState.insights.length : 0}`,
+      `answers from the page ${answersOf(sessionId).length} · requests that wait ${openRequests(readText(actsFileOf(sessionId))).length}`
     ].join("\n")
   );
   return 0;
@@ -728,6 +838,8 @@ function parseArgs(argv) {
     else if (a === "--no-register") args.noRegister = true;
     else if (a === "--plan") args.plan = argv[++i];
     else if (a === "--for") args.for = argv[++i];
+    else if (a === "--state") args.state = argv[++i];
+    else if (a === "--report") args.report = argv[++i];
     else if (a === "--mission") args.mission = argv[++i];
     else if (a === "--episode") args.episode = argv[++i];
     else args.positional.push(a);
@@ -735,11 +847,12 @@ function parseArgs(argv) {
   return args;
 }
 
-const USAGE = `usage: miette-plan-insight.mjs <hook|ask|open|listen|file|status>
+const USAGE = `usage: miette-plan-insight.mjs <hook|ask|open|listen|file|acted|status>
   ask --plan <file> [--for <tmux session>] [--session <id>] [--mission <id>] [--episode <folder>]
   open --session <key> [--dry-run]
   listen [--session <key>] [--timeout <s>] [--interval <s>]
   file <insight file> [--session <key>] [--no-register]
+  acted <request id> --state <done|not_done> --report "<what came of it>" [--session <key>]
   status [--session <key>]`;
 
 async function main() {
@@ -759,6 +872,10 @@ async function main() {
       return listen(args);
     case "file":
       return file(args);
+    case "acted":
+      return acted(args);
+    case "guard":
+      return guard();
     case "status":
       return status(args);
     default:
@@ -773,7 +890,7 @@ if (process.argv[1] && resolve(process.argv[1]) === SCRIPT) {
     (error) => {
       // A hook must never block the plan: report and leave with 0 there.
       console.error(`miette-plan-insight: ${error?.message ?? error}`);
-      process.exit(["hook", "session-start"].includes(process.argv[2]) ? 0 : 1);
+      process.exit(["hook", "session-start", "guard"].includes(process.argv[2]) ? 0 : 1);
     }
   );
 }

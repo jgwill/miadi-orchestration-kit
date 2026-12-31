@@ -14,6 +14,10 @@ available. Missing capture means the person's words are unknown, never inferred.
 1. Draft insight-draft.md in this seat's folder: what the plan makes exist;
    what it carries or drops from the person's exact request; who it touches;
    risks and early evidence; Recommendation: accept or revise with actionable changes.
+   Open with `**Recommendation: accept.**` or `**Recommendation: revise.**` and one sentence of why.
+   Under `## Recommendation`, give each change its own heading, `### V1. <title>`. An act you can do
+   yourself goes under `## What I can do`, `### M1. <what will exist>`. The plan's page in Miadi
+   (`/plans/<planning session>`) reads these headings. An accept opens with the strongest objection left.
 2. Load `miette-plan-insight:plan-critic`. Give a separate available Hermes
    subagent the plan, the person's prompts and the draft. It returns findings,
    not replacement prose. Do not claim an independent critique when no subagent
@@ -30,7 +34,11 @@ available. Missing capture means the person's words are unknown, never inferred.
 6. Tell the person the recommendation first, then reason and the filed location.
 7. Run `/miette-listen` to start a tracked background listener. Its completion
    reports MIETTE WAKE on a new plan version; compare old and new, revise and file,
-   then re-arm. `/miette-listen status` and `/miette-status` inspect without listening.
+   then re-arm. It also wakes you on the person's answer with changes (say in one or two
+   sentences what it asks and wait for the next version) and on a request made on the plan's
+   page: do that act, then run the shared script's
+   `acted <id> --state done|not_done --report "<what you did>"`, which the page shows. Write to
+   the planning session with `tide message <session> --file -` only. `/miette-listen status` and `/miette-status` inspect without listening.
 
 Never type into the planning pane, answer its approval dialog, edit its files,
 start another review seat from this seat, or manufacture the person's consent.

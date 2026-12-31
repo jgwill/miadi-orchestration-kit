@@ -4,8 +4,10 @@ When a session that loaded this plugin presents a plan, a tmux session named
 `<planning session>-miette-insight` opens beside it. Miette reads the plan and what the person
 asked, has the `plan-critic` agent critique her draft, and recommends accepting the plan or names
 the changes to make. She files the insight beside the plan and voices it in the session's episode.
-The seat stays open: a new version of the plan wakes her, and William talks with her in the seat,
-or from the phone through Remote Control. The plan-approval dialog stays William's.
+The seat stays open: a new version of the plan, an answer with changes and a request from the
+plan's page each wake her. William reads her insight beside the plan and answers it at
+`/plans/<planning session>` in the Miadi app, or talks with her in the seat or from the phone
+through Remote Control. The plan-approval dialog stays William's.
 
 It replaces a script that `miadi-session-observability` ran on every plan until 0.1.19. William stopped using plan mode
 after 2026-09-01 because that triggered session "was hard to work with", sat outside any episode,
@@ -76,14 +78,33 @@ plugin once. On a host without the install, `MIADI_MIETTE_LAUNCH="claudeyolochro
 ## Commands in the seat
 
 ```
-/miette-listen            wait for the next plan version (background), MIETTE WAKE when it lands
-/miette-listen status     what the seat serves, its plan versions, listener and insights
+/miette-listen            wait for a plan version, an answer or a request (background), MIETTE WAKE when one lands
+/miette-listen status     what the seat serves, its plan versions, listener, insights, answers and open requests
 node scripts/miette-plan-insight.mjs file <insight.md>
+node scripts/miette-plan-insight.mjs acted <request id> --state done|not_done --report "<what she did>"
 ```
 
 `file` keeps the insight version, writes it as `plans/miette_perspective.md` in the planning
 session's capture folder with the `.miette_perspective.done` marker, puts the plan beside it when
-session-observability did not, and runs `plan-insight-register` to carry it to the medicine wheel.
+session-observability did not, and runs `plan-insight-register` to carry it to the medicine wheel. It also keeps what the
+page reads from the insight, `plans/miette_reading.json`: the recommendation, the changes `V1`…
+and the acts `M1`…, as `@miadi/plan-insight` 0.4.0 reads them, and prints them so that she sees at
+once when a heading was not understood.
+
+## The plan's page
+
+`/plans/<planning session>` in the Miadi app is drawn by `@miadi/plan-ui`. The seat and the page
+meet in files, so neither needs the other to run:
+
+| file | written by | read by |
+|---|---|---|
+| `plans/miette_reading.json` in the capture folder, `insight-<stamp>.json` in the seat's | `file` | the page |
+| `plans/miette_answers.jsonl` | the page, once an answer reached the agent | `listen`: an answer with changes wakes her, an approval is noted and wakes nobody |
+| `miette_acts.jsonl` | the page: an act she offered, or an answer to take to the agent | `listen` wakes her and writes `taken`, `acted` writes `done` or `not_done` with her report |
+
+She acts toward the planning session with `tide message`, which waits while a dialog is open there.
+In a seat, a PreToolUse hook (`guard`) refuses any `tmux send-keys`, `paste-buffer` or the like
+aimed at the planning pane, so the dialog can only be answered by a person.
 
 ## Check
 
@@ -95,7 +116,7 @@ its profile/state explicitly into a tmux or Herdr seat. This avoids a divergent
 copy of the version/listen/file/mission protocol.
 
 ```bash
-node --test scripts/miette-plan-insight.test.mjs     # stand-ins for mct and the interpreter; nothing opens
+node --test scripts/miette-plan-insight.test.mjs     # 28 tests, stand-ins for mct and the interpreter; nothing opens
 node scripts/miette-plan-insight.mjs open --session <key> --dry-run
 ```
 
