@@ -16,6 +16,8 @@ With tmux 3.6 or later, the status line names its session by that address,
 miadi-tmux://<account>@<host>/<session>, with QR beside it (0.4.14). A click or
 a Ctrl+click on the address opens the session in the cockpit; a click on QR
 shows the same link as a QR code in a popup (qrencode), for a phone to open.
+QR always shows: an address too long for the client is cut at its end, and a
+click still opens the whole of it (0.4.18).
 
   sudo apt install miadi-terminal
   miadi-terminal front https://<your Miadi>   # only when MIADI_URL_BASE is not already it

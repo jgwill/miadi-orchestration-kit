@@ -398,6 +398,32 @@ if numbers >= (3, 6):
         check("and opens nothing", s.opened_lines()[2:], [])
     finally:
         s.close()
+
+    # A long session name never takes QR's place: hu's 100-column address left no cell for it under a
+    # status-left-length of 100. What does not fit is the end of the address, cut with an ellipsis.
+    LONG = "a-session-named-after-all-the-work-it-holds-" * 2 + "2612301108"
+    LONG_DOOR = f"{FRONT}{quote(f'miadi-tmux://{ME}@{HOST}/{LONG}', safe='')}"
+    whole = len(f"miadi-tmux://{ME}@{HOST}/{LONG}")
+    for name, width, length, qr in [
+        ("a wide client shows the whole address, then QR", whole + 40, None, whole + 1),
+        ("a client narrower than the address still shows QR", 60, None, 60 - 3),
+        ("a status-left-length of the user's own still shows QR", whole + 40, 50, 50 - 3),
+    ]:
+        s = Scenario(width, "sleep 60", status=True)
+        try:
+            s.run("rename-session", "-t", "=click", LONG)
+            if length:
+                s.run("set", "-g", "status-left-length", str(length))
+            s.drain(0.8)
+            s.click(qr, row=19, settle=1.5)
+            check(name, [line for line in s.drawn_lines() if line.startswith("-t ANSIUTF8")],
+                  [f"-t ANSIUTF8 -m 1 {LONG_DOOR}"])
+            os.write(s.fd, b"q")
+            s.drain(0.5)
+            s.click(5, row=19)
+            check("and a click on the address opens the whole of it", s.opened_lines(), [LONG_DOOR])
+        finally:
+            s.close()
 else:
     print(f"  - status line skipped: tmux {version} keeps its own (the status block needs 3.6)")
 
