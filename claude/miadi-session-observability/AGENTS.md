@@ -85,7 +85,8 @@ jgwill/miadi-orchestration-kit#56. The README says how to install it and how tea
   at its next continuation in the same turn. Since 0.1.67 every account has a root (`~/.miadi/steering`
   where it does not own the factory folder), a session that started before its adapter registers at its
   next prompt, and `tide message` drops a colleague's message there, read as an agent's and never as a
-  person's word (jgwill/Miadi#942). Its own entries in `hooks.json`, so the capture scripts
+  person's word (jgwill/Miadi#942). Since 0.1.76 a quiet envelope (tide's news that asks nothing) is left
+  at the end of a turn, where it would start another, for the next step or prompt. Its own entries in `hooks.json`, so the capture scripts
   stay unchanged. The contract is at the top of the `.mjs`.
 - `hooks/workspace_clone_guard.sh` and `tests/workspace-clone-guard.sh`: the workspace clone
   guard (0.1.13), 21 checks. A separate PreToolUse entry in `hooks.json`.

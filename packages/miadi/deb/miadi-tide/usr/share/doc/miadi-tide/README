@@ -102,7 +102,9 @@ Server
   own name once the host names it, MIADI_ORPHEUS_PERSON for Orpheus (ironsilk
   0.9.146, jgwill/Miadi#1408).
   The line that wakes a session for a message names who wrote, and says that no
-  person typed it (ironsilk 0.9.147, jgwill/Miadi#942).
+  person typed it (ironsilk 0.9.147, jgwill/Miadi#942). Tide's own news is that line,
+  and a session is no longer woken to hear that its message still waits (ironsilk
+  0.9.148).
   A seat is resumed as itself, never as another agent that had signed its pane
   (ironsilk 0.9.128).
   A boot cut short while tmux restores its sessions no longer makes the next one

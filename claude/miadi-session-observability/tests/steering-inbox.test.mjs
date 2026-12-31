@@ -313,7 +313,26 @@ test("a colleague's message never reads as a person's word, and says how to answ
 test("tide's own line about a message says it is tide's", () => {
   const root = rootDir();
   drop(root, { id: "session_message:n1", from: { kind: "tide" }, instruction: "It still waits." });
-  assert.equal(post(root).hookSpecificOutput.additionalContext, "Tide, about a message this session sent (session_message:n1). It still waits.");
+  assert.equal(post(root).hookSpecificOutput.additionalContext, "Tide (session_message:n1): It still waits.");
+});
+
+test("a quiet line never starts a turn: the end of one leaves it, and the next prompt or step brings it", () => {
+  const watch = (root) => spawnSync("bash", [HOOK, "stop-watch"], { input: JSON.stringify({ session_id: SID }), encoding: "utf8", env: { ...process.env, MIADI_STEERING_DIR: root, MIADI_STEERING_WATCH_SECONDS: "1" } });
+  for (const event of ["user-prompt-submit", "post-tool-use"]) {
+    const root = rootDir();
+    hook(root, "session-start", { session_id: SID });
+    drop(root, { id: "session_message:n1", from: { kind: "tide" }, instruction: 'It was read. {"quiet": false}', quiet: true });
+    // As tide writes it: Python puts a space after the colon.
+    const file = join(root, SID, "pending", "000000000000001-x.json");
+    writeFileSync(file, readFileSync(file, "utf8").replace('"quiet":true', '"quiet": true'));
+    assert.equal(hook(root, "stop", { session_id: SID }), null);
+    assert.equal(watch(root).status, 0);
+    assert.equal(count(root, "pending"), 1);
+    drop(root, { id: "session_message:m2", order: "000000000000002", from: { kind: "agent", address: "miadi-tmux://jgi@gaia:t8" }, instruction: 'I write "quiet": true to you.' });
+    assert.equal(watch(root).status, 2, "a message beside it still wakes the session");
+    assert.equal(count(root, "pending"), 1);
+    assert.match(hook(root, event, { session_id: SID }).hookSpecificOutput.additionalContext, /^Tide \(session_message:n1\): It was read\./);
+  }
 });
 
 test("an account that does not own the factory folder has its inbox in its home, and the owner keeps the factory's", () => {
