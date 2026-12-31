@@ -1,4 +1,4 @@
-# miette-plan-insight — Hermes 0.1.0
+# miette-plan-insight — Hermes 0.2.0
 
 Hermes-native adapter for the **shared seat runtime** in
 `claude/miette-plan-insight/scripts/`. Related: jgwill/miadi-orchestration-kit#104
@@ -43,6 +43,10 @@ Explicit commands dispatch Hermes's terminal tool, preserving its approval,
 process tracking and notification path. `/miette-listen` is a background task
 with notify:true; on a new version it returns MIETTE WAKE, then the seat re-arms
 it after revising/filing. It is not a synchronous slash command hung forever.
+Since 0.2.0 it also returns on an answer with changes and on a request made on the
+plan's page in Miadi (`/plans/<planning session>`); the shared script's `acted`
+command reports what the seat did. The guard that refuses typing into the planning
+pane is a Claude Code hook. In Hermes the skill states that rule and no hook enforces it.
 Pre-LLM context reminds a resumed review seat which plan it serves and whether
 its listener runs.
 

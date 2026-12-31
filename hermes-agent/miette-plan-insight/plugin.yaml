@@ -1,5 +1,5 @@
 name: miette-plan-insight
-version: 0.1.0
+version: 0.2.0
 description: Hermes plan-file triggers and commands for Miette's shared named review-seat runtime.
 author: Miadi
 requires_hermes: ">=0.23.0"
