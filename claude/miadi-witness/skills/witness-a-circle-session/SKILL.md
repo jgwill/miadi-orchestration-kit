@@ -71,7 +71,7 @@ Then add the meaning to each record (`mission`, `work_completed`, `held_decision
 2. `GET /api/ceremony/<id>` with the seat's token. `Forbidden` means the seat is not a member.
 3. The seat cannot seat itself. When William has said the observing agent will enter the
    circle, that sentence is the consent (MINO.md §5, last row). The facilitator's token
-   (`MIADI_PERSON_TOKEN` after sourcing `/opt/binscripts/etc/bash_env_common`) issues a
+   (`MIADI_PERSON_TOKEN` in the facilitator's own shell) issues a
    single-use invitation for the seat's person id, and the seat redeems it with its own token:
 
    ```bash

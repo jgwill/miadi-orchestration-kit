@@ -18,7 +18,7 @@ jgwill/miadi-orchestration-kit#56. The README says how to install it and how tea
 - `tests/team-resolution.sh`: the team rules, 13 checks.
 - `scripts/restore-teams.sh` and `tests/restore-teams.sh`: the team a restart took comes back, at a start
   and for the sessions already running (0.1.72, jgwill/Miadi#1124), 22 checks. Both use `_tb_held_team` and
-  `_tb_team_again` of `terminal_binding.sh`. The codex copy of that script and `/opt/binscripts` do not
+  `_tb_team_again` of `terminal_binding.sh`. The codex copy of that script does not
   have this rule yet.
 - `tests/episode-resolution.sh`: the episode rules, 13 checks.
 - `tests/transcript-archive.sh`: the transcript archive rules, 25 checks.
@@ -96,9 +96,8 @@ jgwill/miadi-orchestration-kit#56. The README says how to install it and how tea
 This plugin is the only Claude Code capture. The hand-wired hooks it replaced are deprecated
 (the kit's `AGENTS.md`): a change to Claude capture is made here and nowhere else.
 
-`/opt/binscripts/hooks/terminal_binding.sh` writes the same binding line for the other agents
-(hermes and pi since jgwill/binscripts@c99dd89) with the same tmux and team rules. A change to
-those rules here goes there too.
+The Codex, pi and Hermes plugins of this kit write the same binding line, with the same tmux and
+team rules. A change to those rules here goes to them too.
 
 ## What the port must keep
 
@@ -109,8 +108,7 @@ those rules here goes there too.
 - **The copies the token counter depends on.** `_responses_progressive.jsonl` (Stop),
   `_transcript_final.jsonl` and `agents/<id>.transcript.jsonl`. Claude Code deletes its own
   transcripts, subagent transcripts and tool-results after `cleanupPeriodDays` (default 30),
-  and these copies are what remains. Earned in
-  jgwill/binscripts@2064dd07858668206702214d0a8949d36c48befc.
+  and these copies are what remains.
 - **The transcript archive** (`lib.sh`, `transcript_archive.sh`, since 0.1.3). Stop,
   SubagentStop and SessionEnd bring the session's copies up to date: the whole transcript to
   `_transcript_final.jsonl`, each subagent to `agents/<id>.transcript.jsonl` with
@@ -204,7 +202,7 @@ those rules here goes there too.
 ## Not here: the session issue
 
 The ilex prototype's two hooks, which open a GitHub issue at a session's first prompt and
-comment on it at each exit (jgwill/binscripts branch `hooks/portable-session-dir`), are not in
+comment on it at each exit, are not in
 this plugin, and will not be: this plugin records and never publishes. They are their own
 plugin, `claude/miadi-session-issue`, opted into per session, specified in
 `rispecs/chronicle-github-sessions-observability/`. It reads this plugin's files from the same

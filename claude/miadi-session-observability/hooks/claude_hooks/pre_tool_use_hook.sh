@@ -16,8 +16,8 @@ tool_name=$(echo "$input" | jq -r .tool_name)
 if [ "$tool_name" = "Bash" ]; then
     bash_command=$(echo "$input" | jq -r '.tool_input.command // empty')
     if [ -n "$bash_command" ]; then
-        # Call the centralized git command validator (co-located at the hooks root)
-        validator="${MIADI_HOOKS_SCRIPT_DIR:-$_CLAUDE_HOOKS_ROOT}/git_command_validator.sh"
+        # The plugin's own copy, whatever the environment names (tests/git-guard-own-copy.sh)
+        validator="$_CLAUDE_HOOKS_ROOT/git_command_validator.sh"
         if [ -x "$validator" ] && ! "$validator" "$bash_command"; then
             exit 2
         fi
