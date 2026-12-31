@@ -118,6 +118,7 @@ export function recommendationLine(insight) {
   } else {
     line = lines.find((l) => /\b(accept|revise)\b/i.test(l)) ?? lines[0] ?? "";
   }
+  line = line.replace(/\*\*/g, "");
   return line.length > 200 ? `${line.slice(0, 197)}...` : line;
 }
 
@@ -170,8 +171,87 @@ export function episodeOf(join) {
   return { folder: undefined, source: "none" };
 }
 
+// ---------- what a person answers, and what they ask of her, on the plan's page ----------
+
+/** The objects of a JSONL text. A line that is still being written is left for the next reading. */
+export function jsonLines(raw) {
+  return String(raw ?? "").split("\n").flatMap((line) => {
+    try {
+      const value = line.trim() ? JSON.parse(line) : null;
+      return value && typeof value === "object" ? [value] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** The requests in `miette_acts.jsonl` that no line of hers has taken or closed yet, oldest first. */
+export function openRequests(raw) {
+  const lines = jsonLines(raw);
+  const said = new Set(lines.map((l) => l.of).filter(Boolean));
+  return lines.filter((l) => l.id && !said.has(l.id));
+}
+
+const oneLine = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
+const nameOf = (by) => oneLine(by?.name) || "The person";
+const listed = (changes) => changes.map((c) => `${c.code}${oneLine(c.note) ? ` ("${oneLine(c.note)}")` : ""}`).join(", ") || "none";
+
+/** What wakes her when the person answered the plan with changes. */
+export function answerWake(answer, planning) {
+  const changes = Array.isArray(answer.changes) ? answer.changes : [];
+  return [
+    `MIETTE WAKE · ${nameOf(answer.by)} answered the plan of ${planning}`,
+    `asked for: ${listed(changes.filter((c) => c.choice === "take"))}`,
+    `left out: ${listed(changes.filter((c) => c.choice === "leave"))}`,
+    `undecided: ${listed(changes.filter((c) => c.choice !== "take" && c.choice !== "leave"))}`,
+    `their words: ${oneLine(answer.words) || "none"}`,
+    ""
+  ].join("\n");
+}
+
+/** What wakes her when the person asked her to act. */
+export function actWake(request, planning, command) {
+  const carry = request.act === "carry";
+  return [
+    `MIETTE WAKE · ${nameOf(request.by)} asks you to ${carry ? `take their answer to ${planning}` : `do ${request.code}, which your reading offers`}`,
+    `request: ${request.id}`,
+    `${carry ? "their answer, to send as it is" : "what they asked"}: ${oneLine(request.text)}`,
+    `when it is done, or when you will not do it: ${command} acted ${request.id} --state done|not_done --report "<what came of it>"`,
+    ""
+  ].join("\n");
+}
+
+/** What `file` says it read in a reading, and what to correct when a page could not show it. */
+export function readingLines(reading) {
+  if (!reading) return [];
+  const some = (list, word) => (list?.length ? `${list.length} ${word}${list.length === 1 ? "" : "s"} (${list.map((c) => c.code).join(", ")})` : "");
+  const lines = [`read: ${[reading.recommendation ?? "no recommendation", some(reading.changes, "change"), some(reading.acts, "act")].filter(Boolean).join(", ")}`];
+  if (!reading.recommendation) lines.push("correct it: no recommendation is read in it. Write one line `**Recommendation: accept.** <reason>` or `**Recommendation: revise.** <reason>`, and file again.");
+  else if (reading.recommendation === "revise" && !reading.changes?.length) lines.push("correct it: it says revise and no change is read in it. Give each change a heading `### V1. <title>` under `## Recommendation`, and file again.");
+  return lines;
+}
+
+/** Where a person reads and answers this plan in a browser, when the host says where its app is served. */
+export function pageOf(key, env = process.env) {
+  const base = text(env.MIADI_PUBLIC_URL);
+  return base ? `${base.replace(/\/+$/, "")}/plans/${encodeURIComponent(key)}` : undefined;
+}
+
+/**
+ * Whether a tool call from her seat would type into the planning session or press an answer there. The
+ * plan dialog is the person's: she writes to that session with `tide message`, which waits while a
+ * dialog is open. `panes` are the planning session's pane ids.
+ */
+export function pressesForThePerson(call, { tmux, panes = [] }) {
+  const said = typeof call === "string" ? call : JSON.stringify(call ?? "");
+  if (/\/api\/plans\/[^\s"'\\]+\/answer\b/.test(said)) return true;
+  if (!/\b(send-keys|send-key|paste-buffer|pane-send)\b|\btmux\s+send\b|\/api\/tide\/steer\b/.test(said)) return false;
+  const names = [text(tmux), ...panes].filter(Boolean).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return names.some((n) => new RegExp(`(?<![\\w-])${n}(?![\\w-])`).test(said));
+}
+
 /** The first prompt the seat receives. It names the plan, the session and the episode, and the skill to follow. */
-export function primerText({ seat, sessionId, planningTmux, planPath, userInputs, episode, mission, source, stateDir, agent = "claude", fileCommand = "node <plugin>/scripts/miette-plan-insight.mjs file" }) {
+export function primerText({ seat, sessionId, planningTmux, planPath, userInputs, episode, mission, source, stateDir, page, agent = "claude", fileCommand = "node <plugin>/scripts/miette-plan-insight.mjs file" }) {
   const byHand = typeof source === "string" && source.startsWith("asked by hand");
   const lines = [
     `You are Miette in the plan insight seat ${seat}.`,
@@ -187,6 +267,7 @@ export function primerText({ seat, sessionId, planningTmux, planPath, userInputs
       ? `Its episode: ${episode.folder} (${episode.source === "asker" ? "given when it was asked for" : `from its ${episode.source}`}).`
       : `No episode is known for that session. Ask William in your first turn which episode this plan belongs to, or whether it has none.`,
     `Your folder for this plan: ${stateDir}`,
+    page ? `Its page, where the person reads both and answers: ${page}` : undefined,
     ``,
     `Write your first insight, have the plan-critic agent critique it, revise, file it with \`${fileCommand} <your insight file>\`, then arm /miette-listen.`,
     `The plan-approval dialog in the planning session is William's to answer. Never type into that pane.`

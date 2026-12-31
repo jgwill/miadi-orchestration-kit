@@ -1,5 +1,5 @@
 {
-  "description": "miette-plan-insight: a plan presented by this session (ExitPlanMode) opens a Miette seat beside it, or wakes the one already open. The hook returns at once; the seat opens in the background. MIADI_MIETTE_PLAN_INSIGHT=0 turns it off for a session, and a seat never opens a seat for its own plans. A seat that starts, resumes or compacts is told which plan it serves and whether its listener runs.",
+  "description": "miette-plan-insight: a plan presented by this session (ExitPlanMode) opens a Miette seat beside it, or wakes the one already open. The hook returns at once; the seat opens in the background. MIADI_MIETTE_PLAN_INSIGHT=0 turns it off for a session, and a seat never opens a seat for its own plans. A seat that starts, resumes or compacts is told which plan it serves and whether its listener runs. In a Miette seat, a call that would type into the planning session is refused: the plan dialog is the person's.",
   "hooks": {
     "PreToolUse": [
       {
@@ -8,6 +8,16 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/miette-plan-insight.mjs\" hook",
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|REPL",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -n \"$MIADI_MIETTE_SEAT\" ]; then node \"${CLAUDE_PLUGIN_ROOT}/scripts/miette-plan-insight.mjs\" guard; fi",
             "timeout": 15
           }
         ]
