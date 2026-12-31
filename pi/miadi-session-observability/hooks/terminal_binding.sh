@@ -7,7 +7,7 @@
 #   <root>/data/terminal_bindings.jsonl        every session, one file
 #   <root>/<session_id>/_terminal_binding.jsonl
 # `agent` names the agent. Readers: tide (jgwill/Miadi), the tmux restore hooks (jgwill/gaia)
-# and the session inventory. jgwill/binscripts#158. user is the Unix account the hook runs
+# and the session inventory. jgwill/miadi-orchestration-kit#56. user is the Unix account the hook runs
 # under (id -un), so user@host names the account (jgwill/Miadi#1085, S1).
 #
 # The tmux, team and episode rules are the same as in the Claude copy, whose canonical text lives in

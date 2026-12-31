@@ -466,13 +466,13 @@ jgwill/Miadi#1124. It can take part in several: each has its own participation.
 - `hooks/claude_hooks/` is the only Claude Code capture. The hand-wired hooks it replaced are
   deprecated (the kit's `AGENTS.md`).
 - `hooks/secret_capture_sanitizer.sh` is the canonical sanitizer for every capture plugin of this
-  kit. The binscripts one is not used (the kit's `AGENTS.md`). Since 0.1.71 it also knows the keys of
+  kit. Since 0.1.71 it also knows the keys of
   Perplexity (`pplx-`), Groq, xAI, Tavily, Pinecone, ElevenLabs, LangSmith, Cloudflare, Vercel and about
   30 other vendors, and it masks a key at the start of a line and a quoted value (`X_KEY="…"`) in JSON
   text, which it missed. A key with no shape of its own is masked only beside its name.
   `bash hooks/secret_capture_sanitizer.sh --self-test` covers each one. jgwill/miadi-orchestration-kit#344.
-- `hooks/git_command_validator.sh` is a copy bundled from `/opt/binscripts/hooks/`. The plugin's copy
-  is canonical for Claude capture.
+- `hooks/git_command_validator.sh` is the git guard. The hook runs this copy and no other
+  (`tests/git-guard-own-copy.sh`).
 
 ## Host integrations it uses when present
 
@@ -500,9 +500,7 @@ jgwill/Miadi#1124. It can take part in several: each has its own participation.
   `inventory-at-exit.mjs decide` beside it, which decides how the record gets its meaning (counted,
   or one Jev call that may start one detached Haiku reader under a dollar and a daily cap) and
   commits the record by path. An installed miadi-witness older than 0.7.43 has no such script.
-- A presented plan is kept as `plans/session_<id>_<yyMMddHHmm>.md`. Until 0.1.19 the hook also ran
-  `/opt/binscripts/plan-insight/miette_claude_plan_perspective_claude.sh`. Miette's perspective is
-  now the [`miette-plan-insight`](../miette-plan-insight) plugin's: a session that loads it opens a
+- A presented plan is kept as `plans/session_<id>_<yyMMddHHmm>.md`. Miette's perspective is the [`miette-plan-insight`](../miette-plan-insight) plugin's: a session that loads it opens a
   Miette seat beside itself on the same event.
 - `jq` and `perl` are required. The sanitizer is written in perl.
 

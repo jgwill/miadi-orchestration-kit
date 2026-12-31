@@ -151,8 +151,8 @@ exception class, never raw payload/credentials, and leave execution unchanged.
 
 ## Deliberately separate
 
-The old pre/post-tool scripts also attempted Miette plan-perspective launches
-through `/opt/binscripts/plan-insight`. Those side effects do not belong in a
+The old pre/post-tool scripts also attempted Miette plan-perspective launches.
+Those side effects do not belong in a
 recording plugin and are not carried over. `../miette-plan-insight` now provides
 that separate opt-in; capture does not silently start Claude or Miette.
 

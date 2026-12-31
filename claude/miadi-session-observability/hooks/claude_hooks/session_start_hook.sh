@@ -14,7 +14,7 @@ claude_write_json "$output_dir/last_claude_session_starts.jsonl" "$input"
 claude_write_jsonl "$session_common_data_file" "$input" #so we have a common file with all session starts
 #echo "" >> "$output_dir/_claude_session_starts.jsonl"
 
-# Bind this session to its terminal (jgwill/binscripts#158).
+# Bind this session to its terminal (jgwill/miadi-orchestration-kit#56).
 . "$SCRIPT_DIR/terminal_binding.sh"
 claude_write_terminal_binding "session.start" "$input"
 
