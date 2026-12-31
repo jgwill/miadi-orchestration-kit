@@ -23,11 +23,11 @@ case "$event" in
     shopt -s nullglob
     found=
     for ((i = 0; i < ${MIADI_STEERING_WATCH_SECONDS:-30}; i++)); do
-      pending=("$dir/pending/"*.json)
-      if ((${#pending[@]})); then
-        found=1
-        break
-      fi
+      for pending in "$dir/pending/"*.json; do
+        # A quiet line does not wake a session: it waits for the next prompt, and the watch goes on.
+        [[ "$(cat "$pending" 2>/dev/null)" == *'"quiet": true'* ]] || found=1
+      done
+      [ -z "$found" ] || break
       sleep 1
     done
     [ -n "$found" ] || exit 0
