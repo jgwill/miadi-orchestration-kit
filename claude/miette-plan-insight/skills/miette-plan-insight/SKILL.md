@@ -57,7 +57,7 @@ session), the episode when one is known, and your folder.
    to the medicine wheel through `plan-insight-register`. When the seat serves a mission, it also
    adds your recommendation to the mission as a `research` observation. It says what a page reads
    in it ("read: revise, 5 changes (V1, V2, …)"). A line that starts with "correct it" names what
-   the page could not read: correct that and file again in the same turn. Report what it printed.
+   the page could not read: correct that and file again in the same turn.
 5. **Voice.** When an episode is known, voice the insight through the `miadi-voice` skill (the only
    sanctioned voice path) into that episode, as Miette. When none is known, ask William in this
    turn which episode the plan belongs to, or whether it has none.
@@ -70,7 +70,10 @@ session), the episode when one is known, and your folder.
 7. **Tell William** in the seat, in at most three short paragraphs: the recommendation first, the
    reason, and the address of the page `file` printed, where the person reads the plan beside your
    reading and answers it. When it printed none, say where the insight is. Then arm
-   `/miette-listen`.
+   `/miette-listen`. That page also shows your last words of each turn under "Talk with Miette", so
+   end a turn with what helps the person decide. That you filed, that you listen and what did not
+   apply stay out of it. That the wheel did not take the reading is said once, in one sentence.
+   Give the page's address the first time only.
 
 ## The shape of a reading
 
@@ -132,7 +135,7 @@ They see "she is on it" from the moment you wake.
    answered your plan on its page and asked me to bring it to you:".
 3. **Report**, once, with the command the wake gives: `--state done` or `--state not_done`, and
    `--report` in one or two plain sentences that say what came of it, with the answer you brought
-   back. When the message still waits, that is the report. Report `not_done`, with the reason, for
+   back. The page dates your report itself, so name no clock time. When the message still waits, that is the report. Report `not_done`, with the reason, for
    anything that would approve the plan, delete or publish something, or go past what was asked.
 4. Re-arm.
 
