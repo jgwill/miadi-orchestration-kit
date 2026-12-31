@@ -7,8 +7,7 @@ the changes to make. She files the insight beside the plan and voices it in the 
 The seat stays open: a new version of the plan wakes her, and William talks with her in the seat,
 or from the phone through Remote Control. The plan-approval dialog stays William's.
 
-It replaces `/opt/binscripts/plan-insight/miette_claude_plan_perspective_claude.sh`, which
-`miadi-session-observability` called on every plan until 0.1.19. William stopped using plan mode
+It replaces a script that `miadi-session-observability` ran on every plan until 0.1.19. William stopped using plan mode
 after 2026-09-01 because that triggered session "was hard to work with", sat outside any episode,
 and gave no way to discuss the plan or recommend revising or accepting it. This plugin is modelled
 on [`mia-episode-companion`](../mia-episode-companion): a named seat, a primer, a listener, an
@@ -26,8 +25,8 @@ claude --plugin-dir /workspace/repos/jgwill/miadi-orchestration-kit/claude/miett
 Or install it from the `miadi-orchestration-kit` marketplace with `/plugin`, which turns it on for
 every session. `MIADI_MIETTE_PLAN_INSIGHT=0` turns it off for one session.
 
-The seat itself starts with the launcher alias `claudemietteinsight` (binscripts
-`etc/bash_aliases_common`), so `tide agents restore` can bring a seat back after a reboot. Since
+The seat itself starts with the launcher alias `claudemietteinsight` (jgwill/Miadi
+`scripts/fn_miadi.sh`), so `tide agents restore` can bring a seat back after a reboot. Since
 0.1.1 the alias relies on the user-scope install and passes no `--plugin-dir`, so a seat loads the
 plugin once. On a host without the install, `MIADI_MIETTE_LAUNCH="claudeyolochroniclehoncho
 --plugin-dir <this folder>"` names a launcher that loads it.

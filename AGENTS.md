@@ -6,18 +6,25 @@
 
 `antigravity/AGENTS.md` is for antigravity plugins
 
-## Deprecated: `/opt/binscripts/hooks/claude_hooks/`
+## jgwill/binscripts is not a source for hooks or plan insight
 
-The hand-wired Claude Code hooks in `/opt/binscripts/hooks/claude_hooks/` are deprecated and
-used by nothing (Guillaume, 2026-11-19). This holds for every agent, Claude Code, Codex,
-Gemini, Copilot, pi or any other: never read that folder, compare against it, carry a change to
-it or report on its state. Claude Code capture is `claude/miadi-session-observability` only.
+Guillaume, 2026-12-31: "we should only rely on jgwill/Miadi and jgwill/miadi-orchestration-kit".
+`/opt/binscripts` (jgwill/binscripts) held an old generation of the agent hooks and of the plan
+perspective scripts. This holds for every agent, Claude Code, Codex, Gemini, Copilot, pi, Hermes or
+any other: no hook, plugin, launcher, specification or issue of the Factory runs, sources, reads,
+compares against, carries a change to or cites its `hooks/` and `plan-insight/` folders, and none
+of its issues is a design to follow.
 
-`/opt/binscripts/hooks/secret_capture_sanitizer.sh` is not used either (Guillaume, 2026-12-26): no
-agent sources it, compares against it or carries a change to it. The sanitizer is
-`claude/miadi-session-observability/hooks/secret_capture_sanitizer.sh`. A change to it is copied
-as it is to `codex/miadi-session-observability`, `pi/miadi-session-observability` and
-`claude/miadi-session-issue`, and its patterns to
+| what | where it lives |
+|---|---|
+| session capture, the git guard, the binding line | `<agent>/miadi-session-observability` in this kit |
+| the sanitizer | `claude/miadi-session-observability/hooks/secret_capture_sanitizer.sh` |
+| Miette's reading of a plan | `claude/miette-plan-insight`, `hermes-agent/miette-plan-insight` |
+| carrying a reading to the wheel, and the page that shows it | `@miadi/plan-insight` and `/plans` in jgwill/Miadi |
+| the launchers | `scripts/fn_miadi.sh` in jgwill/Miadi |
+
+A change to the sanitizer is copied as it is to `codex/miadi-session-observability`,
+`pi/miadi-session-observability` and `claude/miadi-session-issue`, and its patterns to
 `hermes-agent/miadi-session-observability/redaction.py` and to the two alerts
 (`secret_exposure_alert.sh`, `exposure_alert.sh`).
 

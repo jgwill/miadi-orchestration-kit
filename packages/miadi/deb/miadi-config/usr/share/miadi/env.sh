@@ -62,10 +62,6 @@ export MIADI_ORCHESTRATION_KIT_ROOT="${MIADI_ORCHESTRATION_KIT_ROOT:-$MIADI_REPO
 export MIADI_INFRA_EURY_DIR="${MIADI_INFRA_EURY_DIR:-$MIADI_OPT_DIR/eury}"
 export MIADI_INFRA_GAIA_DIR="${MIADI_INFRA_GAIA_DIR:-$MIADI_OPT_DIR/gaia}"
 export MIADI_INFRA_BINSCRIPTS_DIR="${MIADI_INFRA_BINSCRIPTS_DIR:-$MIADI_OPT_DIR/binscripts}"
-# Hook scripts, per agent flavor (claude_hooks, codex_hooks, ...). $binroot
-# resolves on /opt and on Termux alike.
-export MIADI_HOOKS_SCRIPT_DIR="${MIADI_HOOKS_SCRIPT_DIR:-${binroot:-/opt/binscripts}/hooks}"
-export MIADI_EPISODES_HOOKS_DIR="${MIADI_EPISODES_HOOKS_DIR:-$MIADI_HOOKS_SCRIPT_DIR}"
 
 # Source checkout. Falls back to the Mighty Eagle checkout on hosts without /src/Miadi.
 export MIADI_ROOT="${MIADI_ROOT:-/src/Miadi}"

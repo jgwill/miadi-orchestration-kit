@@ -10,7 +10,7 @@
 # are renumbered every time the tmux server starts; pane_id is kept for joins while the
 # server runs. argv is the agent's own command line with the flags its launch alias
 # expanded to; launch_alias is MIADI_LAUNCH_ALIAS when a launcher exported it.
-# jgwill/binscripts#158. user is the Unix account the hook runs under (id -un), so
+# jgwill/miadi-orchestration-kit#56. user is the Unix account the hook runs under (id -un), so
 # user@host names the account (jgwill/Miadi#1085, S1). Lines written before it have no user.
 #
 # Sourced after lib.sh (CODEX_SESSIONDATA_ROOT, codex_sanitize_text). Hooks inject their

@@ -320,7 +320,7 @@ shell exports it: alone it names the episode in production, not the one the sess
 
 ## Related
 
-- jgwill/binscripts#158, jgwill/gaia#89, jgwill/Miadi#691, jgwill/miadi-orchestration-kit#56
+- jgwill/gaia#89, jgwill/Miadi#691, jgwill/miadi-orchestration-kit#56
 - Proposal pages: Tmux Agent Restore (https://claude.ai/artifact/Hu5WwqkWTsGQuwESxwmD5q) and
   Session Observability Plugin (https://claude.ai/artifact/8mGQMnj4niSUdVayYSDYk8)
 - Publishing tide: `runtime/tide-runtime/RELEASE.md` in jgwill/Miadi, "Publishing from gaia"
