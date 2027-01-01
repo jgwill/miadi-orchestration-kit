@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="fr-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="publication" content="{{PUBLICATION}}">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src {{WEBHOOK_SITE}}; form-action 'none'; base-uri 'none'">
+<title>{{TITRE}}</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light;
+  --fond: #e9efec;
+  --feuille: #f8fbf9;
+  --encre: #17302b;
+  --encre-douce: #4a625c;
+  --trait: #b9c9c3;
+  --saule: #1f6350;
+  --alerte: #9c2f1f;
+  --qui: var(--saule);
+  --lecture: Charter, "Bitstream Charter", "Sitka Text", Cambria, "Noto Serif", serif;
+  --outil: Seravek, "Gill Sans Nova", Ubuntu, Calibri, "Noto Sans", "DejaVu Sans", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fond); color: var(--encre); font: 1.0625rem/1.5 var(--outil); }
+main, .entete, .pied { max-width: 46rem; margin-inline: auto; padding-inline: 1.25rem; }
+.entete { padding-top: clamp(2rem, 7vw, 4rem); }
+h1 { font: 600 clamp(1.9rem, 6vw, 2.9rem)/1.12 var(--lecture); margin: 0 0 1rem; text-wrap: balance; }
+.entete p { margin: 0 0 .6rem; max-width: 62ch; }
+
+/* La barre « qui répond » reste visible : un seul choix vaut pour toutes les questions. */
+.qui-repond { position: sticky; top: 0; z-index: 2; background: var(--fond); border-bottom: 1px solid var(--trait); margin-top: 1.5rem; }
+.qui-repond fieldset { max-width: 46rem; margin: 0 auto; padding: .7rem 1.25rem; border: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.qui-repond legend { float: left; padding: 0; margin-right: .4rem; font-weight: 600; }
+.personne { position: relative; }
+.personne input { position: absolute; inset: 0; opacity: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
+.personne span { display: block; padding: .5rem 1rem; border: 2px solid var(--qui); border-radius: 2rem; color: var(--qui); background: var(--feuille); font-weight: 600; }
+.personne input:checked + span { background: var(--qui); color: #fff; }
+.personne input:focus-visible + span { outline: 3px solid var(--encre); outline-offset: 2px; }
+.qui-repond.manque fieldset { box-shadow: inset 0 0 0 2px var(--alerte); }
+
+.question { padding: 2.2rem 0 2.4rem; border-bottom: 1px solid var(--trait); scroll-margin-top: 5rem; }
+.question:last-child { border-bottom: 0; }
+.question h2 { font: 600 1.15rem/1.3 var(--outil); margin: 0 0 .8rem; display: flex; flex-wrap: wrap; gap: .25rem .7rem; align-items: baseline; }
+.question h2 .a { color: var(--qui); }
+.question .texte { font: 1.3rem/1.5 var(--lecture); margin: 0; padding-left: 1rem; border-left: 4px solid var(--qui); max-width: 60ch; overflow-wrap: anywhere; white-space: pre-line; }
+.precision, .note { margin: .8rem 0 0; color: var(--encre-douce); max-width: 64ch; white-space: pre-line; }
+.note { color: var(--encre); }
+.question figure { margin: 1.2rem 0 0; max-width: 64ch; }
+.question figure img { display: block; width: 100%; height: auto; border: 1px solid var(--trait); border-radius: .6rem; background: #fff; }
+.question figcaption { margin-top: .45rem; color: var(--encre-douce); font-size: .95rem; }
+
+.reponses { list-style: none; margin: 1.3rem 0 0; padding: 0; display: grid; gap: .8rem; }
+.reponses:empty { display: none; }
+.reponses li { background: var(--feuille); border-radius: .25rem 1rem 1rem 1rem; padding: .8rem 1rem .9rem; border: 1px solid var(--trait); }
+.reponses .auteur { color: var(--qui); font-weight: 600; }
+.reponses .quand { color: var(--encre-douce); font-size: .92rem; margin-left: .5rem; }
+.reponses .dit { margin: .25rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.reponses .test { font-weight: 600; color: var(--alerte); margin-left: .5rem; }
+
+form { margin-top: 1.2rem; }
+form label { display: block; font-weight: 600; margin-bottom: .35rem; }
+textarea { width: 100%; min-height: 6rem; padding: .7rem .8rem; font: inherit; color: inherit; background: #fff; border: 1px solid #7d938c; border-radius: .4rem; resize: vertical; }
+textarea:focus-visible, button:focus-visible { outline: 3px solid var(--encre); outline-offset: 2px; }
+.envoi { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin-top: .6rem; }
+button { font: 600 1rem/1 var(--outil); color: #fff; background: var(--saule); border: 0; border-radius: .4rem; padding: .85rem 1.2rem; cursor: pointer; }
+button:hover { background: #164a3b; }
+button:disabled { background: var(--encre-douce); cursor: progress; }
+.etat { margin: 0; }
+.etat.erreur, .panne { color: var(--alerte); font-weight: 600; }
+.panne:empty { display: none; }
+.pied { padding-block: 1.5rem 3rem; color: var(--encre-douce); }
+.pied p { margin: 0 0 .4rem; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<header class="entete">
+  <h1 id="titre">{{TITRE}}</h1>
+  <div id="intro"></div>
+  <p class="panne" id="panne" role="status"></p>
+  <noscript><p class="panne">Cette page a besoin de JavaScript pour montrer les questions et recevoir les réponses.</p></noscript>
+</header>
+<div class="qui-repond" id="qui-repond"><fieldset><legend>Je réponds comme</legend></fieldset></div>
+<main id="questions"></main>
+<footer class="pied">
+  <p>Toute personne qui a ce lien peut lire et répondre. Ne le partage pas plus loin.</p>
+  <p id="fil"></p>
+</footer>
+<script id="plan" type="application/json">{{PLAN}}</script>
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const el = (nom, classe, texte) => {
+    const e = document.createElement(nom);
+    if (classe) e.className = classe;
+    if (texte !== undefined) e.textContent = texte;
+    return e;
+  };
+  // Espaces insécables du français, à l'affichage seulement : pas de « ? » seul au début d'une ligne.
+  const typo = (t) => t.replace(/« /g, '«\u00a0').replace(/ ([»?!:;])/g, '\u00a0$1');
+  const COULEURS = ['#23549b', '#8a2f6f', '#8f4a06', '#1f6350', '#5b3fa0', '#a0302f', '#0d6472', '#5c5a12'];
+  const ESSAI = location.hash === '#test';
+  // La clé d'accès est l'empreinte qui se trouve déjà dans l'adresse de la page.
+  const cle = (location.pathname.match(/\/([0-9a-f]{16})\/[^/]+\.html$/) || [])[1] || '';
+
+  let plan = JSON.parse($('plan').textContent);
+  const adresse = `${plan.webhook}/questions-reponses/${plan.plan}/reponses`;
+  const memoire = {
+    lire: (k) => { try { return localStorage.getItem(`qr:${plan.plan}:${k}`) || ''; } catch { return ''; } },
+    garder: (k, v) => { try { v ? localStorage.setItem(`qr:${plan.plan}:${k}`, v) : localStorage.removeItem(`qr:${plan.plan}:${k}`); } catch { /* navigation privée */ } },
+  };
+  let moi = ESSAI ? 'test' : memoire.lire('moi');
+  const cartes = new Map();
+  let lectures = 0;
+
+  const personnes = () => plan.collaborateurs.concat(ESSAI ? [{ id: 'test', nom: 'Test' }] : []);
+  const couleur = (cherche) => {
+    const i = plan.collaborateurs.findIndex((p) => p.id === cherche || p.nom === cherche);
+    return i < 0 ? 'var(--encre-douce)' : COULEURS[i % COULEURS.length];
+  };
+  const quand = (iso) => new Date(iso).toLocaleString('fr-CA', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+
+  function montrerPersonnes() {
+    const cadre = $('qui-repond').querySelector('fieldset');
+    cadre.querySelectorAll('.personne').forEach((e) => e.remove());
+    if (!personnes().some((p) => p.id === moi)) moi = '';
+    for (const p of personnes()) {
+      const choix = el('label', 'personne');
+      choix.style.setProperty('--qui', couleur(p.id));
+      const radio = el('input');
+      radio.type = 'radio'; radio.name = 'moi'; radio.value = p.id; radio.checked = p.id === moi;
+      radio.addEventListener('change', () => {
+        moi = p.id;
+        if (!ESSAI) memoire.garder('moi', moi);
+        $('qui-repond').classList.remove('manque');
+        nommerBoutons();
+      });
+      choix.append(radio, el('span', '', p.nom));
+      cadre.append(choix);
+    }
+    nommerBoutons();
+  }
+
+  function nommerBoutons() {
+    const p = personnes().find((x) => x.id === moi);
+    for (const c of cartes.values()) if (c.bouton) c.bouton.textContent = p ? `Envoyer comme ${p.nom}` : 'Envoyer';
+  }
+
+  function montrerQuestions() {
+    $('titre').textContent = document.title = plan.titre;
+    $('intro').replaceChildren(...plan.intro.map((t) => el('p', '', typo(t))));
+    const fils = [...new Set(plan.questions.map((q) => q.fil))];
+    $('fil').textContent = `Les réponses sont rattachées ${fils.length > 1 ? 'aux fils' : 'au fil'} ${fils.join(', ')}.`;
+    cartes.clear();
+    $('questions').replaceChildren(...plan.questions.map((q) => {
+      const s = el('section', 'question');
+      s.id = q.id;
+      s.style.setProperty('--qui', couleur(q.a));
+      const h = el('h2');
+      h.append(el('span', '', q.id), el('span', 'a', `À ${q.a}`), el('span', '', q.titre));
+      s.append(h, el('p', 'texte', typo(q.texte)));
+      if (q.precision) s.append(el('p', 'precision', typo(q.precision)));
+      for (const im of q.images || []) {
+        if (!/^data:image\/(svg\+xml|png|jpeg|webp);base64,/.test(im.src)) continue;
+        const f = el('figure');
+        const img = el('img');
+        img.src = im.src; img.alt = im.texte;
+        f.append(img, el('figcaption', '', typo(im.texte)));
+        s.append(f);
+      }
+      if (q.note) s.append(el('p', 'note', typo(q.note)));
+      const liste = el('ul', 'reponses');
+      s.append(liste);
+      const carte = { q, liste, montrees: null };
+      if (q.formulaire) s.append(formulaire(carte));
+      cartes.set(q.id, carte);
+      return s;
+    }));
+    montrerPersonnes();
+  }
+
+  function formulaire(carte) {
+    const { q } = carte;
+    const f = el('form');
+    f.noValidate = true;
+    const etiquette = el('label', '', `Ta réponse à ${q.id}`);
+    const zone = el('textarea');
+    zone.id = etiquette.htmlFor = `reponse-${q.id}`;
+    zone.maxLength = 8000;
+    zone.value = memoire.lire(q.id);
+    const bouton = el('button');
+    const etat = el('p', 'etat');
+    etat.setAttribute('role', 'status');
+    const bas = el('div', 'envoi');
+    bas.append(bouton, etat);
+    f.append(etiquette, zone, bas);
+    const dire = (texte, erreur) => { etat.textContent = texte; etat.classList.toggle('erreur', !!erreur); };
+    let envoi = '';                      // le même numéro sert si on réessaie après une coupure
+    zone.addEventListener('input', () => { envoi = ''; memoire.garder(q.id, zone.value); dire(''); });
+    f.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (bouton.disabled) return;
+      if (!zone.value.trim()) { dire('Écris ta réponse avant d’envoyer.', true); zone.focus(); return; }
+      if (!moi) {
+        $('qui-repond').classList.add('manque');
+        dire('Choisis ton nom dans la barre du haut, puis envoie.', true);
+        return;
+      }
+      envoi = envoi || Array.from(crypto.getRandomValues(new Uint8Array(12)), (o) => o.toString(16).padStart(2, '0')).join('');
+      bouton.disabled = zone.readOnly = true;
+      dire('Envoi en cours…');
+      try {
+        const r = await demander('POST', { question: q.id, auteur: moi, texte: zone.value, envoi, test: ESSAI });
+        zone.value = ''; envoi = ''; memoire.garder(q.id, '');
+        ajouter(carte, r.reponse);
+        dire(`Réponse reçue. Un courriel part vers ${q.notify[0].toUpperCase()}${q.notify.slice(1)}.`);
+      } catch (erreur) {
+        dire(erreur.message, true);
+      }
+      bouton.disabled = zone.readOnly = false;
+    });
+    carte.bouton = bouton;
+    return f;
+  }
+
+  function ligne(r) {
+    const li = el('li');
+    li.id = r.id;
+    li.style.setProperty('--qui', couleur(r.auteur));
+    li.append(el('span', 'auteur', r.auteur_nom));
+    const t = el('time', 'quand', quand(r.recu_a));
+    t.dateTime = r.recu_a;
+    li.append(t);
+    if (r.test) li.append(el('span', 'test', 'Réponse de test'));
+    li.append(el('p', 'dit', r.texte));
+    return li;
+  }
+
+  function ajouter(carte, r) {
+    lectures++;                          // une lecture partie avant l'envoi ne connaît pas cette réponse
+    if (!document.getElementById(r.id)) carte.liste.append(ligne(r));
+    carte.montrees = null;               // la prochaine lecture refait la liste complète
+  }
+
+  function montrerReponses(toutes) {
+    for (const [id, carte] of cartes) {
+      const siennes = toutes.filter((r) => r.question === id);
+      const signature = siennes.map((r) => r.id).join();
+      if (signature === carte.montrees) continue;
+      carte.liste.replaceChildren(...siennes.map(ligne));
+      carte.montrees = signature;
+    }
+  }
+
+  async function demander(methode, corps) {
+    let reponse;
+    try {
+      reponse = await fetch(adresse, {
+        method: methode, cache: 'no-store', credentials: 'omit',
+        headers: { 'x-cle-page': cle, ...(corps && { 'content-type': 'application/json' }) },
+        body: corps && JSON.stringify(corps),
+      });
+    } catch {
+      throw new Error('Le service des réponses ne répond pas. Ton texte est gardé ici. Réessaie dans quelques minutes.');
+    }
+    const lu = await reponse.json().catch(() => ({}));
+    if (!reponse.ok) throw new Error(lu.erreur || 'Le service des réponses a un problème. Ton texte est gardé ici. Réessaie dans quelques minutes.');
+    return lu;
+  }
+
+  async function lire() {
+    const avant = ++lectures;
+    try {
+      const recu = await demander('GET');
+      if (avant !== lectures) return;
+      // Le fichier du plan a pu changer depuis la mise en ligne (un collaborateur de plus, une question).
+      const enCours = document.activeElement && document.activeElement.tagName === 'TEXTAREA';
+      const occupe = document.querySelector('button:disabled');
+      if (JSON.stringify(recu.plan) !== JSON.stringify(plan) && !enCours && !occupe) {
+        plan = recu.plan;
+        montrerQuestions();
+      }
+      montrerReponses(recu.reponses);
+      $('panne').textContent = '';
+    } catch (erreur) {
+      if (avant === lectures) $('panne').textContent = `Réponses non affichées. ${erreur.message}`;
+    }
+  }
+
+  montrerQuestions();
+  lire();
+  setInterval(() => { if (!document.hidden) lire(); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) lire(); });
+})();
+</script>
+</body>
+</html>

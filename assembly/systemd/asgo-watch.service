@@ -1,0 +1,7 @@
+[Unit]
+Description=asgo-watch: notify the configured recipient about Assembly sessions launched outside asgo
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/asgo-watch

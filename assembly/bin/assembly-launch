@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""assembly-launch: start the seat a manifest describes, through asgo, asgox or asgoh.
+
+Usage:
+  assembly-launch --plan <manifest.json>   print what would be run, start nothing
+  assembly-launch <manifest.json>          run it
+
+The launch is the team launcher's own, so a manifest seat is the same seat a
+person opens by hand:
+
+  runner hermes  ->  asgoh <team> <session> [--model M] [--toolsets a,b]
+  runner claude  ->  asgo <team> <session> [--model M]
+  runner codex   ->  asgox <team> <session>
+
+The launchers open the team's folder, so a manifest whose workdir is another
+folder is refused. Codex takes its model from ~/.codex/config.toml, so a codex
+manifest's model must be "default".
+
+The plan also carries the MCP config that lends Hermes tools to a Claude or
+Codex seat (`assembly-manifest mcp`). The launchers do not pass it yet: the
+plan says so in "mcp_wired": false.
+
+Exit: the launcher's own when run. 1: the manifest is refused. 2: usage.
+"""
+import json
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+HOME = os.path.dirname(HERE)
+
+
+def manifest(cmd, path):
+    r = subprocess.run([os.path.join(HERE, "assembly-manifest"), cmd, path],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if r.returncode != 0:
+        sys.stderr.write(r.stderr.replace("assembly-manifest:", "assembly-launch:", 1))
+        sys.exit(1)
+    return json.loads(r.stdout)
+
+
+def plan(path):
+    m = manifest("validate", path)
+    home = subprocess.run([os.path.join(HERE, "asgo-teams"), "home", m["team"]],
+                          stdout=subprocess.PIPE, text=True).stdout.strip()
+    if os.path.realpath(m["workdir"]) != os.path.realpath(home):
+        print("assembly-launch: team %s opens %s; workdir %s cannot apply"
+              % (m["team"], home, m["workdir"]), file=sys.stderr)
+        sys.exit(1)
+    model = [] if m["model"] == "default" else ["--model", m["model"]]
+    if m["runner"] == "hermes":
+        toolsets = m["hermes"]["toolsets"]
+        command = ["asgoh", m["team"], m["session"]] + model + (
+            ["--toolsets", ",".join(toolsets)] if toolsets else [])
+    elif m["runner"] == "claude":
+        command = ["asgo", m["team"], m["session"]] + model
+    else:
+        if model:
+            print("assembly-launch: a codex seat takes its model from ~/.codex/config.toml;"
+                  " set model to default", file=sys.stderr)
+            sys.exit(1)
+        command = ["asgox", m["team"], m["session"]]
+    out = {"runner": m["runner"], "team": m["team"], "session": m["session"],
+           "command": command}
+    if m["runner"] != "hermes" and m["hermes"]["mcp_tools"]:
+        out["mcp"] = manifest("mcp", path)
+        out["mcp_wired"] = False
+    return out
+
+
+def main(argv):
+    if len(argv) == 2 and argv[0] == "--plan":
+        print(json.dumps(plan(argv[1]), indent=1))
+        return 0
+    if len(argv) == 1 and not argv[0].startswith("-"):
+        p = plan(argv[0])
+        # The launchers are shell functions: load them from this checkout and call one.
+        script = 'source "$1/shell/asgo.sh" || exit 3; shift; "$@"'
+        return subprocess.run(["bash", "-c", script, "assembly-launch", HOME] + p["command"]).returncode
+    print(__doc__.strip(), file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

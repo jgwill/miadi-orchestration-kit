@@ -10,6 +10,7 @@ Guides, served raw at the same paths on the docs site:
 - [`docs/glossary.md`](docs/glossary.md): episode, vessel, receipt, wheel, ceremony, circle, seat, binding line, screenwalk, tide.
 - [`docs/machine-setup-and-recovery.md`](docs/machine-setup-and-recovery.md): set up a Miadi host, and bring agents back after a reboot or a crash.
 - [`docs/adding-to-the-kit.md`](docs/adding-to-the-kit.md): where a plugin, skill or package goes, the plugin rules, releasing a change.
+- [`assembly/docs/KIT-INTEGRATION.md`](assembly/docs/KIT-INTEGRATION.md): the optional Assembly team layer, seven seats anyone can install, its personal-data boundary, installation (`assembly-install`, `assembly-init`), and ask-to-archive flow.
 
 - Docs site: `https://docs.miadi-orchestration-kit.jgwill.com`
 - Repository: `https://github.com/jgwill/miadi-orchestration-kit`
@@ -31,6 +32,7 @@ Some plugins, skills, or packages may move between the two repositories. When so
 | `claude/mia-episode-companion` | `@miadi/capture`, `capture-client`, `capture-service`, `episode-capture`, `transcription`, `episodic-memory-schema`, `node-service-kit`, `voice`, `voice-client` |
 | `claude/miadi-session-orchestrator` | the `@miadi/plan-insight` pipeline |
 | `pi/miadi-pi-network` | publishes its own `@miadi/pi-network` hub from this repository |
+| `assembly/` | pins `@miadi/chronicle-tui` 0.28.1 for the Assembly launch wrappers; personal team identity and configuration remain outside the repository |
 | `packages/miadi/deb` | apt packages for a Miadi host and client: `miadi`, `miadi-config`, `miadi-terminal`, `miadi-tide`; they call the Miadi server's `GET /api/chronicle/open` and read `MIADI_*` settings |
 
 ## Apt packages
@@ -57,6 +59,7 @@ sudo apt install miadi-chronicle-client        # a client: the chronicle's comma
 | `miadi-chronicle-client` | the chronicle's commands and MCP servers from pinned npm releases, run by `miadi-node`; no Node or npx needed on the machine | `inquiry-weave`, `inquiry-weave-mcp`, `passages`, `mkepisode`, `miadi-voice-mcp`, `medicine-wheel-mcp` |
 | `miadi-chronicle-server` | the chronicle's host services, run by `miadi-node`; `miadi` depends on it. The capture service is a per-user unit, `systemctl --user enable --now miadi-capture-service` | `miadi-capture-service`, `miadi-episode-capture`, `miadi-transcription`, `miadi-hooks`, `miadi-hooks-interpret`, `plan-insight-register` |
 | `miadi-tools` | the other commands Miadi publishes to npm, for every account, run by `miadi-node`; `miadi` recommends it. `miadi-config use-packaged` removes an account's npm copies, which come first on `PATH` | `miadi-chronicle`, `mct`, `coaia`, `coaiajs-mcp`, `coaia-narrative`, `miaco`, `llmops`, `mw-repomap`, `miadi-repomap`, `miadi-media` |
+| `miadi-assembly` | start a team's agent seat in tmux, from the team table in `~/.config/assembly/teams.json`: the npm package `@gmusicassembly/asgo`, pinned, with its own `mct`, run by `miadi-node`. Optional, not part of `miadi`. The engines (`claude`, `codex`, `hermes`) are installed apart | `asgo`, `asgox`, `asgoh`, `assembly-install` |
 
 - `miadi-terminal` resolves nothing on the client: it opens `<front>/api/chronicle/open?uri=<reference>`, where the front is `MIADI_CHRONICLE_OPEN_URL`, else `MIADI_URL_BASE`. Each user runs `miadi-terminal enable` once, and again for `desktop` after an upgrade that adds a scheme.
 - An MCP config on a machine with `miadi-chronicle-client` can call `/usr/bin/miadi-voice-mcp` (or `inquiry-weave-mcp`, `medicine-wheel-mcp`) in place of `npx -y <package>`; the versions match the `miadi-chronicle-episode-kit` plugin's pins.
@@ -121,6 +124,7 @@ Per-host authoring rules: [`claude/AGENTS.md`](claude/AGENTS.md), [`codex/AGENTS
 | `mcp-remote-qmd` | companion agents reaching remote QMD over SSH | `skills/mcp-remote-qmd/` |
 | `use-design-bundle-integration-kit` | conducting a design-bundle integration wave | `skills/use-design-bundle-integration-kit/` |
 | `miadi-mightyeagle-issue-263` | the issue-263 security-remediation first wave | `skills/miadi-mightyeagle-issue-263/` |
+| `asgo`, `asgox`, `asgoh` | optional G.Music Assembly seats on Claude Code, Codex, or Hermes; install and trace rules | [`assembly/docs/KIT-INTEGRATION.md`](assembly/docs/KIT-INTEGRATION.md) |
 
 Hosts set `MIADI_ORCHESTRATION_KIT_ROOT` to their checkout of this repository.
 

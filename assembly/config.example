@@ -1,0 +1,52 @@
+# The Assembly's local config: ~/.config/assembly/config (or the file ASSEMBLY_TEAMS_CONFIG
+# names). `assembly-install` writes it, and `assembly-install --configure` asks for the optional
+# parts. An empty line is a part this computer does not have: the seats open without it.
+# The real file is never committed.
+
+# ── Who this Assembly is with ─────────────────────────────────────────────
+# The human lead, in every agent's text. The only value the seats need.
+ASSEMBLY_LEAD_NAME=
+# The same, as an id. Empty: made from the name.
+ASSEMBLY_LEAD_ID=
+# The account owner, when it is someone else. Empty: the lead.
+ASSEMBLY_OWNER_NAME=
+# What this Assembly is called. Empty: Assembly.
+ASSEMBLY_NAME=
+# The language the agents answer in, and the launchers' questions: en, fr, es… Empty: the
+# language the lead writes in, and French for the launchers.
+ASSEMBLY_LANGUAGE=
+# The host name written in each registry line and email. Empty: the hostname.
+ASSEMBLY_HOST_LABEL=
+
+# ── Profiles ──────────────────────────────────────────────────────────────
+# Extra habits added to the agents, by name (profiles/README.md). Empty: none.
+ASSEMBLY_PROFILE=
+
+# ── A3 · a voice: Emotion Render (optional) ───────────────────────────────
+# Its MCP address, its token, and the voices the agent may use, separated by commas.
+# Without the first two, A3 writes. Without the voices, it asks before the first render.
+ASSEMBLY_EMOTION_RENDER_URL=
+ASSEMBLY_EMOTION_RENDER_TOKEN=
+ASSEMBLY_EMOTION_RENDER_VOICES=
+
+# ── A1 and A7 · the music tools (optional) ────────────────────────────────
+# The path of jamai-core's jamai-mcp.
+ASSEMBLY_JAMAI_MCP=
+# yes: load Suno. Claude Code then asks to connect the lead's own account.
+ASSEMBLY_SUNO=
+# Where the phones' studio copies live, for the gmusic profile.
+ASSEMBLY_STUDIO_ROOT=
+
+# ── The messenger, by email (optional) ────────────────────────────────────
+# The address that receives the emails: one per new session or thread
+# (asgo-notify), and one per finished piece of work (email-notify).
+# Empty: only the registry is kept; payloads then wait in the outbox.
+# email-notify reads replies only from this same address (--inbox, --read, --wait-reply).
+ASSEMBLY_NOTIFY_TO=
+# What the agents call the agent that reads that address.
+ASSEMBLY_MESSENGER_NAME=
+# The mail server where replies are read, as host:port (IMAP over TLS).
+# Empty: imap.gmail.com:993. Set it when the ~/.msmtprc account is not Gmail.
+ASSEMBLY_NOTIFY_IMAP=
+# The sender, and the password used to send and to read replies, are msmtp's
+# own: ~/.msmtprc of the user who runs the tools. Nothing of them goes here.

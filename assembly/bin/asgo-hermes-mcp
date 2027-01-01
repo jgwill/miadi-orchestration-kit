@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""asgo-hermes-mcp: a few Hermes tools as an MCP server, for a Claude or Codex seat.
+
+Usage:
+  asgo-hermes-mcp --tools web_search,skills_list           serve them over stdio MCP
+  asgo-hermes-mcp --check --tools web_search,skills_list   print {"tools": [...]}, serve nothing
+  asgo-hermes-mcp --list                                   print the Assembly whitelist
+
+Hermes is a capability layer here, never the provider: the seat stays Claude
+Code or Codex, and reaches only the tools named, each of them in WHITELIST.
+The server is Hermes' own (agent.transports.hermes_tools_mcp_server), with its
+tool list narrowed to the ones asked. It runs under Hermes' Python, from
+$HERMES_AGENT_HOME, else ~/.hermes/hermes-agent.
+
+No token is read or passed here. Jev is not exposed (no Jev on this host yet).
+
+Exit 0: served, or checked. Exit 2: no tool, or a tool outside the whitelist.
+Exit 3: Hermes not found.
+"""
+import json
+import os
+import sys
+
+# The tools an Assembly manifest may ask for. Read-only lookups: no browser
+# automation, no image generation, no kanban writes. assembly-manifest checks
+# a manifest against this list through `--check`, so it is kept here only.
+WHITELIST = ("web_search", "web_extract", "skills_list", "skill_view")
+
+
+def hermes_home():
+    return os.environ.get("HERMES_AGENT_HOME") or os.path.expanduser(
+        "~/.hermes/hermes-agent")
+
+
+def parse(argv):
+    check = listing = False
+    tools = None
+    i = 0
+    while i < len(argv):
+        word = argv[i]
+        if word == "--check":
+            check = True
+        elif word == "--list":
+            listing = True
+        elif word == "--tools" and i + 1 < len(argv):
+            tools = [t for t in argv[i + 1].split(",") if t]
+            i += 1
+        elif word in ("-h", "--help"):
+            print(__doc__.strip())
+            sys.exit(0)
+        else:
+            print("asgo-hermes-mcp: unknown argument %s" % word, file=sys.stderr)
+            sys.exit(2)
+        i += 1
+    return check, listing, tools
+
+
+def checked(tools):
+    """The tools asked, in order and once each; exits 2 on anything else."""
+    if not tools:
+        print("asgo-hermes-mcp: --tools names no tool", file=sys.stderr)
+        sys.exit(2)
+    outside = [t for t in tools if t not in WHITELIST]
+    if outside:
+        print("asgo-hermes-mcp: outside the Assembly whitelist (%s): %s"
+              % (", ".join(WHITELIST), ", ".join(outside)), file=sys.stderr)
+        sys.exit(2)
+    seen = []
+    for t in tools:
+        if t not in seen:
+            seen.append(t)
+    return seen
+
+
+def serve(tools):
+    home = hermes_home()
+    python = os.path.join(home, "venv", "bin", "python")
+    if not os.path.isfile(python):
+        print("asgo-hermes-mcp: no Hermes at %s" % home, file=sys.stderr)
+        return 3
+    if os.path.realpath(sys.executable) != os.path.realpath(python):
+        # Hermes' modules and the mcp package live in Hermes' own Python.
+        os.execv(python, [python, os.path.abspath(__file__)] + sys.argv[1:])
+    sys.path.insert(0, home)
+    from agent.transports import hermes_tools_mcp_server as server
+    server.EXPOSED_TOOLS = tuple(tools)
+    return server.main(["--quiet"])
+
+
+def main():
+    check, listing, tools = parse(sys.argv[1:])
+    if listing:
+        print(json.dumps({"whitelist": list(WHITELIST)}))
+        return 0
+    tools = checked(tools)
+    if check:
+        print(json.dumps({"tools": tools}))
+        return 0
+    return serve(tools)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,1234 @@
+#!/usr/bin/env python3
+"""asgo-studio: the studio plugin. A team whose table entry has a "studio" list
+(A7, 🎹 Studio) is an A1 that holds a studio: when asgo opens the team's session,
+it calls `asgo-studio ouvrir`, which opens one session per responsibility beside
+it. The team's own session is the 🔀 relayeur, the only one with Remote Control,
+so the only one the lead sees. All the sessions form one grappe, named after the
+relayeur's session.
+
+Every subcommand and flag has an English and a French name for the same thing:
+use either, or mix them (the lead, 2026-12-28 17:57). What it prints and sends
+stays in French; only a usage line follows the name that was typed.
+
+  asgo-studio has-studio <team>              exit 0 when the team has a studio
+              a-un-studio <équipe>
+  asgo-studio launch-options <team>          extra `claude` flags for the team's
+              options-lancement <équipe>     own session (its "effort"), or nothing
+  asgo-studio roles <team>                   the studio's responsibilities
+                                             (same name in French)
+  asgo-studio open <team> <session> [--dry-run]
+              ouvrir <équipe> <session> [--dry-run]
+                                             open the studio of <session>: its folder,
+                                             its shelf, its grappe file, and one tmux
+                                             session per responsibility
+                                             [--song <name|folder> --title T …]
+                                             [--chanson <nom|dossier> --titre T …]
+                                             gives every primer the song
+  asgo-studio song <session> <name|folder> [--title T] [--key K]
+                     [--tempo N] [--sources D] [--dry-run]
+              chanson <session> <nom|dossier> [--titre T] [--tonalite K]
+                     [--tempo N] [--sources D] [--dry-run]
+                                             name the studio's song: a folder of the
+                                             team's home with its composition.json
+                                             (made by jamai-composition new when it
+                                             has none), written in studio.json and
+                                             sent to every studio session
+  asgo-studio status <session>               the studio of <session>: folder, shelf,
+              statut <session>               song, devices, each session and whether
+                                             it runs
+  asgo-studio send <session> <role>          pass a request (stdin) to a studio session
+              envoyer <session> <rôle>       with `tide message`, and write it in the
+                                             studio's journal
+  asgo-studio register <session> [file …] [--lang en] [--dry-run]
+              inscrire <session> [fichier …] [--langue en] [--dry-run]
+                                             write what the studio made in the song's
+                                             composition.json, so that it shows when the
+                                             song is opened in the JamAI portal: every
+                                             file of the shelf, or only the files named.
+                                             song, open and send do it too
+  asgo-studio tilia <session> [<role>=<Muse thread id> …] [--dry-run]
+                                             put the studio's side threads in the Fil
+                                             app on Tilia (~/tilia/fils.json, through
+                                             tilia-fils): relayeur=<id> and one
+                                             <role>=<id> per seat. Only the messenger
+                                             knows the Muse ids, and runs it once the
+                                             threads are open. With no pair, it says
+                                             whether Tilia is plugged and which threads
+                                             Fil has (the lead, 2026-12-26 01:37)
+                                             (same name in French)
+
+  the flags   --song     --chanson     the song: a folder of the team's home, or its name
+              --title    --titre       its title, needed when it has no composition.json
+              --key      --tonalite    its key (Dm, F#), as jamai-composition's --key
+              --tempo    --tempo       its tempo in bpm
+              --sources  --sources     the folder its files come from
+              --lang     --langue      the language of the texts named (fr, en)
+              --dry-run  --dry-run     say what would be done, do nothing
+
+Where things are:
+  the names              the lead's in every seat's first message, and the host's:
+                         ASSEMBLY_LEAD_NAME and ASSEMBLY_HOST_LABEL (else the
+                         hostname) in ~/.config/assembly/config
+  the responsibilities   the team's "studio" list in ~/.config/assembly/teams.json
+                         (id, emoji, nom, agent, effort, confirme, role)
+  the studio's folder    <team folder>/<session in lower case>/, with etagere/
+                         (the shared shelf, MANIFESTE.md), one folder per
+                         responsibility, studio.json (the grappe) and journal.jsonl
+  the song's card        <song folder>/composition.json, the one file the portal
+                         reads (jamai-composition says how). A line of MANIFESTE.md
+                         puts its file there: audio, video and MIDI in clips,
+                         pictures in images, ABC and words in texts, and the chords
+                         and P: parts of the newest ABC when the card has none
+  the bell               each studio session rings its own launch bell (the
+                         [asgo] mail, asgo-notify) before its tmux session exists,
+                         so the messenger opens one side thread per seat, named by "fil"
+                         (🎹 A7-<session>-<role>), and the seat's email-notify
+                         lands in it. The registry line carries "parent",
+                         "grappe", "role", "emoji", "glyph" and "fil". The
+                         relayeur's own bell comes from asgo, first: the main
+                         thread stays the relayeur's (the lead, 2026-12-26 00:40).
+
+A studio session runs `claude --agent <agent> --effort <effort>` without Remote
+Control, so it does not show in the lead's conversations. Its first message says
+its responsibility, its folder, the shelf, how to reach the relayeur, the song,
+the house's devices (the team's "appareils" in the table) and the TV rule: what
+the lead reads at the piano is a 1280x720 TV page first, then the printable page,
+and only Communication shows it, proved by the TV server's log line. The TV rule is
+left out when the table names no television. When the
+table names an iPad, it adds the iPad rule: the iPad keeps a public page open,
+Communication puts a printable page or a TV page on it with jamai-show, proved by
+the version jamai-show reads back on the public link. A page on that link is
+published: it waits for the lead's word, or for the standing permission the lead
+recorded on this host (~/.config/assembly/permissions/studio.ecran-public.md).
+
+None of these is needed: without tide a request is pasted by tmux, without
+jamai-composition the song's card is written here, and with no device the seats
+show the path of what is ready.
+"""
+import contextlib
+import fcntl
+import fnmatch
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import uuid
+from datetime import datetime, timezone
+
+sys.dont_write_bytecode = True   # a dry run writes nothing, not even a cache
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
+import assembly_config as ac  # noqa: E402
+
+HOME_REPO = os.environ.get("ASSEMBLY_TEAMS_HOME") or os.path.dirname(
+    os.path.dirname(os.path.realpath(__file__)))
+TABLE = os.environ.get("ASSEMBLY_TEAMS_TABLE") or os.path.expanduser(
+    "~/.config/assembly/teams.json")
+NOTIFY = os.path.join(HOME_REPO, "bin", "asgo-notify")
+CONFIG = ac.CONFIG
+REGISTRY = os.path.expanduser("~/.miadi/session-registry.jsonl")
+# Tilia's Fil app (Gerico1007/tilia): it lists ~/tilia/fils.json, served by tilia-eury on
+# 8919, which reaches Tilia through `adb reverse` on the USB cable. tilia-fils writes it.
+TILIA_DIR = os.environ.get("TILIA_DIR") or os.path.expanduser("~/tilia")
+TILIA_FILS = shutil.which("tilia-fils") or os.path.expanduser("~/.local/bin/tilia-fils")
+TILIA_PORT = 8919
+AGENTS = os.path.join(HOME_REPO, "bin", "asgo-agents")
+EFFORTS = {"low", "medium", "high", "xhigh", "max"}
+# jamai-cast's own places (jamai-core broadcast/jamai-cast): the TV's style sheet,
+# and the server log whose line is the only proof that the TV pulled a page.
+SOCLE = os.path.expanduser("~/.local/share/jamai-cast/web/_socle.css")
+HTTPLOG = os.path.join(os.environ.get("JAMAI_CAST_STATE") or os.path.expanduser(
+    "~/.local/state/jamai-cast"), "http.log")
+
+
+def now():
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def fail(msg, code=2):
+    print("asgo-studio: " + msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def lead():
+    """The name the seats call the human lead by: the one asgo-agents fills {{LEAD}} with."""
+    nom = ac.settings().get("ASSEMBLY_LEAD_NAME", "")
+    if not nom:
+        fail("ASSEMBLY_LEAD_NAME manque dans %s : les sièges ne sauraient pas pour qui ils "
+             "travaillent" % CONFIG)
+    return nom
+
+
+def hote():
+    """This host's name, as asgo-notify writes it in the relayeur's bell."""
+    return ac.host()
+
+
+def messager():
+    """The agent that receives the emails, or "" when this host sends none: then no side
+    thread exists, and nothing the seats read speaks of one."""
+    conf = ac.settings()
+    return conf["ASSEMBLY_MESSENGER_NAME"] if conf.get("ASSEMBLY_NOTIFY_TO") else ""
+
+
+def tilia_ici():
+    """Whether this host has the lead's phone app: tilia-fils, or its list of threads."""
+    return os.path.exists(TILIA_FILS) or os.path.exists(os.path.join(TILIA_DIR, "fils.json"))
+
+
+def mct():
+    """mct as a command: the one on PATH, the one the npm command brings (npm/run.js),
+    or the copy package.json pins. asgo finds it the same way, in shell/asgo.sh."""
+    if shutil.which("mct"):
+        return ["mct"]
+    if os.environ.get("ASGO_NODE") and os.environ.get("ASGO_MCT"):
+        return [os.environ["ASGO_NODE"], os.environ["ASGO_MCT"]]
+    pinned = os.path.join(HOME_REPO, "node_modules", ".bin", "mct")
+    if os.access(pinned, os.X_OK):
+        return [pinned]
+    fail("mct manque : (cd %s && npm ci), ou npm install -g @miadi/chronicle-tui" % HOME_REPO, 127)
+
+
+def attente():
+    """How long mct waits for a binding line before a seat's first message: 5 s on a host
+    without Miadi's session hooks, which has no such line (_assembly_mct in shell/asgo.sh)."""
+    if os.environ.get("MIADI_PRIMER_BINDING_WAIT_MS"):
+        return {}
+    records = next((os.environ[n] for n in ("CLAUDE_SESSIONDATA_ROOT", "MIADI_SESSION_DIR",
+                    "MIADI_SESSIONDATA_ROOT", "SESSION_DATA_ROOT") if os.environ.get(n)), "/src/_sessiondata")
+    if os.path.exists(os.path.join(records, "data", "terminal_bindings.jsonl")):
+        return {}
+    return {"MIADI_PRIMER_BINDING_WAIT_MS": "5000"}
+
+
+def remettre(session, texte):
+    """Give a text to a running seat: (exit code, what was said). `tide message` when the host
+    has tide. Without it, tmux pastes the text and presses Enter, and refuses a pane where a
+    shell waits, so that a request is never run as a command."""
+    tide = shutil.which("tide")
+    if tide:
+        p = subprocess.run([tide, "message", session, "--file", "-", "--wait", "5"], input=texte,
+                           text=True, capture_output=True)
+        return p.returncode, (p.stdout or p.stderr).strip()
+    cible = "=%s:" % session
+    vu = subprocess.run(["tmux", "display-message", "-p", "-t", cible, "#{pane_current_command}"],
+                        text=True, capture_output=True)
+    if vu.returncode or vu.stdout.strip() in ("", "bash", "zsh", "sh", "fish", "dash"):
+        return 1, "aucun agent n'attend dans %s" % session
+    tampon = "asgo-studio-%d" % os.getpid()
+    for args, entree in ((["load-buffer", "-b", tampon, "-"], texte),
+                         (["paste-buffer", "-d", "-p", "-b", tampon, "-t", cible], None),
+                         (["send-keys", "-t", cible, "Enter"], None)):
+        p = subprocess.run(["tmux"] + args, input=entree, text=True, capture_output=True)
+        if p.returncode:
+            return p.returncode, p.stderr.strip()
+    return 0, "collé par tmux"
+
+
+def vers_relayeur(session, texte):
+    """The command a seat runs to write to the relayeur."""
+    if shutil.which("tide"):
+        return "printf '%%s\\n' \"%s\" | tide message %s" % (texte, session)
+    return "printf '%%s\\n' \"%s\" | asgo-studio send %s relayeur" % (texte, session)
+
+def team_of(team_id):
+    with open(TABLE) as fh:
+        table = json.load(fh)
+    for t in table.get("teams", []):
+        if t.get("id", "").upper() == team_id.upper():
+            return t
+    return None
+
+
+def roles_of(team):
+    roles = team.get("studio") or []
+    for r in roles:
+        for k in ("id", "emoji", "nom", "agent", "role"):
+            if not r.get(k):
+                fail("le rôle %r de %s n'a pas de « %s »" % (r.get("id"), team["id"], k))
+        if r.get("effort") and r["effort"] not in EFFORTS:
+            fail("effort inconnu pour %s : %s" % (r["id"], r["effort"]))
+    return roles
+
+
+def home_of(team):
+    return os.path.expanduser(team["folders"][0])
+
+
+def studio_dir(team, session):
+    return os.path.join(home_of(team), session.lower())
+
+
+def team_from_session(session):
+    team = team_of(session.split("-", 1)[0])
+    if not team or not team.get("studio"):
+        fail("%s n'est pas la session d'une équipe qui a un studio" % session)
+    return team
+
+
+def tmux_alive(name):
+    return subprocess.run(["tmux", "has-session", "-t", "=" + name],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+def find_role(team, which):
+    w = which.strip().lower()
+    for r in roles_of(team):
+        if w in (r["id"].lower(), r["nom"].lower(), r["emoji"]):
+            return r
+    fail("aucun rôle « %s » dans le studio de %s (rôles : %s)" % (
+        which, team["id"], ", ".join(r["id"] for r in roles_of(team))))
+
+
+def appareils_of(team):
+    """The house's devices, from the team's "appareils" in the personal table
+    (never in this repo): tele, enceinte_piano, enceinte_cuisine, ipad, ipad_page."""
+    return team.get("appareils") or {}
+
+
+def texte_appareils(team):
+    a = appareils_of(team)
+    noms = [mot % a[cle] for cle, mot in (("tele", "la télé « %s »"),
+                                          ("enceinte_piano", "l'enceinte du piano « %s »"),
+                                          ("enceinte_cuisine", "celle de la cuisine « %s »")) if a.get(cle)]
+    if a.get("ipad"):
+        noms.append("l'iPad « %s », devant %s au piano" % (a["ipad"], lead()))
+    if not noms:
+        return ("Ce studio n'a pas d'appareil, et il n'en a pas besoin : ce qui est prêt se montre par "
+                "son chemin sur l'étagère et se dit en texte. Si %s veut l'entendre ou le voir sur un "
+                "appareil, dis au relayeur qu'il faut d'abord l'écrire dans la table (champ "
+                "« appareils » de A7 dans %s). " % (lead(), TABLE))
+    t = "Les appareils : " + ", ".join(noms) + ". "
+    if a.get("enceinte_piano"):
+        t += ("Le studio est au piano : parle sur l'enceinte du piano, sauf si on te dit que "
+              "%s est ailleurs. " % lead())
+    return t
+
+
+def texte_tele(team):
+    """The TV rule every seat gets, empty when the table names no television (A4, 2026-12-26). The 25 Dec Orpheus studio showed
+    a Letter page (1275x1650) on the TV: 41 % of its height, chords about 10 px."""
+    tele = appareils_of(team).get("tele")
+    if not tele:
+        return ""
+    exemples = ", ".join(team.get("exemples_tele") or []) or "aucun dans la table"
+    return (
+        "La télé, pour tout le studio : ce que %(lead)s lit au piano ou à la guitare passe "
+        "d'abord par une page télé, puis par la page imprimable, jamais l'une à la place de "
+        "l'autre. Une page télé est etagere/tele-<sujet>.html : 1280×720 en paysage, sur "
+        "_socle.css (copie %(socle)s à côté d'elle), rien sous 2,4vh, les accords d'au moins "
+        "5vh, rien qui défile, aucune image externe (les diagrammes en SVG dans la page). "
+        "Elle est vérifiée par sa capture à 1280×720, posée à côté sous le même nom en .png : "
+        "google-chrome --headless=new --hide-scrollbars --window-size=1280,720 "
+        "--screenshot=<page>.png file://<page>.html, puis regarde la capture. Chaque doigté "
+        "et chaque note de la page est vérifié contre son accord, basse comprise. Exemples "
+        "qui ont marché : %(exemples)s. Une page faite pour l'impression "
+        "(PDF, PNG en portrait) ne va jamais sur la télé, même dans un cadre. Seule 🗣️ "
+        "Communication montre (jamai-cast -d \"%(tele)s\" <page.html>) et parle "
+        "(jamai-say) ; la preuve qu'une page est montrée est la ligne du journal du serveur "
+        "(%(log)s) où la télé la tire, jamais la réponse de la commande. "
+        % {"socle": SOCLE, "exemples": exemples, "tele": tele, "log": HTTPLOG, "lead": lead()})
+
+
+def texte_ipad(team):
+    """The iPad rule (A2, 2026-12-26).
+    The iPad is off the tailnet: it keeps a public page open,
+    which rereads what to show every 5 s. Empty when the table names no iPad."""
+    a = appareils_of(team)
+    if not a.get("ipad"):
+        return ""
+    return (
+        "L'iPad, pour tout le studio : « %(ipad)s » est devant %(lead)s au piano, et c'est là "
+        "que va une partition de piano qu'il demande. Il garde ouverte une page web publique, "
+        "%(page)s, qui relit toutes les 5 secondes ce qu'elle doit montrer. Seule 🗣️ "
+        "Communication y met quelque chose : jamai-show -d \"%(ipad)s\" --titre \"…\" "
+        "<fichier>... (PDF, PNG ou page télé .html, dans l'ordre donné). Sur l'iPad, la page "
+        "imprimable (PDF ou PNG en portrait) va telle quelle : elle s'y lit comme sur un "
+        "pupitre, et une partition pour l'iPad n'attend pas de page télé. Une page télé y va "
+        "aussi, capturée à 1280×720. La preuve qu'une page est "
+        "montrée est la ligne « relu sur le lien public : version <v> » de jamai-show ; "
+        "l'iPad affiche la même « v <v> » en bas à gauche, et seul %(lead)s peut le confirmer. "
+        "Le lien est public et non listé : rien de privé n'y va (ni voix, ni document "
+        "personnel). %(mot)s "
+        % {"ipad": a["ipad"], "page": a.get("ipad_page") or "<sa page, dans la table>", "lead": lead(),
+           "mot": mot_public()})
+
+
+def mot_public():
+    """Whether a page may go on the public link without asking each time. That is the lead's
+    to say, on this host, in ~/.config/assembly/permissions/studio.ecran-public.md: until
+    2026-12-29 one lead's permission was written in this program, in every lead's name."""
+    for sujet, _, texte in ac.permissions("studio")[0]:
+        if sujet == "ecran-public":
+            return " ".join(texte.split())
+    return ("Une page mise sur ce lien est publiée : attends le mot de %s pour chacune, que le "
+            "relayeur te passe avec la demande." % lead())
+
+
+def texte_chanson(chanson):
+    if not chanson:
+        return ("La chanson n'est pas encore nommée : le relayeur te la donnera (« chanson : "
+                "… ») ; d'ici là, chaque demande nomme ses sources. ")
+    t = "La chanson : « %s », dossier %s, carte %s" % (
+        chanson.get("titre") or "?", chanson["dossier"], chanson["carte"])
+    details = [x for x in (chanson.get("tonalite"),
+                           ("%s bpm" % chanson["tempo"]) if chanson.get("tempo") else None) if x]
+    if details:
+        t += " (%s)" % ", ".join(details)
+    if chanson.get("sources"):
+        t += ", ses fichiers d'origine dans %s" % chanson["sources"]
+    return t + ". Lis la carte avant la première demande. "
+
+
+def fil_of(team, name):
+    """The side thread's name at the messenger's: the team's glyph, then the session
+    (the lead, 2026-12-26 00:42: the A7 threads are named 🎹 A7-...)."""
+    return ("%s %s" % (team.get("glyph"), name)) if team.get("glyph") else name
+
+
+def registered(name):
+    try:
+        with open(REGISTRY) as fh:
+            for line in fh:
+                try:
+                    if json.loads(line).get("session") == name:
+                        return True
+                except ValueError:
+                    continue
+    except OSError:
+        pass
+    return False
+
+
+def sonner(payload, attente=5.0):
+    """Ring the seat's launch bell: asgo-notify registers it and sends the
+    [asgo] mail, from which the messenger opens the seat's side thread. It runs in the
+    background (a mail takes about 2 s), and the seat starts once its registry
+    line exists, so asgo-watch never rings a second bell for it."""
+    import time
+    proc = subprocess.Popen([NOTIFY, "--json-stdin"], stdin=subprocess.PIPE,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            text=True, start_new_session=True)
+    proc.stdin.write(json.dumps(payload, ensure_ascii=False))
+    proc.stdin.close()
+    fin = time.time() + attente
+    while time.time() < fin:
+        if registered(payload["session"]):
+            return True
+        time.sleep(0.1)
+    return registered(payload["session"])
+
+
+def fils_tilia():
+    """{session: Muse thread id} of the Fil list on this host (~/tilia/fils.json)."""
+    try:
+        with open(os.path.join(TILIA_DIR, "fils.json")) as fh:
+            data = json.load(fh)
+        return {f["session"]: f.get("thread_id") for f in data.get("fils", [])
+                if isinstance(f, dict) and f.get("session")}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def tilia_branchee():
+    """(True, text) when Tilia is on the cable with tilia-eury's port carried to it: the
+    Fil list refreshes only then. tilia-eury puts the port back every 20 s by itself."""
+    adb = shutil.which("adb")
+    if not adb:
+        return False, "adb absent sur %s" % hote()
+    try:
+        etat = subprocess.run([adb, "get-state"], capture_output=True, text=True,
+                              timeout=5).stdout.strip()
+        if etat != "device":
+            return False, "Tilia n'est pas branchée (adb : %s)" % (etat or "aucun appareil")
+        rev = subprocess.run([adb, "reverse", "--list"], capture_output=True, text=True,
+                             timeout=5).stdout
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, "adb ne répond pas (%s)" % exc
+    if "tcp:%d tcp:%d" % (TILIA_PORT, TILIA_PORT) not in rev:
+        return False, "Tilia est branchée, le port %d pas encore (tilia-eury le remet en 20 s)" % TILIA_PORT
+    return True, "Tilia branchée, port %d porté" % TILIA_PORT
+
+
+def texte_fil(team, session, role):
+    """How a finished piece and a call reach the lead away from this host: only when a
+    messenger receives this host's emails."""
+    sugi = messager()
+    if not sugi:
+        return "Tes questions pour %s passent par le relayeur. " % lead()
+    t = ("Chez %(sugi)s, tu as ton propre fil, « %(fil)s » : quand un travail est fini et "
+         "vérifié, envoie aussi email-notify --type done --agent %(agent)s (skill "
+         "email-notify), il arrive dans ce fil tout seul, par ton nom de session. Le fil "
+         "principal, « %(fil_parent)s », reste celui du relayeur : c'est par lui que "
+         "%(lead)s parle au studio. ")
+    if tilia_ici():
+        t += ("Ton fil apparaît aussi dans l'app Fil de Tilia, quand "
+              "%(sugi)s l'y inscrit (asgo-studio tilia) : tu n'écris jamais dans "
+              "~/tilia/fils.json. ")
+    t += ("Un appel de %(lead)s dans ton fil va à toi, pas au relayeur : %(sugi)s te passe ce qui "
+          "est dit, et tu réponds toi-même dans ton fil, par email-notify depuis ta session. En "
+          "dehors d'un appel, tes questions pour %(lead)s passent par le relayeur. ")
+    return t % {"sugi": sugi, "lead": lead(), "agent": role["agent"], "fil_parent": fil_of(team, session),
+                "fil": fil_of(team, "%s-%s" % (session, role["id"]))}
+
+
+def texte_langue():
+    """The primer is in French. A lead who reads another language is answered in it."""
+    langue = ac.settings().get("ASSEMBLY_LANGUAGE", "")
+    if not langue or langue.lower().startswith("fr"):
+        return ""
+    return "%s lit cette langue : %s. Écris et parle dans cette langue, pas en français. " % (lead(), langue)
+
+
+def primer(team, session, role, folder, shelf, chanson=None):
+    portail = (", et %s le voit et l'entend en l'ouvrant dans le portail JamAI" % lead()
+               if shutil.which("jamai-composition") else "")
+    return (
+        "Tu es %(emoji)s %(nom)s, une session du studio %(parent)s (🎹 A7) de %(lead)s, "
+        "ouverte par le plugin studio. Ta responsabilité : %(role)s "
+        "Ton dossier : %(folder)s. L'étagère commune : %(shelf)s (seulement des fichiers "
+        "vérifiés, une ligne chacun dans %(shelf)s/MANIFESTE.md, qui dit qui l'a fait, "
+        "d'où il part et ce qu'on peut en faire). Juste après la ligne, lance "
+        "asgo-studio inscrire %(parent)s : le fichier entre dans le composition.json de la "
+        "chanson%(portail)s. Tu n'écris jamais ce composition.json à la main. Le 🔀 relayeur est la "
+        "session %(parent)s : %(relais)s "
+        "%(fils)s"
+        "%(chanson)s%(appareils)s%(tele)s%(ipad)s%(langue)s"
+        "Tu ne pousses, ne publies et ne dépenses rien sans le mot de %(lead)s. "
+        "Maintenant : lis %(studio)s/studio.json, %(premier)s"
+        % {"emoji": role["emoji"], "nom": role["nom"], "parent": session, "lead": lead(),
+           "portail": portail, "fils": texte_fil(team, session, role), "langue": texte_langue(),
+           "role": role["role"], "folder": folder, "shelf": shelf,
+           "chanson": texte_chanson(chanson), "appareils": texte_appareils(team),
+           "tele": texte_tele(team), "ipad": texte_ipad(team), "studio": os.path.dirname(shelf),
+           # A seat that takes no request (🗄️ Archives, the lead, 2026-12-26 01:35) says
+           # in the table what it does at its first turn.
+           "relais": ("il ne te passe aucune demande. Pour lui écrire, " + vers_relayeur(session, "…") + " ."
+                      if role.get("sans_demande") else
+                      "c'est lui qui te passe les demandes de " + lead() + ", et c'est à lui que tu "
+                      "dis « prêt : … » quand un travail est fait, avec "
+                      + vers_relayeur(session, "prêt : …") + " ."),
+           "premier": role.get("premier_tour") or (
+               "dis au relayeur en une ligne que tu es prête, puis attends sa première "
+               "demande.")})
+
+
+def carte_simple(carte, titre, tonalite, tempo, sources):
+    """A song's card without jamai-composition: the same fields, empty where nothing is known."""
+    le = iso(datetime.now().timestamp())
+    d = {"title": titre, "slug": os.path.basename(os.path.dirname(carte)), "created": le, "updated": le,
+         "chords": [], "sections": [], "key": tonalite or "",
+         "bpm": int(tempo) if str(tempo or "").isdigit() else None,
+         "notes": "sources : %s" % os.path.realpath(sources) if sources else "", "clips": []}
+    with open(carte, "w") as fh:
+        json.dump(d, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+
+
+def verifier_carte(dossier):
+    """(exit code, words) of `jamai-composition check`; (0, "") when the host has no such program."""
+    outil = shutil.which("jamai-composition")
+    if not outil:
+        return 0, ""
+    p = subprocess.run([outil, "check", dossier], capture_output=True, text=True)
+    return p.returncode, (p.stdout or p.stderr).strip()
+
+
+def resoudre_chanson(team, spec, titre=None, tonalite=None, tempo=None, sources=None,
+                     dry=False):
+    """The song a studio works on: a folder of the team's home (~/compositions-jamai)
+    with its composition.json, the only thing that makes it a composition (the portal
+    and sugi-cast read nothing else). A bare name is a folder of the home. A song with
+    no card gets one from jamai-composition new, which needs a title."""
+    home = os.path.realpath(home_of(team))
+    dossier = os.path.realpath(spec if os.path.isabs(spec) else os.path.join(home, spec))
+    if os.path.dirname(dossier) != home:
+        fail("une chanson vit dans un dossier de %s, pas dans %s : donne un nom, et "
+             "--sources <dossier> pour ses fichiers d'origine" % (home, dossier))
+    if sources and not os.path.isdir(sources):
+        fail("--sources : %s n'existe pas" % sources)
+    carte = os.path.join(dossier, "composition.json")
+    creee = False
+    if not os.path.exists(carte):
+        if not titre:
+            fail("%s n'a pas de composition.json : donne --titre (et --tonalite, --tempo "
+                 "si tu les sais) pour la créer" % dossier)
+        outil = shutil.which("jamai-composition")
+        cmd = [outil or "jamai-composition", "new", dossier, "--title", titre]
+        if tonalite:
+            cmd += ["--key", tonalite]
+        if tempo:
+            cmd += ["--bpm", str(tempo)]
+        if sources:
+            cmd += ["--notes", "sources : %s" % os.path.realpath(sources)]
+        if dry:
+            print("créerait %s : %s" % (carte, " ".join(cmd)))
+        else:
+            os.makedirs(dossier, exist_ok=True)
+            if outil:
+                p = subprocess.run(cmd, capture_output=True, text=True)
+                if p.returncode != 0:
+                    fail("jamai-composition new : %s" % (p.stderr or p.stdout).strip(), 1)
+            else:
+                carte_simple(carte, titre, tonalite, tempo, sources)
+            creee = True
+    lu = {}
+    if os.path.exists(carte):
+        with open(carte) as fh:
+            lu = json.load(fh)
+    verifie = None
+    if os.path.exists(carte):
+        code, dit = verifier_carte(dossier)
+        verifie = "ok" if code == 0 else dit or "non vérifiée"
+    return {"dossier": dossier, "carte": carte, "titre": lu.get("title") or titre,
+            "tonalite": lu.get("key") or tonalite, "tempo": lu.get("bpm") or tempo,
+            "sources": os.path.realpath(sources) if sources else None,
+            "creee": creee, "check": verifie, "le": now()}
+
+
+# What the portal's composition page shows (pixel-recorder.js, GET /compositions/<slug>), by
+# the field it reads. It has no place for a PDF, a web page or a MusicXML file.
+CHAMPS = {"clips": {".m4a", ".mp3", ".opus", ".aac", ".wav", ".amr", ".mp4", ".webm", ".mov", ".mid"},
+          "images": {".jpg", ".jpeg", ".png", ".webp"},
+          "texts": {".abc", ".txt", ".md"}}
+MANIFESTE_LIGNE = re.compile(r"^- [^·]+ · ([^·]+) · ([^·]+) · (.+)$")
+
+
+def iso(secondes):
+    """A date as the portal writes it: UTC, milliseconds, Z."""
+    return datetime.fromtimestamp(secondes, timezone.utc).isoformat(
+        timespec="milliseconds").replace("+00:00", "Z")
+
+
+def champ_de(nom):
+    ext = os.path.splitext(nom)[1].lower()
+    return next((c for c, exts in CHAMPS.items() if ext in exts), None)
+
+
+def lire_manifeste(shelf):
+    """{file: (seat's emoji, what it is)} for the files of the shelf, oldest line first. A
+    file's first line says what it is, the later ones correct it. A line may name a pattern."""
+    dits = {}
+    try:
+        with open(os.path.join(shelf, "MANIFESTE.md")) as fh:
+            lignes = [MANIFESTE_LIGNE.match(x.strip()) for x in fh]
+        noms = sorted(os.listdir(shelf))
+    except OSError:
+        return dits
+    for m in filter(None, lignes):
+        quoi = os.path.basename(m.group(2).strip().strip("`"))
+        for nom in ([quoi] if quoi in noms else fnmatch.filter(noms, quoi)):
+            dits.setdefault(nom, (m.group(1).split()[0], m.group(3).strip()))
+    return dits
+
+
+def etiquette(nom, dits):
+    """The label of a shelf file: its seat's emoji and the start of its manifest line. A
+    picture of a page (.html, .pdf beside it) says what the page is, and names the PDF."""
+    base, ext = os.path.splitext(nom)
+    emoji, dit = dits[nom]
+    fin = ""
+    if ext.lower() in CHAMPS["images"]:
+        page = next((base + e for e in (".html", ".pdf") if base + e in dits), None)
+        emoji, dit = dits[page] if page else (emoji, dit)
+        if base + ".pdf" in dits:
+            fin = " · à imprimer : etagere/%s.pdf" % base
+    if len(dit) > 200:
+        coupe = max(dit.rfind(s, 0, 200) for s in (" ; ", " : ", ". ", " · ", ", "))
+        dit = dit[:coupe if coupe > 60 else 200].rstrip() + "…"
+    # the portal writes a clip's label in its page as it is
+    return ("%s %s%s" % (emoji, dit, fin)).replace("<", "‹").replace(">", "›")
+
+
+def accords_abc(chemin):
+    """(chords, sections) an ABC file writes: its chord symbols, each once, and its P: parts
+    with theirs, as lists (the portal splits a text at « / », and Cm/G would be two chords)."""
+    accords, parties, voix, corps = [], [], "", False
+    with open(chemin) as fh:
+        for ligne in fh:
+            ligne = ligne.split("%", 1)[0]
+            if re.match(r"[A-Za-z]:", ligne):
+                corps = corps or ligne.startswith("K:")
+                if corps and ligne.startswith("P:"):
+                    parties.append((ligne[2:].strip(), {}))
+                elif ligne.startswith("V:"):
+                    voix = ligne[2:].split()[0]
+                continue
+            m = re.match(r"\[V:\s*(\S+?)[\s\]]", ligne)
+            voix = m.group(1) if m else voix
+            ecrits = [t for t in re.findall(r'"([^"]*)"', ligne) if re.match(r"[A-G]\S*$", t)]
+            accords += ecrits if corps else []
+            if parties and ecrits:
+                parties[-1][1].setdefault(voix, []).extend(ecrits)
+    # A part's chords are those of its first voice that has some. Voices written one after the
+    # other, with P: in one that has none, would leave every chord in the last part: no sections.
+    sections = [{"name": nom, "chords": next(iter(v.values()), [])} for nom, v in parties]
+    if len(sections) > 1 and not any(s["chords"] for s in sections[:-1]):
+        sections = []
+    return list(dict.fromkeys(accords)), sections
+
+
+@contextlib.contextmanager
+def verrou(dossier):
+    """One writer of a song's card at a time: the four seats may finish together."""
+    fd = os.open(dossier, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def deja_inscrits(journal, carte):
+    """The names the studio wrote in this card before, from its journal. One that is no longer
+    in the card was removed by a person in the portal: it stays out."""
+    noms = set()
+    try:
+        with open(journal) as fh:
+            for ligne in fh:
+                with contextlib.suppress(ValueError, AttributeError):
+                    e = json.loads(ligne)
+                    if e.get("a") == carte:
+                        noms.update(e.get("inscrits") or [])
+    except OSError:
+        pass
+    return noms
+
+
+def lier(source, dossier):
+    """The portal serves the files of the song's folder, and its public door loses the « / »
+    of a subfolder's address (404, measured 2026-12-28). So the card names a link at the
+    folder's root: the shelf's file stays where it is, and the portal's « Del » removes the
+    link only. False when another file has the name."""
+    lien = os.path.join(dossier, os.path.basename(source))
+    if os.path.realpath(lien) == os.path.realpath(source) and os.path.exists(lien):
+        return True
+    if os.path.islink(lien):
+        os.unlink(lien)
+    elif os.path.exists(lien):
+        return False
+    os.symlink(os.path.relpath(source, dossier), lien)
+    return True
+
+
+def entree_texte(source, nom, label, langue, dossier):
+    with open(source) as fh:
+        mots = fh.read()
+    if not label:
+        label = next((x.strip("# ").strip() for x in mots.splitlines() if x.strip("# ").strip()), nom)
+        label = ("Petit mot · " if ".petit-mot." in nom else "") + label[:200]
+    dedans = os.path.relpath(source, dossier)
+    return {"filename": nom, "lang": "abc" if nom.endswith(".abc") else langue, "label": label,
+            "source": source if dedans.startswith("..") else dedans, "content": mots,
+            "addedAt": iso(os.stat(source).st_mtime)}
+
+
+def inscrire(g, fichiers=(), langue="fr", dry=False):
+    """Write what the studio made in its song's composition.json, with the fields the portal
+    reads and no other: clips and images {filename, label, addedAt}, texts {filename, lang,
+    label, source, content, addedAt}. Without a file named, everything the shelf's manifest
+    names. The newest goes on top. What is in the card stays as it is, except the words of a
+    text the studio wrote, which follow their file. Returns what was done, None without a song."""
+    c = g.get("chanson")
+    if not c:
+        return None
+    dossier, carte, shelf = c["dossier"], c["carte"], g["etagere"]
+    dits = lire_manifeste(shelf)
+    fait = {"clips": [], "images": [], "texts": [], "relus": [], "retires": [], "refuses": [],
+            "accords": 0, "sections": 0, "inscrits": 0,
+            "hors_page": [n for n in dits if not champ_de(n)],
+            "sans_ligne": sorted(n for n in (os.listdir(shelf) if os.path.isdir(shelf) else [])
+                                 if n not in dits and n != "MANIFESTE.md")}
+    sources = [os.path.realpath(f) for f in fichiers] or [
+        os.path.join(shelf, n) for n in list(dits) + (["MANIFESTE.md"] if dits else [])]
+    anciens = set() if fichiers else deja_inscrits(g["journal"], carte)
+    with verrou(dossier):
+        with open(carte) as fh:
+            d = json.load(fh)
+        for source in sources:
+            nom = os.path.basename(source)
+            champ = champ_de(nom)
+            if not champ:
+                if fichiers:
+                    fait["refuses"].append("%s : le portail n'a pas de place pour ce type" % nom)
+                continue
+            label = etiquette(nom, dits) if nom in dits else ""
+            if nom == "MANIFESTE.md":
+                label = "L'étagère du studio : chaque fichier, qui l'a fait, ce que c'est"
+            if not isinstance(d.get(champ), list):
+                d[champ] = []
+            liste = d[champ]
+            la = next((e for e in liste if isinstance(e, dict)
+                       and os.path.basename(e.get("filename") or "") == nom), None)
+            texte = entree_texte(source, nom, label, langue, dossier) if champ == "texts" else None
+            if texte and "</script" in texte["content"].lower():
+                fait["refuses"].append("%s : il contient « </script », la page du portail casserait" % nom)
+            elif la:
+                fait["inscrits"] += 1
+                if texte and la.get("source") == texte["source"] and la.get("content") != texte["content"]:
+                    la["content"] = texte["content"]
+                    fait["relus"].append(nom)
+            elif nom in anciens:
+                fait["retires"].append(nom)
+            elif not texte and not dry and not lier(source, dossier):
+                fait["refuses"].append("%s : un autre fichier a ce nom dans %s" % (nom, dossier))
+            else:
+                liste.insert(0, texte or {"filename": nom, "label": label or os.path.splitext(nom)[0],
+                                          "addedAt": iso(os.stat(source).st_mtime)})
+                fait[champ].append(nom)
+        # The chords and parts a person wrote stay: only an empty field is filled.
+        if not fichiers and not (d.get("chords") and d.get("sections")):
+            for nom in reversed([n for n in dits if n.endswith(".abc")]):
+                accords, sections = accords_abc(os.path.join(shelf, nom))
+                if accords:
+                    if not d.get("chords"):
+                        d["chords"], fait["accords"] = accords, len(accords)
+                    if sections and not d.get("sections"):
+                        d["sections"] = [dict(s, bpm=d["bpm"]) if d.get("bpm") else s for s in sections]
+                        fait["sections"] = len(sections)
+                    break
+        nouveaux = fait["clips"] + fait["images"] + fait["texts"]
+        fait["change"] = bool(nouveaux or fait["relus"] or fait["accords"] or fait["sections"])
+        if fait["change"] and not dry:
+            d["updated"] = iso(datetime.now().timestamp())
+            with open(carte + ".tmp", "w") as fh:
+                json.dump(d, fh, ensure_ascii=False, indent=2)
+                fh.write("\n")
+            os.replace(carte + ".tmp", carte)
+            with open(g["journal"], "a") as fh:
+                fh.write(json.dumps({"le": now(), "de": "asgo-studio inscrire", "a": carte,
+                                     "texte": dire_inscrits(fait), "inscrits": nouveaux},
+                                    ensure_ascii=False) + "\n")
+    return fait
+
+
+def dire_inscrits(f):
+    n = {k: v if isinstance(v, int) else len(v) for k, v in f.items()}
+    dit = ["%d %s" % (n[k], un if n[k] == 1 else des) for k, un, des in (
+        ("clips", "clip", "clips"), ("images", "image", "images"), ("texts", "texte", "textes"),
+        ("relus", "texte relu", "textes relus"), ("accords", "accord", "accords"),
+        ("sections", "section", "sections")) if n[k]]
+    return ", ".join(dit) or "rien de nouveau (%d déjà inscrits)" % f["inscrits"]
+
+
+def rattraper(g):
+    """Inscribe what the seats put on the shelf since the last time, after a command that does
+    something else: it says so when there is something new, and never fails that command."""
+    try:
+        f = inscrire(g)
+    except (OSError, ValueError, KeyError) as exc:
+        print("composition : pas mise à jour (%s)" % exc, file=sys.stderr)
+        return
+    if f and f["change"]:
+        print("composition : %s, dans %s" % (dire_inscrits(f), g["chanson"]["carte"]))
+
+
+# The English names (the lead, 2026-12-28 17:57). Each one becomes the French name where the
+# command line is read, so there is one command, and one value, behind the two names.
+ENGLISH_COMMANDS = {"has-studio": "a-un-studio", "launch-options": "options-lancement",
+                    "open": "ouvrir", "song": "chanson", "status": "statut", "send": "envoyer",
+                    "register": "inscrire"}
+ENGLISH_OPTIONS = {"song": "chanson", "title": "titre", "key": "tonalite", "lang": "langue"}
+
+USAGES = {
+    "ouvrir": "usage : asgo-studio ouvrir <équipe> <session> [--chanson <nom|dossier> "
+              "[--titre T] [--tonalite K] [--tempo N] [--sources D]] [--dry-run]",
+    "open": "usage: asgo-studio open <team> <session> [--song <name|folder> "
+            "[--title T] [--key K] [--tempo N] [--sources D]] [--dry-run]",
+    "statut": "usage : asgo-studio statut <session>",
+    "status": "usage: asgo-studio status <session>",
+    "envoyer": "usage : asgo-studio envoyer <session> <rôle>  (le texte sur l'entrée standard)",
+    "send": "usage: asgo-studio send <session> <role>  (the text on standard input)",
+    "chanson": "usage : asgo-studio chanson <session> <nom|dossier> [--titre T] "
+               "[--tonalite K] [--tempo N] [--sources D] [--dry-run]",
+    "song": "usage: asgo-studio song <session> <name|folder> [--title T] "
+            "[--key K] [--tempo N] [--sources D] [--dry-run]",
+    "inscrire": "usage : asgo-studio inscrire <session> [fichier …] [--langue fr|en] [--dry-run]",
+    "register": "usage: asgo-studio register <session> [file …] [--lang fr|en] [--dry-run]",
+}
+
+
+def usage():
+    """Stop with the usage line of the command, under the name that was typed."""
+    fail(USAGES[sys.argv[1]])
+
+
+def options(args, noms):
+    """--name value pairs out of args, by their French or English name; returns (values
+    under the French name, the other args)."""
+    vals, rest, i = {}, [], 0
+    while i < len(args):
+        a = args[i]
+        nom = ENGLISH_OPTIONS.get(a[2:], a[2:]) if a.startswith("--") else None
+        if nom in noms:
+            if i + 1 >= len(args):
+                fail("%s demande une valeur" % a)
+            vals[nom] = args[i + 1]
+            i += 2
+        else:
+            rest.append(a)
+            i += 1
+    return vals, rest
+
+
+def cmd_a_un_studio(args):
+    team = team_of(args[0]) if args else None
+    return 0 if team and team.get("studio") else 1
+
+
+def cmd_options_lancement(args):
+    team = team_of(args[0]) if args else None
+    if team and team.get("effort") in EFFORTS:
+        print("--effort " + team["effort"])
+    return 0
+
+
+def cmd_roles(args):
+    team = team_of(args[0]) if args else None
+    if not team or not team.get("studio"):
+        fail("pas de studio pour %s" % (args[0] if args else "?"), 1)
+    for r in roles_of(team):
+        print("%s %-14s agent %-7s effort %-7s %s" % (
+            r["emoji"], r["nom"], r["agent"], r.get("effort", "-"),
+            "confirmé" if r.get("confirme") else "proposé"))
+    return 0
+
+
+CHANSON_OPTIONS = ("chanson", "titre", "tonalite", "tempo", "sources")
+
+
+def dire_tilia(session, roles):
+    """The launch's « connecter Tilia » step (the lead's word, 2026-12-26 01:37): whether
+    Tilia is plugged, and the one call that puts the studio's threads in Fil once the
+    messenger has opened them and knows their Muse ids. Nothing on a host without Tilia's app."""
+    if not tilia_ici():
+        return
+    ok, etat = tilia_branchee()
+    print("tilia : %s%s" % (etat, "" if ok else " · demande à %s de brancher Tilia "
+                            "sur %s : les fils du studio s'y ajoutent" % (lead(), hote())))
+    print("tilia : quand %s a ouvert les fils, les mettre dans Fil : asgo-studio tilia "
+          "%s relayeur=<id> %s" % (ac.settings()["ASSEMBLY_MESSENGER_NAME"], session, " ".join("%s=<id>" % r for r in roles)))
+
+
+def cmd_ouvrir(args):
+    dry = "--dry-run" in args
+    args = [a for a in args if a != "--dry-run"]
+    opts, args = options(args, CHANSON_OPTIONS)
+    if len(args) != 2:
+        usage()
+    team = team_of(args[0])
+    if not team or not team.get("studio"):
+        fail("pas de studio pour %s" % args[0], 1)
+    lead()  # without the lead's name, stop before anything is written
+    session = args[1]
+    roles = roles_of(team)
+    sdir = studio_dir(team, session)
+    shelf = os.path.join(sdir, "etagere")
+    members, failed = [], []
+    chanson = None
+    if opts.get("chanson"):
+        chanson = resoudre_chanson(team, opts["chanson"], opts.get("titre"),
+                                   opts.get("tonalite"), opts.get("tempo"),
+                                   opts.get("sources"), dry)
+        print("🎵 chanson : %s" % texte_chanson(chanson).strip())
+    lanceur = [] if dry else mct()   # without mct, stop before anything is written
+    if not dry:
+        os.makedirs(shelf, exist_ok=True)
+        manifest = os.path.join(shelf, "MANIFESTE.md")
+        if not os.path.exists(manifest):
+            with open(manifest, "w") as fh:
+                fh.write("# Étagère du studio %s\n\nUne ligne par fichier vérifié : "
+                         "heure · session · fichier · ce que c'est · d'où il part · "
+                         "ce qu'on peut en faire.\n\n" % session)
+        if os.path.exists(AGENTS):
+            for agent in sorted({r["agent"] for r in roles}):
+                if subprocess.run([AGENTS, "has", agent]).returncode == 0:
+                    subprocess.run([AGENTS, "install", agent], check=False)
+    for r in roles:
+        name = "%s-%s" % (session, r["id"])
+        folder = os.path.join(sdir, r["id"])
+        launch = "claude --agent %s" % r["agent"]
+        if r.get("effort"):
+            launch += " --effort %s" % r["effort"]
+        cmd = ["new", team["id"], name, primer(team, session, r, folder, shelf, chanson),
+               "--cwd", folder, "--launch", launch, "--no-remote", "-d"]
+        entry = {"session": name, "role": r["id"], "emoji": r["emoji"], "nom": r["nom"],
+                 "agent": r["agent"], "effort": r.get("effort"),
+                 "confirme": bool(r.get("confirme")), "dossier": folder}
+        entry["fil"] = fil_of(team, name)
+        if dry:
+            print("%s %s : %s" % (r["emoji"], r["nom"], " ".join(["mct"] + cmd[:3] + ["\"…\""] + cmd[4:])))
+            print("   cloche [asgo] %s · fil « %s »" % (name, entry["fil"]))
+            continue
+        if tmux_alive(name):
+            print("%s %s : %s tourne déjà, laissée telle quelle" % (r["emoji"], r["nom"], name))
+            entry["etat"] = "déjà ouverte"
+            members.append(entry)
+            continue
+        os.makedirs(folder, exist_ok=True)
+        sid = str(uuid.uuid4())
+        entry["claude_session_id"] = sid
+        # The seat's own bell first (it writes the registry line, so asgo-watch never
+        # rings a second one): the messenger opens the seat's side thread from it. Until
+        # 2026-12-26 this was --registry-only, so a seat had no thread and its
+        # email-notify had nowhere to land (the lead, 00:40).
+        payload = {"session": name, "team": team["id"], "agent": r["agent"], "cwd": folder,
+                   "host": hote(), "started_at": now(),
+                   "launched_by": os.environ.get("USER", ""), "remote_name": "",
+                   "source": "asgo-studio", "tool": "claude", "claude_session_id": sid,
+                   "parent": session, "grappe": session, "role": r["id"], "emoji": r["emoji"],
+                   "nom": r["nom"], "glyph": team.get("glyph", ""), "fil": entry["fil"],
+                   "fil_parent": fil_of(team, session)}
+        entry["cloche"] = ("sonnée" if sonner(payload)
+                           else "pas inscrite (voir ~/.miadi/asgo-notify.log)")
+        env = dict(os.environ, MIADI_DRAFT_SESSION_ID=sid, MIADI_TEAMS_FILE=TABLE, **attente())
+        rc = subprocess.run(lanceur + cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                            text=True).returncode
+        entry["etat"] = "ouverte" if rc == 0 else "échec (mct %d)" % rc
+        (members if rc == 0 else failed).append(entry)
+        print("%s %s : %s, %s" % (r["emoji"], r["nom"], name, entry["etat"]))
+    roles_ids = [r["id"] for r in roles]
+    if dry:
+        print("dossier du studio : %s (rien n'est créé en essai à blanc)" % sdir)
+        dire_tilia(session, roles_ids)
+        return 0
+    grappe = {"grappe": session, "equipe": team["id"], "ouvert_le": now(), "dossier": sdir,
+              "etagere": shelf, "journal": os.path.join(sdir, "journal.jsonl"),
+              "relayeur": {"session": session, "emoji": "🔀", "agent": team.get("agent")},
+              "chanson": chanson, "appareils": appareils_of(team),
+              "sessions": members + failed}
+    with open(os.path.join(sdir, "studio.json"), "w") as fh:
+        json.dump(grappe, fh, ensure_ascii=False, indent=1)
+        fh.write("\n")
+    print("grappe %s : %d sessions ouvertes, %d en échec · %s/studio.json" % (
+        session, len(members), len(failed), sdir))
+    rattraper(grappe)
+    dire_tilia(session, roles_ids)
+    return 1 if failed else 0
+
+
+def cmd_statut(args):
+    if len(args) != 1:
+        usage()
+    session = args[0]
+    team = team_from_session(session)
+    sdir = studio_dir(team, session)
+    path = os.path.join(sdir, "studio.json")
+    if not os.path.exists(path):
+        fail("pas de studio ouvert pour %s (%s manque)" % (session, path), 1)
+    with open(path) as fh:
+        g = json.load(fh)
+    print("🎹 studio %s · grappe %s · ouvert le %s" % (session, g["grappe"], g["ouvert_le"]))
+    print("dossier  %s\nétagère  %s\njournal  %s" % (g["dossier"], g["etagere"], g["journal"]))
+    c = g.get("chanson")
+    print("chanson  %s" % (("« %s » · %s · carte %s" % (c.get("titre"), c["dossier"], c.get("check")))
+                           if c else "pas encore nommée (asgo-studio chanson %s <nom>)" % session))
+    if c:
+        try:
+            f = inscrire(g, dry=True)
+            print("portail  %d fichiers de l'étagère dans la composition%s" % (f["inscrits"], (
+                ", à inscrire : %s (asgo-studio inscrire %s)" % (dire_inscrits(f), session)) if f["change"] else ""))
+        except (OSError, ValueError, KeyError) as exc:
+            print("portail  la carte ne se lit pas (%s)" % exc)
+    a = g.get("appareils") or appareils_of(team)
+    if not a:
+        print("appareils  aucun : ce qui est prêt se montre par son chemin sur l'étagère")
+    if a:
+        print("appareils  " + " · ".join("%s « %s »" % (k, v) for k, v in sorted(a.items())))
+    dans_fil = fils_tilia()
+    noms = [session] + [m["session"] for m in g["sessions"]]
+    manquent = [n for n in noms if n not in dans_fil]
+    if tilia_ici():
+        ok, etat = tilia_branchee()
+        print("tilia    %s · Fil : %d fils du studio sur %d%s" % (
+            etat, len(noms) - len(manquent), len(noms),
+            (" · manquent : " + ", ".join(manquent)) if manquent else ""))
+    print("🔀 Relayeur      %-46s %s · fil « %s »%s" % (
+        session, "tourne" if tmux_alive(session) else "fermée", fil_of(team, session),
+        " · dans Fil" if session in dans_fil else ""))
+    by_id = {r["id"]: r for r in roles_of(team)}
+    for m in g["sessions"]:
+        r = by_id.get(m["role"], {})
+        print("%s %-14s %-46s %s · %s" % (
+            m["emoji"], m["nom"], m["session"],
+            "tourne" if tmux_alive(m["session"]) else "fermée",
+            "confirmé" if m.get("confirme") else "proposé"))
+        print("   fil « %s »%s" % (m.get("fil") or fil_of(team, m["session"]),
+                                  " · dans Fil" if m["session"] in dans_fil else ""))
+        if r.get("role"):
+            print("   %s" % r["role"])
+    return 0
+
+
+def cmd_envoyer(args):
+    if len(args) != 2:
+        usage()
+    session, which = args
+    team = team_from_session(session)
+    if which.strip().lower() in ("relayeur", "🔀"):
+        # A seat's answer, on a host without tide (vers_relayeur).
+        r, target = {"id": "relayeur", "emoji": "🔀"}, session
+    else:
+        r = find_role(team, which)
+        target = "%s-%s" % (session, r["id"])
+    text = sys.stdin.read().strip()
+    if not text:
+        fail("rien à envoyer : le texte se lit sur l'entrée standard")
+    if not tmux_alive(target):
+        fail("%s ne tourne pas" % target, 1)
+    line = text if target == session else "[%s %s, par le 🔀 relayeur %s] %s" % (
+        r["emoji"], r["id"], session, text)
+    rc, out = remettre(target, line)
+    sdir = studio_dir(team, session)
+    os.makedirs(sdir, exist_ok=True)
+    with open(os.path.join(sdir, "journal.jsonl"), "a") as fh:
+        fh.write(json.dumps({"le": now(), "de": session, "a": target, "role": r["id"],
+                             "texte": text, "tide": rc}, ensure_ascii=False) + "\n")
+    print("%s %s ← %s%s" % (r["emoji"], target, "remis" if rc == 0 else
+                             "échec (code %d)" % rc, (" · " + out) if out else ""))
+    with contextlib.suppress(OSError, ValueError):
+        with open(os.path.join(sdir, "studio.json")) as fh:
+            rattraper(json.load(fh))
+    return rc
+
+
+def cmd_chanson(args):
+    dry = "--dry-run" in args
+    args = [a for a in args if a != "--dry-run"]
+    opts, args = options(args, CHANSON_OPTIONS[1:])
+    if len(args) != 2:
+        usage()
+    session, spec = args
+    team = team_from_session(session)
+    sdir = studio_dir(team, session)
+    path = os.path.join(sdir, "studio.json")
+    if not os.path.exists(path):
+        fail("pas de studio ouvert pour %s (%s manque)" % (session, path), 1)
+    chanson = resoudre_chanson(team, spec, opts.get("titre"), opts.get("tonalite"),
+                               opts.get("tempo"), opts.get("sources"), dry)
+    line = "chanson : %sElle est aussi dans %s, champ « chanson »." % (
+        texte_chanson(chanson), path)
+    print("🎵 " + line)
+    if dry:
+        print("(essai à blanc : studio.json inchangé, rien d'envoyé)")
+        return 0
+    with open(path) as fh:
+        g = json.load(fh)
+    g["chanson"] = chanson
+    with open(path, "w") as fh:
+        json.dump(g, fh, ensure_ascii=False, indent=1)
+        fh.write("\n")
+    rc = 0
+    for m in g["sessions"]:
+        if not tmux_alive(m["session"]):
+            print("%s %s : fermée, rien d'envoyé" % (m["emoji"], m["session"]))
+            continue
+        code, _ = remettre(m["session"], "[🔀 relayeur %s] %s" % (session, line))
+        rc = rc or code
+        with open(os.path.join(sdir, "journal.jsonl"), "a") as fh:
+            fh.write(json.dumps({"le": now(), "de": session, "a": m["session"],
+                                 "role": m["role"], "texte": line, "tide": code},
+                                ensure_ascii=False) + "\n")
+        print("%s %s ← %s" % (m["emoji"], m["session"],
+                              "remis" if code == 0 else "échec (code %d)" % code))
+    rattraper(g)
+    return rc
+
+
+def cmd_inscrire(args):
+    dry = "--dry-run" in args
+    opts, args = options([a for a in args if a != "--dry-run"], ("langue",))
+    if not args or opts.get("langue", "fr") not in ("fr", "en"):
+        usage()
+    session, fichiers = args[0], args[1:]
+    sdir = studio_dir(team_from_session(session), session)
+    try:
+        with open(os.path.join(sdir, "studio.json")) as fh:
+            g = json.load(fh)
+    except OSError:
+        fail("pas de studio ouvert pour %s (%s/studio.json manque)" % (session, sdir), 1)
+    if not g.get("chanson"):
+        fail("le studio n'a pas encore de chanson : asgo-studio chanson %s <nom>" % session, 1)
+    for f in fichiers:
+        if not os.path.isfile(f):
+            fail("%s n'existe pas" % f)
+    try:
+        f = inscrire(g, fichiers, opts.get("langue", "fr"), dry)
+    except (OSError, ValueError) as exc:
+        fail("%s ne se lit pas : %s" % (g["chanson"]["carte"], exc), 1)
+    print("🎵 « %s » : %s%s · %s" % (g["chanson"].get("titre"), dire_inscrits(f),
+                                     " (essai à blanc, rien d'écrit)" if dry else "", g["chanson"]["carte"]))
+    if f["hors_page"] and not fichiers:
+        print("   %d fichiers sans place dans la page du portail (PDF, HTML, MusicXML) : le texte "
+              "MANIFESTE.md les nomme" % len(f["hors_page"]))
+    for cle, dit in (("sans_ligne", "sur l'étagère sans ligne dans MANIFESTE.md, pas inscrits"),
+                     ("retires", "retirés dans le portail, laissés retirés"),
+                     ("refuses", "refusés")):
+        if f[cle] and not (fichiers and cle != "refuses"):
+            print("   %s : %s" % (dit, ", ".join(f[cle])))
+    code, dit = verifier_carte(g["chanson"]["dossier"])
+    if code:
+        print("   jamai-composition check : %s" % dit)
+    return 1 if code or f["refuses"] else 0
+
+
+def cmd_tilia(args):
+    """Put the studio's side threads in Tilia's Fil list, one tilia-fils call per thread.
+    Only the messenger knows a thread's Muse id, opens the threads from the launch bells, then
+    gives them here as relayeur=<id> communication=<id> ... in one call."""
+    dry = "--dry-run" in args
+    args = [a for a in args if a != "--dry-run"]
+    if not args:
+        fail("usage : asgo-studio tilia <session> [relayeur=<id> <rôle>=<id> …] [--dry-run]")
+    session, paires = args[0], args[1:]
+    team = team_from_session(session)
+    sdir = studio_dir(team, session)
+    try:
+        with open(os.path.join(sdir, "studio.json")) as fh:
+            g = json.load(fh)
+    except OSError:
+        fail("pas de studio ouvert pour %s (%s/studio.json manque)" % (session, sdir), 1)
+    cible = {"relayeur": (session, "🔀", "Relayeur")}
+    for m in g["sessions"]:
+        cible[m["role"]] = (m["session"], m["emoji"], m["nom"])
+    rc = 0
+    for paire in paires:
+        role, _, thread = paire.partition("=")
+        if role not in cible or not thread:
+            print("%s : attendu <rôle>=<id>, rôles : %s" % (paire, ", ".join(cible)), file=sys.stderr)
+            rc = 2
+            continue
+        nom, emoji, libelle = cible[role]
+        par = "%s · %s studio %s · %s %s" % (ac.settings()["ASSEMBLY_MESSENGER_NAME"], team.get("glyph", ""), session, emoji, libelle)
+        cmd = [TILIA_FILS, "ajouter", nom, thread, "--par", par]
+        if dry:
+            print("%s %s : %s" % (emoji, libelle, " ".join(cmd[1:4]) + " --par \"%s\"" % par))
+            continue
+        p = subprocess.run(cmd, capture_output=True, text=True)
+        rc = rc or p.returncode
+        with open(os.path.join(sdir, "journal.jsonl"), "a") as fh:
+            fh.write(json.dumps({"le": now(), "de": "asgo-studio tilia", "a": nom, "role": role,
+                                 "texte": "fil Muse %s inscrit dans Fil" % thread,
+                                 "tilia_fils": p.returncode}, ensure_ascii=False) + "\n")
+        print("%s %s : %s" % (emoji, libelle, (p.stdout or p.stderr).strip()))
+    dans_fil = fils_tilia()
+    manquent = [n for n, _, _ in cible.values() if n not in dans_fil]
+    ok, etat = tilia_branchee()
+    print("Fil : %d fils du studio sur %d%s" % (len(cible) - len(manquent), len(cible),
+          (" · manquent : " + ", ".join(manquent)) if manquent else ""))
+    print("%s · %s" % (etat, "touche Rafraîchir dans Fil" if ok else
+                       "branche Tilia pour que Fil relise la liste"))
+    return rc
+
+
+COMMANDS = {"chanson": cmd_chanson, "tilia": cmd_tilia, "a-un-studio": cmd_a_un_studio, "options-lancement": cmd_options_lancement,
+            "roles": cmd_roles, "ouvrir": cmd_ouvrir, "statut": cmd_statut,
+            "envoyer": cmd_envoyer, "inscrire": cmd_inscrire}
+COMMANDS.update({en: COMMANDS[fr] for en, fr in ENGLISH_COMMANDS.items()})
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2 or sys.argv[1] not in COMMANDS:
+        print(__doc__.strip())
+        sys.exit(0 if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help") else 2)
+    sys.exit(COMMANDS[sys.argv[1]](sys.argv[2:]))

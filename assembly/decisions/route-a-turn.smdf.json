@@ -1,0 +1,93 @@
+{
+  "stateMachine": {
+    "settings": {
+      "namespace": "assembly.teams",
+      "name": "RouteATurn",
+      "asynchronous": true,
+      "description": "The end of one turn of a seat (first A6, Populus) and where the work it hands on goes. The machine waits in Deciding while the decision model route-a-turn.dmdf.json runs; the model's act table returns one event, and that event moves the machine. No engine is called inside a guard.",
+      "objects": [{ "instance": "turn", "class": "Turn" }, { "instance": "plan", "class": "LaunchPlan" }]
+    },
+    "events": [
+      { "name": "Seat", "events": [
+        { "id": "TurnEnded", "description": "The seat ends its turn. Claude Code's Stop hook fires." },
+        { "id": "BriefWritten", "description": "The seat, sent back by the hook, wrote the brief and ended its turn again." }
+      ] },
+      { "name": "Decision", "events": [
+        { "id": "StartUnderRule", "description": "act = start: a new session of the routed team, allowed by Gérico's standing rule, within depth." },
+        { "id": "ProposeStart", "description": "act = propose: a new session is routed but no standing rule covers it, or the chain is too deep." },
+        { "id": "ProposeRelay", "description": "act = propose_relay: a running session already holds the work." },
+        { "id": "HoldForAnswer", "description": "act = hold: the work waits for an answer Gérico has not given." },
+        { "id": "BriefOwed", "description": "act = back_to_seat: work is handed on but no brief is written." },
+        { "id": "NothingHandedOn", "description": "act = nothing: the turn hands nothing on." },
+        { "id": "LeaveWithGerico", "description": "act = ask: the turn asks Gérico a choice that is his, the work reaches outside, or the engine did not answer." }
+      ] },
+      { "name": "Gerico", "events": [
+        { "id": "GericoSaysGo", "description": "Gérico says yes to the proposed start or relay." },
+        { "id": "GericoSaysNo", "description": "Gérico says no." },
+        { "id": "Answered", "description": "Gérico answers the question the turn left with him." }
+      ] },
+      { "name": "Launcher", "events": [
+        { "id": "SessionBound", "description": "mct started the planned session (--expect matched the plan's fingerprint) and its binding line is seen, or tide typed into the running seat." },
+        { "id": "StartFailed", "description": "The primer is marked failed, or sent on a still screen with no binding line." }
+      ] }
+    ],
+    "state": {
+      "name": "Root",
+      "states": [
+        { "name": "Working", "kind": "normal",
+          "description": "The seat works on what Gérico asked.",
+          "prompt": "End the turn by naming what you hand on, and to whom, in the brief's relay block when you wrote a brief.",
+          "transitions": [{ "event": "TurnEnded", "nextState": "Deciding" }] },
+        { "name": "Deciding", "kind": "normal",
+          "description": "The Stop hook gathers the turn and the situation and runs route-a-turn. Jev answers seven questions in one request; the route and act tables decide; one line is written to ~/.miadi/decisions/route-a-turn.jsonl.",
+          "prompt": "Run the decision. Do not act before its event.",
+          "transitions": [
+            { "event": "StartUnderRule", "nextState": "Starting" },
+            { "event": "ProposeStart", "nextState": "Proposed" },
+            { "event": "ProposeRelay", "nextState": "RelayProposed" },
+            { "event": "HoldForAnswer", "nextState": "Held" },
+            { "event": "BriefOwed", "nextState": "WritingTheBrief" },
+            { "event": "NothingHandedOn", "nextState": "Closed" },
+            { "event": "LeaveWithGerico", "nextState": "WithGerico" }
+          ] },
+        { "name": "Starting", "kind": "normal",
+          "description": "mct new --dry-run --json makes the plan and its fingerprint, then mct new --expect starts exactly that plan with a primer that cites the brief, the run's id and the standing rule.",
+          "prompt": "Start the planned session. Read <primer>.sent a minute later.",
+          "transitions": [
+            { "event": "SessionBound", "nextState": "Handed" },
+            { "event": "StartFailed", "nextState": "WithGerico" }
+          ] },
+        { "name": "Proposed", "kind": "normal",
+          "description": "The plan is written beside the run and Sugi is rung. Nothing has started.",
+          "prompt": "Say in one line which team, which brief and which plan fingerprint wait for Gérico's yes.",
+          "transitions": [
+            { "event": "GericoSaysGo", "nextState": "Starting" },
+            { "event": "GericoSaysNo", "nextState": "Closed" }
+          ] },
+        { "name": "RelayProposed", "kind": "normal",
+          "description": "A running session holds the work. The tide line that would type into it is written; nothing is typed.",
+          "prompt": "Name the running session and the line that would be typed into it.",
+          "transitions": [
+            { "event": "GericoSaysGo", "nextState": "Handed" },
+            { "event": "GericoSaysNo", "nextState": "Closed" }
+          ] },
+        { "name": "Held", "kind": "normal",
+          "description": "The work waits for Gérico's answer to the seat's question. The next turn end decides again.",
+          "prompt": "Keep the seat's question in front of Gérico.",
+          "transitions": [{ "event": "Answered", "nextState": "Working" }] },
+        { "name": "WritingTheBrief", "kind": "normal",
+          "description": "The Stop hook blocks the stop and tells the seat to write the brief with its relay block.",
+          "prompt": "Write the brief, with relay, from and next, and end the turn.",
+          "transitions": [{ "event": "BriefWritten", "nextState": "Deciding" }] },
+        { "name": "WithGerico", "kind": "normal",
+          "description": "The turn's question is Gérico's to answer, as it is today.",
+          "prompt": "Leave the question on screen. Start nothing.",
+          "transitions": [{ "event": "Answered", "nextState": "Working" }] },
+        { "name": "Handed", "kind": "final",
+          "description": "The work is with another session. In Episode 583's terms a Participation starts: Proposed, then Joined on NewSessionStarts or ExistingSessionAccepts (session-participation.smdf.json)." },
+        { "name": "Closed", "kind": "final",
+          "description": "Nothing was handed on, or Gérico said no." }
+      ]
+    }
+  }
+}

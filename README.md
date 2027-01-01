@@ -24,6 +24,10 @@ One copy of the skill lives here. The `miadi-chronicle-episode-kit` plugin links
 
 Guides that go with this README: [the order of episode work](docs/chronicle-episodes.md), [the glossary](docs/glossary.md), [machine setup and recovery](docs/machine-setup-and-recovery.md), [adding to the kit](docs/adding-to-the-kit.md).
 
+## G.Music Assembly team layer
+
+[`assembly/`](assembly/) carries the G.Music Assembly's portable team layer: seven agent seats, A1 to A7, that anyone can install on their own (`assembly-install`, or `assembly-init` with an AI agent they already have), with the G.Music habits kept as an optional profile, `asgo` / `asgox` / `asgoh` launchers, bell and trace tools, the Hermes seat contract, Sugi handoff boundary, and the questions-and-answers service. It is an optional layer, not a replacement for the kit's T-team catalog or Miadi's runtime identity. A Miadi host that wants only the launchers installs the optional apt package `miadi-assembly` (see [Apt packages](#apt-packages)), which carries the published release 0.1.0, the seats A1 to A6, with the kit's own Node. The A7 studio is in the source only. Its host-neutral installation and full ask-to-archive trace are in [`assembly/docs/KIT-INTEGRATION.md`](assembly/docs/KIT-INTEGRATION.md); its import record and deferred decisions are in [`assembly/docs/reports/2026-12-22-assembly-into-kit.md`](assembly/docs/reports/2026-12-22-assembly-into-kit.md) and, for A7, [`assembly/docs/reports/2026-12-28-a7-into-kit.md`](assembly/docs/reports/2026-12-28-a7-into-kit.md).
+
 ## Teams
 
 Seven teams share this kit since 2026-09-28. Each writes its practice here as a skill or a plugin. Leads, sessions and status: [`teams/README.md`](teams/README.md), and [`teams/teams.json`](teams/teams.json) for machines.
@@ -127,6 +131,7 @@ sudo apt update && sudo apt install miadi
 | `miadi-chronicle-client` | `inquiry-weave`, `passages`, `mkepisode` and the chronicle MCP servers, run by a private Node 24 (`miadi-node`) |
 | `miadi-chronicle-server` | the capture service, transcription, the hooks and `plan-insight-register` |
 | `miadi-tools` | the other commands Miadi publishes to npm, for every account: `miadi-chronicle`, `mct`, `coaia`, `coaiajs-mcp`, `miaco`, `llmops`, `mw-repomap`. `miadi-config use-packaged` removes an account's npm copies |
+| `miadi-assembly` | `asgo`, `asgox` and `asgoh`: start a team's agent seat in tmux with Claude, Codex or Hermes, from an assembly's own team table. Its source, with its tests, is [`assembly/`](assembly/). Not part of `miadi` |
 | `miadi-perms` | group read and write on the shared session capture |
 | `miadi-music` | ABC to MIDI, audio, engraved pages and score videos for an album or an episode |
 | `miadi-film` | the assistant editor, with the `miadi-film` command and the `miadi-film` MCP server |

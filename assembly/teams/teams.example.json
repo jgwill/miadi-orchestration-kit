@@ -1,0 +1,148 @@
+{
+ "teams": [
+  {
+   "agent_lead": "JamAI",
+   "agent": "jamai",
+   "folders": [
+    "~/assembly/atelier",
+    "~/assembly/recordings"
+   ],
+   "human_lead": "your-name",
+   "id": "A1",
+   "level": "your music",
+   "name": "Atelier",
+   "name_patterns": [
+    "^atelier-"
+   ]
+  },
+  {
+   "agent_lead": "Salix",
+   "agent": "salix",
+   "folders": [
+    "~/assembly/forest"
+   ],
+   "human_lead": "your-name",
+   "id": "A2",
+   "level": "your devices",
+   "name": "Forest and machines",
+   "name_patterns": [
+    "^forest-"
+   ]
+  },
+  {
+   "agent_lead": "Aureon",
+   "agent": "aureon",
+   "codex": {
+    "sandbox": "read-only"
+   },
+   "folders": [
+    "~/assembly/voice"
+   ],
+   "human_lead": "your-name",
+   "id": "A3",
+   "level": "how the work reaches you",
+   "name": "Voice and home",
+   "name_patterns": [
+    "^voice-"
+   ]
+  },
+  {
+   "agent_lead": "Nyro",
+   "agent": "nyro",
+   "folders": [
+    "~/assembly/memory"
+   ],
+   "human_lead": "your-name",
+   "id": "A4",
+   "level": "what the Assembly remembers",
+   "name": "Memory and decisions",
+   "name_patterns": [
+    "^nyro-"
+   ]
+  },
+  {
+   "agent_lead": "Synth",
+   "agent": "synth",
+   "folders": [
+    "~/assembly/archive"
+   ],
+   "human_lead": "your-name",
+   "id": "A5",
+   "level": "finding things in the computer",
+   "name": "Archive analysis",
+   "name_patterns": [
+    "^A5-",
+    "^archive-"
+   ]
+  },
+  {
+   "agent_lead": "Populus",
+   "agent": "populus",
+   "folders": [
+    "~/assembly/film"
+   ],
+   "human_lead": "your-name",
+   "id": "A6",
+   "level": "your films",
+   "name": "Film",
+   "name_patterns": [
+    "^A6-",
+    "^film-"
+   ]
+  },
+  {
+   "agent_lead": "Studio",
+   "agent": "studio",
+   "folders": [
+    "~/assembly/studio",
+    "~/assembly/recordings"
+   ],
+   "human_lead": "your-name",
+   "id": "A7",
+   "level": "your studio",
+   "name": "Studio",
+   "name_patterns": [
+    "^A7-",
+    "^studio-"
+   ],
+   "glyph": "🎹",
+   "effort": "medium",
+   "studio": [
+    {
+     "id": "communication",
+     "emoji": "🗣️",
+     "nom": "Communication",
+     "agent": "jamai",
+     "effort": "medium",
+     "role": "Say and show the lead what the other seats make. With devices in the team table, on them; with none, in text and by the path of the file. The relayeur decides what to say, where and when."
+    },
+    {
+     "id": "partitions",
+     "emoji": "🎼",
+     "nom": "Partitions",
+     "agent": "jamai",
+     "effort": "high",
+     "role": "Write the printable score: a score notebook, written page by page as the session goes."
+    },
+    {
+     "id": "tablature",
+     "emoji": "🪕",
+     "nom": "Tablature",
+     "agent": "jamai",
+     "effort": "high",
+     "role": "The music seat's equivalent in the studio: make scores and accompany the lead musically, and keep the guitar (tablatures and chord grids)."
+    },
+    {
+     "id": "archives",
+     "emoji": "🗄️",
+     "nom": "Archives",
+     "agent": "nyro",
+     "effort": "medium",
+     "role": "Nobody gives it a request. At each « passage » from the relayeur, it reads what is new in the studio's journal and on the shelf, and keeps in its folder a record of what each seat did.",
+     "premier_tour": "fais un premier passage, écris-le dans TRACE.md dans ton dossier, dis au relayeur en une ligne que tu suis le studio, puis attends son prochain « passage ».",
+     "sans_demande": true
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# assembly-install: put this Assembly in force for one person on one computer.
+# The work is in lib/assembly_setup.py; `assembly-install --help` prints what it does.
+#
+# This file is run, never sourced. Sourced by mistake (`. assembly-install`), it says so and
+# returns: until 2026-12-29 its `exit` closed the login shell that had sourced it.
+if [ -z "${BASH_VERSION:-}" ]; then
+  echo "assembly-install: run it with bash, do not source it. Nothing was done." >&2
+elif [ "${BASH_SOURCE[0]}" != "$0" ]; then
+  echo "assembly-install: run it, do not source it: ${BASH_SOURCE[0]}. Nothing was done." >&2
+  return 2
+elif ! command -v python3 >/dev/null 2>&1; then
+  echo "assembly-install: python3 is needed (3.8 or later). Nothing was done." >&2
+  exit 127
+else
+  exec python3 "$(dirname "$(readlink -f "$0")")/../lib/assembly_setup.py" "$@"
+fi
