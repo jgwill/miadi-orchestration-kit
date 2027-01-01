@@ -1533,6 +1533,34 @@
     return playNext();
   }
 
+  // On the go, nobody looks and nobody touches. An iPhone that has just closed its microphone may refuse the next sound, or
+  // pause it, and a weak network may not bring it: a message that had come while they recorded then stayed silent until
+  // they played it themselves (Guillaume, Episode 587, take 270101171947). What was to play by itself is tried again, a few
+  // times, and gaia is told what the phone did. What the person stops stays stopped.
+  var RETRY_MS = { stopped: [700, 2000, 5000], "not-loaded": [2000, 5000, 15000, 30000] };
+  var retry = { tried: {}, timer: null, id: null, byHand: null, byPhone: null, began: 0 }, micClosedAt = 0, lastRec = "";
+  function noRetry() { clearTimeout(retry.timer); retry.timer = retry.id = null; }
+  function playAgain(id, kind, why) {
+    if (!go.on || !autoplay.checked || heard.ids[id] || retry.byHand === id) return false;
+    if (retry.timer && retry.id === id) return true;
+    var tries = retry.tried[id + kind] || 0, wait = RETRY_MS[kind][tries];
+    diagnose("voice-" + kind, { reply: id, why: String(why || ""), tries: tries, last: wait === undefined, at_s: replyAudio.currentTime || 0, ready: replyAudio.readyState, network: replyAudio.networkState, since_mic_ms: micClosedAt ? Date.now() - micClosedAt : null }, { rec: lastRec || (lastRec = newRec()), episode: place() });
+    if (wait === undefined) return false;
+    retry.tried[id + kind] = tries + 1;
+    clearTimeout(retry.timer);
+    retry.id = id;
+    retry.timer = setTimeout(function now() {
+      if (goSpeaks()) { retry.timer = setTimeout(now, 700); return; }
+      noRetry();
+      if (!go.on || !autoplay.checked || busy() || heard.ids[id] || !messages[id]) return;
+      if (kind === "not-loaded") { delete silent[id]; goTell(); return; } // it is told and played as one that has just come
+      if (voicingId !== id || replyAudio.paused === false) return;
+      show(messages[id]);
+      playReply();
+    }, wait);
+    return true;
+  }
+
   // The audio renders on demand, so play() starts inside the tap and needs no second one.
   // On arrival there is no tap, so Safari allows it only if this element was played
   // before: priming it on the Record tap is what earns that. When Safari refuses, the page says how many wait,
@@ -1557,7 +1585,9 @@
     }
     var started = replyAudio.play();
     if (started && started.catch) {
-      started.then(function () { ready("Hear " + companion().name); }).catch(function (why) {
+      started.then(function () { retry.began = Date.now(); ready("Hear " + companion().name); }).catch(function (why) {
+        // A voice that does not load is the error listener's.
+        if (voicingId === id && !byHand && !(why && why.name === "NotSupportedError") && playAgain(id, "stopped", why && why.name)) return;
         var wantsTouch = voicingId === id && !!why && why.name === "NotAllowedError";
         ready(wantsTouch && byHand ? "Tap ▶" : "Hear " + companion().name);
         if (!wantsTouch) return;
@@ -3110,7 +3140,7 @@
     var id = voicingId, before = leaves;
     if (id === null || !inPlayer() || replyAudio.ended || !(replyAudio.currentTime > 0)) return;
     setTimeout(function () {
-      if (document.visibilityState === "visible" && leaves === before && (voicingId !== id || replyAudio.paused)) markHeard(id);
+      if (document.visibilityState === "visible" && leaves === before && retry.byPhone !== id && (voicingId !== id || replyAudio.paused)) markHeard(id);
     }, 400);
   });
   replyAudio.addEventListener("playing", function () {
@@ -3178,6 +3208,14 @@
     if (waiting) holdAudioOpen();
   });
 
+  // Nobody touched, and the voice stopped as it began: the phone did it. Later in a message it may be their headphones, or a
+  // call, and it stays as it is.
+  replyAudio.addEventListener("pause", function () {
+    var id = inPlayer();
+    if (!go.on || !id || id !== voicingId || replyAudio.ended || replyAudio.paused === false || busy() || document.visibilityState !== "visible") return;
+    if (Date.now() - retry.began < 3000 && retry.byHand !== id) { retry.byPhone = id; playAgain(id, "stopped", "paused"); } // not heard by that
+  });
+
   // The player only knows that the audio failed. The server knows why, so ask it.
   replyAudio.addEventListener("error", function () {
     voicingId = null;
@@ -3188,6 +3226,7 @@
     var id = current.id;
     var said = "The message of " + when(current.at) + " could not be voiced";
     silent[id] = true;
+    playAgain(id, "not-loaded", replyAudio.error && replyAudio.error.code);
     if (!busy() && (autoplay.checked || onward)) playNext();
     sayWaiting();
     replyStatus.textContent = said + ".";
@@ -3793,7 +3832,15 @@
   function tickOn() { tickOff(); startedAt = Date.now(); pausedAt = 0; pausedMs = 0; clock(); tick = setInterval(clock, 500); }
   function tickOff() { if (tick) clearInterval(tick); tick = null; }
 
+  function askMic() {
+    try { return navigator.mediaDevices.getUserMedia({ audio: true }); } catch (error) { return Promise.reject(error); }
+  }
+  function letGoOf(asked) {
+    if (asked) asked.then(function (media) { media.getTracks().forEach(function (track) { track.stop(); }); }, function () {});
+  }
+
   function releaseMic() {
+    if (stream) { micClosedAt = Date.now(); lastRec = recId; }
     if (stream) { try { stream.getTracks().forEach(function (track) { track.stop(); }); } catch (_) {} }
     stream = null;
     recorder = null;
@@ -3809,8 +3856,11 @@
   }
   async function releaseScreen() { if (wakeLock) { try { await wakeLock.release(); } catch (_) {} wakeLock = null; } }
 
-  async function start() {
-    if (state !== "idle") return;
+  // `asked`: the microphone, already asked for within the touch. An iPhone that has not recorded for a while asks the person
+  // again for a microphone the page opens by itself, and not for one opened by their touch (WebKit, hasGrantedRequest in
+  // UserMediaPermissionRequestManagerProxy.cpp; Guillaume, Episode 587, take 270101171808).
+  async function start(asked) {
+    if (state !== "idle") { letGoOf(asked); return; }
     putAside(); // to record again answers the question about the last one
     recMessage = "";
     stopped();
@@ -3823,7 +3873,7 @@
     // Named before the microphone is asked for, so what gaia is told of a recording that never began has its name.
     var media, rec = recId = newRec(), slow = waitForMic(rec);
     try {
-      media = await navigator.mediaDevices.getUserMedia({ audio: true });
+      media = await (asked || askMic());
     } catch (error) {
       if (recId !== rec) return; // given up already
       notBegun("microphone-refused", error, "This phone refused the microphone" + because(error) + ". Perhaps a call took it, or this page is not allowed to use it.");
@@ -4963,6 +5013,7 @@
   function goLeave() {
     if (!go.on) return;
     var spoke = go.voice.busy, at = go.brings && thread.querySelector('[data-key="reply:' + go.brings.id + '"]');
+    noRetry();
     go.voice.stop();
     go.on = false;
     go.kept.on = false;
@@ -5026,7 +5077,7 @@
       unheard: unheardOnes().filter(function (reply) { return reply.id !== voicingId && !silent[reply.id]; }).length,
       last: !!current && !current.unvoiced && !silent[current.id], brings: goBrings(),
       answering: waiting ? (presence && presence.state === "answering" ? "answering" : "waiting") : "",
-      voice: voice ? { playing: !replyAudio.paused, at: replyAudio.currentTime || 0, total: isFinite(replyAudio.duration) ? replyAudio.duration : 0 } : null,
+      voice: voice ? { playing: !replyAudio.paused || retry.id === voicingId, at: replyAudio.currentTime || 0, total: isFinite(replyAudio.duration) ? replyAudio.duration : 0 } : null,
     };
   }
   // Told once what the page is doing is done, so the mode never reads it halfway.
@@ -5090,6 +5141,7 @@
   function goTouched(name, act) { if (onTheGo.addEventListener) onTheGo.addEventListener("companion-" + name, act); }
   if (onTheGo) {
     goTouched("record", function (event) {
+      noRetry();
       go.voice.stop();
       if (event.detail.goOn) { if (onTheGo.saysInPause) goNote(goOn); else goOn(); return; }
       if (voicingId !== null) {
@@ -5098,7 +5150,10 @@
         voicingId = null;
         quiet(null);
       }
-      goNote(function () { if (state === "idle") start(); });
+      // Asked for here, within their touch, and before the note. What goes wrong with it is said by start().
+      var mic = state === "idle" ? askMic() : null;
+      if (mic) mic.catch(function () {});
+      goNote(function () { if (state === "idle") start(mic); else letGoOf(mic); });
     });
     goTouched("hold", function (event) {
       goHold("");
@@ -5112,6 +5167,9 @@
     });
     goTouched("hear", function (event) {
       var act = event.detail.act;
+      noRetry();
+      retry.byHand = act === "hold-voice" ? voicingId : null;
+      retry.byPhone = null;
       if (act === "hear") {
         go.voice.stop();
         if (voicingId === null && go.cut && messages[go.cut.id]) show(messages[go.cut.id]);
