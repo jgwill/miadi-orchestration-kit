@@ -220,6 +220,26 @@ What the file is, is read from its first bytes, and not from its name. A file wi
 what was typed is in the box again. Neither kind of sound is ever committed or put in the wake: the companion is given the
 path and the words. The episode's `.gitignore` has to name these kinds of file.
 
+A MIDI file (`.mid`, `audio/midi`) is added the same way and holds notes, not sound. It is neither measured nor transcribed,
+it cannot be sent as if it had just been said, and the page shows its name where a sound has a player. The companion is given
+its path, and one that hears music reads every note of it.
+
+### A keyboard to play
+
+In a conversation with a companion that hears music (Orpheus), `GET /api/thread` answers `keyboard: true` when
+`@miadi/orpheus-keyboard` and `@miadi/orpheus-core` are installed here. The box then offers **Play a keyboard**. It opens
+where a drawing does, so Record stays in its place. A person plays the keys on the screen, or a MIDI keyboard plugged into the
+device where the browser lets a page hear one. They hear it, keep a take, and **Add it to my message** puts it in the box as a
+MIDI file, like any file they add. Nothing leaves the device before they send the message.
+
+- The page loads the element from `GET /lib/orpheus-keyboard/<file>.js` and `GET /lib/orpheus-core/<file>.js`, which answer
+  with the packages' own files and nothing beside them.
+- The keys are silent while the microphone is open, and a voice that arrives waits until nobody has played for ten seconds.
+- A take stays when the keyboard is closed and opened again. It is lost when the page is reloaded, unless it is in the box.
+- A MIDI keyboard needs an `https` address or `localhost`. On any other, the page says so in one sentence.
+
+Which browsers hear a keyboard that is plugged in, and what was tried: `rispecs/companion-page/companion-page.spec.md`.
+
 ### The beat of a recording
 
 In a conversation with a companion that measures sound (Orpheus), on a host that has `jamai_beats`, `GET /api/thread` answers
@@ -760,6 +780,10 @@ each state.
 `test/on-the-go-page.test.mjs` turns the On-the-go mode on in WebKit, with a finger on each place, a recorder and a player the test
 moves, and an invented conversation of Mia's and one of Orpheus's. A sound that plays while the recorder runs fails every one of
 its tests. `ON_THE_GO_SHOTS=<folder>` keeps pictures.
+
+`test/keyboard-page.test.mjs` plays the keyboard in the page with invented notes: in WebKit on a phone, where there is no MIDI,
+and in Chrome on a wide screen, with a stand-in for the cable. It reads the notes back from the file that arrived. Without
+`@miadi/orpheus-keyboard` installed it checks that the page offers none. `KEYBOARD_SHOTS=<folder>` keeps pictures.
 
 `test/scrolled-stop.test.mjs` runs the page in WebKit at an iPhone's size: scrolled down to the last
 reply while recording, the document itself has not scrolled, the controls stay in place, and one tap

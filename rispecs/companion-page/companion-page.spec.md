@@ -1,6 +1,6 @@
 # The companion's page, on a phone and on a tablet
 
-**Built in:** `claude/mia-episode-companion/phone-capture/public/index.html`. **Tested by:** `phone-capture/test/layouts.test.mjs`, `phone-capture/test/written-page.test.mjs` and `phone-capture/test/beat-page.test.mjs`. **Issues:** jgwill/miadi-orchestration-kit#294, jgwill/miadi-orchestration-kit#300, jgwill/miadi-orchestration-kit#390. **Asked by** Guillaume on 2026-12-24 (Episode 587, take 261224100817): a layout of its own for the tablet, with room for the drawings, and parts that any companion can use.
+**Built in:** `claude/mia-episode-companion/phone-capture/public/index.html`. **Tested by:** `phone-capture/test/layouts.test.mjs`, `phone-capture/test/written-page.test.mjs`, `phone-capture/test/beat-page.test.mjs` and `phone-capture/test/keyboard-page.test.mjs`. **Issues:** jgwill/miadi-orchestration-kit#294, jgwill/miadi-orchestration-kit#300, jgwill/miadi-orchestration-kit#390, jgwill/Miadi#1524. **Asked by** Guillaume on 2026-12-24 (Episode 587, take 261224100817): a layout of its own for the tablet, with room for the drawings, and parts that any companion can use.
 
 ## Desired outcome
 
@@ -16,9 +16,9 @@ A person talks with a companion from a phone held in one hand, or from a tablet 
 | Words | `#words` | the conversation, newest first. The only part that scrolls once a conversation is chosen |
 | Pinned | `#pins` | one bar over the top of the words with what is pinned, which unfolds over them (`rispecs/pin-and-tell/`) |
 | Other conversations | `#talksHere` | the episode's conversations, one touch away. Shown on tablets when the episode has two or more |
-| Beside | `#shown` | the drawing or the page a message names, with its name, a way to close it and a way to its own tab |
+| Beside | `#shown` | the drawing or the page a message names, with its name, a way to close it and a way to its own tab. Or the keyboard, which has no tab of its own |
 
-`<companion-menu>` and `<companion-extras>` are `@miadi/companion-message` (jgwill/Miadi). The others are this file's markup.
+`<companion-menu>` and `<companion-extras>` are `@miadi/companion-message`, and `<orpheus-keyboard>` is `@miadi/orpheus-keyboard` (both in jgwill/Miadi). The others are this file's markup.
 
 ## Where they stand
 
@@ -103,6 +103,46 @@ The four touches are **This is one**, **Half as fast**, **Twice as fast** and **
 - B6. The On-the-go mode has no place for it: its three places are for recording and hearing (`on-the-go.spec.md`, G1). The card is in the whole page, one touch away.
 - B7. A doubt is as easy to see as the number, because a number can be right while the clicks are in the wrong place.
 
+## The keyboard
+
+A person who talks with Orpheus plays a keyboard, hears it, keeps a take, and Orpheus reads that take note by note. The keyboard is the one on the screen, or a MIDI keyboard plugged into the device. Asked by Guillaume on 2027-01-01 (Episode 587, take 270101150300), from Jerry's prototype.
+
+**Play a keyboard** stands in the box with pictures and sound files, only for a companion that hears music. It opens beside, and the box folds.
+
+| what the person does | what the page shows |
+|---|---|
+| Opens it | the keys, **Start a take**, and **Connect a MIDI keyboard** where the browser has MIDI. Where it has none, one sentence says so under the keys |
+| Plays | the keys that sound, the name of the chord and its notes |
+| Ends a take | how long it is and how many notes, **Add it to my message**, **Start another take**, **Hear it** |
+| Adds it | the box counts one more thing added. The take goes with the next recording or the next words, by the way every file goes |
+| Records while it is open | the keys fade and are silent, and a sentence says that they wait. A take in progress ends and is kept |
+| Closes it, or opens a drawing | the take ends and is kept. It is there when the keyboard is opened again |
+
+- K1. The keyboard has no way of its own to gaia. A take is a MIDI file in the person's message, and the person sends it.
+- K2. No key sounds while the microphone is open. The keys are silent before the page asks for the microphone.
+- K3. The browser asks for the MIDI permission when the person touches **Connect a MIDI keyboard**, and never before.
+- K4. The clock of the file is 120 and says nothing of the music's tempo. The file says so in words, and so does Orpheus's skill.
+- K5. A voice that arrives waits until nobody has played for ten seconds.
+
+### Which browsers hear a keyboard that is plugged in
+
+Read on 2027-01-01 in MDN's browser-compat-data and at caniuse.com/webmidi.
+
+| browser | a keyboard plugged in | the keys on the screen |
+|---|---|---|
+| Chrome on Android | yes, after the person allows it. This is the first device to serve | yes |
+| Chrome and Edge on a computer | yes, after the person allows it | yes |
+| Firefox on a computer | yes, from version 108, after the person allows it | yes |
+| Firefox on Android | no | yes |
+| Safari on a Mac | no | yes |
+| every browser on iPhone and iPad | no. They all run on WebKit, which has not put Web MIDI in and names tracking by fingerprint as the reason (webkit.org/tracking-prevention) | yes |
+
+A browser gives MIDI to a page only at an `https` address or at `localhost`. The page has to be opened in the browser itself: a page shown inside another app may have no MIDI.
+
+### Notes that come from anything else
+
+What makes a take out of notes (`@miadi/orpheus-core/played-take`) knows nothing of MIDI ports, of a page or of a browser. It takes a note that begins, a note that ends or a pedal, each with its time. The element has one way in for them, `play(event, at)`, and the cable and the keys on the screen both use it. Hands in front of a camera, a phone that is tilted or a sound that is sung would give the same events through it. None of these is built.
+
 ## What a companion can change
 
 - **Its name.** The page takes it from the conversation's record, for the head, the voice's button and each message.
@@ -129,4 +169,6 @@ The three working pages held a small drawing board of their own. The page opens 
 
 ## Not tried
 
-A real iPhone and a real iPad. The tests run in WebKit on gaia at 390 × 664, 440 × 760, 844 × 342, 820 × 1106 and 1180 × 746, the keyboard is simulated, and Safari's bar is not there.
+A real iPhone and a real iPad. The tests run in WebKit on gaia at 390 × 664, 440 × 760, 844 × 342, 820 × 1106 and 1180 × 746, the keyboard for writing is simulated, and Safari's bar is not there.
+
+A MIDI keyboard. Neither Chrome on Android nor Chrome on a computer was tried with a real one, and the sound of the keys was not heard on a real phone. The tests put a stand-in in the place of the browser's MIDI, because the account that runs them on gaia cannot open the computer's MIDI ports.

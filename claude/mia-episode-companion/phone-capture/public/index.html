@@ -58,7 +58,9 @@
   .shown header strong { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.95rem; }
   .shown header button, .shown header a { flex:none; display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; border-radius:12px; background:none; color:var(--ink); }
   .shown header button:active, .shown header a:active { background:#1b3129; }
+  .shown header a[hidden] { display:none; }
   .stage { position:relative; flex:1; min-height:0; }
+  .stage orpheus-keyboard { position:absolute; inset:0; overflow:hidden auto; padding:8px 16px 16px; --orpheus-keyboard-accent:var(--mint); }
   .stage p { position:absolute; inset:0; margin:0; display:grid; place-items:center; color:var(--muted); }
   /* White, as a browser's own page is: one that gives its ground no colour is read as its writer saw it. */
   .stage iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#fff; }
@@ -277,6 +279,10 @@
   .rulings .rg-acts button { margin-right:8px; padding:6px 12px; }
   .entry .related { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
   .entry .related .sound { flex:1 1 100%; font-size:.85rem; }
+  .entry .related .midi { display:inline-flex; align-items:center; gap:8px; min-height:44px; max-width:100%; padding:6px 12px; border:1px solid var(--line); border-radius:10px; color:var(--ink); text-decoration:none; }
+  .entry .related .midi svg, .entry .related .midi small { flex:none; }
+  .entry .related .midi span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .entry .related .midi small { color:var(--muted); }
   .entry .related .sound audio { width:100%; margin-top:4px; }
   .entry .related .sound video { display:block; width:100%; aspect-ratio:16/9; margin-bottom:6px; border-radius:10px; background:#000; }
   /* The beat of a recording: one player with the clicks over it, and the touches that correct it. "This is one" is touched in
@@ -534,7 +540,9 @@
   <div class="dock">
     <button id="record" class="record" type="button" disabled>Record</button>
     <div class="beside">
-      <companion-extras id="extras" base="api/messages" sounds></companion-extras>
+      <companion-extras id="extras" base="api/messages" sounds>
+        <button id="playKeys" slot="add" type="button" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 12v7M15 12v7M7.5 5v7h3V5M13.5 5v7h3V5"/></svg><span>Play a keyboard</span></button>
+      </companion-extras>
       <div id="timer" class="timer" aria-live="off"></div>
       <nav id="ways" class="ways" aria-label="On Miadi" hidden></nav>
       <button id="pause" class="pause" type="button" aria-pressed="false" hidden></button>
@@ -599,6 +607,7 @@
 <!-- Three large places over the page, for somebody who walks. The three values that a trial may change are here: how long a
      recording waits before it leaves, how large a place is, and whether the page speaks while a recording is held. -->
 <companion-on-the-go id="onTheGo" tabindex="-1" wait="5" place-mm="20" say-in-pause="yes"></companion-on-the-go>
+<script type="importmap">{ "imports": { "@miadi/orpheus-core/played-take": "./lib/orpheus-core/played-take.js" } }</script>
 <script type="module" src="lib/companion-message/extras.js"></script>
 <script type="module" src="lib/companion-message/menu.js" onerror="document.documentElement.classList.add('no-menu')"></script>
 <script>
@@ -1858,6 +1867,7 @@
       earlier.hidden = !answer.more;
       closeHere("");
       findsBeat = answer.findBeat === true;
+      offerKeys(answer.keyboard === true);
       readHere(answer.talk === false ? answer.why : "");
       showTell(answer.tell);
       if (answer.presence) showListening(answer.presence);
@@ -2260,6 +2270,46 @@
     return entry;
   }
 
+  // ---------- a keyboard, in a conversation with a companion for music ----------
+  // <orpheus-keyboard> (@miadi/orpheus-keyboard, jgwill/Miadi#1524) opens where a drawing does, so Record stays in sight.
+  // What a person keeps goes into their message by the box's own way for a file. It is one element for as long as the page
+  // is open: closed and opened again, it still has the take.
+  var playKeys = document.getElementById("playKeys"), keyboard = null, playedAt = 0, keysLater = null;
+  var KEYS_QUIET_MS = 10000; // a message that came does not start between two phrases
+  function offerKeys(can) {
+    playKeys.hidden = !can;
+    // Read now, so that it is there within the touch that opens it: an iPhone lets sound begin only there.
+    if (can && !keyboard) import("./lib/orpheus-keyboard/index.js").catch(function () {});
+  }
+  function makeKeys() {
+    keyboard = document.createElement("orpheus-keyboard");
+    keyboard.setAttribute("deliver-label", "Add it to my message");
+    keyboard.setAttribute("delivered", "It is in your message. It goes when you record, or when you write words and touch Send.");
+    keyboard.deliver = function (file) { return extras.attach(file); };
+    keyboard.addEventListener("keyboard-active", function () { clearTimeout(keysLater); quiet(keyboard); });
+    keyboard.addEventListener("keyboard-rest", function () {
+      playedAt = Date.now();
+      clearTimeout(keysLater);
+      keysLater = setTimeout(startWaiting, KEYS_QUIET_MS + 100);
+    });
+    restKeys();
+  }
+  // No key sounds while the microphone is open: a sound can end a recording on an iPhone (Episode 339).
+  function restKeys() {
+    if (!keyboard) return;
+    if (busy()) keyboard.setAttribute("paused", "You are recording. The keys wait until it ends.");
+    else keyboard.removeAttribute("paused");
+  }
+  function keysPlay() { return !!keyboard && (keyboard.active || Date.now() - playedAt < KEYS_QUIET_MS); }
+  playKeys.addEventListener("click", function () {
+    extras.show(false); // the box is over the place of the keys on a phone
+    if (keyboard && stage.contains(keyboard)) return;
+    if (!keyboard) makeKeys();
+    openBeside(null, "Keyboard", "", keyboard);
+    if (keyboard.wake) keyboard.wake();
+    else import("./lib/orpheus-keyboard/index.js").catch(function () { if (stage.contains(keyboard)) { closeBeside(); keyboard = null; say("The keyboard did not load. Look at your network, then touch Play a keyboard again.", true); } });
+  });
+
   // ---------- what a message names, beside its words ----------
   // A drawing or a page opens here, in a frame: over the words on a phone, beside them on a tablet. Record stays, and so
   // does the microphone, which an iPhone stops when its page is left. It takes what a frame can show: Miadi and the loom,
@@ -2297,18 +2347,23 @@
   function showBeside(link, name, how) {
     var href = link.getAttribute("href");
     if (/[?&]walk=/.test(href)) quiet(null); // her voice walks the drawing there: one voice at a time
-    shownFrom = link;
-    shownName.textContent = name;
-    shownOut.setAttribute("href", href);
     // A new frame each time: another address in the same one would add a step to the browser's Back.
     var frame = document.createElement("iframe");
     frame.setAttribute("title", name);
     frame.setAttribute("sandbox", how === "file" ? "allow-scripts" : "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads");
     frame.setAttribute("allow", "autoplay; clipboard-write");
     frame.setAttribute("src", href);
-    stage.innerHTML = "<p>Opening…</p>";
     frame.addEventListener("load", function () { if (stage.firstChild !== frame) stage.removeChild(stage.firstChild); });
-    stage.appendChild(frame);
+    openBeside(link, name, href, frame);
+  }
+  // `link` is the card that opened it, and `href` its address in a tab of its own. The keyboard has neither.
+  function openBeside(link, name, href, node) {
+    shownFrom = link;
+    shownName.textContent = name;
+    shownOut.hidden = !href;
+    if (href) shownOut.setAttribute("href", href);
+    stage.innerHTML = href ? "<p>Opening…</p>" : "";
+    stage.appendChild(node);
     // A pinned message lies over the words, and has no place in them.
     inPlace(words.contains(link) ? link : readLast(), words.contains(link), function () { shown.hidden = false; page.setAttribute("data-shown", ""); });
     shownClose.focus({ preventScroll: true });
@@ -2604,10 +2659,11 @@
     tellingFailures = false;
   }
   function soundPlaying() {
-    return Object.keys(sounds).some(function (key) { return sounds[key].player.paused === false; });
+    return keysPlay() || Object.keys(sounds).some(function (key) { return sounds[key].player.paused === false; });
   }
-  // One sound at a time: stops the reply's voice and every sound but the one that starts.
+  // One sound at a time: stops the reply's voice, the keyboard and every sound but the one that starts.
   function quiet(but) {
+    if (but !== keyboard && keyboard && keyboard.silence) keyboard.silence();
     if (but !== replyAudio) { try { replyAudio.pause(); } catch (_) {} }
     Object.keys(sounds).forEach(function (key) { if (sounds[key].player !== but) { try { sounds[key].player.pause(); } catch (_) {} } });
   }
@@ -2838,10 +2894,21 @@
     };
   }
 
+  var NOTES = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l11-2v11"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="15" r="2.5"/></svg>';
   // The sound files that came with a message: a player for each, and what is heard in it, apart from the person's own words.
+  // A MIDI file holds notes, which a browser does not play: its name, and the file for whoever wants it.
   function soundsWith(entry, item, copy) {
     (item.message.sounds || []).forEach(function (sound, index) {
       var box = piece(entry, "div", "", "related");
+      if (sound.type === "audio/midi") {
+        var notes = piece(box, "a", "", "midi");
+        notes.setAttribute("href", "api/takes/" + item.take + "/sounds/" + encodeURIComponent(sound.file) + "?episode=" + encodeURIComponent(place()));
+        notes.setAttribute("download", sound.name || sound.file);
+        notes.innerHTML = NOTES;
+        piece(notes, "span", sound.name || "MIDI file " + (index + 1));
+        piece(notes, "small", "MIDI file");
+        return;
+      }
       box.appendChild(soundCard({
         label: sound.name || "Sound file " + (index + 1),
         open: "api/takes/" + item.take + "/sounds/" + encodeURIComponent(sound.file) + "?episode=" + encodeURIComponent(place()),
@@ -3274,6 +3341,7 @@
     held = null;
     newer.hidden = true;
     closeBeside();
+    offerKeys(false); // gaia says whether the next one has it
     renderPins([]);
     words.scrollTop = 0;
     result.hidden = true; // what it says of the last take is the conversation left
@@ -3729,6 +3797,7 @@
     button.classList.toggle("live", next === "recording");
     button.disabled = !pickType() || !canTalk() || next === "loading" || next === "starting" || next === "sending";
     lockChoices();
+    restKeys();
     drawPause();
     sayWaiting();
     sayState();
