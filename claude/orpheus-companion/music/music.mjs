@@ -12,6 +12,9 @@
 //   music.mjs beat --check
 //   music.mjs render <score.abc> [--leave-empty <low>-<high>] [--json]
 //   music.mjs sheet <score.abc> [--json]
+//   music.mjs notes <file.mid> [--json]
+//   music.mjs card <folder> [--new --title <title> [--key <key>] [--bpm <number>] | --add <file> --label <label>] [--json]
+//   music.mjs stems <arrangement.json> [--out <folder>] [--json]
 //
 // `hear` reads the whole recording: its parts, and in each musical part the sounds, the notes, the beat, the bars and the chords.
 // With --from or --to it reads that stretch as music, whatever it sounds like.
@@ -23,22 +26,32 @@
 //   or the times of two "ones" in a row), or something else. It makes new clicks from the beats that are kept.
 //   --check says whether this host can ask Beat This!.
 // `sheet` engraves the score as a picture and as pages to print, beside the score.
+// The last three ask JamAI's tools, and stop with one sentence on a host without them:
+// `notes` gives every note of a MIDI file that came from elsewhere. Orpheus's own reader counts them, and gives those that
+// JamAI's list leaves out when it is cut.
+// `card` checks the composition.json of a composition's folder and writes nothing. --new begins one where there is none, and --add
+// puts one more file of the folder in it. Neither takes the place of what is there.
+// `stems` makes an electro-house rhythm with one sound file for each of its seven instruments, in made/<name>/ of the folder it
+// is run from, or in the folder --out names. That folder must not exist yet.
 //
 // Exit: 0 done; 1 it ran and the answer is no (nothing musical heard, or notes in the band that was to stay empty);
-// `beat` answers no when no beat was found, and `--check` when Beat This! is not there. Ended with a signal, it ends all it started.
+// `beat` answers no when no beat was found, and `--check` when Beat This! is not there, `notes` when the file holds none, and
+// `card` when the card has an error and nothing was written. Ended with a signal, it ends all it started.
 // 2 usage, a missing file, or a step that failed.
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 import { beatRuns, beatWords, isClick, keptBeat, whileLooking, writeWhole } from "../scripts/beat-beside.mjs";
 import { alone } from "./alone.mjs";
 import { TOUCHES, arrived, asksForOther, beatOf, clicksOf, gaveNothing, keptOf, mixed, ownBeat, standing, touched } from "./beats.mjs";
 import { chordsOf, keyOfBoth } from "./chords.mjs";
 import { openJamai } from "./jamai.mjs";
 import { RATE, beatsOf, noteName, readRecording } from "./recording.mjs";
+import { findingsOf, lengthOf, listed, quoted, saidByCard, secondsOfWav, together, toldCard, toldNotes, toldStems, whyNot, willMake } from "./studio.mjs";
 
 const round = (value) => Math.round(value * 100) / 100;
 
@@ -340,7 +353,122 @@ export function sheet(score, { width = 1600 } = {}) {
   } finally { rmSync(work, { recursive: true, force: true }); }
 }
 
-const USAGE = "usage: music.mjs hear|beat <audio> [--words <transcript.json>] [--from <seconds>] [--to <seconds>] [--json] | beat <audio> --other [--part <n>] [--json] | beat <audio> --touch twice|half|one|other [--at <seconds>[,<seconds>]] [--part <n>] [--by <name>] [--json] | beat --check | render <score.abc> [--leave-empty <low>-<high> (MIDI numbers)] [--json] | sheet <score.abc> [--json]";
+/** A file is looked at before anything is started. When it cannot be read, the reason is one sentence. */
+function isThere(path) {
+  const what = statSync(path, { throwIfNoEntry: false });
+  if (!what) throw new Error(`no such file: ${path}`);
+  if (!what.isFile()) throw new Error(`${path} is not a file`);
+}
+function opened(path) {
+  isThere(path);
+  try { return readFileSync(path); } catch { throw new Error(`${path} cannot be read from this account`); }
+}
+
+/** One tool of jamai-core, then the end of it. Its failure is one sentence, and being stopped by the person is not a failure of the tool. */
+async function asking(signal, work) {
+  const jamai = await openJamai({ signal });
+  try { return await work(jamai); } catch (error) { signal?.throwIfAborted(); throw error; } finally { await jamai.end(); }
+}
+
+/**
+ * Every note of a MIDI file, as together() describes them, with the file and who read it. Both readers get the same bytes. When
+ * JamAI's tool fails on a file that Orpheus reads, `failed` says why and the notes are Orpheus's.
+ */
+export async function notes(path, { signal } = {}) {
+  const bytes = opened(path), midi = await miadi(MEASURE, "midi.js"), name = basename(path);
+  let read;
+  try { read = midi.read(bytes, name); } catch (error) { throw new Error(/no MThd header/.test(error.message) ? `${name} is not a MIDI file` : /cut short/.test(error.message) ? error.message : `${name} is a damaged MIDI file: ${error.message}`); }
+  if (!midi.ticksPerBeat(read.division)) throw new Error(`${name} counts its time in frames of film and not in beats, and that is not read here`);
+  const work = mkdtempSync(join(tmpdir(), "orpheus-notes-")), copy = join(work, "file.mid");
+  try {
+    writeFileSync(copy, bytes);
+    return await asking(signal, async (jamai) => {
+      let list = { cut: true, notes: [], instruments: [], texts: [], keys: [] }, failed = null;
+      try { list = listed(await jamai.call("jamai_midi_notes", { midi_path: copy })); } catch (error) {
+        if (error.text === undefined) throw error;
+        failed = whyNot(error, "jamai-midi").message;
+      }
+      return { file: path, readBy: whoRead(jamai), ...(failed ? { failed } : {}), ...together(read, list, { pitchName: midi.pitchName, tickToSeconds: midi.tickToSeconds, drums: midi.GM_DRUM_NAMES }) };
+    });
+  } finally { rmSync(work, { recursive: true, force: true }); }
+}
+
+const CARD = "composition.json";
+/** The card of a folder as it is now, or null when there is none. */
+function cardIn(folder) {
+  const path = join(folder, CARD);
+  if (!lstatSync(path, { throwIfNoEntry: false })) return null;
+  let card = null;
+  try { card = JSON.parse(opened(path).toString("utf8")); } catch { /* said below */ }
+  if (!card || typeof card !== "object" || Array.isArray(card)) throw new Error(`the ${CARD} of ${folder} cannot be read as a card`);
+  return card;
+}
+
+/**
+ * The card of a composition: { file, did?, card, findings, cut?, checkedBy }. `begin`, { title, key, bpm }, writes one where there is
+ * none, and `add`, { file, label }, puts one more file of the folder in it. What is there is never replaced: not a card, and not
+ * the label of a file that the card holds. Without them nothing is written.
+ */
+export async function card(folder, { begin = null, add = null, signal } = {}) {
+  const there = statSync(folder, { throwIfNoEntry: false }), file = join(folder, CARD), changes = {};
+  if (there && !there.isDirectory()) throw new Error(`${folder} is not a folder`);
+  if (!there && !(begin && existsSync(dirname(folder)))) throw new Error(`no such folder: ${begin ? dirname(folder) : folder}`);
+  if (begin) {
+    if (lstatSync(file, { throwIfNoEntry: false })) throw new Error(`${folder} has a card already, and none is written over`);
+    Object.assign(changes, { action: "new", folder, ...begin });
+  } else if (add) {
+    const found = resolve(folder, add.file), held = cardIn(folder);
+    if (!held) throw new Error(`${folder} has no card to add to`);
+    isThere(found);
+    const inside = relative(realpathSync(folder), join(realpathSync(dirname(found)), basename(found))), already = [held.clips, held.images].flatMap((list) => (Array.isArray(list) ? list : [])).find((one) => one?.filename === inside);
+    if (inside.startsWith("..")) throw new Error(`${found} is not in ${folder}, and a card names only the files of its folder`);
+    if (already) throw new Error(`the card has ${quoted(inside)} already${typeof already.label === "string" && already.label ? `, with the label ${quoted(already.label)}` : ""}, and it is not replaced`);
+    Object.assign(changes, { action: "add", folder, file: inside, label: add.label });
+  }
+  return asking(signal, async (jamai) => {
+    const ask = async (args) => { try { return await jamai.call("jamai_composition", args); } catch (error) { if (args.action === "check" && findingsOf(error.text ?? "").findings.length) return error.text; throw whyNot(error, "jamai-composition"); } };
+    if (changes.action) await ask(changes);
+    const { findings, cut } = findingsOf(await ask({ action: "check", folders: [folder] }));
+    let now = null;
+    try { now = cardIn(folder); } catch { /* the findings say that it cannot be read */ }
+    return { file, ...(begin ? { did: "A card was begun." } : add ? { did: `${quoted(changes.file)} was added to the card.` } : {}), card: now && saidByCard(now), findings, ...(cut ? { cut } : {}), checkedBy: whoRead(jamai) };
+  });
+}
+
+/** jamai-mcp ends a tool after 300 s. The door waits a little longer, so that it is jamai-mcp that says so and ends its program. */
+const STEMS_LIMIT = 300;
+/**
+ * An electro-house rhythm from an arrangement, in a folder that does not exist yet: { folder, hear, whole, stems, seconds, bars,
+ * bpm, bytes, madeBy }. `says` is told its length and its size before it is made. It is made in a hidden folder beside its
+ * place and moved there when it is whole, so a rhythm that was stopped or that failed leaves nothing.
+ */
+export async function stems(path, { out = null, signal, says = () => {} } = {}) {
+  const text = opened(path), plan = lengthOf(text.toString("utf8"), basename(path)), folder = resolve(out ?? join("made", basename(path).replace(/\.json$/i, "")));
+  if (lstatSync(folder, { throwIfNoEntry: false })) throw new Error(`${folder} exists already, and nothing is written over: name another folder with --out`);
+  if (spawnSync("ffmpeg", ["-version"]).error) throw new Error("ffmpeg is not installed on this host, and the rhythm is not made without it");
+  return asking(signal, async (jamai) => {
+    if (!(await jamai.has("jamai_stems"))) return jamai.call("jamai_stems", {}); // the door says it in its own sentence
+    let work;
+    try { mkdirSync(dirname(folder), { recursive: true }); work = mkdtempSync(join(dirname(folder), ".orpheus-stems-")); } catch { throw new Error(`${dirname(folder)} cannot be written in from this account`); }
+    try {
+      const arrangement = join(work, "arrangement.json"), made = join(work, "rhythm");
+      writeFileSync(arrangement, text);
+      if (plan) says(willMake(plan, folder, STEMS_LIMIT));
+      try { await jamai.call("jamai_stems", { style: "electro-house", arrangement_path: arrangement, out: made }, { seconds: STEMS_LIMIT + 30 }); } catch (error) {
+        const why = whyNot(error, "jamai-stems").message.replaceAll(made, folder);
+        throw new Error(/ was ended after \d+ s| did not answer in /.test(why) ? `${why}. No rhythm was written: make it shorter, or try again when this computer is less busy` : why);
+      }
+      const each = existsSync(join(made, "stems")) ? readdirSync(join(made, "stems")).filter((name) => name.endsWith(".wav")).sort() : [], files = ["beat.mp3", "beat.wav", ...each.map((name) => join("stems", name))];
+      if (!each.length || !files.every((name) => existsSync(join(made, name)))) throw new Error("JamAI's tool answered, and its sound files are not there");
+      const bytes = files.reduce((sum, name) => sum + statSync(join(made, name)).size, 0), seconds = secondsOfWav(statSync(join(made, "beat.wav")).size);
+      signal?.throwIfAborted();
+      renameSync(made, folder);
+      return { folder, hear: join(folder, "beat.mp3"), whole: join(folder, "beat.wav"), stems: each.map((name) => join(folder, "stems", name)), seconds, ...(plan ? { bars: plan.bars, bpm: plan.bpm } : {}), bytes, madeBy: whoRead(jamai) };
+    } finally { await jamai.end(); rmSync(work, { recursive: true, force: true }); }
+  });
+}
+
+const USAGE = "usage: music.mjs hear|beat <audio> [--words <transcript.json>] [--from <seconds>] [--to <seconds>] [--json] | beat <audio> --other [--part <n>] [--json] | beat <audio> --touch twice|half|one|other [--at <seconds>[,<seconds>]] [--part <n>] [--by <name>] [--json] | beat --check | render <score.abc> [--leave-empty <low>-<high> (MIDI numbers)] [--json] | sheet <score.abc> [--json] | notes <file.mid> [--json] | card <folder> [--new --title <title> [--key <key>] [--bpm <number>] | --add <file> --label <label>] [--json] | stems <arrangement.json> [--out <folder>] [--json]";
 
 /** The key in words. With two readings, it is named only when they agree. */
 function saidKey(key) {
@@ -414,14 +542,41 @@ async function mainBeat(path, { json, other, did, at, by, part, ...options }) {
   return found.parts.some((one) => one.beats) ? 0 : 1;
 }
 
+const text = { type: "string" }, flag = { type: "boolean" };
+/** The commands that ask JamAI's tools for something else than a recording, each with its options. */
+const STUDIO = { notes: {}, card: { new: flag, title: text, key: text, bpm: text, add: text, label: text }, stems: { out: text } };
+
+/** `notes`, `card` and `stems`. An option that the command does not have, or one without its value, is a mistake and not ignored. */
+async function mainStudio(command, argv, signal) {
+  let given;
+  try { given = parseArgs({ args: argv, options: { json: flag, ...STUDIO[command] }, allowPositionals: true }); } catch { given = null; }
+  const { json, new: begins, title, key, bpm, add, label, out } = given?.values ?? {}, [, file, ...rest] = given?.positionals ?? [], empty = [title, key, add, label, out].some((value) => value !== undefined && !value.trim());
+  const badCard = (begins ? !title || add !== undefined || (bpm !== undefined && !(Number(bpm) > 0 && Number.isFinite(Number(bpm)))) : [title, key, bpm].some((value) => value !== undefined)) || (add === undefined) !== (label === undefined);
+  if (!file || rest.length || empty || badCard) { console.error(USAGE); return 2; }
+  const path = resolve(file), show = (found, told) => console.log(json ? JSON.stringify(found, null, 2) : told(found));
+  if (command === "notes") {
+    const found = await notes(path, { signal });
+    show(found, toldNotes);
+    return found.parts.length ? 0 : 1;
+  }
+  if (command === "card") {
+    const found = await card(path, { signal, begin: begins ? { title, ...(key ? { key } : {}), ...(bpm ? { bpm: Number(bpm) } : {}) } : null, add: add ? { file: add, label } : null });
+    show(found, toldCard);
+    return !found.did && found.findings.some((one) => one.level === "error") ? 1 : 0;
+  }
+  show(await stems(path, { out: out ?? null, signal, says: (words) => console.error(words) }), toldStems);
+  return 0;
+}
+
 async function main(argv) {
   const words = [...argv];
   const option = (name) => { const at = words.indexOf(name); return at < 0 ? null : words.splice(at, 2)[1] ?? ""; };
   const [empty, start, end, transcript, did, touchedAt, by, which] = ["--leave-empty", "--from", "--to", "--words", "--touch", "--at", "--by", "--part"].map(option);
   const [json, other, check] = ["--json", "--other", "--check"].map((name) => words.includes(name));
   const [command, file] = words.filter((word) => !["--json", "--other", "--check"].includes(word));
-  const ending = new AbortController();
-  if (command === "hear" || command === "beat") for (const name of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(name, () => ending.abort(new Error("it was stopped")));
+  const ending = new AbortController(), studio = Object.hasOwn(STUDIO, command ?? "");
+  if (command === "hear" || command === "beat" || studio) for (const name of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(name, () => ending.abort(new Error("it was stopped")));
+  if (studio) return mainStudio(command, argv, ending.signal);
   if (command === "beat" && check) {
     const answer = await canAskOther({ signal: ending.signal });
     console.log(json ? JSON.stringify(answer) : answer.can ? "Beat This! can be asked on this host." : `Beat This! cannot be asked: ${answer.why}.`);

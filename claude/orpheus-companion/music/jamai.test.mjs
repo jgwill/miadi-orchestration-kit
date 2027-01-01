@@ -31,7 +31,7 @@ test("the door gives a tool's text and the version, and refuses a tool that is n
     for (const tool of ["jamai_publish_melody", "musescore_live", "jamai_separate"]) await assert.rejects(jamai.call(tool, {}), /not one of the tools Orpheus calls/);
   } finally { jamai.end(); }
   assert.deepEqual(server.asked().map(({ method, params }) => params?.name ?? method), ["initialize", "notifications/initialized", "tools/list", "jamai_chords_audio"]);
-  assert.deepEqual([...TOOLS], ["jamai_chords_audio", "jamai_beats"]);
+  assert.deepEqual([...TOOLS], ["jamai_chords_audio", "jamai_beats", "jamai_midi_notes", "jamai_composition", "jamai_stems"]);
 });
 
 test("a tool that this jamai-core does not have is said in one sentence, and is not asked for", async () => {
