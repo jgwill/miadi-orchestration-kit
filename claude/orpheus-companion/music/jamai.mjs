@@ -12,7 +12,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { hostValue } from "../scripts/companions.mjs";
 
 /** The tools Orpheus calls. Those that publish, play on a speaker or a screen, or change an open score are never here. */
-export const TOOLS = Object.freeze(["jamai_chords_audio", "jamai_beats"]);
+export const TOOLS = Object.freeze(["jamai_chords_audio", "jamai_beats", "jamai_midi_notes", "jamai_composition", "jamai_stems"]);
 
 /** What jamai-mcp gets of this process's environment, beside its PATH. Nothing else, so no token of the host reaches it. */
 const PASSED = ["HOME", "LANG", "LC_ALL", "LC_CTYPE"];
@@ -36,7 +36,7 @@ function commitOf(root) {
 /**
  * Start jamai-mcp: { version, commit, call(tool, args, { seconds }), end() }. `call` gives the tool's text, and can wait
  * longer than the others. `has(tool)` says whether this jamai-core has it. Everything that fails throws with one sentence, a
- * tool this jamai-core does not have included.
+ * tool this jamai-core does not have included. When it is the tool that failed, the error carries all it said, as `text`.
  *
  * The caller ends it, or `signal` does. jamai-mcp waits for the program that a tool runs, and ending it alone would leave
  * that program running for up to 900 s. So it is started in a process group of its own, and the whole group is ended. A
@@ -96,7 +96,7 @@ export async function openJamai({ env = process.env, seconds = 120, signal } = {
         const text = content.map((one) => one.text ?? "").join("\n").trim();
         if (isError) { // jamai-core marks the line that says why with a ✗, and advice for its own terminal can follow
           const lines = text.split("\n").map((line) => line.trim()).filter(Boolean), why = lines.find((line) => line.startsWith("✗"));
-          throw new Error(`${tool}: ${why ? why.slice(1).trim().replace(/\.$/, "") : lines.slice(-2).join(", ") || "it failed"}`);
+          throw Object.assign(new Error(`${tool}: ${why ? why.slice(1).trim().replace(/\.$/, "") : lines.slice(-2).join(", ") || "it failed"}`), { text });
         }
         return text;
       },

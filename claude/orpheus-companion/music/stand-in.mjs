@@ -60,3 +60,25 @@ export function notes(file, times, seconds, length = 0.5) {
 export const tune = (file) => notes(file, [1.5, 2.1, 2.7, 3.3, 3.9], 6);
 /** Seven notes that keep no beat, so Orpheus is unsure of the one it reads. */
 export const loose = (file) => notes(file, [1, 1.47, 2.35, 2.72, 3.66, 4.27, 5.02], 6, 0.3);
+
+/** A MIDI file of 480 ticks to the quarter note, at 120 in 4/4: one track for each part, { name?, text?, channel = 0, notes: [[tick, ticks, pitch, velocity = 80]] }. */
+export function midiFile(parts, { division = 480 } = {}) {
+  const long = (value) => { const bytes = [value & 127]; for (let rest = value >> 7; rest; rest >>= 7) bytes.unshift((rest & 127) | 128); return bytes; };
+  const chunk = (name, body) => { const head = Buffer.alloc(8); head.write(name); head.writeUInt32BE(body.length, 4); return Buffer.concat([head, Buffer.from(body)]); };
+  const words = (kind, text) => { const bytes = Buffer.isBuffer(text) ? text : Buffer.from(text); return [0, 0xff, kind, ...long(bytes.length), ...bytes]; };
+  const head = Buffer.alloc(6);
+  [1, parts.length, division].forEach((value, n) => head.writeUInt16BE(value, n * 2));
+  return Buffer.concat([chunk("MThd", head), ...parts.map(({ name, text, channel = 0, notes: played }, n) => {
+    const events = played.flatMap(([tick, ticks, pitch, velocity = 80]) => [[tick, 0x90 | channel, pitch, velocity], ...(ticks === null ? [] : [[tick + ticks, 0x80 | channel, pitch, 0]])]).sort((a, b) => a[0] - b[0] || (a[1] & 0x10) - (b[1] & 0x10));
+    let now = 0;
+    return chunk("MTrk", [...(n ? [] : [0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20, 0, 0xff, 0x58, 4, 4, 2, 24, 8]), ...(name ? words(3, name) : []), ...(text ? words(1, text) : []), ...events.flatMap(([tick, ...bytes]) => { const since = tick - now; now = tick; return [...long(since), ...bytes]; }), 0, 0xff, 0x2f, 0]);
+  })]);
+}
+
+/** What jamai_stems writes, as the text of a function: the beat and seven instruments, of two seconds and no sound. */
+export const rhythm = `(tool, { out }) => {
+  const fs = require("node:fs"), wav = Buffer.alloc(44 + 2 * 176400);
+  fs.mkdirSync(out + "/stems", { recursive: true });
+  for (const name of ["beat.wav", "beat.mp3", ...["Bass", "FX", "Hats-Clap", "Kick", "Lead", "Pads", "Pluck"].map((one) => "stems/" + one + ".wav")]) fs.writeFileSync(out + "/" + name, wav);
+  return { content: [{ type: "text", text: "electro-house | 0 bars" }] };
+}`;

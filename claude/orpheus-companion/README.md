@@ -14,9 +14,10 @@ folder: Claude Code 2.1.347 loads no agent from a linked file.
 |---|---|
 | [`skills/orpheus-companion`](skills/orpheus-companion/SKILL.md) | who Orpheus is, the turn, hearing a recording as music, making and proving a piece, what stays the person's |
 | [`commands/orpheus-listen.md`](commands/orpheus-listen.md) | `/orpheus-listen`, which starts the listener |
-| [`music/music.mjs`](music/music.mjs) | `hear` reads a whole recording at once: speech, singing, mouth drums and silence, then the sounds, notes, tempos, bars, range, key and chords of each musical part. `beat` gives Orpheus's own beat with a click over the recording, asks jamai-core for another one, and takes what a person says of it. `render` turns an ABC score into MIDI and MP3, reads the rendered MIDI back, and says which notes of two voices pull against each other. `sheet` engraves an ABC score as a picture and a PDF |
+| [`music/music.mjs`](music/music.mjs) | `hear` reads a whole recording at once: speech, singing, mouth drums and silence, then the sounds, notes, tempos, bars, range, key and chords of each musical part. `beat` gives Orpheus's own beat with a click over the recording, asks jamai-core for another one, and takes what a person says of it. `render` turns an ABC score into MIDI and MP3, reads the rendered MIDI back, and says which notes of two voices pull against each other. `sheet` engraves an ABC score as a picture and a PDF. `notes`, `card` and `stems` are [below](#a-midi-file-a-card-and-a-rhythm) |
 | [`music/recording.mjs`](music/recording.mjs) | the measuring `hear` uses, as functions over samples. It is meant for `@miadi/orpheus-measure` (jgwill/miadi-orchestration-kit#300) |
 | [`music/jamai.mjs`](music/jamai.mjs) | the door to [jamai-core](https://github.com/gmusic1007/jamai-core), Jerry's music tools: it starts their own server, `jamai-mcp`, on this host and calls the tools of a short list by name. Nothing of jamai-core is copied here. The tools that publish, play on a speaker or a screen, or change an open score are not in the list |
+| [`music/studio.mjs`](music/studio.mjs) | what `notes`, `card` and `stems` make of the answers of JamAI's tools: the notes counted by two readers, the findings on a card, the length and size of a rhythm |
 | [`music/beats.mjs`](music/beats.mjs) | which of two readings of the beat plays, what a person's touch makes of it, what is in doubt, and the clicks they hear over their recording |
 | [`music/alone.mjs`](music/alone.mjs) | one at a time on this host, in any account: Beat This! uses it |
 | [`music/chords.mjs`](music/chords.mjs) | what Orpheus says of the chords jamai-core read: the root and the third, each with its own doubt, and the key when two readings agree |
@@ -46,6 +47,19 @@ How right it is, on rendered scores only, is in the [skill](skills/orpheus-compa
 It does not look for the beat of a sound file that came with a message (`captures/<take>/sounds/`), and does not fill the beats
 that Beat This! leaves out under long notes.
 
+## A MIDI file, a card and a rhythm
+
+Three commands that ask jamai-core for something else than a recording. Each looks at its file before it starts anything, and a
+failure is one sentence and exit 2. jgwill/miadi-orchestration-kit#424.
+
+| command | tool | what it gives |
+|---|---|---|
+| `music.mjs notes <file.mid>` | `jamai_midi_notes` | every note of a MIDI file, by part. `jamai-mcp` cuts its answer at 20,000 characters, so `@miadi/orpheus-measure` reads the same bytes: it counts the notes, and gives those that a cut list leaves out. When a whole list and the count differ, each note that only one reader has is marked. When the tool fails on a file that the second reader reads, the notes are given with a sentence that says so |
+| `music.mjs card <folder>` | `jamai_composition` | what is wrong in the card of a composition, and writes nothing. `--new --title <t> [--key <k>] [--bpm <n>]` begins one where there is none. `--add <file> --label <l>` puts one more file in it. The tool replaces the entry of a file that the card already holds, with its label, so the command refuses that |
+| `music.mjs stems <arrangement.json>` | `jamai_stems` | an electro-house rhythm: `beat.mp3`, `beat.wav` and `stems/` with seven instruments, in `made/<name>/` of the folder it is run from, or in `--out`. It is made in a hidden folder beside its place and moved there when it is whole, so one that is stopped leaves nothing |
+
+An answer of no is exit 1: no note in the file, or an error in a card that was only checked. `--json` gives the same as data.
+
 ## Use it
 
 On the phone page choose an episode, then **New conversation…**, write who talks, and pick **Orpheus**. Or choose a
@@ -73,6 +87,8 @@ Hooks load when a session starts and do not change while it runs.
   they run with the system's `python3`, or the one `MIADI_PYTHON` names. They get the PATH, the home
   and the language of the host, and no token. Without jamai-core, `hear` says so in one sentence and
   gives everything else.
+- For `notes`, jamai-core 0.5.0 or later. For `card` and `stems`, its `main`: no release has them yet. `stems` needs NumPy and
+  SciPy for the same `python3`, and ffmpeg.
 - For the beat, a jamai-core that has the tool `jamai_beats` ([gmusic1007/jamai-core#10](https://github.com/gmusic1007/jamai-core/pull/10),
   in no release yet), with its listening libraries and its model. `music.mjs beat --check` says whether this host has it, and
   the phone page has the button **Find the beat** only then. Without it, `beat` still gives Orpheus's own.
@@ -139,7 +155,7 @@ another voice or another room can do worse.
 node --test claude/orpheus-companion/music/*.test.mjs
 ```
 
-`jamai.test.mjs` asks the real jamai-core when the host has it, and says so when it does not. `beat-command.test.mjs` and
+`jamai.test.mjs` and `studio.test.mjs` ask the real jamai-core when the host has it, and say so when it does not. `beat-command.test.mjs` and
 `skill.test.mjs`, which runs the commands that the skill gives, use a stand-in server: nothing here runs the real Beat This!. `music.test.mjs` gives `hear` synthetic
 recordings whose onsets, notes and cuts are known, and renders small scores. The shared code is tested in
 `claude/mia-episode-companion`.
