@@ -61,6 +61,11 @@ async function gaia() {
     orpheus, url: `http://localhost:${server.address().port}`,
     takesOf: (place = EPISODE) => { try { return readdirSync(join(chronicleRoot, place, "captures")).filter((name) => /^\d{12}$/.test(name)).sort(); } catch { return []; } },
     message: (take, place = EPISODE) => JSON.parse(readFileSync(join(chronicleRoot, place, "captures", take, "message.json"), "utf8")).payload,
+    // What the page told gaia of the phone, in order.
+    told: () => {
+      const names = existsSync(uploadsDir) ? readdirSync(uploadsDir) : [], read = (name) => readFileSync(join(uploadsDir, name), "utf8");
+      return [...names.filter((name) => name.endsWith(".json")).flatMap((name) => JSON.parse(read(name)).diagnostics ?? []), ...names.filter((name) => name === "diagnostics.jsonl").flatMap((name) => read(name).trim().split("\n").map((line) => JSON.parse(line)))].map((one) => JSON.parse(one.note));
+    },
     leave: (yes) => { away = yes; if (yes) server.closeAllConnections(); },
     // An answer of the companion's, with its voice.
     answer: (text, { place = EPISODE, ...more } = {}) => {
@@ -89,7 +94,9 @@ function thePhone({ mic, bytes, refuses }) {
   URL.createObjectURL = (one) => { const made = url(one); names.set(made, from.get(one) || ""); return made; };
 
   window.__track = Object.assign(new EventTarget(), { readyState: "live", muted: false, stop() {} });
+  window.__asked = []; // the last sound the page had played when it asked for the microphone
   const getUserMedia = async () => {
+    window.__asked.push(window.__played.at(-1) ?? "");
     if (window.__mic === "refused") throw Object.assign(new Error("The request is not allowed by the user agent"), { name: "NotAllowedError" });
     window.__track.muted = window.__mic === "muted";
     return { getTracks: () => [window.__track], getAudioTracks: () => [window.__track] };
@@ -128,6 +135,7 @@ function thePhone({ mic, bytes, refuses }) {
   };
   window.__played = [];
   window.__wrong = [];
+  window.__trouble = []; // what the phone does to the next answers, one each: a refusal by its name, "paused" or "not-loaded"
   Object.defineProperty(media, "paused", { get() { return mine(this).paused; } });
   Object.defineProperty(media, "ended", { get() { return mine(this).ended; } });
   Object.defineProperty(media, "currentTime", { get() { return mine(this).time; }, set(v) { mine(this).time = v; } });
@@ -137,6 +145,10 @@ function thePhone({ mic, bytes, refuses }) {
   media.play = function () {
     const one = mine(this), { name, long } = what(one.src);
     if (refuses) return Promise.reject(new DOMException("a touch is needed", "NotAllowedError"));
+    const trouble = name.startsWith("reply ") && one.paused ? window.__trouble.shift() : "";
+    if (trouble === "not-loaded") { tell(this, "error"); return Promise.reject(new DOMException("it did not load", "NotSupportedError")); }
+    if (trouble === "paused") setTimeout(() => this.pause(), 200);
+    else if (trouble) return Promise.reject(new DOMException("the phone did it", trouble));
     if (!one.paused) return Promise.resolve();
     if (one.ended) Object.assign(one, { ended: false, time: 0 });
     one.paused = false;
@@ -306,6 +318,64 @@ test("an answer that comes while they record waits, is told after, then heard, a
   assert.equal((await p.seen()).at, "held");
   await p.touch("whole");
   assert.equal(await p.page.evaluate((id) => { const box = document.querySelector(`[data-key="reply:${id}"]`).getBoundingClientRect(); return box.top < innerHeight && box.bottom > 0; }, id), true, "the page stands at that message");
+}));
+
+for (const [trouble, kind] of [["AbortError", "voice-stopped"], ["NotAllowedError", "voice-stopped"], ["paused", "voice-stopped"], ["not-loaded", "voice-not-loaded"]]) {
+  test(`an answer that waited for the end of a recording plays by itself although the phone stops it once: ${trouble}`, options, () => trial({ query: ON }, async (p, g) => {
+    await p.touch("big");
+    await p.at("recording");
+    const id = g.answer("It came while you spoke.");
+    await p.go(12);
+    await p.played();
+    await p.page.evaluate((trouble) => window.__trouble.push(trouble), trouble);
+    await p.touch("big");
+    await p.at("playing", 60);
+    await p.go(6);
+    const plays = await p.page.evaluate(() => { const audio = document.getElementById("replyAudio"); return [audio.paused, audio.getAttribute("src")]; });
+    assert.deepEqual([(await p.seen()).at, plays], ["playing", [false, `api/replies/${id}/audio`]]);
+    assert.ok(g.told().some((note) => note.kind === kind && note.reply === id && note.tries === 0 && note.since_mic_ms >= 0), "gaia knows what the phone did");
+  }));
+}
+
+test("a phone that keeps refusing is left alone, and one touch still plays the answer", options, () => trial({ query: ON }, async (p, g) => {
+  await p.touch("big");
+  await p.at("recording");
+  const id = g.answer("It came while you spoke.");
+  await p.go(12);
+  await p.page.evaluate(() => window.__trouble.push("NotAllowedError", "NotAllowedError", "NotAllowedError", "NotAllowedError"));
+  await p.touch("big");
+  await p.at("playing", 60);
+  await p.at("arrived", 30);
+  await p.go(20);
+  assert.equal((await p.seen()).at, "arrived");
+  assert.equal(g.told().filter((note) => note.kind === "voice-stopped").length, 4);
+  await p.played();
+  await p.touch("right");
+  await p.at("playing");
+  assert.deepEqual(await p.played(), [`reply ${id}`]);
+}));
+
+test("the microphone is asked for within the touch, before the note, so a phone does not ask the person again", options, () => trial({ query: ON }, async (p) => {
+  await p.played();
+  for (let times = 0; times < 2; times += 1) {
+    await p.touch("big");
+    await p.at("recording");
+    await p.go(3);
+    assert.deepEqual(await p.played(), ["up"]);
+    await p.touch("big");
+    await p.at("rest", 60);
+    await p.played();
+  }
+  assert.deepEqual(await p.page.evaluate(() => window.__asked), ["", ""]);
+}));
+
+test("an answer the person pauses as it begins stays paused", options, () => trial({ query: ON }, async (p, g) => {
+  g.answer("A long answer about the door.");
+  await p.at("playing", 60);
+  await p.touch("left");
+  await p.go(10);
+  assert.equal((await p.seen()).at, "held");
+  assert.deepEqual(g.told(), []);
 }));
 
 test("Record stops the companion's voice, which stays new and goes on from there", options, () => trial({ query: ON }, async (p, g) => {
