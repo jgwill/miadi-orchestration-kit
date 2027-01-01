@@ -1,0 +1,95 @@
+{
+  "settings": {
+    "namespace": "miadi.kit",
+    "name": "ASeatIsAnnounced",
+    "description": "A team lead starts a seat with one line; the seat runs the team's agent, is recorded and announced, checked by the receiving agent, and tells it when the work ends. The Creative Advancement Scenario of assembly-teams-contributions.spec.md."
+  },
+  "participants": [
+    {
+      "name": "Lead",
+      "actor": "Lead"
+    },
+    {
+      "name": "Launcher",
+      "actor": "Launcher",
+      "holds": [
+        "Team",
+        "AgentTemplate"
+      ]
+    },
+    {
+      "name": "Mct",
+      "actor": "Mct"
+    },
+    {
+      "name": "Seat",
+      "actor": "SeatAgent"
+    },
+    {
+      "name": "Registry",
+      "service": "~/.miadi/session-registry.jsonl",
+      "holds": [
+        "RegistryLine"
+      ]
+    },
+    {
+      "name": "Receiver",
+      "actor": "Receiver"
+    }
+  ],
+  "messages": [
+    {
+      "from": "Lead",
+      "to": "Launcher",
+      "label": "asgo A1 studio \"Listen to the take I just dropped.\""
+    },
+    {
+      "from": "Launcher",
+      "to": "Launcher",
+      "label": "read A1's agent and folder; write the rendered agent (stop if hand-edited); choose the session id"
+    },
+    {
+      "from": "Launcher",
+      "to": "Mct",
+      "label": "mct new --remote -d --launch \"claude --agent jamai\" --cwd <folder> A1 A1-studio, MIADI_DRAFT_SESSION_ID=<id>"
+    },
+    {
+      "from": "Mct",
+      "to": "Seat",
+      "label": "tmux session A1-studio, @miadi-team A1, claude --agent jamai --session-id <id>, first message pasted when ready"
+    },
+    {
+      "from": "Launcher",
+      "to": "Registry",
+      "label": "one line: session, team, agent, cwd, claude_session_id, source asgo, host, at",
+      "carries": "RegistryLine"
+    },
+    {
+      "from": "Launcher",
+      "to": "Receiver",
+      "label": "one email about A1-studio (kept in the outbox if mail is down; the seat runs anyway)"
+    },
+    {
+      "from": "Receiver",
+      "to": "Seat",
+      "label": "checks A1-studio exists and answers by Remote Control; opens a thread to steer it"
+    },
+    {
+      "from": "Lead",
+      "to": "Receiver",
+      "label": "steers the seat from that thread, on the phone"
+    },
+    {
+      "from": "Seat",
+      "to": "Receiver",
+      "label": "email-notify --type done --project … --summary … --link …",
+      "carries": "Notification"
+    },
+    {
+      "from": "Receiver",
+      "to": "Lead",
+      "label": "the work is done, with the link that proves it",
+      "reply": true
+    }
+  ]
+}
