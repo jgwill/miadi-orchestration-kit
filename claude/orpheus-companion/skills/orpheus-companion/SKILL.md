@@ -258,14 +258,15 @@ node "${CLAUDE_PLUGIN_ROOT}/music/music.mjs" stems made/<name>.json
 ```
 
 - It writes in `made/<name>/`, which must not exist yet, and says first how long the rhythm is and the space it takes: 13.6 s took
-  19 MB. jamai-core ends it after 300 s.
+  19 MB, and six minutes took 513 MB and 105 s to make. Make it as short as the piece needs. jamai-core ends it after 300 s.
 - The person hears `made/<name>/beat.mp3`: send that as the card. The WAV files stay on this computer, and git ignores them in
   the chronicle.
 - The arrangement is JSON, with notes as MIDI numbers (from jamai-core's README, "Electro-house beats"):
   `{"bpm": 120, "harmony": {"Am": [33, [57, 60, 64], [69, 72, 76, 81]]}, "sections": [{"role": "intro", "chords": ["Am", "Am"]}]}`.
   `bpm` is 60 to 200. Each chord has its bass, one to six held notes, and four plucked notes in their order. Each section has a
   role (`intro`, `verse`, `build`, `chorus`, `break` or `outro`) and one chord for each bar of 4/4, six minutes in all at most.
-  Two more are optional. `lead` is four bars that repeat, each a list of `[start, length, note]` in beats counted from 0. `seed`, a
+  Two more are optional. `lead` is four bars that repeat, each a list of `[start, length, note]` in beats counted from 0: without
+  it `Lead.wav` is silent. `seed`, a
   whole number, gives the same drums and effects each time.
 
 ## A shared creation
