@@ -137,6 +137,9 @@ next visit. Three places of 20 mm or more stand over the page: the recording, wh
   when the page goes to the back.
 - **The page says what happens**, in sentences recorded beforehand, in English or French, in a voice that is no companion's. It
   never speaks while the recorder runs: a microphone that gives nothing is held first, and an answer that comes waits.
+- **An answer that came while they recorded plays once the recording has left.** When the phone refuses it, pauses it as it
+  begins or does not load it, the page tries again a few times, and `uploads/` keeps what the phone did (`voice-stopped`,
+  `voice-not-loaded`).
 - **The three values a trial may change** are in one line of `public/index.html`:
   `<companion-on-the-go wait="5" place-mm="20" say-in-pause="yes">`. With `say-in-pause="no"` nothing is said while a recording is held.
 - `?lang=fr` or `?lang=en` chooses the language. Without it, the agreement's language, then the browser's.

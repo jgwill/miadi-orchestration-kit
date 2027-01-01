@@ -203,6 +203,8 @@ In `@miadi/companion-message` since 0.5.0, as an entry beside `/extras` and `/me
 - C4. A microphone that gives nothing is held after it was seen twice, half a second apart. When nothing at all was captured, the recording ends and that is said.
 - C5. A companion's voice that Record stopped goes on two seconds before that place when Hear is touched.
 - C6. After a page is opened again no sound is allowed before a touch. The mode then shows what it would say, and Record works.
+- C7. An answer that was to play by itself, and that the phone refuses, pauses within three seconds or does not load, is tried again: three times in eight seconds when the phone stopped it, four times in a minute when it did not load. It stays unheard meanwhile. The host is told each time what the phone did (`voice-stopped`, `voice-not-loaded`). What the person pauses stays paused. Guillaume, January 1, 2027: an answer came while they recorded, and did not play once the recording had left.
+- C8. The microphone is asked for within the touch on Record, before the note. WebKit asks the person again when a page that has not recorded for a while opens the microphone outside a touch (`hasGrantedRequest`, `UserMediaPermissionRequestManagerProxy.cpp`), and the note used to come first. Read in WebKit's code on January 1, 2027, and not measured on an iPhone.
 
 ### The words in French
 
@@ -228,6 +230,7 @@ Measured like the English ones, with Mia's name and Orpheus's, at seven sizes, w
 | G5 | states and element. Page, the recorder is paused and not closed, goes on, and the host has one recording. Page, hidden during the wait |
 | G6 | states: no place discards, and a pause is said again after 30 s. Page, the same while the microphone is taken |
 | G7 | states, element, and every page test: the player writes down any sound that begins or goes on while the recorder runs, and there is none |
+| C7, C8 | page: the phone refuses, pauses or does not load an answer once, and it plays; a phone that keeps refusing is left alone; the microphone is asked for before the note |
 | G8 | states: a file for each sentence, no number. Element, read into memory. Page, "No network" is heard without a network |
 | G9 | states, and page: "Sent" comes when the host has the recording |
 | G10 | element: 7:1 for every word, in every state. States, words and sign tell each state. No test in the sun |
