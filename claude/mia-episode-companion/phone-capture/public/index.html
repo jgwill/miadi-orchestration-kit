@@ -5066,6 +5066,7 @@
     document.documentElement.setAttribute("mode", "on-the-go");
     closeWhere();
     openMenu(false);
+    if (keyboard && stage.contains(keyboard)) closeBeside(); // a cable would still sound under the mode. The take is kept
     page.inert = true;
     onTheGo.setAttribute("open", "");
     goRow.hidden = true;

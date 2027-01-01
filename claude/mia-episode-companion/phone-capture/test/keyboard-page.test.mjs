@@ -223,6 +223,16 @@ describe("on a computer, with a keyboard plugged in", { skip: without("chrome") 
     assert.equal(await p.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   });
 
+  test("the On-the-go mode puts the keyboard away, where a cable would still sound, and keeps the take", async (t) => {
+    const g = await gaia(t), p = await open(t, g, "chrome", { screen: "wide", before: CABLE });
+    await p.keyboard();
+    await p.act("Connect a MIDI keyboard");
+    await p.page.waitForFunction(() => /is connected/.test(document.querySelector("orpheus-keyboard").shadowRoot.querySelector(".line").textContent));
+    await p.act("Start a take");
+    const played = await p.page.evaluate(() => { window.keys = document.querySelector("orpheus-keyboard"); press(0x90, 60, 80); press(0x80, 60, 0); document.getElementById("onTheGoOpen").click(); press(0x90, 62, 80); return [document.documentElement.getAttribute("mode"), keys.isConnected, keys.taking, keys.active, keys.take.notes]; });
+    assert.deepEqual(played, ["on-the-go", false, false, false, 1]);
+  });
+
   test("closed while a take is played, the keyboard comes back with that take, and offers no tab of its own", async (t) => {
     const g = await gaia(t), p = await open(t, g, "chrome", { screen: "wide" });
     await p.keyboard();

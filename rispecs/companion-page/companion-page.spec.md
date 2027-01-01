@@ -116,7 +116,7 @@ A person who talks with Orpheus plays a keyboard, hears it, keeps a take, and Or
 | Ends a take | how long it is and how many notes, **Add it to my message**, **Start another take**, **Hear it** |
 | Adds it | the box counts one more thing added. The take goes with the next recording or the next words, by the way every file goes |
 | Records while it is open | the keys fade and are silent, and a sentence says that they wait. A take in progress ends and is kept |
-| Closes it, or opens a drawing | the take ends and is kept. It is there when the keyboard is opened again |
+| Closes it, opens a drawing, or starts the On-the-go mode | the take ends and is kept. It is there when the keyboard is opened again |
 
 - K1. The keyboard has no way of its own to gaia. A take is a MIDI file in the person's message, and the person sends it.
 - K2. No key sounds while the microphone is open. The keys are silent before the page asks for the microphone.
