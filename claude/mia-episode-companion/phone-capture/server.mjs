@@ -48,6 +48,7 @@ import { mayUnpin, MESSAGE, messageOf, pinRecords } from "./pins.mjs";
 import { miadiHasAddress, miadiMail, nextFor, notice, tellRecords } from "./tell.mjs";
 import { failureOf, pieceFailures } from "./piece-failures.mjs";
 import { beatAsked, beatFinder } from "./beat.mjs";
+import { spokenLanguage } from "./spoken-language.mjs";
 import { beatShown, isClick } from "../scripts/beat-beside.mjs";
 import {
   CaptureService,
@@ -1859,13 +1860,15 @@ export function createApp({
         const about = piece?.composition
           ? { metadata: { composition: `${piece.shelf}/${piece.slug}`, conversation: piece.conversation } }
           : { episode: reply.episode };
+        // One reply, one language: its steps are parts of one answer to one person.
+        const lang = spokenLanguage(sections.join("\n"));
         const voiced = [];
         for (let at = 0; at < parts.length; at += VOICE_PARTS_AT_ONCE) {
           voiced.push(...await Promise.all(parts.slice(at, at + VOICE_PARTS_AT_ONCE).map(({ text }) => voice.render({
             text,
             ...about,
             persona: companionAt(reply.episode).voice,
-            lang: "en",
+            lang,
             source: "phone-capture",
             origin: moved ?? reply.origin,
           }))));

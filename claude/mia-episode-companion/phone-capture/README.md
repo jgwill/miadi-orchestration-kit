@@ -322,6 +322,8 @@ latest reply for the selected episode.
   each its own voice message, joined in order into one mp3. The page reads the words without glyph labels or markup. The mp3 is cached
   and served with byte ranges, which iOS Safari needs. With no voice layer configured,
   the page says so. It never substitutes another voice.
+  A reply written in French is spoken by the companion's French voice and any other by the English one
+  (`spoken-language.mjs`, by the small words of the text). Until 0.6.120 every reply went out as English.
 - **After a reboot.** tmux numbers its panes again, and the voice layer refuses a pane
   that is gone. A reply that was never voiced follows its writer's Claude session id on
   the binding line (`<root>/data/terminal_bindings.jsonl`) to the pane the restore
