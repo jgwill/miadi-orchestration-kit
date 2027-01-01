@@ -185,6 +185,22 @@ test("a reply posted from this host waits for the page; one forwarded from the t
   }
 });
 
+test("a reply written in French is asked for in French, and one in English in English", async () => {
+  const requests = [];
+  const voice = { async render(request) { requests.push(request); return Buffer.from("ID3"); } };
+  const b = await bridge({ transcriber: stubTranscriber, voice });
+  try {
+    for (const text of ["Bonjour Jerry, c'est Mia. Dis-moi ce que tu veux pouvoir faire avec le studio.", "Jerry, the circle is open and I am listening."]) {
+      const { id } = await (await fetch(`${b.url}/api/replies`, { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ episode: EPISODE, text, origin: { user: "mia", host: "gaia", cwd: "/srv", multiplexer: "tmux", session: "s", pane: "%1" } }) })).json();
+      await fetch(`${b.url}/api/replies/${id}/voice`, { method: "POST" });
+    }
+    assert.deepEqual(requests.map((request) => request.lang), ["fr", "en"]);
+  } finally {
+    b.close();
+  }
+});
+
 test("Hear Mia renders once through the voice layer as persona mia, then serves byte ranges", async () => {
   const requests = [];
   const voice = { async render(request) { requests.push(request); return Buffer.from("ID3-mp3-bytes-0123456789"); } };
