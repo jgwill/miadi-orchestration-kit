@@ -47,7 +47,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { beatRuns, beatWords, isClick, keptBeat, whileLooking, writeWhole } from "../scripts/beat-beside.mjs";
 import { alone } from "./alone.mjs";
-import { TOUCHES, arrived, asksForOther, beatOf, clicksOf, gaveNothing, keptOf, mixed, ownBeat, standing, touched } from "./beats.mjs";
+import { TOUCHES, arrived, askable, asksForOther, beatOf, clicksOf, gaveNothing, keptOf, mixed, ownBeat, standing, touched } from "./beats.mjs";
 import { chordsOf, keyOfBoth } from "./chords.mjs";
 import { openJamai } from "./jamai.mjs";
 import { RATE, beatsOf, noteName, readRecording } from "./recording.mjs";
@@ -223,7 +223,7 @@ export async function touch(path, did, { part = 0, at = [], by = "", signal } = 
  */
 export async function otherBeat(path, { part = null, signal, says = () => {}, ...options } = {}) {
   const { parts } = await beat(path, { ...options, signal }), { folder, name } = beside(path), busy = new Set(beatRuns(folder, name).flatMap((run) => run.parts ?? []));
-  const wanted = (part === null ? parts.filter((one) => asksForOther(one.kept)) : [partAt(parts, part)].filter((one) => !one.kept.readings.beatThis)).filter((one) => !busy.has(one.from));
+  const wanted = (part === null ? parts.filter((one) => asksForOther(askable(one.kept))) : [partAt(parts, part)].filter((one) => !one.kept.readings.beatThis)).filter((one) => !busy.has(one.from));
   if (!wanted.length) return answered(path, parts);
   const put = (from, change) => changing(path, (before) => (before ?? []).map((one) => (one.from === from ? standing(one, change(one.kept)) : one)), signal);
   await whileLooking({ folder, name, state: "waiting", parts: wanted.map((one) => one.from) }, (say) => alone(BEAT_THIS, async () => {
@@ -240,11 +240,10 @@ export async function otherBeat(path, { part = null, signal, says = () => {}, ..
           step("ffmpeg", ["-v", "error", "-y", "-i", path, "-ss", String(from), "-to", String(to), "-c:a", "pcm_s16le", cut], work);
           await jamai.call("jamai_beats", { path: cut, json_out: out }, { seconds: BEAT_SECONDS });
           const found = beatOf(JSON.parse(readFileSync(out, "utf8")), from);
-          if (found.beats.length < 2) throw new Error("Beat This! found no beat");
-          change = (kept) => arrived(kept, { ...found, readBy: { ...whoRead(jamai), model: "Beat This!" } });
+          change = found.beats.length < 2 ? (kept) => gaveNothing(kept, "Beat This! found no beat") : (kept) => arrived(kept, { ...found, readBy: { ...whoRead(jamai), model: "Beat This!" } });
         } catch (error) {
           await breathe(signal); // ended by the person: that is no answer about the beat
-          change = (kept) => gaveNothing(kept, String(error.message).replaceAll(cut, basename(path)));
+          change = (kept) => gaveNothing(kept, String(error.message).replaceAll(cut, basename(path)), true);
         }
         await put(from, change);
       }
@@ -527,7 +526,7 @@ function toldBeat({ file, parts }, folder) {
     }
     if (kept.asked) lines.push("  The person says that none of the beats found is right.");
     if (kept.noOther) lines.push(`  No other beat: ${kept.noOther}.`);
-    else if (asksForOther(kept)) lines.push(`  Another reading can be asked for with --other${parts.length > 1 ? ` --part ${n}` : ""}. It takes minutes.`);
+    if (asksForOther(askable(kept))) lines.push(`  Another reading can be asked for with --other${parts.length > 1 ? ` --part ${n}` : ""}. It takes minutes.`);
   }
   if (file) lines.push("", file);
   return lines.join("\n");

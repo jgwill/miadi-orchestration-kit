@@ -147,6 +147,7 @@ function sameBeat(one, other) {
 //   other      what plays is the other beat, which the person asked for
 //   asked      when the person said that there is no right one: Orpheus is told
 //   noOther    why Beat This! gave nothing, in one sentence
+//   failed     it could not be read at all (a library, the tool itself), so that says nothing of the beat and --other asks again
 const NAMES = { orpheus: "Orpheus", beatThis: "Beat This!" };
 const fresh = { level: 0, one: null };
 
@@ -156,8 +157,11 @@ export const keptOf = (attacks, own) => ({ attacks, readings: own ? { orpheus: {
 /** Whether Beat This! is asked: when Orpheus is unsure, or when the person said that it is something else. Never twice, and never over a person's own beat. */
 export const asksForOther = ({ readings, settled, rejected, noOther }) => !readings.beatThis && !noOther && !settled && Boolean(rejected || readings.orpheus?.sure === false);
 
+/** What is kept, as if Beat This! had not been asked, when the last time it could not read at all. */
+export const askable = ({ noOther, failed, ...kept }) => (failed ? kept : { ...kept, ...(noOther ? { noOther } : {}) });
+
 /** Beat This! has read the part. It plays, unless the person has settled a beat or Orpheus is sure of its own. With one tempo in both, the higher score plays. */
-export function arrived(kept, reading) {
+export function arrived({ noOther, failed, ...kept }, reading) { // an earlier answer without a beat does not stand beside it
   const theirs = { ...reading, score: scoreOf(reading.beats, kept.attacks) }, own = kept.readings.orpheus, next = { ...kept, readings: { ...kept.readings, beatThis: theirs } };
   if (kept.settled) return next;
   if (own && kept.rejected && sameBeat(own, theirs)) return { ...next, asked: new Date().toISOString() }; // it is what they refused
@@ -165,8 +169,8 @@ export function arrived(kept, reading) {
   return stays ? next : { ...next, plays: "beatThis", ...fresh, ...(kept.rejected ? { other: true } : {}) };
 }
 
-/** Beat This! gave nothing, and `why` says it. A person who refused Orpheus's beat has no other one: Orpheus is told. */
-export const gaveNothing = (kept, why) => ({ ...kept, noOther: why, ...(kept.rejected && !kept.settled ? { asked: new Date().toISOString() } : {}) });
+/** Beat This! gave nothing, and `why` says it. `failed` when it could not read at all. A person who refused Orpheus's beat has no other one: Orpheus is told. */
+export const gaveNothing = ({ failed: before, ...kept }, why, failed = false) => ({ ...kept, noOther: why, ...(failed ? { failed } : {}), ...(kept.rejected && !kept.settled ? { asked: new Date().toISOString() } : {}) });
 
 /** The beats twice, or half, as fast as often as `level` says, with their places in the count. Half as fast keeps `hold`, or else the half with more attacks on it. */
 function atLevel(beats, level, hold, attacks) {
