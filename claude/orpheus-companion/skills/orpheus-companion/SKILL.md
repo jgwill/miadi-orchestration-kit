@@ -73,7 +73,8 @@ node "${CLAUDE_PLUGIN_ROOT}/music/music.mjs" hear captures/<take>/<take>.m4a
 ```
 
 Use the path the wake gives. A sound file the person sent keeps its own kind, so a take can also end in `.mp3`, `.wav`,
-`.ogg` or `.webm`, and a file that came with a message is `captures/<take>/sounds/<n>.<kind>`.
+`.ogg` or `.webm`, and a file that came with a message is `captures/<take>/sounds/<n>.<kind>`. One that ends in `.mid` holds
+notes and no sound: read it with `notes`, below.
 
 It takes a few seconds and sends nothing out. It cuts the recording into speech, `sung`, `mouth drums`, `sung with
 mouth drums` and silence, with their start and end. For each musical part it gives:
@@ -233,6 +234,12 @@ node "${CLAUDE_PLUGIN_ROOT}/music/music.mjs" notes <file.mid>
 
 It says whether your own count of the notes agrees, and a `?` marks where it does not. A black key is always named as a sharp
 (`A#4`), because the file does not say how it is spelled. When you write it as a flat, that is your choice.
+
+**A take the person played on the page's keyboard** is such a file: `captures/<take>/sounds/<n>.mid`, named
+`keyboard-take-<time>.mid` in their message. Its notes, their order, how long each was held and how hard it was pressed are what
+the person played. Its tempo is not: the file counts at 120 because a file needs a number, and nobody played to a click. Hear
+the pulse in the notes, say it as your reading, and ask when two readings are possible. A take becomes a part of a score only
+when the person asks for it.
 
 **The card of a composition**, its `composition.json`. Checking it writes nothing:
 

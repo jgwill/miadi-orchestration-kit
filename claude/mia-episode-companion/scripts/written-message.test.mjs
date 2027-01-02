@@ -20,7 +20,7 @@ const { wakePrompt, wakeTick } = await import("./companion-wake.mjs");
 const { takeRecord } = await import("./companion-exchange.mjs");
 const { readTake } = await import("./jev-check.mjs");
 const { takeRecords } = await import("./land-files.mjs");
-const { withMessage, takeMessage } = await import("./take-message.mjs");
+const { messageLines, withMessage, takeMessage } = await import("./take-message.mjs");
 
 const sha = (text) => createHash("sha256").update(text).digest("hex");
 const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -169,4 +169,20 @@ test("a written message a wake carried is heard once", async () => {
   execFileSync("rm", [join(process.env.MIADI_MIA_COMPANION_STATE_DIR, `${at.folder}.wake.json`)]);
   assert.equal((await composeWake(found, { settleMs: 0 })).reason, "nothing unheard");
   assert.ok(existsSync(wake.file));
+});
+
+test("a MIDI file is told as notes to a companion that hears music, and as a file to the others", () => {
+  const at = episode();
+  send(at, "270101150000", { text: "This phrase is for the second part.", sounds: [{ type: "mid", name: "keyboard-take-150000.mid" }] });
+  const message = takeMessage(at.root, "270101150000"), [file] = message.sounds;
+  assert.deepEqual([file.midi, file.name, file.error, file.words], [true, "keyboard-take-150000.mid", undefined, undefined]);
+  const hears = messageLines(message, { hearsSound: true }).join("\n"), reads = messageLines(message).join("\n");
+  for (const told of [hears, reads]) {
+    assert.match(told, /^MIDI file sent with the message: keyboard-take-150000\.mid\. It holds notes and no sound\./m);
+    assert.ok(told.includes(file.path));
+    assert.doesNotMatch(told, /words are not written down/);
+  }
+  assert.match(hears, /music\.mjs notes/);
+  assert.doesNotMatch(reads, /music\.mjs/);
+  assert.equal(withMessage("This phrase is for the second part.", message), "This phrase is for the second part.\n\n[MIDI file attached to the message]");
 });

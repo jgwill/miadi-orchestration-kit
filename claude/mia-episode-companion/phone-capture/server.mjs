@@ -92,6 +92,17 @@ const TRY_AGAIN_MS = 60 * 60 * 1000;
 const MESSAGE_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 // The control the page loads, as the package ships it.
 const MESSAGE_LIB = fileURLToPath(new URL(".", import.meta.resolve("@miadi/companion-message")));
+// The keyboard a person plays in a conversation with a companion for music, and the files that hold its take
+// (@miadi/orpheus-keyboard, jgwill/Miadi#1524). null where they are not installed, or where a message takes no MIDI file:
+// the page then offers no keyboard.
+const MIDI = "audio/midi";
+const KEYBOARD_LIBS = (() => {
+  try {
+    const at = (name) => dirname(fileURLToPath(import.meta.resolve(name)));
+    const libs = { "orpheus-keyboard": at("@miadi/orpheus-keyboard"), "orpheus-core": at("@miadi/orpheus-core/played-take") };
+    return MIDI in SOUND_TYPES && Object.values(libs).every((folder) => existsSync(folder)) ? libs : null;
+  } catch { return null; }
+})();
 const MAX_DIAGNOSTIC_CHARS = 4000;
 const execFileAsync = promisify(execFile);
 
@@ -1095,7 +1106,7 @@ export function createApp({
 }) {
   // The pictures and typed words of a message, held here until its recording is stored.
   const drafts = new MessageDrafts(messagesDir);
-  const messages = messageHandler({ drafts, basePath: "/api/messages", inspectSound: ({ path }) => soundFile(path) });
+  const messages = messageHandler({ drafts, basePath: "/api/messages", inspectSound: ({ path, type }) => (type === MIDI ? {} : soundFile(path)) });
   // `page` is this page's own origin: Miadi lets that one, and no other, read what a person's sign-in there opens to
   // them (its lib/phone-page-origin.ts, jgwill/Miadi#1197).
   const own = publicPage(service.config.publicBaseUrl)?.origin;
@@ -1678,7 +1689,7 @@ export function createApp({
     const pinned = [...pins.standing(episode).keys()].reverse().flatMap((message) => all.filter((item) => messageOf(item) === message)).map(who.show);
     // `include=marks` adds the marks this place's companion answers, capped on their own so they never push a take out.
     const items = wantsMarks(url) ? [...said, ...shownTo(limit, marksOf(episode).filter((mark) => !withdrawn.has(mark.id)))].sort(byTime) : said;
-    return { success: true, episode, presence: presenceFor(guest, viewer, episode), recorder: recorderState(episode), ...(who.several ? { several: true } : {}), ...(limit?.since ? { since: limit.since } : {}), ...hushed(guest, episode), ...(companionAt(episode).hearsSound && finder.possible() ? { findBeat: true } : {}), ...(pinned.length ? { pinned } : {}), ...(more ? { more } : {}), ...(earlier ? { earlier } : {}), ...(offered(viewer) ? { tell: { on: Boolean(tells.of(episode, viewer.login)) } } : {}), items };
+    return { success: true, episode, presence: presenceFor(guest, viewer, episode), recorder: recorderState(episode), ...(who.several ? { several: true } : {}), ...(limit?.since ? { since: limit.since } : {}), ...hushed(guest, episode), ...(companionAt(episode).hearsSound && finder.possible() ? { findBeat: true } : {}), ...(companionAt(episode).hearsSound && KEYBOARD_LIBS ? { keyboard: true } : {}), ...(pinned.length ? { pinned } : {}), ...(more ? { more } : {}), ...(earlier ? { earlier } : {}), ...(offered(viewer) ? { tell: { on: Boolean(tells.of(episode, viewer.login)) } } : {}), items };
   }
 
   // The last messages of a conversation, and those before them that the page asks for: `from`, the moment its first message
@@ -2135,10 +2146,11 @@ export function createApp({
   }
 
   // What is heard in the sound files that go with a message, each on its own: the file's words, never the person's. One
-  // that cannot be written down now says why, and the message goes all the same.
+  // that cannot be written down now says why, and the message goes all the same. A MIDI file holds notes and no words.
   async function wordsOfSounds(message) {
     const words = {};
-    for (const { id, path, file } of message ? drafts.sounds(message) : []) {
+    for (const { id, path, file, type } of message ? drafts.sounds(message) : []) {
+      if (type === MIDI) continue;
       try {
         if (!service.transcriber) throw new Error("this host writes no words down");
         const { transcription, translation } = await service.transcriber.transcribe(path, file, {});
@@ -2857,6 +2869,7 @@ export function createApp({
       if (file) {
         type = soundTypeOf(upload.path) ?? "";
         if (!type) throw new Refusal(415, "gaia takes m4a, mp3, wav, ogg and webm sound files");
+        if (type === MIDI) throw new Refusal(415, "a MIDI file holds no voice: add it to your message instead");
         await soundFile(upload.path);
         extension = SOUND_TYPES[type];
         const named = upload.path.replace(/sound$/, extension);
@@ -2993,6 +3006,14 @@ export function createApp({
       if (lib && req.method === "GET") {
         res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
         createReadStream(join(MESSAGE_LIB, `${lib[1]}.js`)).pipe(res);
+        return;
+      }
+      const keys = url.pathname.match(/^\/lib\/(orpheus-keyboard|orpheus-core)\/([a-z-]{1,40}\.js)$/);
+      if (keys && req.method === "GET") {
+        const file = KEYBOARD_LIBS ? join(KEYBOARD_LIBS[keys[1]], keys[2]) : "";
+        if (!existsSync(file)) throw new Refusal(404, "no such file");
+        res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
+        createReadStream(file).pipe(res);
         return;
       }
       // What the On-the-go mode says, made once and carried by the package. A phone asks for a sound by ranges.
