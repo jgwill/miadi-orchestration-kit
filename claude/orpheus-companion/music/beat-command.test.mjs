@@ -124,6 +124,10 @@ describe("music.mjs beat", { skip, concurrency: 3 }, () => {
       assert.deepEqual([part.by, at.files()], ["Orpheus", ["take.beat-#.m4a", "take.beat.json"]]);
       const check = await new Promise((done) => { execFile(process.execPath, [TOOL, "beat", "--check", "--json"], { env: at.env(server) }, (error, stdout) => done(JSON.parse(stdout))); });
       assert.equal(check.can, ["fails", "empty"].includes(name), name);
+      // a tool that could not read is asked again, and its old failure goes. "No beat" is an answer, and stays
+      const later = standIn(`later-${name}`, threes), { kept } = (await at.json(["--other"], later)).parts[0], said = (await at.beat([])).stdout;
+      if (name === "empty") { assert.throws(() => later.asked(), /ENOENT/, "it is not started"); assert.deepEqual([kept.noOther, kept.readings.beatThis], [why, undefined]); }
+      else assert.deepEqual([kept.readings.beatThis.beats.length, kept.noOther, kept.failed, said.includes("No other beat")], [7, undefined, undefined, false], name);
     }
   });
 
